@@ -6,6 +6,8 @@ Start with the [research charter](docs/research/charter.md), [completion standar
 2. **Compare formal definitions through their consequences.** State which graphs each candidate prescribes and what those graphs preserve or collapse. Explain the mathematical grounds for any preference.
 3. **Use each example once.** State the claim or distinction before choosing an illustration. Retire the example after use. End a line of work when the remaining gain belongs to a particular case.
 4. **Judge each result against its brief and the standing objective.** Record what it establishes, the inputs it covers, and what remains open. Credit a result at the scope its argument supports. Preserve the terms of an issued brief while someone is answering it.
+5. **Keep one current account of each result.** Organize settled results by mathematical topic. Keep each definition, construction, and theorem in one place, and link to it from the questions it answers. When a result is corrected, update that account and the documents that rely on it.
+6. **Make recurring procedures earn their place.** Add a recurring check or required record only when it addresses a problem that has occurred and a direct fix would be inadequate. State what would justify keeping the procedure and when to remove it.
 
 Keep current questions in `docs/research/questions.md`. Add substantial arguments under `docs/research/results/` when there is a result to record. Use Git for superseded versions.
 

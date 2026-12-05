@@ -4,7 +4,7 @@ Start with the [research charter](docs/research/charter.md), [completion standar
 
 1. **State the general question first.** Specify what decision the result would settle and why it matters to the general construction. Define the scope in mathematical terms. When reviewing a brief, check whether a result could satisfy it and still leave its central decision open.
 2. **Compare formal definitions through their consequences.** State which graphs each candidate prescribes and what those graphs preserve or collapse. Explain the mathematical grounds for any preference.
-3. **Use each example once.** State the claim or distinction before choosing an illustration. Retire the example after use and record it in the [register](docs/research/probes.md). End a line of work when the remaining gain belongs to a particular case.
+3. **Use each example once.** State the claim or distinction before choosing an illustration. Retire the example after use. End a line of work when the remaining gain belongs to a particular case.
 4. **Judge each result against its brief and the standing objective.** Record what it establishes, the inputs it covers, and what remains open. Credit a result at the scope its argument supports. Preserve the terms of an issued brief while someone is answering it.
 
 Keep current questions in `docs/research/questions.md`. Add substantial arguments under `docs/research/results/` when there is a result to record. Use Git for superseded versions.

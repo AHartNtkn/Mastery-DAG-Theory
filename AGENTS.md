@@ -10,6 +10,7 @@ Start with the [research charter](docs/research/charter.md), [completion standar
 6. **Make recurring procedures earn their place.** Add a recurring check or required record only when it addresses a problem that has occurred and a direct fix would be inadequate. State what would justify keeping the procedure and when to remove it.
 7. **Check the research agenda for gaps.** If every open question were answered, would those answers together give us what we need to construct the DAG and prove it optimal? If something would still be missing, state the missing result and formulate the question that would establish it.
 8. **Work out what is already known before commissioning a question.** Before commissioning research, read the relevant results and work out what they already settle. Ask for the missing mathematical result and state what it would decide. A research brief must include the definitions, assumptions, and prior results needed to understand the question.
+9. **State and prove limits.** State which inputs the proof covers. If you claim that no method can construct an optimal DAG for some inputs, prove that separately.
 
 Keep current questions in `docs/research/questions.md`. Add substantial arguments under `docs/research/results/` when there is a result to record. Use Git for superseded versions.
 

@@ -1,0 +1,11 @@
+# Q1. How do we construct a mastery DAG from the specified theories and prove it optimal?
+
+Given one or more mathematically specified theories, construct a mastery DAG and prove that it gives an optimal compressed representation. A skill definition fixes exactly one vertex per skill. A prerequisite definition fixes the edges on those vertices. The goal is a single construction justified from its stated mathematical inputs.
+
+Specify the class of source presentations, the relationships supplied for collections of theories, and the translations under which the answer is invariant. Derive the mathematical observations the graph must preserve and justify which distinctions it may collapse. Give the construction of the skills, their equality, and their prerequisites on those inputs. Prove that it returns an acyclic graph with exactly the prescribed vertices and edges.
+
+Specify the output encoding, its equality, and any shared background used to interpret it. For each required observation $q$, prove that a single decoder recovers $q(T)$ from the encoded graph for every applicable input $T$. Account for input-specific descriptions and translations. Prove the guarantee for joint observations when the source contains several related theories.
+
+State the admissible rival schemes and justify the formal comparison of faithful encodings. Derive what rival criteria imply about which representations would be selected. For each input, prove that every admissible rival ranks at or below the constructed output under the justified preference, or establish the precise guarantee if the preference admits incomparable outputs. Distinguish a single winning scheme from a procedure selecting a scheme for each input.
+
+Trace every object used by the construction to the data supplied or to an earlier proved construction. Establish termination wherever an algorithm is claimed. For infinite graphs or presentations, define their permitted descriptions and prove that the costs and decoders are defined there, or delimit the guarantee. If a hypothesis fails, distinguish the limit of this construction from any proved obstruction applying to all rivals. A complete answer supplies the construction and the proofs on the same stated class of inputs.

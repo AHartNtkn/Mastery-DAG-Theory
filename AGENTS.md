@@ -12,6 +12,6 @@ Start with the [research charter](docs/research/charter.md), [completion standar
 8. **Work out what is already known before commissioning a question.** Before commissioning research, read the relevant results and work out what they already settle. Ask for the missing mathematical result and state what it would decide. A research brief must include the definitions, assumptions, and prior results needed to understand the question.
 9. **State and prove limits.** State which inputs the proof covers. If you claim that no method can construct an optimal DAG for some inputs, prove that separately.
 
-Keep current questions in `docs/research/questions.md`. Add substantial arguments under `docs/research/results/` when there is a result to record. Use Git for superseded versions.
+Keep one self-contained Markdown brief per open question in `docs/research/open/`. Index the briefs in `docs/research/questions.md` and collect responses in `docs/research/responses/`. Add substantial arguments under `docs/research/results/` when there is a result to record. Use Git for superseded versions.
 
 Keep GitHub's `main` branch current. Verify, commit, and push repository updates to `main` as work is completed. Mark draft material as such and honor approvals the project lead explicitly reserves.

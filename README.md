@@ -7,6 +7,7 @@ What is the optimal way to compress one or more mathematically specified theorie
 | [Research charter](docs/research/charter.md) | The object of study and the principles governing the research. |
 | [Completion standard](docs/research/completion.md) | The results needed to finish the project. |
 | [Open questions](docs/research/questions.md) | The decisions the research still needs to make. |
+| [Research responses](docs/research/responses/) | Arguments submitted in answer to individual questions. |
 | [Working rules](AGENTS.md) | How to formulate questions, review results, and maintain the repository. |
 
 The general construction problem is open.

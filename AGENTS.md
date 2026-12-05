@@ -2,7 +2,10 @@
 
 Start with the [research charter](docs/research/charter.md), [completion standard](docs/research/completion.md), and [open questions](docs/research/questions.md).
 
-1. **State the general question first.** Specify what decision the result would settle and why it matters to the general construction. Define the scope in mathematical terms. Before opening a research question, write down the weakest result that would satisfy its wording. If that result would leave open the mathematical question the brief was written to settle, rewrite the brief so that answering it would settle that question.
+1. **State the general question first.** Specify what decision the result would settle and why it matters to the general construction. Define the scope in mathematical terms.
+
+   Name the next research decision that depends on the answer. Take the weakest answer the brief would accept and try to make that decision from it. Identify every premise you had to supply yourself. If one of those premises is what the question was meant to discover, revise the brief. If the answer proves that the available premises leave the decision open, record exactly what remains undecided and make that the next question.
+
 2. **Compare formal definitions through their consequences.** State which graphs each candidate prescribes and what those graphs preserve or collapse. Explain the mathematical grounds for any preference.
 3. **Use each example once.** State the claim or distinction before choosing an illustration. Retire the example after use. End a line of work when the remaining gain belongs to a particular case.
 4. **Judge each result against its brief and the standing objective.** Record what it establishes, the inputs it covers, and what remains open. Credit a result at the scope its argument supports. Preserve the terms of an issued brief while someone is answering it.

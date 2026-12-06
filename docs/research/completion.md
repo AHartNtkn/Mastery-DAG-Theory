@@ -6,7 +6,7 @@ The [charter](charter.md) defines the project as finding an optimal compressed r
 | --- | --- |
 | **Define the representation** | Derive the skills and prerequisites from the theories themselves. Show what the compression preserves and what it collapses. |
 | **Justify the criterion** | Compare candidate definitions of optimality by what their selected representations preserve and collapse. Explain why the project should use the proposed definition of optimality. |
-| **Construct the graph** | Give a method that takes the specified inputs and constructs the nodes and edges. Prove that the graph satisfies the definitions of skill and prerequisite and the chosen criterion of optimality. |
+| **Construct the representation** | Give a method that takes the specified theories to the justified mastery structure. Prove that the construction satisfies the definitions of skill and prerequisite and the chosen criterion of optimality. |
 | **Establish the scope** | State which inputs the proof covers in mathematical terms. Establish any limits and explain which assumptions account for them. |
 
 A result can close a particular question within its stated scope. The general project closes when the definitions, criterion, and construction work together from the specified inputs.

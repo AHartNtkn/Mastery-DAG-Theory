@@ -1,5 +1,7 @@
 # Resolution of the revised A1 and A2 briefs
 
+This submission answers the [issued A1 brief](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/38608ee6908c4b29584e8b8bff7f437933da14d2/docs/research/open/A1-source-equivalence.md) and [issued A2 brief](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/38608ee6908c4b29584e8b8bff7f437933da14d2/docs/research/open/A2-required-distinctions.md).
+
 ## 0. Results
 
 The revised briefs require decisions about actual skill constructions and actual identifications. The results below supply them on one common, fully effective class of mathematical theories.
@@ -887,9 +889,9 @@ Accordingly there is no further mathematical theorem selecting one of those alte
 
 ## 10. Verification and scope
 
-The companion program requires Python 3 and no external packages. Run it with:
+The posted submission omitted its cited program. An independent Python 3 implementation added during review reproduces the finite checks and counts below. From the repository root, run
 
-    python3 verify_revised_resolution.py
+    python3 docs/research/responses/verify_revised_resolution.py
 
 It verifies:
 

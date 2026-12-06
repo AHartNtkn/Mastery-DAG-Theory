@@ -10,7 +10,7 @@ Start with the [research charter](docs/research/charter.md), [completion standar
 
    When revising a research question after an inadequate response, identify which assumption or conclusion the response showed to be faulty. Consider whether a different mathematical approach could settle the question without using the same objects or addressing the same example. If it could, limit the requirement to approaches that rely on the disputed assumption or conclusion.
 
-2. **Compare formal definitions through their consequences.** State which graphs each candidate prescribes and what those graphs preserve or collapse. Explain the mathematical grounds for any preference.
+2. **Ask for rival definitions and a comparison of their consequences.** When writing or revising a question about a concept, require the researcher to identify the plausible definitions, explain the range considered, and compare them on the same mathematical theories using requirements justified independently of the candidates. Ask which definitions the comparison rules out, which it shows to be equivalent for the project’s purpose, and what grounds it gives for preferring any that remain. If distinct candidates remain viable, require the question to ask what further result would distinguish them.
 3. **Use each example once.** State the claim or distinction before choosing an illustration. Retire the example after use. End a line of work when the remaining gain belongs to a particular case.
 4. **Judge each result against its brief and the standing objective.** Record what it establishes, the inputs it covers, and what remains open. Credit a result at the scope its argument supports. Preserve the terms of an issued brief while someone is answering it.
 

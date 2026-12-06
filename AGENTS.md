@@ -9,6 +9,9 @@ Start with the [research charter](docs/research/charter.md), [completion standar
 2. **Compare formal definitions through their consequences.** State which graphs each candidate prescribes and what those graphs preserve or collapse. Explain the mathematical grounds for any preference.
 3. **Use each example once.** State the claim or distinction before choosing an illustration. Retire the example after use. End a line of work when the remaining gain belongs to a particular case.
 4. **Judge each result against its brief and the standing objective.** Record what it establishes, the inputs it covers, and what remains open. Credit a result at the scope its argument supports. Preserve the terms of an issued brief while someone is answering it.
+
+   Before issuing a research question, point to the part of the construction or proof that needs its answer. Show how an answer meeting the stated requirements would let that work advance. When reviewing the response, carry out that same step using what the response actually proves. If the step requires a further assumption, identify it and state what remains open.
+
 5. **Keep one current account of each result.** Organize settled results by mathematical topic. Keep each definition, construction, and theorem in one place, and link to it from the questions it answers. When a result is corrected, update that account and the documents that rely on it.
 6. **Make recurring procedures earn their place.** Add a recurring check or required record only when it addresses a problem that has occurred and a direct fix would be inadequate. State what would justify keeping the procedure and when to remove it.
 7. **Check the research agenda for gaps.** If every open question were answered, would those answers together give us what we need to construct the DAG and prove it optimal? If something would still be missing, state the missing result and formulate the question that would establish it.

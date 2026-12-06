@@ -1,6 +1,6 @@
 # B3. Do the node data and edges together preserve the required information?
 
-A mastery DAG represents one or more mathematical theories. Fix a class of inputs $T$, a skill definition giving exactly one vertex per skill, and a prerequisite definition giving the edges. Specify a family of required observations independently of the encoding. Each observation $q$ assigns an answer $q(T)$ in an agreed language. A graph encoding $G(T)$ includes every label and input-specific dictionary available when interpreting the graph. Declare any common background available for every input.
+A mastery DAG represents one or more mathematical theories. Fix a class of inputs $T$, a skill definition giving exactly one vertex per skill, and a prerequisite definition giving the edges. Use the distinctions justified in A2 for the heuristics derived in B1 and the work their prerequisites cover in B2. Express those distinctions as observations independently of the encoding. State which conclusions remain conditional on those earlier results. Each observation $q$ assigns an answer $q(T)$ in an agreed language. A graph encoding $G(T)$ includes every label and input-specific dictionary available when interpreting the graph. Declare any common background available for every input.
 
 For a common query address $q$, a decoder satisfying $d_q(G(T))=q(T)$ on every applicable input exists exactly when inputs with equal encodings have equal answers to $q$. Assigning the common answer defines the decoder on attainable encodings. Effective decoding also requires an algorithm.
 

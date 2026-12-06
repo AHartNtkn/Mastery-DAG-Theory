@@ -2,7 +2,9 @@
 
 A mastery DAG has one vertex per skill. Take a proposed formal definition that derives the skill set $V$ from one or more theories and fixes when two skills are equal. The prerequisite definition must determine the directed edges on exactly those vertices. Orient edges from prerequisite to dependent skill. State which mathematical observations must be recoverable from the graph and which conclusions depend on that choice.
 
-Compare two candidates for the strict prerequisite order.
+For a candidate heuristic, characterize the work an application requires and which parts become easy through mastery of earlier heuristics. Derive from the theory a way to compare what remains under alternative prerequisite sets. Explain how it handles different ways to carry out the same task and which earlier skills genuinely contribute. This comparison gives C1 a basis for judging prerequisite coverage.
+
+Compare two candidates for the strict prerequisite order. For each surviving candidate, establish how its necessary conditions account for the work made easy, or identify a loss that matters to this purpose.
 
 - For each $b$ let $R_b$ be a nonempty family of admissible realizations of $b$. Each realization specifies the set of other whole skills it uses. Put $a$ below $b$ when every member of $R_b$ uses $a$. For transitivity, suppose every realization of $c$ uses $b$ and every realization of $b$ uses $a$. What ensures that every realization of $c$ records the nested use of $a$? Derive the needed closure property and prove acyclicity, or identify the missing hypotheses. An empty realization family is a feasibility failure.
 - Derive a family $F$ of subsets of $V$ from the source, each describing a jointly realizable combination of skills. Put $a$ weakly below $b$ when every member of $F$ containing $b$ contains $a$. This implication relation is a preorder. Distinct skills with identical membership in $F$ imply one another. Quotienting them would identify two vertices that the proposed skill definition distinguishes. Determine whether the source justifies revising skill equality and which required observations that revision preserves.

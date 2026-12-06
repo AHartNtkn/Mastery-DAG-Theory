@@ -17,4 +17,4 @@ Start with the [research charter](docs/research/charter.md), [completion standar
 
 Keep one self-contained Markdown brief per open question in `docs/research/open/`. Index the briefs in `docs/research/questions.md` and collect responses in `docs/research/responses/`. Add substantial arguments under `docs/research/results/` when there is a result to record. Use Git for superseded versions.
 
-Keep GitHub's `main` branch current. Verify, commit, and push repository updates to `main` as work is completed. Mark draft material as such and honor approvals the project lead explicitly reserves.
+Keep GitHub's `main` branch current. Verify, commit, and push repository updates to `main` as work is completed. Mark draft material as such. Throughout this repository, make and verify needed changes within the work you own without asking the project lead for approval. This includes edits to research questions, the agenda, and repository instructions.

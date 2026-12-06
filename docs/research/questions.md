@@ -6,8 +6,8 @@ Each link below opens a self-contained question. Candidate definitions in the br
 
 ## Which distinctions must survive compression?
 
-- [A1. Source presentations and their equivalence](open/A1-source-equivalence.md)
-- [A2. Derivation and justification of required distinctions](open/A2-required-distinctions.md)
+- [A1. Changes of presentation and their effect on skills](open/A1-source-equivalence.md)
+- [A2. Distinctions needed to represent heuristics and their prerequisites](open/A2-required-distinctions.md)
 
 ## What definitions generate a faithful DAG?
 
@@ -35,8 +35,8 @@ The [second A1–A2 response](responses/A1-A2-revised-resolution.md) meets the r
 
 One consequence transfers directly. On these rule tables, take each declared edge as a rule type and admit every nonempty inference path as a derivation. A one-edge derivation separates its edge from every other type. B1’s occurrence partition therefore has one vertex per declared edge, and adding a fresh derived edge increases the count by one. This rules out that construction under derived-rule invariance and skill-preserving graph equality. The result depends on the vocabulary and admitted derivations. It does not decide that derived-rule invariance is required.
 
-The revised briefs allowed the researcher to supply both the proposed use and the skill construction on which to test it. The existing review rule asked whether an answer decides the next question, but the previous revision accepted a decision about any candidate. That explains how the submission could meet the briefs and leave their intended application unsettled. For these briefs, applying the approved rule means taking the weakest acceptable answer and trying it on B1’s actual objects, with only the premises that answer establishes. The current A1 and A2 briefs ask which source changes and which uses of a skill reference the representation must support, with consequences stated for B1. A design premise still free after that analysis belongs to the project lead for adoption or to an explicitly parameterized scope. Another pair of examples with opposite verdicts cannot choose it.
+A1 can investigate changes of presentation directly. Develop A2, B1, and B2 together. B1 must characterize a heuristic whose application can become automatic, B2 must say what work prior mastery makes easy, and A2 must justify which distinctions matter to those accounts. Use each provisional definition to test the others. Every theory-specific distinction must come from the theories themselves. When the theory requires a choice, establish its admissible alternatives and what depends on them.
 
-Then pursue B1 and B2 together, checking B3 as soon as each pair of definitions can be assembled. Use B4 to test whether the promised scope extends from single theories to collections. C1 can compare costs once B3 supplies a common feasible class. C2 and Q1 require that comparison and a construction covering the full promised scope. A failed recovery or an unjustified preference reopens the earliest question on which it depends.
+Check B3 as soon as a proposed set of skills and prerequisites can be assembled. Use B4 to test whether the promised scope extends from single theories to collections. C1 can compare costs once B3 supplies a common feasible class. C2 and Q1 require that comparison and a construction covering the full promised scope. A failed recovery or an unjustified preference reopens the earliest question on which it depends.
 
 The [B1 coverage response](responses/B1-skill-coverage.md) tests both candidate skill definitions against Math Academy’s published topics. It identifies choices about source data, candidate generation, and observation that must be resolved before either definition supplies the vertices.

@@ -2,7 +2,7 @@
 
 Given one or more mathematically specified theories, derive their skills and prerequisites, construct the graph they determine, and prove it is an optimal compression. The [charter](charter.md) defines the objective and the [completion standard](completion.md) states the proof obligations.
 
-Each modeled concept needs an explicit mathematical definition before a question can use it to draw a conclusion. Several candidate definitions may remain in play. State which candidate each conclusion uses. If concepts must be defined together, give the joint definition before testing its consequences. Split, combine, or reorder questions as those dependencies become clearer. Place answers in [research responses](responses/).
+Each modeled concept needs an explicit mathematical definition before a question can use it to draw a conclusion. Several candidate definitions may remain in play. State which candidate each conclusion uses. If concepts must be defined together, give the joint definition before testing its consequences. Split, combine, or reorder questions as those dependencies become clearer. Use full GitHub URLs for files referenced in an open question so it can be read without a checkout. Place answers in [research responses](responses/).
 
 ## Which mathematical objects are being modeled?
 

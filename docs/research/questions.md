@@ -2,17 +2,18 @@
 
 Given one or more mathematically specified theories, derive their skills and prerequisites, construct the graph they determine, and prove it is an optimal compression. The [charter](charter.md) defines the objective and the [completion standard](completion.md) states the proof obligations.
 
-Each link below opens a self-contained question. Candidate definitions in the briefs are open to revision. Place answers in [research responses](responses/).
+Each modeled concept needs an explicit mathematical definition before a question can use it to draw a conclusion. Several candidate definitions may remain in play. State which candidate each conclusion uses. If concepts must be defined together, give the joint definition before testing its consequences. Place answers in [research responses](responses/).
 
-## Which distinctions must survive compression?
+## What are the moves, skills, and prerequisites?
 
-- [A1. Mathematical grounds for candidate moves](open/A1-source-equivalence.md)
-- [A2. Distinctions needed to represent heuristics and their prerequisites](open/A2-required-distinctions.md)
+- [A1. Candidate moves and their uses](open/A1-source-equivalence.md)
+- [B1. Candidate definitions of skill, automaticity, and skill equality](open/B1-skills.md)
+- [B1b. Candidate definitions of prerequisite](open/B1b-prerequisite-definitions.md)
 
-## What definitions generate a faithful DAG?
+## What must be preserved, and which structures preserve it?
 
-- [B1. Skills and their equality](open/B1-skills.md)
-- [B2. Prerequisites and the edge relation](open/B2-prerequisites.md)
+- [A2. Distinctions in the work the defined skills and prerequisites make routine](open/A2-required-distinctions.md)
+- [B2. Attainable states of mastery and the competency frontier](open/B2-prerequisites.md)
 - [B3. Recovery from the assembled graph](open/B3-graph-recovery.md)
 - [B4. Joint representation of multiple theories](open/B4-combining-theories.md)
 
@@ -33,7 +34,7 @@ The [second A1–A2 response](responses/A1-A2-revised-resolution.md) meets the r
 
 **The handoff to B1 remains conditional.** The response groups atoms by their predecessor and successor sets, assigns a block a conjunctive completion goal, and orders blocks by necessary logical conditions. B1 compares rule types by their occurrences and operations by substitution. Neither the charter nor the response identifies mastering an operation with possessing an atomic premise. Consequently the vertex-only premise obstruction does not yet exclude merging operations. The permission to recover the whole source from labels likewise gives no reason to prefer a skill partition. Choosing a compression cost belongs to C1.
 
-The [review of the third A1–A2 response](responses/A1-A2-heuristic-review.md) records a factorization result for a given structure of methods and distinctions that determine method applicability. A1 remains open on how to derive the relevant moves from the theories themselves. For A2, the residual-work countermodels prove that four proposed conditions leave composition costs undecided. The remaining question concerns the grounds in the theory for a distinction in the work a heuristic requires. Develop A2, B1, and B2 together. B1 must characterize a heuristic whose application can become automatic, B2 must say what work prior mastery makes easy, and A2 must justify which distinctions matter to those accounts. Use each provisional definition to test the others. Every theory-specific distinction must come from the theories themselves. When the theory requires a choice, establish its admissible alternatives and what depends on them.
+The [review of the third A1–A2 response](responses/A1-A2-heuristic-review.md) records a factorization result for a given structure of methods and distinctions that determine method applicability. A1 remains open on how to derive the relevant moves from the theories themselves. For A2, the residual-work countermodels prove that four proposed conditions leave composition costs undecided. The remaining question concerns the grounds in the theory for a distinction in the work a heuristic requires. First formulate the candidates in A1, B1, and B1b. Use the B1 definitions to test A1’s coverage and the B1 and B1b definitions to compare distinctions in A2. B2 then defines candidate mastery structures and tests their consequences. Apply A2’s preservation criterion to each structure once it is defined. Every theory-specific distinction must come from the theories themselves. When the theory requires a choice, establish its admissible alternatives and what depends on them.
 
 Check B3 as soon as a proposed set of skills and prerequisites can be assembled. Use B4 to test whether the promised scope extends from single theories to collections. C1 can compare costs once B3 supplies a common feasible class. C2 and Q1 require that comparison and a construction covering the full promised scope. A failed recovery or an unjustified preference reopens the earliest question on which it depends.
 

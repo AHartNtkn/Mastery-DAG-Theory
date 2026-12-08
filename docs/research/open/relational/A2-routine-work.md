@@ -1,0 +1,13 @@
+# A2. What can mastery make routine when reasoning with relations?
+
+Give mathematical criteria that take a candidate method, its starting information, and a proposed model of computation and determine what mastering the method could make easy. Compare what is already routine at that start, what mastery would add, and what would still require a choice. The result should let a researcher assess a new method derived from a relational theory.
+
+The source is a finite list of universal axioms on finitely many relations, with equality and no constants. In any nonempty model a person has finitely many values, at least one, knows stated positive facts about them, and can inspect the relations and equality on them. A1 derives ways to reuse supplied values directly and ways to choose a value after a sequence of tests. For a fixed request, A1 can minimize the worst-case number of tests on those values. Two methods with that minimum can require different choices about what to inspect or how to use the reply.
+
+Derive the mathematical uses from the theory. Specify what is already routine at the start, how that assumption is justified, and which conclusions depend on it. Give mathematical grounds for the comparison domain and separate the justification for using a model of human effort from what the relational axioms establish. Compare plausible models on the same warranted use with the same values, prior abilities, and information in memory or on paper. For each model specify its basic computations and ways of composing them.
+
+Derive what must be recognized, recalled, held in working memory, or coordinated in an application. Justify which part can become effortless. Specify which changes of theory presentation preserve the work of an application. If a defined relation becomes available as a single test, account for what it takes to decide it using the original relations. Test when mastery transfers to a different binding of the same relational pattern and when coordinating familiar steps itself requires a further ability.
+
+On the justified domain, determine where the accounts agree and whether a difference changes an actual application. Use those consequences to rule out, prefer, or identify equivalent accounts. For surviving disagreements, state what additional premise would distinguish them. A3 needs these conclusions separately for each viable model.
+
+[General A2 and its requirements](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/main/docs/research/open/A2-routine-work.md) · [Research charter](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/main/docs/research/charter.md) · [Relational A1 results](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/main/docs/research/open/relational/A1-source-equivalence.md)

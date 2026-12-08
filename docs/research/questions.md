@@ -6,25 +6,25 @@ Each modeled concept needs an explicit mathematical definition before a question
 
 ## Which mathematical objects are being modeled?
 
-- [A1. Mathematical grounds for identifying candidate heuristics](open/A1-source-equivalence.md)
-- [A2. Routine work, composition, and transfer](open/A2-routine-work.md)
-- [A3. Skills and skill equality](open/A3-skills.md)
-- [A4. The prerequisite relation](open/A4-prerequisites.md)
+- [A1. Mathematical grounds for identifying candidate heuristics](open/A1-source-equivalence.md) · [Relational A1 results](./open/relational/A1-source-equivalence.md)
+- [A2. Routine work, composition, and transfer](open/A2-routine-work.md) · [Relational A2 · start here](./open/relational/A2-routine-work.md)
+- [A3. Skills and skill equality](open/A3-skills.md) · [Relational A3](./open/relational/A3-skills.md)
+- [A4. The prerequisite relation](open/A4-prerequisites.md) · [Relational A4](./open/relational/A4-prerequisites.md)
 
 ## How can mastery be represented?
 
-- [B1. Mastery structures, attainable states, and the competency frontier](open/B1-mastery-structures.md)
-- [B2. What must be preserved and which representations preserve it](open/B2-faithful-representation.md)
-- [B3. Joint representation of multiple theories](open/B3-combining-theories.md)
+- [B1. Mastery structures, attainable states, and the competency frontier](open/B1-mastery-structures.md) · [Relational B1](./open/relational/B1-mastery-structures.md)
+- [B2. What must be preserved and which representations preserve it](open/B2-faithful-representation.md) · [Relational B2](./open/relational/B2-faithful-representation.md)
+- [B3. Joint representation of multiple theories](open/B3-combining-theories.md) · [Relational B3](./open/relational/B3-combining-theories.md)
 
 ## Which faithful graph is optimal, and how can it be constructed?
 
-- [C1. Comparison of formal optimality criteria](open/C1-optimality.md)
-- [C2. Existence and construction of an optimum](open/C2-construction.md)
+- [C1. Comparison of formal optimality criteria](open/C1-optimality.md) · [Relational C1](./open/relational/C1-optimality.md)
+- [C2. Existence and construction of an optimum](open/C2-construction.md) · [Relational C2](./open/relational/C2-construction.md)
 
 ## Do the results solve the general problem?
 
-- [Q1. Construction and proof on the claimed input class](open/Q1-general-construction.md)
+- [Q1. Construction and proof on the claimed input class](open/Q1-general-construction.md) · [Relational Q1](./open/relational/Q1-general-construction.md)
 
 ## Order of work
 

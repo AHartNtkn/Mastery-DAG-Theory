@@ -32,7 +32,6 @@
 
 ## What counts as done for M2
 
-- Clean, unambiguous formal definitions of skill, skill equality, prerequisite, and admissible finite mastery DAGs over any M1 specification $\mathcal{S}$.
-- Proof of basic structural properties (frontier monotonicity, finite reachability, order-ideal equivalence, and preservation of target-task coverage).
-- A Python validator that takes an M1 specification $\mathcal{S}$ and any candidate finite DAG $G = (V, E)$ and automatically checks admissibility (acyclicity, foundations, step-wise learnability $E_\theta(s \mid \mathrm{pred}(s)) \le \tau$, and target coverage).
-- Clear handoff to [M3](M3-optimality-and-construction.md): M3 receives a well-defined feasible set $\mathcal{F}(\mathcal{S}, \theta, \tau)$ of finite mastery DAGs to optimize over.
+- A concise mathematical specification in `docs/research/responses/M2-skills-prerequisites-and-dag.md` giving unambiguous definitions of skill, skill equality, prerequisite, and admissible finite mastery DAGs over any M1 specification $\mathcal{S}$, together with proofs of frontier monotonicity, finite reachability, order-ideal equivalence, and preservation of target-task coverage.
+- A Python validator added to `src/mastery_dag/` (tested by `scripts/verify_m2.py`) that takes an M1 specification $\mathcal{S}$ and any candidate finite DAG $G = (V, E)$ and automatically checks admissibility (acyclicity, foundations, step-wise learnability $E_\theta(s \mid \mathrm{pred}(s)) \le \tau$, and target coverage).
+- Clear handoff to [M3](M3-optimality-and-construction.md): M3 receives a well-defined feasible set $\mathcal{F}(\mathcal{S}, \theta, \tau)$ of finite mastery DAGs and an executable admissibility checker.

@@ -9,14 +9,14 @@ This note summarizes the settled structural results connecting skill sets, prere
   - For an exact answer, a decoder $d_q$ satisfying $d_q(G(T)) = q(T)$ across all applicable inputs exists **if and only if** any two applicable inputs (with corresponding query addresses) that receive equal encodings have equal answers to $q$.
   - For a permissible-move obligation (where any answer in an admissible set $A_q(T)$ is acceptable), a single decoder exists iff every equivalence class of indistinguishable encodings has a nonempty intersection of admissible answer sets.
 - **Scope note:** This characterizes *information-theoretic* recoverability; effective (computable / low-effort) recovery additionally requires an algorithm for $d_q$.
-- **Sources:** [A1-A2-resolution.md](../responses/A1-A2-resolution.md) (§7), [A1-A2-revised-resolution.md](../responses/A1-A2-revised-resolution.md) (§§6–7).
+- **Sources:** [A1-A2-resolution.md](../responses/archive/A1-A2-resolution.md) (§7), [A1-A2-revised-resolution.md](../responses/archive/A1-A2-revised-resolution.md) (§§6–7).
 
 ## 2. Transitivity of compulsory-use prerequisites under nested realizations
 
 - **Setting:** For each skill $b$, let $R_b$ be a nonempty family of admissible realizations of $b$, where each realization records the set of other skills it invokes. Define $a \prec b$ when $a$ occurs in every member of $R_b$.
 - **Result:** If realizations are **nested**—whenever a realization of $b$ invokes $c$, its set of invoked skills contains the skills of some realization of $c$—then the compulsory-use relation $\prec$ is transitive.
 - **Scope note:** Compulsory *execution* of a step inside a realization does not by itself prove that separate prior *mastery* of that step is required (a learner might execute it deliberately). Connecting compulsory use to prerequisite mastery requires the effort/readiness criterion.
-- **Sources:** [A1-A2-heuristic-resolution.md](../responses/A1-A2-heuristic-resolution.md) (§6, Proposition 7), [A1-A2-residual-work-review.md](../responses/A1-A2-residual-work-review.md).
+- **Sources:** [A1-A2-heuristic-resolution.md](../responses/archive/A1-A2-heuristic-resolution.md) (§6, Proposition 7), [A1-A2-residual-work-review.md](../responses/archive/A1-A2-residual-work-review.md).
 
 ## 3. Equivalence between finite prerequisite DAGs and attainable mastery-state lattices
 

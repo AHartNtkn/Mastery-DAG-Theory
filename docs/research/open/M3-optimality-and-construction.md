@@ -33,6 +33,6 @@
 
 ## What counts as done for M3
 
-- A complete proof of the end-to-end optimality and construction theorem on the M1 class.
-- A clean, reproducible Python prototype that builds the optimal DAG from the formal Grade 4 arithmetic specification and passes the M2 validator.
-- A short diagnostic report comparing the generated Grade 4 DAG with real curriculum structure and recording any modeling lessons for [M4](M4-extensions-and-generalization.md).
+- A complete proof of the end-to-end optimality and construction theorem on the M1 class in `docs/research/responses/M3-optimality-and-construction.md` (with settled theorems ready to promote into `docs/research/results/`).
+- A clean, reproducible Python constructor in `src/mastery_dag/` (run via `scripts/build_grade4_dag.py`) that builds the optimal DAG from the formal Grade 4 arithmetic specification (and the non-Grade-4 test instance from M1) and passes the M2 validator.
+- A short diagnostic comparison against a realistic hand-crafted reference (e.g., Math Academy's Grade 4 progression) recording where the formal construction agrees and any modeling lessons for [M4](M4-extensions-and-generalization.md).

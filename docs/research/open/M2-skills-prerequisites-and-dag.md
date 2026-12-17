@@ -1,6 +1,6 @@
 # M2. Skills, prerequisites, and faithful mastery DAGs
 
-**Milestone goal:** Using the specification $\mathcal{S}$, candidate heuristic family $\mathcal{H}(\mathcal{S})$, and residual-effort model $E_\theta(m \mid M)$ from [M1](M1-specification-and-effort-model.md), define **skills**, **skill equality**, **prerequisites**, and **admissible (faithful) mastery DAGs** so that [M3](M3-optimality-and-construction.md) can optimize over them and construct a DAG.
+**Milestone goal:** Using the general specification class $\mathcal{S}$, candidate heuristic family $\mathcal{H}(\mathcal{S})$, and residual-effort model $E_\theta(m \mid M)$ from [M1](M1-specification-and-effort-model.md), formulate the general definitions of **skills**, **skill equality**, **prerequisites**, and **admissible (faithful) mastery DAGs** for the whole class so that [M3](M3-optimality-and-construction.md) can prove an optimality and construction theorem. Concrete instances (such as the Grade 4 arithmetic probe) are used *only* to expose ambiguities and test the general definitions, never as an end in themselves.
 
 **Settled results to build on:** Use the exact preservation test, nested-realization transitivity, finite poset/frontier duality ([preservation-and-prerequisites.md](../results/preservation-and-prerequisites.md)), and the compulsory-DAG boundary for disjunctive routes ([modeling-boundaries.md](../results/modeling-boundaries.md)).
 

@@ -1,6 +1,6 @@
 # M4. Combining theories and generalizing beyond the first slice
 
-**Milestone goal:** *Deferred until [M1](M1-specification-and-effort-model.md)–[M3](M3-optimality-and-construction.md) produce a working, provably optimal DAG on the Grade 4 arithmetic vertical slice.* Once that end-to-end construction exists and has been validated, extend it in two directions: **combining multiple theories** and **broadening the mathematical scope**.
+**Milestone goal:** *Deferred until [M1](M1-specification-and-effort-model.md)–[M3](M3-optimality-and-construction.md) establish a provably optimal general construction on the representational-rewrite class (validated against concrete probes).* Once that first general theorem is in hand, extend the theory in two directions: **combining multiple theories** and **broadening the mathematical scope** toward the project's general completion standard.
 
 ## What M4 will address (after M3 completes)
 

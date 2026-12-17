@@ -25,7 +25,7 @@ This note collects the positive mathematical constructions already proved and ve
   - Enumerating equality partitions and relation tables on the $n$ positions that satisfy the axioms and starting facts produces all possible induced substructures (exact by universality).
   - For any quantifier-free request on the supplied values, a finite dynamic-programming recurrence constructs a decision tree minimizing the worst-case number of relation/equality reads (or proves no solution exists using only the supplied values).
   - When subsequent uses may draw implications from test outcomes at no extra read cost, tree $A$ can replace tree $B$ for all continuations iff every leaf partition of $A$ refines a leaf partition of $B$.
-- **Sources:** [relational/A1-source-equivalence.md](../open/relational/A1-source-equivalence.md), [pending/A1-analysis.md](../responses/pending/A1-analysis.md) (lines 19–58).
+- **Sources:** [relational/A1-source-equivalence.md (commit `0b69b03`)](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/0b69b03/docs/research/open/relational/A1-source-equivalence.md), [pending/A1-analysis.md](../responses/pending/A1-analysis.md) (lines 19–58).
 
 ## 4. Minimum generator set of a finite capability closure
 

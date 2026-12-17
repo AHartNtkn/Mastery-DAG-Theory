@@ -12,6 +12,6 @@ The project must justify its definition of optimality. To do that, we first need
 
 We are looking for a general way to construct a mastery DAG. Each result must state, in mathematical terms, which inputs it applies to and why those conditions matter. A construction tailored to a particular theory does not answer the general question. We will choose research questions by what their answers would establish about the general construction.
 
-Examples illustrate general claims and distinctions. State the claim or distinction before choosing the example, then retire the example permanently after that use. Renaming it or making a minor variation counts as reusing it. The project has no running example or benchmark theory.
+Concrete reference domains—such as elementary arithmetic with realistic hand-crafted curricula available for qualitative comparison—may be used to test definitions, run prototypes, and uncover modeling issues. A reference domain validates and stress-tests the theory; it does not substitute for a general construction or proof over the stated mathematical class.
 
 The project is complete when it defines the representation, justifies a formal criterion of optimality, and gives a method that provably constructs an optimal DAG from the specified inputs. The guarantee must state which inputs it covers and establish any limits on that scope. Results about skills, prerequisites, or optimality settle parts of the problem. Completion requires showing that those parts work together to produce the graph.

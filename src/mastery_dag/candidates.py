@@ -54,6 +54,7 @@ class Candidate:
 class CandidateSpace:
     by_interface: Mapping[Contract, tuple[Candidate, ...]]
     ranks: Mapping[Contract, int]
+    specification: Specification
 
     @property
     def candidates(self) -> tuple[Candidate, ...]:
@@ -63,7 +64,7 @@ class CandidateSpace:
         return CandidateSpace(MappingProxyType({
             op: tuple(h for h in choices if h in available)
             for op, choices in self.by_interface.items()
-        }), self.ranks)
+        }), self.ranks, self.specification)
 
 
 def _constant(value: object) -> object:
@@ -208,4 +209,4 @@ def enumerate_candidates(specification: Specification) -> CandidateSpace:
                 contract, production, ranks[contract], identity, workspaces[contract], contract in history_interfaces,
             ))
         grammar[contract] = tuple(unique.values())
-    return CandidateSpace(MappingProxyType(grammar), MappingProxyType(ranks))
+    return CandidateSpace(MappingProxyType(grammar), MappingProxyType(ranks), specification)

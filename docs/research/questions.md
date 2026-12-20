@@ -16,6 +16,14 @@ Rather than resolving maximalist foundational questions in isolation, current wo
 - [M4. Combining theories and generalizing beyond the first slice](open/M4-extensions-and-generalization.md) — **Complete** ([M4a](responses/M4a-progressive-difficulty.md), [M4b](responses/M4b-diagrammatic-and-cross-representation-preparation.md), [M4c](responses/M4c-combining-interacting-theories.md))
 - M5. Unified Mastery DAG Theorem — **Complete** ([response](responses/M5-unified-mastery-dag-theorem.md))
 
+## Stress-tests and approximability (S1–S3)
+
+With the unified construction proved on the finite effective input class, current work shifts to three strictly gated stress-tests: [S1](open/S1-scale-and-realism-grade4.md) tests curriculum-scale realism against the full Grade 4 math domain, [S2](open/S2-adversarial-domain-boundaries.md) probes radically different and potentially incompatible subjects (such as Euclidean geometry and ZX-calculus), and [S3](open/S3-approximability-and-realistic-tractability.md) investigates approximability and realistic-instance tractability. Each gate must pass—or have its uncovered structural flaws resolved—before moving to the next.
+
+- [S1. Scale and realism stress-test: Full Grade 4 mathematics](open/S1-scale-and-realism-grade4.md) — **Active gate**
+- [S2. Adversarial domain boundaries: Non-arithmetic and incompatible subjects](open/S2-adversarial-domain-boundaries.md) — *(deferred until S1 passes)*
+- [S3. Approximability and realistic-instance tractability](open/S3-approximability-and-realistic-tractability.md) — *(deferred until S1–S2 pass)*
+
 ## Settled results and prior work
 
 Reusable theorems and established modeling boundaries from the completed M1–M5 work and earlier A1–A2, B1, and relational investigations are consolidated in `docs/research/results/`:

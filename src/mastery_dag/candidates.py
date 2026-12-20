@@ -136,6 +136,8 @@ def _body_key(production: Production) -> Identity:
                 return Address, declaration, key(index, scope)
             case Expr() | Statement():
                 return type(node), tuple(key(getattr(node, f.name), scope) for f in fields(node))
+            case tuple():
+                return tuple(key(item, scope) for item in node)
             case _:
                 return node
 
@@ -151,9 +153,18 @@ def enumerate_candidates(specification: Specification) -> CandidateSpace:
     for operation in specification.presentation.operations:
         if operation.contract in bodies or not operation.productions:
             raise SpecificationError(f"Expected one nonempty grammar for {operation.contract.name}")
-        trees = ((body, tuple(_nodes(body.body))) for body in operation.productions)
+        limits = operation.production_bounds
+        if limits is None:
+            limits = (None,) * len(operation.productions)
+        if len(limits) != len(operation.productions) or any(
+            limit is not None and (type(limit) is not int or limit < 1) for limit in limits
+        ):
+            raise SpecificationError(f"Invalid production bounds for {operation.contract.name}")
+        trees = ((body, tuple(_nodes(body.body)), limit)
+                 for body, limit in zip(operation.productions, limits))
         bodies[operation.contract] = tuple(
-            (body, nodes) for body, nodes in trees if bound is None or len(nodes) <= bound
+            (body, nodes) for body, nodes, limit in trees
+            if (bound is None or len(nodes) <= bound) and (limit is None or len(nodes) <= limit)
         )
 
     ranks: dict[Contract, int] = {}

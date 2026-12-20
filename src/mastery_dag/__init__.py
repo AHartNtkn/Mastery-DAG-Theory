@@ -35,3 +35,7 @@ from .cross_rep import (
     check_fibre_soundness, construct_optimal_prepared_dag, prepared_learning_space, subset_dp,
     validate_prepared_dag, verify_prepared_infeasibility_certificate,
 )
+from .combine import (
+    BridgeData, CombinedSpecification, PriceMismatch, SeparabilityReport, TheoryComponent,
+    check_separability, combine_specifications, glue_disjoint_results, is_pareto_efficient_design,
+)

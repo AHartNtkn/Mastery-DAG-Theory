@@ -440,8 +440,11 @@ class Production:
 
 @dataclass(frozen=True)
 class Operation:
+    """An interface grammar with optional per-tree limits inherited from amalgamation."""
+
     contract: Contract
     productions: tuple[Production, ...]
+    production_bounds: tuple[int | None, ...] | None = None
 
 
 @dataclass(frozen=True)

@@ -1,230 +1,280 @@
-"""Sparse CP-SAT optimization of the primary M5 objective."""
+"""Exact CP-SAT optimization of supported, culminating mastery DAGs."""
 
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import dataclass
 from fractions import Fraction
-from math import ceil, gcd, inf, isfinite, lcm, nextafter
+from math import gcd, isfinite, lcm
 from time import perf_counter
-from typing import TYPE_CHECKING
 
-from ._mip_traces import TracePrices, supports_trace_pricing
-from .cross_rep import _help_chain, _objective
+from ._mip_traces import TracePrices, checked_units
 from .dag import Budgets
-from .optimize import ObjectiveWeights, _indices, _subsets, _weighted_mean
-from .progressive import ScopedDAG
+from .optimize import CanonicalKey, ObjectiveWeights, _indices, _objective, _subsets, _weighted_mean
+from .progressive import ScopedDAG, _culmination_ids
 from .unified import UnifiedEffort, UnifiedValidationReport, validate_unified_dag
 
-if TYPE_CHECKING:
-    from ortools.sat.python import cp_model
-
 _TABLE_WIDTH_LIMIT = 12
+_TRIPLE_LIMIT = 20_000
 
 
 @dataclass(frozen=True)
 class UnifiedMIPResult:
-    """A CP-SAT outcome with a bound in the original objective units.
-
-    The gap is (objective - bound) / max(1, abs(objective)). The bound and
-    gap are floats for reporting. The incumbent objective is exact.
-    """
-
     feasible: bool
     proven_optimal: bool
+    proven_full_key: bool
     status: str
     objective: Fraction | None
-    best_bound: float | None
-    optimality_gap: float | None
+    best_bound: Fraction | None
+    optimality_gap: Fraction | None
     dag: ScopedDAG | None
     report: UnifiedValidationReport | None
+    key: CanonicalKey | None
+    build_seconds: float
+    search_seconds: float
+    validation_seconds: float
     solve_seconds: float
+    deterministic_time: float
+    variable_count: int
+    constraint_count: int
+    missing_path_cuts: int
+    redundant_arc_cuts: int
+    spurious_ancestry_cuts: int
+    marginal_cuts: int
 
 
-def _forest(
-    model: cp_model.CpModel, selected: list[cp_model.IntVar], helpers: tuple[int, ...],
-) -> tuple[list[cp_model.IntVar], list[cp_model.IntVar], dict[tuple[int, int], cp_model.IntVar]]:
-    """Encode selected components with one rooted spanning tree in each."""
-    neighbors: list[set[int]] = [set() for _ in selected]
-    for s, support in enumerate(helpers):
-        for u in _indices(support):
-            neighbors[s].add(u)
-            neighbors[u].add(s)
-
-    roots = [model.NewBoolVar(f"root_{s}") for s in range(len(selected))]
-    labels = [model.NewIntVar(0, s, f"component_{s}") for s in range(len(selected))]
-    depths = [model.NewIntVar(0, len(selected) - 1, f"depth_{s}") for s in range(len(selected))]
-    same = {}
-    for s, adjacent in enumerate(neighbors):
-        parents = []
-        for u in sorted(adjacent):
-            pair = min(s, u), max(s, u)
-            if pair not in same:
-                together = same[pair] = model.NewBoolVar(f"same_{pair[0]}_{pair[1]}")
-                model.Add(labels[s] == labels[u]).OnlyEnforceIf(together)
-                model.Add(labels[s] != labels[u]).OnlyEnforceIf(together.Not())
-            parent = model.NewBoolVar(f"parent_{u}_{s}")
-            parents.append(parent)
-            model.AddImplication(parent, same[pair])
-            model.AddImplication(parent, selected[u])
-            model.Add(depths[s] == depths[u] + 1).OnlyEnforceIf(parent)
-        model.Add(roots[s] + sum(parents) == selected[s])
-        model.Add(labels[s] == s).OnlyEnforceIf(roots[s])
-        model.Add(labels[s] == s).OnlyEnforceIf(selected[s].Not())
-        model.Add(depths[s] == 0).OnlyEnforceIf(roots[s])
-        model.Add(depths[s] == 0).OnlyEnforceIf(selected[s].Not())
-    # Depth forces parent paths to terminate. Each label is the index of its
-    # unique root (the smallest member). An absent vertex labels only itself.
-    return roots, labels, same
+def _scaled_expression(terms):
+    """Use the coarsest exact integer unit for a nonnegative rational sum."""
+    terms = [(var, weight) for var, weight in terms if weight]
+    denominator = lcm(*(weight.denominator for _, weight in terms))
+    scaled = [int(weight * denominator) for _, weight in terms]
+    divisor = gcd(*scaled) or 1
+    coefficients = [value // divisor for value in scaled]
+    checked_units(sum(coef * var.Proto().domain[-1] for (var, _), coef in zip(terms, coefficients)))
+    return (sum(coef * var for (var, _), coef in zip(terms, coefficients)),
+            Fraction(divisor, denominator))
 
 
-def _selected_blocks(traversal, chosen, helpers):
-    """Split a rank chain without losing any potential learning credit."""
-    membership = {s: s for s in chosen}
-
-    def root(s):
-        while membership[s] != s:
-            membership[s] = membership[membership[s]]
-            s = membership[s]
-        return s
-
-    for s in traversal:
-        if s in chosen:
-            for u in _indices(helpers[s]):
-                if u in chosen:
-                    membership[root(s)] = root(u)
-    blocks = {}
-    for s in traversal:
-        if s in chosen:
-            blocks.setdefault(root(s), []).append(s)
-    return blocks
+def _table(model, bits, rows, name):
+    if not rows:
+        model.AddBoolOr([])
+        return []
+    shift = min(price for _, price in rows)
+    denominator = lcm(*((price - shift).denominator for _, price in rows))
+    scaled = [int((price - shift) * denominator) for _, price in rows]
+    divisor = gcd(*scaled) or 1
+    domain = max(scaled) // divisor
+    if domain:
+        price = model.NewIntVar(0, checked_units(domain), name)
+        model.AddAllowedAssignments(
+            [*bits, price], [(*row, value // divisor) for (row, _), value in zip(rows, scaled)],
+        )
+        return [(price, Fraction(divisor, denominator))]
+    if bits:
+        model.AddAllowedAssignments(bits, [row for row, _ in rows])
+    return []
 
 
-def _blocks(model, selected, helpers):
-    """Allow any component partition, charging one cover per nonroot."""
-    roots = [model.NewBoolVar(f"root_{s}") for s in range(len(selected))]
-    labels = [model.NewIntVar(0, s, f"component_{s}") for s in range(len(selected))]
-    for s, (root, label) in enumerate(zip(roots, labels)):
-        model.Add(label == s).OnlyEnforceIf(root)
-        model.AddImplication(root, selected[s])
-        model.Add(label != s).OnlyEnforceIf([selected[s], root.Not()])
-        model.Add(label == s).OnlyEnforceIf(selected[s].Not())
-        model.AddElement(label, roots[:s + 1], selected[s])
-    same = {}
-    for s, support in enumerate(helpers):
-        for u in _indices(support):
-            pair = min(s, u), max(s, u)
-            together = same[pair] = model.NewBoolVar("")
-            model.Add(labels[s] == labels[u]).OnlyEnforceIf(together)
-            model.Add(labels[s] != labels[u]).OnlyEnforceIf(together.Not())
-    return roots, labels, same
+def _projected_prices(model, effort, budgets, weights, selected, covers, ancestry, support):
+    learning, tasks = [], []
+    task_offset = Fraction()
 
+    for s, mask in enumerate(support):
+        bits = tuple(_indices(mask))
+        ancestor_bits = [ancestry[u, s] for u in bits]
+        supported = [model.NewBoolVar(f"supported_{u}_{s}") for u in bits]
+        for u, eligible in zip(bits, supported):
+            model.Add(covers[u, s] <= eligible)
+        rows = [((0,) * (1 + 2 * len(bits)), Fraction())]
+        for active in _subsets(0, mask):
+            price = effort.learning(s, active)
+            if price > budgets.learn_budget:
+                continue
+            pattern = tuple(int(bool(active & (1 << u))) for u in bits)
+            eligible = tuple(int(bool(active & (1 << u)) and
+                                 effort.learning(s, active ^ (1 << u)) > price) for u in bits)
+            rows.append(((1, *pattern, *eligible), price))
+        learning.extend(_table(model, [selected[s], *ancestor_bits, *supported], rows, f"learn_{s}"))
 
-@dataclass
-class _PriceTable:
-    bits: list[cp_model.IntVar]
-    rows: list[tuple[tuple[int, ...], Fraction]]
-
-
-def _bits(mask: int, support: tuple[int, ...]) -> tuple[int, ...]:
-    return tuple((mask >> s) & 1 for s in support)
-
-
-def _price_tables(
-    model: cp_model.CpModel, effort: UnifiedEffort, budgets: Budgets, weights: ObjectiveWeights,
-    selected: list[cp_model.IntVar], same: dict[tuple[int, int], cp_model.IntVar],
-    order: list[cp_model.IntVar] | None,
-) -> list[_PriceTable]:
     bounds = budgets.bounds_for(effort.observed)
     alphas = weights.weights_for(effort.observed)
-    tables = []
     for q, (request, mask) in enumerate(zip(effort.requests, effort.supports)):
-        support = tuple(_indices(mask))
+        bits = tuple(_indices(mask))
         rows = [
-            (_bits(active, support), weights.w_D * _weighted_mean(mean, alphas[request]))
+            (tuple(int(bool(active & (1 << u))) for u in bits), _weighted_mean(mean, alphas[request]))
             for active in _subsets(0, mask)
             for worst, mean in (effort.task(q, active),)
             if worst <= bounds[request]
         ]
-        tables.append(_PriceTable([selected[s] for s in support], rows))
-
-    for s, mask in enumerate(effort.helpers):
-        support = tuple(_indices(mask))
-        prep = []
-        for u in support:
-            together = same[min(s, u), max(s, u)]
-            if order is None:
-                prep.append(together)
-            else:
-                before = model.NewBoolVar(f"helps_{u}_{s}")
-                model.AddImplication(before, together)
-                # Use the same (position, skill index) order as reconstruction,
-                # including ties in a time-limited incumbent.
-                position = order[u] + int(u > s)
-                model.Add(position <= order[s]).OnlyEnforceIf(before)
-                model.Add(position > order[s]).OnlyEnforceIf([together, before.Not()])
-                prep.append(before)
-        rows = [((0,) * (1 + len(support)), Fraction())]
-        rows.extend(
-            ((1, *_bits(active, support)), weights.w_L * price)
-            for active in _subsets(0, mask)
-            for price in (effort.learning(s, active),)
-            if price <= budgets.learn_budget
-        )
-        tables.append(_PriceTable([selected[s], *prep], rows))
-    return tables
+        task_offset += min((value for _, value in rows), default=Fraction())
+        tasks.extend(_table(model, [selected[u] for u in bits], rows, f"task_{q}"))
+    return learning, tasks, Fraction(), task_offset
 
 
-def _minimize(
-    model: cp_model.CpModel, tables: list[_PriceTable],
-    linear: list[tuple[cp_model.IntVar, Fraction]],
-) -> tuple[cp_model.LinearExpr | int, Fraction, Fraction]:
-    """Subtract table constants, then choose the coarsest exact integer unit."""
-    offset = Fraction()
-    shifts = []
-    denominator = lcm(*(weight.denominator for _, weight in linear))
-    for table in tables:
-        shift = min((price for _, price in table.rows), default=Fraction())
-        shifts.append(shift)
-        offset += shift
-        denominator = lcm(denominator, *((price - shift).denominator for _, price in table.rows))
-    coefficients = [int(weight * denominator) for _, weight in linear]
-    integers = [
-        [int((price - shift) * denominator) for _, price in table.rows]
-        for table, shift in zip(tables, shifts)
-    ]
-    divisor = gcd(*coefficients, *(value for row in integers for value in row)) or 1
-    unit = Fraction(divisor, denominator)
-    # Leave headroom for CP-SAT's signed 64-bit objective and domain arithmetic.
-    limit = (1 << 62) - 1
-    magnitude = sum(map(abs, coefficients)) + sum(max(row, default=0) for row in integers)
-    if magnitude // divisor > limit:
-        raise OverflowError("Exact M5 objective exceeds the CP-SAT integer range after scaling")
-
-    terms = [var * (coef // divisor) for (var, _), coef in zip(linear, coefficients) if coef]
-    for i, (table, values) in enumerate(zip(tables, integers)):
-        if not table.rows:
-            model.AddBoolOr([])
-        elif any(values):
-            cost = model.NewIntVar(0, max(values) // divisor, f"cost_{i}")
-            model.AddAllowedAssignments(
-                [*table.bits, cost],
-                [(*bits, value // divisor) for (bits, _), value in zip(table.rows, values)],
-            )
-            terms.append(cost)
-        elif table.bits:
-            model.AddAllowedAssignments(table.bits, [bits for bits, _ in table.rows])
-
-    objective = sum(terms)
-    model.Minimize(objective)
-    return objective, offset, unit
+def _exclude_marginal(model, cover, bits, pattern):
+    model.Add(cover <= sum(1 - bit if present else bit for bit, present in zip(bits, pattern)))
 
 
-def _bound_float(value: Fraction, *, lower: bool = False) -> float:
-    try:
-        result = float(value)
-    except OverflowError:
-        result = inf
-    return nextafter(result, -inf) if lower and result > value else result
+def _reachable(support):
+    """Bitset transitive closure, indexed by head."""
+    reach = list(support)
+    for u in range(len(support)):
+        for s, before in enumerate(reach):
+            if before & (1 << u):
+                reach[s] |= reach[u]
+    return tuple(before & ~(1 << s) for s, before in enumerate(reach))
+
+
+def _positions(model, covers, reach):
+    remaining = (1 << len(reach)) - 1
+    while remaining:
+        u = (remaining & -remaining).bit_length() - 1
+        group = (u, *(i for i in _indices(reach[u]) if reach[i] & (1 << u)))
+        remaining &= ~sum(1 << i for i in group)
+        k = len(group)
+        if k == 1:
+            continue
+        position = {i: model.NewIntVar(0, k - 1, f"position_{i}") for i in group}
+        for s in group:
+            for i in group:
+                if (i, s) in covers:
+                    model.Add(position[i] + 1 <= position[s] + k * (1 - covers[i, s]))
+
+
+def _closure_equations(model, covers, ancestry, support):
+    for (i, s), ancestor in ancestry.items():
+        paths = []
+        for u in _indices(support[s]):
+            if (i, u) not in ancestry:
+                continue
+            z = model.NewBoolVar("")
+            prefix, last = ancestry[i, u], covers[u, s]
+            model.Add(z <= prefix)
+            model.Add(z <= last)
+            model.Add(z >= prefix + last - 1)
+            paths.append(z)
+        longer = 0
+        if paths:
+            longer = model.NewBoolVar("")
+            for z in paths:
+                model.Add(longer >= z)
+            model.Add(longer <= sum(paths))
+        model.Add(ancestor == covers.get((i, s), 0) + longer)
+
+
+def _paths(outgoing, start, skip=None):
+    """Breadth-first predecessors pick shortest paths with ID ties."""
+    previous = {start: None}
+    queue = deque([start])
+    while queue:
+        u = queue.popleft()
+        for s in outgoing[u]:
+            if s not in previous and (u, s) != skip:
+                previous[s] = u
+                queue.append(s)
+    return previous
+
+
+def _path_edges(previous, s):
+    while previous[s] is not None:
+        u = previous[s]
+        yield u, s
+        s = u
+
+
+def _separate_closure(model, covers, ancestry, chosen_covers, chosen_ancestry, count):
+    outgoing = [[] for _ in range(count)]
+    for u, s in sorted(chosen_covers):
+        outgoing[u].append(s)
+    paths = [_paths(outgoing, i) for i in range(count)]
+    missing = redundant = spurious = 0
+    for pair, ancestor in ancestry.items():
+        i, s = pair
+        previous = paths[i]
+        if s not in previous:
+            if pair in chosen_ancestry:
+                model.Add(ancestor <= sum(c for (u, v), c in covers.items()
+                                          if u in previous and v not in previous))
+                spurious += 1
+        elif pair not in chosen_ancestry:
+            model.Add(ancestor >= 1 - sum(1 - covers[a] for a in _path_edges(previous, s)))
+            missing += 1
+        if pair in chosen_covers:
+            alternate = _paths(outgoing, i, skip=pair)
+            if s in alternate:
+                model.Add(covers[pair] <= sum(1 - covers[a] for a in _path_edges(alternate, s)))
+                redundant += 1
+    return missing, redundant, spurious
+
+
+def _separate_marginals(model, effort, covers, ancestry, chosen_covers, chosen_ancestry, support):
+    masks = [0] * len(support)
+    for u, s in chosen_ancestry:
+        masks[s] |= 1 << u
+    cuts = 0
+    for u, s in sorted(chosen_covers):
+        mask = masks[s] & support[s]
+        if effort.learning(s, mask ^ (1 << u)) <= effort.learning(s, mask):
+            indices = tuple(_indices(support[s]))
+            _exclude_marginal(model, covers[u, s], [ancestry[j, s] for j in indices],
+                              [bool(mask & (1 << j)) for j in indices])
+            cuts += 1
+    return cuts
+
+
+def _attainable(effort, budget, order, culmination):
+    """Upper bound on every feasible repertoire, even with cyclic offers."""
+    allowed = (1 << len(order)) - 1
+    while True:
+        reached = 0
+        while True:
+            previous = reached
+            for s in order:
+                bit = 1 << s
+                if allowed & bit and not reached & bit and effort.learning(s, reached) <= budget:
+                    reached |= bit
+            if previous == reached or not effort.preparation.records:
+                break
+        for a, f in culmination:
+            if not reached & (1 << f):
+                reached &= ~(1 << a)
+        if reached == allowed:
+            return reached
+        allowed = reached
+
+
+def _passing_step(effort, s, mask, budget, entries):
+    """Exact budget query, stopping as soon as one entry fails."""
+    price = effort._prepared_pricer(effort.candidates[s], effort.selected(mask))
+    return all(any(price(trace) <= budget for trace in replays) for replays in entries)
+
+
+def _tighten_steps(model, effort, budgets, selected, covers, ancestry, support, allowed):
+    t = budgets.learn_budget
+    for s in _indices(allowed):
+        if effort.learning(s, 0) <= t:
+            continue
+        model.Add(sum(covers[u, s] for u in _indices(support[s])) >= selected[s])
+        skill = effort.candidates[s]
+        replays = effort.observed.replays[skill.schema]
+        costs = effort.certification_costs(skill, effort.selected(support[s]))
+        entries = [replays[z] for z in sorted(costs, key=costs.__getitem__, reverse=True)]
+        for u in _indices(support[s]):
+            if not _passing_step(effort, s, support[s] ^ (1 << u), t, entries):
+                model.Add(ancestry[u, s] == selected[s])
+
+
+def _validated_key(effort, budgets, weights, dag):
+    report = validate_unified_dag(effort, dag, budgets)
+    if not report.admissible or dag.edges != report.covers:
+        raise ValueError("CP-SAT graph failed independent budget, H, F or Hasse validation")
+    alphas = weights.weights_for(effort.observed)
+    D = sum((_weighted_mean(sol.mean, alphas[q]) for q, sol in report.task_solutions.items()), Fraction())
+    ids = effort.dictionary.index
+    vertices = tuple(sorted(map(ids.__getitem__, dag.vertices)))
+    edges = tuple(sorted((ids[u], ids[s]) for u, s in dag.edges))
+    n, r, L = len(vertices), len(dag.transitive_closure), report.total_learn_effort
+    return (_objective(weights, n, r, L, D), n, r, L, D, len(edges), vertices, edges), report
 
 
 def solve_unified_mip(
@@ -234,191 +284,230 @@ def solve_unified_mip(
     *,
     time_limit_seconds: float | None = None,
     num_workers: int = 1,
+    random_seed: int = 0,
     deterministic_time_limit: float | None = None,
     initial_dag: ScopedDAG | None = None,
     allow_near_optimal: bool = True,
+    full_key: bool = False,
+    closure: str = "auto",
+    pricing: str = "auto",
 ) -> UnifiedMIPResult:
-    """Minimize the exact scalar M5 objective and validate the returned Hasse DAG.
+    """Optimize J, optionally proving the complete canonical key.
 
-    By the component lemma, a chain from a linear extension of a weak
-    component preserves predecessors and attains the minimum cover count.
-    Splitting that chain along undirected help components preserves learning
-    and terminal costs. Thus each needed block has a spanning tree in the
-    help graph. We charge one cover per nonroot and reconstruct the chains.
-    With acyclic help, topological chains use all helpers in their block.
-    With cyclic help, integer positions encode a linear extension of the
-    model's helper comparisons. Ties can be sorted by skill index.
-
-    The time limit applies to CP-SAT search. Reported time includes model
-    building and validation. One worker gives deterministic search without a
-    wall-clock cutoff. On wide, offer-free instances with a deterministic
-    cutoff and near-optimal solutions allowed, solve the repertoire relaxation.
-    Its price uses all available earlier helpers and charges only the covers
-    forced by learning budgets. Splitting the selected rank chain into help
-    components preserves these prices and yields a validated upper bound.
-    An initial DAG can seed that bounded search. TimeoutError signals an
-    incumbent without proof when allow_near_optimal is false. UNKNOWN means
-    CP-SAT found no incumbent.
-    Raise OverflowError if the exact scaled objective exceeds the integer range.
+    `closure` selects sparse equations or lazy path cuts. `pricing` selects
+    projected tables or exact trace circuits with lazy marginal cuts.
+    Search limits apply cumulatively across all solves, including tie-breaking.
+    A supplied seed is validated and is eligible as an incumbent from the start.
     """
     start = perf_counter()
-    if time_limit_seconds is not None and (not isfinite(time_limit_seconds) or time_limit_seconds <= 0):
-        raise ValueError("time_limit_seconds must be finite and positive")
+    for label, limit in (("time_limit_seconds", time_limit_seconds),
+                         ("deterministic_time_limit", deterministic_time_limit)):
+        if limit is not None and (not isfinite(limit) or limit <= 0):
+            raise ValueError(f"{label} must be finite and positive")
     if type(num_workers) is not int or num_workers < 1:
         raise ValueError("num_workers must be a positive integer")
+    if closure not in {"auto", "sparse", "lazy"} or pricing not in {"auto", "table", "trace"}:
+        raise ValueError("Unknown CP-SAT closure or pricing mode")
     try:
         from ortools.sat.python import cp_model
     except (ImportError, ValueError) as error:
         raise ImportError("solve_unified_mip requires a working OR-Tools CP-SAT installation") from error
 
-    if deterministic_time_limit is not None and (
-        not isfinite(deterministic_time_limit) or deterministic_time_limit <= 0
-    ):
-        raise ValueError("deterministic_time_limit must be finite and positive")
-
-    count = len(effort.candidates)
-    # Rank descends on calls, and proper focal scopes have fewer contexts.
-    # Without offers this is a linear extension of every potential help edge.
-    direct = supports_trace_pricing(effort) and max(
-        (mask.bit_count() for mask in (*effort.supports, *effort._backgrounds)), default=0
-    ) > _TABLE_WIDTH_LIMIT
-    if direct:
-        helpers = effort._backgrounds
-        chain = sorted(range(count), key=lambda i: (effort.candidates[i].rho, i))
-    else:
-        helpers = effort.helpers
-        chain = _help_chain(effort, (1 << count) - 1)
-    model = cp_model.CpModel()
-    selected = [model.NewBoolVar(f"selected_{s}") for s in range(count)]
-    # A bounded large-domain search can optimize the repertoire with every
-    # earlier helper available. Its cover-free objective bounds the full M5
-    # optimum below. The block reconstruction preserves all of those credits.
-    relaxed = direct and allow_near_optimal and deterministic_time_limit is not None
-    if relaxed:
-        roots, labels = (), ()
-        same = {(min(s, u), max(s, u)): selected[u]
-                for s, support in enumerate(helpers) for u in _indices(support)}
-    else:
-        components = _blocks if direct else _forest
-        roots, labels, same = components(model, selected, helpers)
-    if initial_dag is not None:
-        if not relaxed or initial_dag.dictionary is not effort.dictionary:
-            raise ValueError("Initial DAG requires bounded trace search and a matching dictionary")
-        for skill, variable in zip(effort.candidates, selected):
-            model.AddHint(variable, int(skill in initial_dag.vertices))
-    order = (
-        [model.NewIntVar(0, count - 1, f"order_{s}") for s in range(count)]
-        if chain is None else None
-    )
-    needs_predecessor = (
-        frozenset(s for s in range(count) if effort._background_cost(s, 0) > budgets.learn_budget)
-        if relaxed else frozenset(range(count))
-    )
-    # Each skill that is over budget without preparation must have an
-    # incoming cover, even in the relaxed price model.
-    linear = [(var, weights.w_V + (weights.w_E if s in needs_predecessor else 0))
-              for s, var in enumerate(selected)]
-    linear.extend((root, -weights.w_E) for root in roots)
-    if direct:
-        prices = TracePrices(model, effort, budgets, weights, selected)
-        objective, offset, unit = prices.minimize(same, linear)
-    else:
-        tables = _price_tables(model, effort, budgets, weights, selected, same, order)
-        objective, offset, unit = _minimize(model, tables, linear)
-
+    validation_seconds = search_seconds = deterministic_time = 0.0
     incumbent = None
     if initial_dag is not None:
-        # CP-SAT first completes the hinted graph's route and price assignment.
-        # A complete feasible solution can be injected before bounded search.
-        incumbent = cp_model.CpSolver()
-        incumbent.parameters.num_search_workers = 1
-        incumbent.parameters.fix_variables_to_their_hinted_value = True
-        if incumbent.Solve(model) != cp_model.OPTIMAL:
-            raise ValueError("Initial DAG has no valid complete CP-SAT assignment")
-        model.ClearHints()
-        for i in range(len(model.Proto().variables)):
-            var = model.GetIntVarFromProtoIndex(i)
-            model.AddHint(var, incumbent.Value(var))
+        started = perf_counter()
+        key, report = _validated_key(effort, budgets, weights, initial_dag)
+        incumbent = key, initial_dag, report
+        validation_seconds += perf_counter() - started
 
-    solver = cp_model.CpSolver()
-    solver.parameters.num_search_workers = num_workers
-    solver.parameters.absolute_gap_limit = 0
-    solver.parameters.relative_gap_limit = 0
-    if time_limit_seconds is not None:
-        solver.parameters.max_time_in_seconds = time_limit_seconds
-    if deterministic_time_limit is not None:
-        solver.parameters.max_deterministic_time = deterministic_time_limit
-    code = solver.Solve(model)
-    status = solver.StatusName(code)
-    if code == cp_model.MODEL_INVALID:
-        raise RuntimeError(f"Invalid M5 CP-SAT model: {model.Validate()}")
-    if code == cp_model.UNKNOWN and incumbent is not None:
-        assignment = incumbent
-        status = "FEASIBLE"
-    elif code in (cp_model.OPTIMAL, cp_model.FEASIBLE):
-        assignment = solver
-    else:
-        return UnifiedMIPResult(False, False, status, None, None, None, None, None, perf_counter() - start)
-
-    optimal = code == cp_model.OPTIMAL and not relaxed
-    if not optimal and not allow_near_optimal:
-        raise TimeoutError("CP-SAT found an admissible incumbent without proving optimality")
-
-    traversal = chain if order is None else sorted(range(count), key=lambda s: (assignment.Value(order[s]), s))
-    assert traversal is not None
-    chosen = {s for s in traversal if assignment.BooleanValue(selected[s])}
-    if relaxed:
-        chosen_mask = sum(1 << s for s in chosen)
-        supports = [0] * len(helpers)
-        for s in traversal:
-            if s not in chosen:
-                continue
-            support = helpers[s] & chosen_mask
-            price = effort._background_cost(s, support)
-            for u in _indices(support):
-                without = support ^ (1 << u)
-                if effort._background_cost(s, without) == price:
-                    support = without
-            supports[s] = support
-        blocks = _selected_blocks(traversal, chosen, supports)
-    else:
-        blocks = {}
-        for s in traversal:
-            if s in chosen:
-                blocks.setdefault(assignment.Value(labels[s]), []).append(s)
     skills = effort.candidates
-    dag = ScopedDAG(effort.dictionary, (skills[s] for block in blocks.values() for s in block), (
-        (skills[u], skills[s]) for block in blocks.values() for u, s in zip(block, block[1:])
-    ))
-    report = validate_unified_dag(effort, dag, budgets)
-    if not report.admissible or report.total_learn_effort is None or dag.edges != report.covers:
-        raise RuntimeError("CP-SAT incumbent failed M5 Hasse DAG validation")
+    count = len(skills)
+    culmination = _culmination_ids(effort.dictionary)
+    order = sorted(range(count), key=lambda i: (skills[i].rho, i))
+    allowed = _attainable(effort, budgets.learn_budget, order, culmination)
+    support = tuple(mask & allowed if allowed & (1 << s) else 0
+                    for s, mask in enumerate(effort.order_support))
+    reach = _reachable(support)
+    triples = sum(reach[u].bit_count() for mask in support for u in _indices(mask))
+    lazy = closure == "lazy" or (closure == "auto" and triples > _TRIPLE_LIMIT)
+    direct = pricing == "trace" or (pricing == "auto" and max(
+        (m.bit_count() for m in (*support, *effort.supports)), default=0,
+    ) > _TABLE_WIDTH_LIMIT)
 
-    alphas = weights.weights_for(effort.observed)
-    mean = sum((_weighted_mean(solution.mean, alphas[q]) for q, solution in report.task_solutions.items()),
-               Fraction())
-    exact = _objective(weights, len(dag.vertices), len(report.covers), report.total_learn_effort, mean)
-    encoded = offset + unit * assignment.Value(objective)
-    # A time-limited trace model can improve its route choices without
-    # changing the incumbent graph. Validation recomputes their exact minima.
-    omitted_edge_cost = weights.w_E * (len(report.covers) - len(chosen & needs_predecessor)) if relaxed else 0
-    expected = exact - omitted_edge_cost
-    if expected != encoded and (not direct or code == cp_model.OPTIMAL or expected > encoded):
-        raise RuntimeError("CP-SAT objective disagrees with the exact M5 objective")
+    model = cp_model.CpModel()
+    selected = [model.NewBoolVar(f"x_{s}") for s in range(count)]
+    for s in range(count):
+        if not allowed & (1 << s):
+            model.Add(selected[s] == 0)
+    # Terminal outer attempts require a selected covering schema. With F,
+    # a surviving proper label cannot cover an attempt its full label cannot.
+    full = effort.dictionary.full
+    index = effort.dictionary.index
+    no_route = any(
+        not any(trace.answer is not None and all(
+            frame.candidate in full and allowed & (1 << index[full[frame.candidate]])
+            for frame in trace.attempts
+        ) for trace in traces)
+        for q in effort.requests for traces in effort.observed.target_runs[q]
+    )
+    covers, ancestry = {}, {}
+    L, D = [], []
+    L_offset = D_offset = Fraction()
+    if no_route:
+        model.AddBoolOr([])
+    else:
+        covers = {(u, s): model.NewBoolVar(f"c_{u}_{s}")
+                  for u, s in sorted((u, s) for s, mask in enumerate(support) for u in _indices(mask))}
+        ancestry = {(i, s): model.NewBoolVar(f"y_{i}_{s}")
+                    for i, s in sorted((i, s) for s, mask in enumerate(reach) for i in _indices(mask))}
+        for (i, s), ancestor in ancestry.items():
+            model.Add(ancestor <= selected[i])
+            model.Add(ancestor <= selected[s])
+            if (i, s) in covers:
+                model.Add(covers[i, s] <= ancestor)
+        for a, f in culmination:
+            model.Add(selected[a] <= selected[f])
+            model.Add(ancestry.get((a, f), 0) == selected[a])
+        if effort.preparation.records:
+            _positions(model, covers, reach)
+        if not lazy:
+            _closure_equations(model, covers, ancestry, support)
+        _tighten_steps(model, effort, budgets, selected, covers, ancestry, support, allowed)
+        if direct:
+            L, D = TracePrices(model, effort, budgets, weights, selected, allowed).compile(ancestry, support)
+        else:
+            L, D, L_offset, D_offset = _projected_prices(
+                model, effort, budgets, weights, selected, covers, ancestry, support,
+            )
 
-    bound = exact
-    if relaxed and code == cp_model.OPTIMAL:
-        bound = encoded
-    elif not optimal:
-        integer_bound = solver.BestObjectiveBound()
-        # The CP-SAT API returns a double, even for integer models.
-        if abs(integer_bound) >= 1 << 53:
-            integer_bound = nextafter(integer_bound, -inf)
-        bound = max(Fraction(), offset + unit * ceil(integer_bound))
-        if bound > exact:
-            raise RuntimeError("CP-SAT lower bound exceeds the exact M5 incumbent")
-    optimal = bound == exact
-    status = "OPTIMAL" if optimal else "FEASIBLE"
-    gap = (exact - bound) / max(1, abs(exact))
-    return UnifiedMIPResult(True, optimal, status, exact, _bound_float(bound, lower=not optimal),
-                            float(gap), dag, report, perf_counter() - start)
+    terms = [(v, weights.w_V) for v in selected] + [(v, weights.w_R) for v in ancestry.values()]
+    terms.extend((v, weights.w_L * coef) for v, coef in L)
+    terms.extend((v, weights.w_D * coef) for v, coef in D)
+    primary, unit = _scaled_expression(terms)
+    offset = weights.w_L * L_offset + weights.w_D * D_offset
+    coordinates = [(primary, offset, unit)]
+    if full_key:
+        L_expr, L_unit = _scaled_expression(L)
+        D_expr, D_unit = _scaled_expression(D)
+        coordinates.extend([
+            (sum(selected), 0, 1), (sum(ancestry.values()), 0, 1),
+            (L_expr, L_offset, L_unit), (D_expr, D_offset, D_unit), (sum(covers.values()), 0, 1),
+        ])
+        coordinates.extend((-v, 0, -1) for v in (*selected, *covers.values()))
+
+    if incumbent is not None:
+        key, dag, _ = incumbent
+        for i, var in enumerate(selected):
+            model.AddHint(var, int(skills[i] in dag.vertices))
+        for pairs, edges in ((covers, dag.edges), (ancestry, dag.transitive_closure)):
+            for (u, s), var in pairs.items():
+                model.AddHint(var, int((skills[u], skills[s]) in edges))
+        model.Add(primary <= int((key[0] - offset) / unit))
+
+    build_seconds = perf_counter() - start - validation_seconds
+    bound = offset
+    primary_proof = False
+    completed = 0
+    infeasible = False
+    missing = redundant = spurious = marginals = 0
+    for coordinate, (expr, intercept, scale) in enumerate(coordinates):
+        model.Minimize(expr)
+        while True:
+            solver = cp_model.CpSolver()
+            solver.parameters.num_search_workers = num_workers
+            solver.parameters.random_seed = random_seed
+            if time_limit_seconds is not None:
+                remaining = time_limit_seconds - search_seconds
+                if remaining <= 0:
+                    break
+                solver.parameters.max_time_in_seconds = remaining
+            if deterministic_time_limit is not None:
+                # The native limit is polled at deterministic work boundaries.
+                # Keep a fixed reserve across re-solves so the last one cannot
+                # spend the allowance for OR-Tools' polling granularity.
+                reserve = min(0.005, deterministic_time_limit / 100)
+                remaining = deterministic_time_limit - reserve - deterministic_time
+                if remaining <= 0:
+                    break
+                solver.parameters.cp_model_probing_level = 0
+                solver.parameters.max_deterministic_time = remaining
+            started = perf_counter()
+            code = solver.Solve(model)
+            search_seconds += perf_counter() - started
+            response = solver.ResponseProto()
+            deterministic_time += response.deterministic_time
+            if code == cp_model.MODEL_INVALID:
+                raise RuntimeError(f"Invalid CP-SAT model: {model.Validate() or response.solution_info}")
+            if code == cp_model.INFEASIBLE:
+                if incumbent is not None:
+                    raise RuntimeError("CP-SAT disproved an independently validated incumbent")
+                infeasible = True
+                break
+            if coordinate == 0:
+                # This is the solver's exact integer bound, before conversion
+                # to the double used by BestObjectiveBound().
+                bound = max(bound, offset + unit * response.inner_objective_lower_bound)
+            if code == cp_model.UNKNOWN:
+                break
+
+            started = perf_counter()
+            chosen_covers = {pair for pair, v in covers.items() if solver.BooleanValue(v)}
+            chosen_ancestry = {pair for pair, v in ancestry.items() if solver.BooleanValue(v)}
+            if lazy:
+                a, b, c = _separate_closure(model, covers, ancestry, chosen_covers, chosen_ancestry, count)
+                missing, redundant, spurious = missing + a, redundant + b, spurious + c
+                if a or b or c:
+                    validation_seconds += perf_counter() - started
+                    continue
+            if direct:
+                cuts = _separate_marginals(
+                    model, effort, covers, ancestry, chosen_covers, chosen_ancestry, support,
+                )
+                marginals += cuts
+                if cuts:
+                    validation_seconds += perf_counter() - started
+                    continue
+            dag = ScopedDAG(
+                effort.dictionary, (s for s, v in zip(skills, selected) if solver.BooleanValue(v)),
+                ((skills[u], skills[s]) for u, s in sorted(chosen_covers)),
+            )
+            key, report = _validated_key(effort, budgets, weights, dag)
+            if {(effort.dictionary.index[u], effort.dictionary.index[s])
+                for u, s in dag.transitive_closure} != chosen_ancestry:
+                raise RuntimeError("CP-SAT ancestry disagrees with independent closure")
+            if key[0] != offset + unit * solver.Value(primary):
+                raise RuntimeError("CP-SAT price disagrees with independent objective")
+            if coordinate < 6 and key[coordinate] != intercept + scale * solver.Value(expr):
+                raise RuntimeError("CP-SAT coordinate disagrees with independent price")
+            if incumbent is None or key < incumbent[0]:
+                incumbent = key, dag, report
+            validation_seconds += perf_counter() - started
+            if code == cp_model.OPTIMAL or (coordinate == 0 and bound == key[0]):
+                if coordinate == 0:
+                    primary_proof = True
+                    bound = key[0]
+                completed += 1
+                model.Add(expr == solver.Value(expr))
+            break
+        if completed != coordinate + 1:
+            break
+
+    key, dag, report = incumbent if incumbent is not None else (None, None, None)
+    if key is not None:
+        if bound > key[0]:
+            raise RuntimeError("CP-SAT bound exceeds an independently validated incumbent")
+        primary_proof = primary_proof or bound == key[0]
+    full_proof = full_key and completed == len(coordinates)
+    if not allow_near_optimal and key is not None and not (full_proof if full_key else primary_proof):
+        raise TimeoutError("CP-SAT returned an admissible incumbent without the requested proof")
+    status = ("INFEASIBLE" if infeasible else "UNKNOWN" if key is None else
+              "OPTIMAL" if primary_proof else "FEASIBLE")
+    objective = key[0] if key is not None else None
+    gap = (objective - bound) / max(1, abs(objective)) if objective is not None else None
+    return UnifiedMIPResult(
+        key is not None, primary_proof, full_proof, status, objective, None if infeasible else bound,
+        gap, dag, report, key, build_seconds, search_seconds, validation_seconds, perf_counter() - start,
+        deterministic_time, len(model.Proto().variables), len(model.Proto().constraints),
+        missing, redundant, spurious, marginals,
+    )

@@ -17,3 +17,7 @@ from .dag import (
     Budgets, EffortRedundantCover, LearningSpace, MasteryDAG, SkillRole, StepFailure,
     TargetBounds, TaskFailure, ValidationReport, classify_roles, learning_space, validate_dag,
 )
+from .optimize import (
+    InfeasibilityCertificate, ObjectiveWeights, OptimalResult, construct_optimal_dag,
+    description_bits, solve_fixed_repertoire, verify_infeasibility_certificate,
+)

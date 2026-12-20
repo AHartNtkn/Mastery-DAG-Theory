@@ -204,12 +204,12 @@ presentation always suffices for learning. Tables, traces and profiles have poly
 decision threshold on $n$ is the given cover bound. An uncovered token yields infeasibility.
 Thus even this subclass contains Set Cover.
 
-More precisely, for a 3-CNF with $p$ variables take one token per variable and clause, and two sets per
-variable containing its token and the clauses satisfied by the respective literal. A cover of size $\le p$
-must pick one truth value per variable and hit every clause, exactly satisfiability (identical choices
-can be represented once). Hence under the Exponential Time Hypothesis no $2^{o(h)}$ algorithm times
-a polynomial in explicit input size suffices, since $h\le2p$. NP-hardness alone excludes polynomial
-time only assuming P differs from NP. Neither argument forces the tree enumeration rate. $\square$
+Thus, assuming $\mathrm{P}\ne\mathrm{NP}$, no polynomial-time exact algorithm exists for this problem. $\square$
+
+Deterministic $2^{o(p)}$ algorithms for 3-SAT on $p$ variables refuted ETH in October 2026. Building on
+those results, Koana, Kumabe and Nederlof (December 2026) refuted the Set Cover Conjecture by computing the
+minimum cover size in time subexponential in the universe size $n$ for sets of size at most $k=o(\sqrt{\log n})$. [arXiv:2612.05927v2](https://arxiv.org/abs/2612.05927v2)
+Off-the-shelf combinatorial solvers can help scale the exact search in practice.
 
 **Explicit upper bound.** Let $P$ be M1 exploration time, $N$ the bit size of explicit observations,
 identities and numerical inputs, $a_s=|A_s|$, $c_q=|B_q|$. After propagation let $d=|U\setminus I|$

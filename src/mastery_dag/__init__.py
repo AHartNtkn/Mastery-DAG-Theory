@@ -45,3 +45,4 @@ from .unified import (
     construct_optimal_unified_dag, is_unified_pareto_efficient, unified_learning_space,
     unified_subset_dp, validate_unified_dag, verify_unified_infeasibility_certificate,
 )
+from .solver_mip import UnifiedMIPResult, solve_unified_mip

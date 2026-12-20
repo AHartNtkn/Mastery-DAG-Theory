@@ -247,12 +247,23 @@ def validate_unified_dag(effort: UnifiedEffort, dag: ScopedDAG, budgets: Budgets
     def learning(skill: ScopedSkill, mastered: ScopedState) -> Fraction:
         return max(effort.certification_costs(skill, mastered).values())
 
+    supports = dict(zip(effort.requests, map(effort.selected, effort.supports)))
+    solutions: dict[tuple[Request, ScopedState], Solution] = {}
+
+    def solving(request: Request, mastered: ScopedState) -> Solution:
+        # Role classification tries every single deletion. Reprice the actual
+        # repertoire once per cue projection, which determines the full Solution.
+        key = request, mastered & supports[request]
+        if key not in solutions:
+            solutions[key] = effort.solve(request, mastered)
+        return solutions[key]
+
     report = cast(UnifiedValidationReport, _validate_order(
-        effort.candidates, dag, budgets, bounds, learning, effort.solve,
+        effort.candidates, dag, budgets, bounds, learning, solving,
         lambda skill: skill.rho, UnifiedValidationReport,
     ))
     if report.cycle is None:
-        roles = _classify_roles(effort.candidates, dag, budgets.learn_budget, bounds, learning, effort.solve)
+        roles = _classify_roles(effort.candidates, dag, budgets.learn_budget, bounds, learning, solving)
         return replace(report, roles=roles)
     return report
 

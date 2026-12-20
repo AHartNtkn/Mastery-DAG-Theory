@@ -1,6 +1,6 @@
 # S2. Adversarial domain boundaries: Non-arithmetic and incompatible subjects
 
-**Gated stress-test.** *Deferred until [S1](S1-scale-and-realism-grade4.md) passes.* Do **not** proceed to [S3](S3-approximability-and-realistic-tractability.md) if S2 uncovers an unresolved structural incompatibility in domains that clearly ought to admit a mastery DAG.
+**Active stress-test gate ([S1](S1-scale-and-realism-grade4.md) passed).** Do **not** proceed to [S3](S3-approximability-and-realistic-tractability.md) if S2 uncovers an unresolved structural incompatibility in domains that clearly ought to admit a mastery DAG.
 
 ## Objective
 

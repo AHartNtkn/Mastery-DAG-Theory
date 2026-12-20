@@ -1,6 +1,6 @@
 # S1. Scale and realism stress-test: Full Grade 4 mathematics
 
-**Active stress-test gate (paused pending `M4a-auto` automatic difficulty-class discovery).** Do **not** proceed to [S2](S2-adversarial-domain-boundaries.md) or [S3](S3-approximability-and-realistic-tractability.md) until S1 either passes cleanly or diagnoses and resolves any structural failure it uncovers.
+**Passed on the finite symbolic Grade 4 domain.** See the [S1 audit](../responses/S1-scale-and-realism-grade4.md) for the exact pool thresholds, supported DAGs and curriculum comparison.
 
 ## Objective
 

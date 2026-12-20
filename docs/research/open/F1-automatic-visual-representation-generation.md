@@ -6,6 +6,8 @@
 
 Extend the settled [M4b–M5 diagrammatic framework](../results/progressive-and-cross-representation-extensions.md) so that useful visual/diagrammatic representations, readers, and cross-representation preparation bridges do not have to be hand-authored up front for every new subject area. Given a formal mathematical domain (with little or no preexisting curriculum or pedagogy), investigate how to **automatically generate, screen, and score candidate diagrammatic representations**—building on insights from `DiagramaticMaximaliism` and [E2](../responses/E2-progressive-difficulty-and-diagrammatic-context.md)—so that the mastery DAG optimizer can discover visual augmentation and conceptual-bridge skills autonomously.
 
+- Track normalized and identity-absorbing syntactic notations, such as flat associative syntax without parentheses and open graphs up to isotopy, alongside visual and diagrammatic representation generation.
+
 ## Inputs (once unlocked)
 
 - The reintegrated, stress-tested core symbolic mastery DAG framework (R0–R3 and S1–S3).

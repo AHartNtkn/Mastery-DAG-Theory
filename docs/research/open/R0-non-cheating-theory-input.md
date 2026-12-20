@@ -1,6 +1,6 @@
 # R0. Non-cheating theory input
 
-**Active gate · Layer 0, Step 1.** Close the input specification before starting [R1](R1-deriving-skills-from-theory.md).
+**Tentative baseline · Layer 0, Step 1.** Working [tentative R0 solution](../responses/R0-non-cheating-theory-input.md) and [multi-domain verification audit](../responses/R0-domain-stress-test.md) are in place to build [R1](R1-deriving-skills-from-theory.md) on (subject to revision if R1-R3 expose defects).
 
 ## Inputs
 

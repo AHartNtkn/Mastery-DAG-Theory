@@ -14,7 +14,8 @@ from .trace import (
 )
 from .effort import (
     Accounting, DEFAULT_PARAMS, EffortParams, InputSolution, Minimum, Price, Solution,
-    direct_effort, learn, learn_strictly_drops, price_trace, solve,
+    Rational, automatic_entry_loads, direct_effort, excess_load, learn, learn_strictly_drops, learning_charge,
+    price_trace, reference_load, solve,
 )
 from .dag import (
     Budgets, EffortRedundantCover, LearningSpace, MasteryDAG, SkillRole, StepFailure,

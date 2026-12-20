@@ -14,7 +14,7 @@ from .cross_rep import (
     _validated_result, validate_prepared_dag,
 )
 from .dag import Budgets, MasteryDAG, Rational
-from .effort import Cost, DEFAULT_PARAMS, EffortParams
+from .effort import Cost, DEFAULT_PARAMS, EffortParams, _reference_offset, learning_charge
 from .optimize import (
     CanonicalKey, IndexEdge, ObjectiveWeights, _SearchCosts, _full_mask, _indices, _order_choices,
 )
@@ -255,6 +255,7 @@ class SeparabilityReport:
     foreign_frames: tuple[tuple[int, Request, Candidate], ...]
     learning_mismatch: PriceMismatch | None
     task_mismatch: PriceMismatch | None
+    charge_mismatch: PriceMismatch | None
 
     @property
     def observation_stable(self) -> bool:
@@ -274,6 +275,7 @@ class SeparabilityReport:
         return (
             self.disjoint_candidates and self.task_accounting and self.common_prices
             and self.learning_mismatch is None and self.task_mismatch is None
+            and self.charge_mismatch is None
         )
 
 
@@ -325,7 +327,7 @@ def _same_request(before: Request, after: Request) -> bool:
 def check_separability(
     separate: Iterable[PreparedEffort], combined: PreparedEffort,
 ) -> SeparabilityReport:
-    """Check observational and structural conditions, plus every row of (1).
+    """Check observational and structural conditions and all required price equalities.
 
     The joint request sequence follows the tagged concatenation of the local sequences.
     Bounds and task weights are required separately when gluing optimal designs.
@@ -343,7 +345,7 @@ def check_separability(
     common_prices = all(part.params == combined.params for part in locals_)
     contexts, replays, replay_prices, offers, routes = [], [], [], [], []
     cross_help, foreign_cues, foreign_frames = {}, {}, {}
-    learning_mismatch = task_mismatch = None
+    learning_mismatch = task_mismatch = charge_mismatch = None
     next_request = 0
     joint_masks = tuple(_mastery_sets(combined.candidates)) if disjoint and common_prices else ()
     for j, (part, local) in enumerate(zip(locals_, local_sets)):
@@ -385,6 +387,14 @@ def check_separability(
                     if before != after:
                         learning_mismatch = PriceMismatch(j, skill, selected, before, after)
                         break
+            if joint_masks and learning_mismatch is None and charge_mismatch is None:
+                local_ref, joint_ref = part.reference_load(skill), combined.reference_load(skill)
+                if _reference_offset(local_ref, part.params) != _reference_offset(joint_ref, combined.params):
+                    charge_mismatch = PriceMismatch(
+                        j, skill, frozenset(),
+                        learning_charge(part.learn(skill), local_ref, part.params),
+                        learning_charge(combined.learn(skill), joint_ref, combined.params),
+                    )
         if not task_accounting:
             continue
         for q in part.requests:
@@ -420,7 +430,7 @@ def check_separability(
     return SeparabilityReport(
         disjoint, task_accounting, common_prices, tuple(contexts), tuple(replays), tuple(replay_prices),
         tuple(offers), tuple(routes), tuple(cross_help), tuple(foreign_cues), tuple(foreign_frames),
-        learning_mismatch, task_mismatch,
+        learning_mismatch, task_mismatch, charge_mismatch,
     )
 
 
@@ -430,15 +440,15 @@ def _design_key(
     report = validate_prepared_dag(effort, dag, budgets)
     if not report.admissible:
         raise SpecificationError("Expected an admissible prepared design")
-    L = report.total_learn_effort
-    assert L is not None
+    Phi = report.Phi
+    assert Phi is not None
     alphas = weights.weights_for(effort.observed)
     D = sum((Fraction(report.task_solutions[q].mean) * alphas[q] for q in alphas), Fraction())
     vertices = tuple(_indices(effort.mask(dag.vertices)))
     ids = {skill: i for i, skill in enumerate(effort.candidates)}
     edges = tuple(sorted((ids[x], ids[s]) for x, s in dag.covers))
     n, e, r = len(vertices), len(edges), len(dag.transitive_closure)
-    return _objective(weights, n, r, L, D), n, r, L, D, e, vertices, edges
+    return _objective(weights, n, r, Phi, D), n, r, Phi, D, e, vertices, edges
 
 
 def glue_disjoint_results(
@@ -482,12 +492,12 @@ def is_pareto_efficient_design(
     report = validate_prepared_dag(effort, dag, budgets)
     if not report.admissible:
         return False
-    assert report.total_learn_effort is not None
+    assert report.Phi is not None
     alphas = ObjectiveWeights(1, 1, 1, 1, task_weights).weights_for(effort.observed)
     means = tuple(Fraction(report.task_solutions[q].mean) for q in effort.requests)
     return _is_pareto_efficient(
         effort, budgets, effort.observed, alphas,
-        (len(dag.vertices), len(dag.transitive_closure), report.total_learn_effort, means, len(dag.edges)),
+        (len(dag.vertices), len(dag.transitive_closure), report.Phi, means, len(dag.edges)),
         primary=primary,
     )
 
@@ -497,7 +507,7 @@ def _is_pareto_efficient(
     coordinates: tuple[int, int, Fraction, tuple[Fraction, ...], int],
     culmination: tuple[IndexEdge, ...] = (), *, primary: bool,
 ) -> bool:
-    n, r, L, means, e = coordinates
+    n, r, Phi, means, e = coordinates
     bounds = tuple(budgets.bounds_for(observed)[q] for q in effort.requests)
     fulls = _full_mask(len(effort.candidates), culmination)
 
@@ -519,10 +529,11 @@ def _is_pareto_efficient(
             continue
         for pairs, learning, covers in _order_choices(
             mask, effort.order_support, effort.learning, budgets.learn_budget, culmination,
+            charge=effort.charge,
         ):
-            if pairs > r or learning > L or (not primary and len(covers) > e):
+            if pairs > r or learning > Phi or (not primary and len(covers) > e):
                 continue
-            if (size, pairs, learning, rival_terminal) != (n, r, L, terminal) or (
+            if (size, pairs, learning, rival_terminal) != (n, r, Phi, terminal) or (
                 not primary and len(covers) < e
             ):
                 return False

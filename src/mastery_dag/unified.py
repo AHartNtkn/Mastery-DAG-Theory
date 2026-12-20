@@ -12,7 +12,7 @@ from typing import Callable, Iterable, Mapping, cast
 from .combine import _is_pareto_efficient
 from .cross_rep import Alignment, SubsetDPResult, _subset_dp
 from .dag import Budgets, Rational, SkillRole, _classify_roles, _explore_learning_space, _positive, _validate_order
-from .effort import Cost, DEFAULT_PARAMS, EffortParams, Price, Solution
+from .effort import Cost, DEFAULT_PARAMS, EffortParams, Price, Solution, learning_charge
 from .optimize import (
     CanonicalKey, Mask, ObjectiveWeights, _Conflict, StructuralExhaustion, _Projection, _StepClosed, _TaskClosed,
     _fixed_key, _forced_masks, _full_mask, _indices, _mask, _objective, _order_choices,
@@ -234,6 +234,12 @@ class UnifiedEffort:
     def learning(self, skill: int, mastery: Mask) -> Fraction:
         return self._background_cost(skill, mastery)
 
+    def reference_load(self, skill: ScopedSkill) -> Fraction:
+        return self._scoped.reference_load(skill)
+
+    def charge(self, skill: int, load: Fraction) -> Fraction:
+        return learning_charge(load, self.reference_load(self.candidates[skill]), self.params)
+
     def task(self, q: int, mastery: Mask) -> tuple[Cost, Cost]:
         key = q, mastery & self.supports[q]
         if key not in self._task_cache:
@@ -263,7 +269,8 @@ def validate_unified_dag(effort: UnifiedEffort, dag: ScopedDAG, budgets: Budgets
 
     report = cast(UnifiedValidationReport, _validate_order(
         effort.candidates, dag, budgets, bounds, effort.learn, effort.solve,
-        lambda skill: skill.rho, UnifiedValidationReport, culmination=_culmination(effort.dictionary),
+        lambda skill: skill.rho, UnifiedValidationReport,
+        reference=effort.reference_load, params=effort.params, culmination=_culmination(effort.dictionary),
     ))
     if report.cycle is None:
         roles = _classify_roles(effort.candidates, dag, budgets.learn_budget, bounds, effort.learn, effort.solve)
@@ -329,6 +336,10 @@ class UnifiedOptimalResult:
     key: CanonicalKey | None = None
     certificate: UnifiedInfeasibilityCertificate | None = None
 
+    @property
+    def Phi(self) -> Fraction | None:
+        return None if self.key is None else self.key[3]
+
 
 class _RepertoireSearch:
     def __init__(self, effort: UnifiedEffort, budgets: Budgets) -> None:
@@ -384,20 +395,20 @@ def _validated_result(
     dag = ScopedDAG(effort.dictionary, (skills[i] for i in vertices),
                     ((skills[x], skills[s]) for x, s in edges))
     report = validate_unified_dag(effort, dag, budgets)
-    if not report.admissible or report.total_learn_effort is None:
+    Phi = report.Phi
+    if not report.admissible or Phi is None:
         raise RuntimeError("Constructed order failed unified validation")
     n, e, r = len(dag.vertices), len(report.covers), len(dag.transitive_closure)
-    L = report.total_learn_effort
     alphas = weights.weights_for(effort.observed)
     D = sum((_weighted_mean(solution.mean, alphas[q]) for q, solution in report.task_solutions.items()),
             Fraction())
-    J = _objective(weights, n, r, L, D)
+    J = _objective(weights, n, r, Phi, D)
     index = effort.dictionary.index
-    checked = (J, n, r, L, D, e, tuple(_indices(effort.mask(dag.vertices))),
+    checked = (J, n, r, Phi, D, e, tuple(_indices(effort.mask(dag.vertices))),
                tuple(sorted((index[x], index[s]) for x, s in report.covers)))
     if key != checked:
         raise RuntimeError("Constructed optimum disagrees with its freshly validated key")
-    return UnifiedOptimalResult(True, dag, report, J, n, e, r, L, D,
+    return UnifiedOptimalResult(True, dag, report, J, n, e, r, report.total_learn_effort, D,
                                 description_bits(len(skills), n, e), key)
 
 
@@ -425,7 +436,8 @@ def construct_optimal_unified_dag(
             else:
                 D = sum((_weighted_mean(mean, alphas[effort.requests[q]]) for q, mean in minima.items()),
                         Fraction())
-                lower = _objective(weights, required.bit_count(), 0, sum(limits.values(), Fraction()), D)
+                charge_bound = sum((effort.charge(s, price) for s, price in limits.items()), Fraction())
+                lower = _objective(weights, required.bit_count(), 0, charge_bound, D)
                 if best is not None and lower > best[0]:
                     continue
                 if required == allowed:
@@ -508,6 +520,7 @@ def verify_unified_infeasibility_certificate(
         elif isinstance(reason, StructuralExhaustion):
             if required != allowed or next(_order_choices(
                 allowed, effort.order_support, effort.learning, search.budget, search.culmination,
+                charge=effort.charge,
             ), None) is not None:
                 return False
         elif isinstance(reason, _Branch):
@@ -529,11 +542,11 @@ def is_unified_pareto_efficient(
     report = validate_unified_dag(effort, dag, budgets)
     if not report.admissible:
         return False
-    assert report.total_learn_effort is not None
+    assert report.Phi is not None
     alphas = ObjectiveWeights(1, 1, 1, 1, task_weights).weights_for(effort.observed)
     means = tuple(Fraction(report.task_solutions[q].mean) for q in effort.requests)
     return _is_pareto_efficient(
         effort, budgets, effort.observed, alphas,
-        (len(dag.vertices), len(dag.transitive_closure), report.total_learn_effort, means, len(dag.edges)),
+        (len(dag.vertices), len(dag.transitive_closure), report.Phi, means, len(dag.edges)),
         _culmination_ids(effort.dictionary), primary=primary,
     )

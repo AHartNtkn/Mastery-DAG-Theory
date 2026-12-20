@@ -9,11 +9,13 @@ from types import MappingProxyType
 from typing import AbstractSet, Callable, Generic, Iterable, Mapping, Protocol, TypeAlias, TypeVar
 
 from .candidates import Candidate
-from .effort import DEFAULT_PARAMS, Cost, EffortParams, InputSolution, Solution, learn, solve
+from .effort import (
+    DEFAULT_PARAMS, Cost, EffortParams, InputSolution, Rational, Solution,
+    excess_load, learn, learning_charge, reference_load, solve,
+)
 from .spec import Request
 from .trace import Observations
 
-Rational: TypeAlias = int | Fraction
 TargetBounds: TypeAlias = Rational | Mapping[Request, Rational]
 
 
@@ -295,10 +297,29 @@ class ValidationReport(Generic[Skill]):
     effort_redundant_covers: tuple[EffortRedundantCover[Skill], ...]
     task_solutions: Mapping[Request, Solution]
     task_failures: tuple[TaskFailure, ...]
+    reference_loads: Mapping[Skill, Fraction]
+    excess_loads: Mapping[Skill, Fraction]
+    learning_charges: Mapping[Skill, Fraction]
 
     unsupported_covers: tuple[EffortRedundantCover[Skill], ...] = ()
     missing_culminations: tuple[Edge[Skill], ...] = ()
     non_preceding_stages: tuple[Edge[Skill], ...] = ()
+
+    @property
+    def total_reference_load(self) -> Fraction | None:
+        return None if self.cycle is not None else sum(self.reference_loads.values(), Fraction())
+
+    @property
+    def total_excess_load(self) -> Fraction | None:
+        return None if self.cycle is not None else sum(self.excess_loads.values(), Fraction())
+
+    @property
+    def total_learning_charge(self) -> Fraction | None:
+        return None if self.cycle is not None else sum(self.learning_charges.values(), Fraction())
+
+    @property
+    def Phi(self) -> Fraction | None:
+        return self.total_learning_charge
 
     @property
     def budget_feasible(self) -> bool:
@@ -321,6 +342,7 @@ def validate_dag(
         lambda skill, prep: learn(observed, skill, prep, params),
         lambda request, mastered: solve(observed, request, mastered, params),
         lambda skill: observed.space.ranks[skill.operation],
+        reference=lambda skill: reference_load(observed, skill, params), params=params,
     )
 
 
@@ -331,17 +353,21 @@ def _validate_order(
     solving: Callable[[Request, State[Skill]], Solution],
     rank: Callable[[Skill], int | tuple[int, int]],
     report_type: type[ValidationReport[Skill]] = ValidationReport,
-    *, culmination: Iterable[Edge[Skill]] = (),
+    *, reference: Callable[[Skill], Fraction], params: EffortParams,
+    culmination: Iterable[Edge[Skill]] = (),
 ) -> ValidationReport[Skill]:
     _require_subset(dag.vertices, frozenset(ground), "Graph")
     if dag.cycle is not None:
         return report_type(
             dag.cycle, MappingProxyType({}), (), None, frozenset(), frozenset(), (),
-            MappingProxyType({}), (),
+            MappingProxyType({}), (), MappingProxyType({}), MappingProxyType({}), MappingProxyType({}),
         )
 
     preparations = {skill: dag.predecessors(skill) for skill in ground if skill in dag.vertices}
     step_costs = {skill: learning(skill, prep) for skill, prep in preparations.items()}
+    references = {skill: reference(skill) for skill in preparations}
+    excesses = {skill: excess_load(load, references[skill]) for skill, load in step_costs.items()}
+    charges = {skill: learning_charge(load, references[skill], params) for skill, load in step_costs.items()}
     step_failures = tuple(
         StepFailure(skill, preparations[skill], cost)
         for skill, cost in step_costs.items() if cost > budgets.learn_budget
@@ -376,7 +402,8 @@ def _validate_order(
     return report_type(
         None, MappingProxyType(step_costs), step_failures, sum(step_costs.values(), Fraction()),
         covers, dag.edges - covers, tuple(redundant),
-        MappingProxyType(solutions), task_failures, tuple(unsupported),
+        MappingProxyType(solutions), task_failures,
+        MappingProxyType(references), MappingProxyType(excesses), MappingProxyType(charges), tuple(unsupported),
         tuple(missing), tuple(parallel),
     )
 

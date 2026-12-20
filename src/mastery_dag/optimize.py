@@ -10,7 +10,7 @@ from typing import Callable, Generic, Iterable, Iterator, Mapping, Protocol, Seq
 
 from .candidates import Candidate
 from .dag import Budgets, MasteryDAG, Rational, validate_dag
-from .effort import Accounting, Cost, DEFAULT_PARAMS, EffortParams, learn, solve
+from .effort import Accounting, Cost, DEFAULT_PARAMS, EffortParams, learn, learning_charge, reference_load, solve
 from .spec import Request
 from .trace import Observations
 
@@ -130,6 +130,9 @@ class OptimalResult(Generic[Graph, Report]):
     key: CanonicalKey | None = None
     certificate: InfeasibilityCertificate | None = None
 
+    @property
+    def Phi(self) -> Fraction | None:
+        return None if self.key is None else self.key[3]
 
 def _indices(mask: Mask) -> Iterator[int]:
     while mask:
@@ -179,7 +182,9 @@ class _Costs:
     """Compile M1 accounting once and cache costs at their projected masks."""
 
     def __init__(self, observed: Observations, params: EffortParams) -> None:
+        self.params = params
         self.candidates = observed.candidates
+        self.references = tuple(reference_load(observed, skill, params) for skill in self.candidates)
         self.index = {skill: i for i, skill in enumerate(self.candidates)}
         self.requests = observed.space.specification.requests
         self.replays = tuple(
@@ -216,6 +221,9 @@ class _Costs:
             )
         return self.learn_cache[key]
 
+    def charge(self, skill: int, load: Fraction) -> Fraction:
+        return learning_charge(load, self.references[skill], self.params)
+
     def task(self, q: int, vertices: Mask) -> tuple[Cost, Cost]:
         active = vertices & self.supports[q]
         key = q, active
@@ -249,6 +257,8 @@ class _SearchCosts(Protocol):
     def supports(self) -> tuple[Mask, ...]: ...
 
     def learning(self, skill: int, preparation: Mask) -> Fraction: ...
+
+    def charge(self, skill: int, load: Fraction) -> Fraction: ...
 
     def task(self, q: int, vertices: Mask) -> tuple[Cost, Cost]: ...
 
@@ -326,6 +336,7 @@ def _topological_help(helpers: tuple[Mask, ...], vertices: Mask) -> tuple[int, .
 def _order_choices(
     vertices: Mask, helpers: tuple[Mask, ...], learning: Callable[[int, Mask], Fraction],
     budget: Fraction, culmination: tuple[IndexEdge, ...] = (),
+    *, charge: Callable[[int, Fraction], Fraction],
 ) -> Iterator[OrderKey]:
     """Enumerate passing orders from support, independently of their objective."""
     ids = tuple(_indices(vertices))
@@ -357,7 +368,11 @@ def _order_choices(
                 learning(s, prep[s] ^ (1 << x)) <= prices[s] for x, s in edges
             ):
                 continue
-            yield sum(p.bit_count() for p in prep.values()), sum(prices.values(), Fraction()), edges
+            yield (
+                sum(p.bit_count() for p in prep.values()),
+                sum((charge(s, price) for s, price in prices.items()), Fraction()),
+                edges,
+            )
         return
 
     # Only possible earlier helpers can supply incoming covers. An antichain
@@ -388,7 +403,7 @@ def _order_choices(
             if price <= budget and all(
                 learning(s, ancestors ^ (1 << x)) > price for x in _indices(tails)
             ):
-                yield ancestors, price, tuple((x, s) for x in _indices(tails))
+                yield ancestors, charge(s, price), tuple((x, s) for x in _indices(tails))
 
     # The explicit stack keeps the depth independent of Python's recursion limit.
     prep: dict[int, Mask] = {}
@@ -402,10 +417,10 @@ def _order_choices(
             continue
         pos = len(stack) - 1
         ancestors, price, edges = choice
-        r, L, previous = totals[-1]
+        r, Phi, previous = totals[-1]
         if pos:
             prep[order[pos - 1]] = ancestors
-        total = r + ancestors.bit_count(), L + price, previous + edges
+        total = r + ancestors.bit_count(), Phi + price, previous + edges
         if pos == len(order):
             yield total[0], total[1], tuple(sorted(total[2]))
         else:
@@ -413,8 +428,8 @@ def _order_choices(
             totals.append(total)
 
 
-def _objective(weights: ObjectiveWeights, n: int, r: int, L: Fraction, D: Fraction) -> Fraction:
-    return weights.w_V * n + weights.w_R * r + weights.w_L * L + weights.w_D * D
+def _objective(weights: ObjectiveWeights, n: int, r: int, Phi: Fraction, D: Fraction) -> Fraction:
+    return weights.w_V * n + weights.w_R * r + weights.w_L * Phi + weights.w_D * D
 
 
 def _fixed_key(
@@ -426,11 +441,12 @@ def _fixed_key(
     for s in _indices(vertices):
         for x in _indices(vertices & helpers[s]):
             _link(links, x, s)
-    r, L, edges = 0, Fraction(), []
+    r, Phi, edges = 0, Fraction(), []
     for component in _components(vertices, links):
         choices = _order_choices(
             component, helpers, costs.learning, budget,
             tuple((x, s) for x, s in culmination if component & (1 << x)),
+            charge=costs.charge,
         )
         best = min(choices, key=lambda row: (
             weights.w_R * row[0] + weights.w_L * row[1], row[0], row[1], len(row[2]), row[2],
@@ -438,10 +454,10 @@ def _fixed_key(
         if best is None:
             return None
         r += best[0]
-        L += best[1]
+        Phi += best[1]
         edges.extend(best[2])
     n = vertices.bit_count()
-    return _objective(weights, n, r, L, D), n, r, L, D, len(edges), tuple(_indices(vertices)), tuple(sorted(edges))
+    return _objective(weights, n, r, Phi, D), n, r, Phi, D, len(edges), tuple(_indices(vertices)), tuple(sorted(edges))
 
 
 def _propagate_culmination(
@@ -463,7 +479,7 @@ def _validated_result(
     observed: Observations, budgets: Budgets, params: EffortParams,
     weights: ObjectiveWeights, key: CanonicalKey,
 ) -> OptimalResult:
-    J, n, r, L, D, e, vertices, edges = key
+    J, n, r, Phi, D, e, vertices, edges = key
     candidates = observed.candidates
     dag = MasteryDAG(observed, (candidates[i] for i in vertices),
                      ((candidates[x], candidates[s]) for x, s in edges))
@@ -471,13 +487,13 @@ def _validated_result(
     alphas = weights.weights_for(observed)
     if (
         not report.admissible or dag.edges != report.covers or len(dag.transitive_closure) != r
-        or (len(dag.vertices), len(report.covers)) != (n, e) or report.total_learn_effort != L
-        or J != _objective(weights, n, r, L, D)
+        or (len(dag.vertices), len(report.covers)) != (n, e) or report.Phi != Phi
+        or J != _objective(weights, n, r, Phi, D)
         or sum((_weighted_mean(report.task_solutions[q].mean, alphas[q]) for q in alphas), Fraction()) != D
     ):
         raise RuntimeError("Constructed optimum disagrees with design validation")
     return OptimalResult(
-        feasible=True, dag=dag, report=report, objective=J, n=n, e=e, r=r, L=L, D=D,
+        feasible=True, dag=dag, report=report, objective=J, n=n, e=e, r=r, L=report.total_learn_effort, D=D,
         bits=description_bits(len(candidates), n, e), key=key,
     )
 
@@ -565,7 +581,7 @@ def _search(
                 if best is None:
                     decisions[state] = _StepClosed(s, price)
                 break
-            step_sum += price
+            step_sum += costs.charge(s, price)
         else:
             D = Fraction()
             for q, rows in tables.items():
@@ -632,8 +648,10 @@ def verify_infeasibility_certificate(
         return solve(observed, request, selected(mask), params).worst <= bounds[request]
 
     bounds = budgets.bounds_for(observed)
+    costs = _Costs(observed, params)
     return _verify_certificate(
-        certificate, len(candidates), _task_supports(observed), budgets.learn_budget, step, passing, _Costs(observed, params).order_support,
+        certificate, len(candidates), costs.supports, budgets.learn_budget, step, passing, costs.order_support,
+        charge=costs.charge,
     )
 
 
@@ -641,6 +659,7 @@ def _verify_certificate(
     certificate: InfeasibilityCertificate, count: int, supports: tuple[Mask, ...], budget: Fraction,
     step: Callable[[int, Mask], Fraction], passing: Callable[[int, Mask], bool],
     helpers: tuple[Mask, ...], culmination: tuple[IndexEdge, ...] = (),
+    *, charge: Callable[[int, Fraction], Fraction],
 ) -> bool:
     if not isinstance(certificate, InfeasibilityCertificate):
         return False
@@ -688,7 +707,9 @@ def _verify_certificate(
             if any(_within(required & support, allowed & support, mask) for mask in tables[node.task]):
                 return False
         elif isinstance(node, StructuralExhaustion):
-            if required != allowed or next(_order_choices(allowed, helpers, step, budget, culmination), None) is not None:
+            if required != allowed or next(_order_choices(
+                allowed, helpers, step, budget, culmination, charge=charge,
+            ), None) is not None:
                 return False
         elif isinstance(node, _Branch):
             undecided = allowed & ~required

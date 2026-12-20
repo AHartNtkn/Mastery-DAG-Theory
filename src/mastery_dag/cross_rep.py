@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Set
 from dataclasses import dataclass
 from fractions import Fraction
+from functools import cached_property
 from math import inf
 from types import MappingProxyType
 from typing import Callable, Generic, Iterable, Iterator, Mapping, NamedTuple, Protocol, TypeVar
@@ -14,7 +15,7 @@ from .dag import (
     Budgets, LearningSpace, MasteryDAG, Rational, ValidationReport,
     _explore_learning_space, _positive, _require_subset, _validate_order,
 )
-from .effort import Accounting, Cost, DEFAULT_PARAMS, EffortParams, Solution, solve
+from .effort import Accounting, Cost, DEFAULT_PARAMS, EffortParams, Solution, learning_charge, reference_load, solve
 from .optimize import (
     CanonicalKey, Mask, ObjectiveWeights, _Conflict, _Projection, _SearchCosts,
     _StepClosed, _TaskClosed, _fixed_key, _forced_masks, _indices, _mask, _objective,
@@ -233,6 +234,16 @@ class PreparedEffort:
     def solve(self, request: Request, mastered: Iterable[Candidate] = ()) -> Solution:
         return solve(self.observed, request, mastered, self.params)
 
+    @cached_property
+    def _references(self) -> tuple[Fraction, ...]:
+        return tuple(reference_load(self.observed, skill, self.params) for skill in self.candidates)
+
+    def reference_load(self, skill: Candidate) -> Fraction:
+        return self._references[self._index[skill]]
+
+    def charge(self, skill: int, load: Fraction) -> Fraction:
+        return learning_charge(load, self._references[skill], self.params)
+
     def task(self, q: int, vertices: Mask) -> tuple[Cost, Cost]:
         active = vertices & self.supports[q]
         key = q, active
@@ -273,7 +284,7 @@ def validate_prepared_dag(
     """Validate a supported Hasse design with prepared learning."""
     return _validate_order(
         effort.candidates, dag, budgets, budgets.bounds_for(effort.observed), effort.learn,
-        effort.solve, lambda skill: skill.rank,
+        effort.solve, lambda skill: skill.rank, reference=effort.reference_load, params=effort.params,
     )
 
 
@@ -335,7 +346,8 @@ def _subset_dp(effort: _HelpCosts[Label], block: Mask, budget: Fraction) -> Subs
         reachable = _AcyclicReachableMasks(effort, block, budget)
         if any(price > budget for price in prices):
             return SubsetDPResult(inf, None, reachable)
-        return SubsetDPResult(sum(prices, Fraction()), tuple(effort.candidates[s] for s in chain), reachable)
+        cost = sum((effort.charge(s, price) for s, price in zip(chain, prices)), Fraction())
+        return SubsetDPResult(cost, tuple(effort.candidates[s] for s in chain), reachable)
 
     # Every proper submask precedes its supersets in numeric order.
     costs = {0: Fraction()}
@@ -347,7 +359,7 @@ def _subset_dp(effort: _HelpCosts[Label], block: Mask, budget: Fraction) -> Subs
                 continue
             price = effort.learning(s, previous)
             if price <= budget:
-                total = costs[previous] + price
+                total = costs[previous] + effort.charge(s, price)
                 if total < costs.get(mask, inf):
                     costs[mask], last[mask] = total, s
     if block not in costs:
@@ -410,6 +422,10 @@ class PreparedOptimalResult:
     key: CanonicalKey | None = None
     certificate: PreparedInfeasibilityCertificate | None = None
 
+    @property
+    def Phi(self) -> Fraction | None:
+        return None if self.key is None else self.key[3]
+
 
 def _validated_result(
     effort: PreparedEffort, budgets: Budgets, weights: ObjectiveWeights, key: CanonicalKey,
@@ -422,15 +438,15 @@ def _validated_result(
     if not report.admissible or dag.edges != report.covers:
         raise RuntimeError("Constructed order failed prepared validation")
     n, e, r = len(dag.vertices), len(dag.covers), len(dag.transitive_closure)
-    L = report.total_learn_effort
-    assert L is not None
+    Phi = report.Phi
+    assert Phi is not None
     alphas = weights.weights_for(effort.observed)
     D = sum((_weighted_mean(report.task_solutions[q].mean, alphas[q]) for q in alphas), Fraction())
-    J = _objective(weights, n, r, L, D)
+    J = _objective(weights, n, r, Phi, D)
     edge_ids = tuple(sorted((effort._index[x], effort._index[s]) for x, s in dag.covers))
-    if key != (J, n, r, L, D, e, tuple(_indices(effort.mask(dag.vertices))), edge_ids):
+    if key != (J, n, r, Phi, D, e, tuple(_indices(effort.mask(dag.vertices))), edge_ids):
         raise RuntimeError("Constructed optimum disagrees with its freshly validated key")
-    return PreparedOptimalResult(True, dag, report, J, n, e, r, L, D,
+    return PreparedOptimalResult(True, dag, report, J, n, e, r, report.total_learn_effort, D,
                                  description_bits(len(candidates), n, e), key)
 
 
@@ -484,7 +500,8 @@ def construct_optimal_prepared_dag(
                         break
                     D += mean
                 else:
-                    lower = _objective(weights, required.bit_count(), 0, sum(limits.values(), Fraction()), D)
+                    charge_bound = sum((effort.charge(s, price) for s, price in limits.items()), Fraction())
+                    lower = _objective(weights, required.bit_count(), 0, charge_bound, D)
                     if best is not None and lower > best[0]:
                         continue
                     if required == allowed:

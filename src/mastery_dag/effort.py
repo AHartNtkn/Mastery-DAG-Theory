@@ -6,12 +6,15 @@ from collections import Counter
 from dataclasses import dataclass, fields
 from fractions import Fraction
 from math import inf
-from typing import Iterable, TypeAlias
+from types import MappingProxyType
+from typing import Iterable, Mapping, TypeAlias
+from weakref import ReferenceType, ref
 
 from .candidates import Candidate
 from .spec import Request, Value
-from .trace import Frame, Observations, Trace
+from .trace import Context, Frame, Observations, Trace
 
+Rational: TypeAlias = int | Fraction
 Mastered: TypeAlias = Iterable[Candidate]
 Cost: TypeAlias = Fraction | float  # The only non-rational cost is positive infinity.
 Load: TypeAlias = tuple[int, frozenset[tuple[Candidate, int]]]
@@ -31,15 +34,30 @@ class EffortParams:
     s: Fraction = Fraction(1)
     lam: Fraction = Fraction(1, 2)
     procedural_residual: int | Fraction = Fraction(1, 4)
+    routine_share: Rational = Fraction(1)
+    comfort_load: Rational = Fraction(20)
+    overload_slope: Rational = Fraction(0)
 
     def __post_init__(self) -> None:
         residual = self.procedural_residual
         if type(residual) not in (int, Fraction) or not 0 < residual <= 1:
             raise ValueError(f"Invalid procedural_residual={residual!r}")
         object.__setattr__(self, "procedural_residual", Fraction(residual))
+        rho = self.routine_share
+        if type(rho) not in (int, Fraction) or not 0 <= rho <= 1:
+            raise ValueError(f"Invalid routine_share={rho!r}")
+        comfort = self.comfort_load
+        if type(comfort) not in (int, Fraction) or comfort <= 0:
+            raise ValueError(f"Invalid comfort_load={comfort!r}")
+        slope = self.overload_slope
+        if type(slope) not in (int, Fraction) or slope < 0:
+            raise ValueError(f"Invalid overload_slope={slope!r}")
+        object.__setattr__(self, "routine_share", Fraction(rho))
+        object.__setattr__(self, "comfort_load", Fraction(comfort))
+        object.__setattr__(self, "overload_slope", Fraction(slope))
         for field in fields(self):
             name = field.name
-            if name == "procedural_residual":
+            if name in {"procedural_residual", "routine_share", "comfort_load", "overload_slope"}:
                 continue
             value = getattr(self, name)
             if type(value) not in (int, Fraction) or value < 0 or (value == 0 and name not in {"s", "lam"}):
@@ -150,6 +168,63 @@ def _nested(before: Mastered, after: Mastered) -> tuple[frozenset[Candidate], fr
 
 def price_trace(trace: Trace, mastered: Mastered = (), params: EffortParams = DEFAULT_PARAMS) -> Price:
     return Accounting.from_trace(trace, params).price(mastered)
+
+
+_EntryLoads: TypeAlias = Mapping[Candidate, Mapping[Context, Fraction]]
+# Key by observation identity and release its tables when the observation dies.
+_reference_cache: dict[int, tuple[ReferenceType[Observations], dict[EffortParams, _EntryLoads]]] = {}
+
+
+def automatic_entry_loads(
+    observed: Observations, params: EffortParams = DEFAULT_PARAMS,
+) -> _EntryLoads:
+    """Fan-free entry minima with every observed schema automatic, including misses."""
+    key = id(observed)
+    cached = _reference_cache.get(key)
+    if cached is None:
+        cached = _reference_cache.setdefault(key, (ref(observed, lambda _: _reference_cache.pop(key, None)), {}))
+    _, prices = cached
+    if params not in prices:
+        full = frozenset(observed.candidates)
+        rows = MappingProxyType({
+            h: MappingProxyType({
+                z: min(Accounting.from_trace(trace, params).work(full) for trace in traces)
+                for z, traces in entries.items()
+            })
+            for h, entries in observed.replays.items()
+        })
+        return prices.setdefault(params, rows)
+    return prices[params]
+
+
+def reference_load(
+    observed: Observations, candidate: Candidate, params: EffortParams = DEFAULT_PARAMS,
+    *, contexts: Iterable[Context] | None = None,
+) -> Fraction:
+    """Required capacity at complete automaticity, restricted to the specified scope."""
+    entries = automatic_entry_loads(observed, params)[candidate]
+    return max(entries.values()) if contexts is None else max(entries[z] for z in contexts)
+
+
+def excess_load(load: Fraction, reference: Fraction) -> Fraction:
+    """Capacity above the head's fixed automatic requirement."""
+    return load - reference
+
+
+def learning_charge(load: Fraction, reference: Fraction, params: EffortParams = DEFAULT_PARAMS) -> Fraction:
+    """Price the routine requirement and excess capacity above it."""
+    return (
+        params.routine_share * reference + excess_load(load, reference)
+        + params.overload_slope * max(0, load - max(params.comfort_load, reference))
+    )
+
+
+def _reference_offset(reference: Fraction, params: EffortParams) -> Fraction:
+    """The reference-dependent constant subtracted from the raw-load schedule."""
+    return (
+        (1 - params.routine_share) * reference
+        + params.overload_slope * max(0, reference - params.comfort_load)
+    )
 
 
 def learn(

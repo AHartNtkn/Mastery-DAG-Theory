@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field, fields
 from fractions import Fraction
+from functools import cached_property
 from math import inf
 from types import MappingProxyType
 from typing import Iterable, Iterator, Literal as Kind, Mapping, TypeAlias
@@ -16,6 +17,7 @@ from .dag import (
 )
 from .effort import (
     Accounting, Cost, DEFAULT_PARAMS, EffortParams, InputSolution, Minimum, Price, Solution,
+    learning_charge, reference_load,
 )
 from .optimize import (
     CanonicalKey, InfeasibilityCertificate, Mask, ObjectiveWeights, OptimalResult,
@@ -616,6 +618,16 @@ class ScopedEffort:
     def learn(self, skill: ScopedSkill, mastered: Iterable[ScopedSkill] = ()) -> Fraction:
         return max(self.certification_costs(skill, mastered).values())
 
+    @cached_property
+    def _references(self) -> Mapping[ScopedSkill, Fraction]:
+        return MappingProxyType({
+            skill: reference_load(self.dictionary.observed, skill.schema, self.params, contexts=skill.contexts)
+            for skill in self.dictionary.skills
+        })
+
+    def reference_load(self, skill: ScopedSkill) -> Fraction:
+        return self._references[skill]
+
     def solve(self, request: Request, mastered: Iterable[ScopedSkill] = ()) -> Solution:
         credit = self._credit(self._selected(mastered))
         cues = Counter(h.cue for h in credit)
@@ -680,7 +692,7 @@ def validate_scoped_dag(
     return _validate_order(
         dictionary.skills, dag, budgets, budgets.bounds_for(dictionary.observed),
         effort.learn, effort.solve, lambda skill: skill.rho, ScopedValidationReport,
-        culmination=_culmination(dictionary),
+        reference=effort.reference_load, params=effort.params, culmination=_culmination(dictionary),
     )
 
 
@@ -764,6 +776,9 @@ class _ScopedCosts:
             ).coordinates
         return self.task_cache[key]
 
+    def charge(self, skill: int, load: Fraction) -> Fraction:
+        return learning_charge(load, self.effort.reference_load(self.candidates[skill]), self.effort.params)
+
 
 ScopedOptimalResult: TypeAlias = OptimalResult[ScopedDAG, ScopedValidationReport]
 
@@ -777,19 +792,19 @@ def construct_optimal_scoped_dag(
     alphas = weights.weights_for(observed)
 
     def validate(key: CanonicalKey) -> ScopedOptimalResult:
-        objective, n, r, L, D, e, ids, edges = key
+        objective, n, r, Phi, D, e, ids, edges = key
         skills = dictionary.skills
         dag = ScopedDAG(dictionary, (skills[i] for i in ids), ((skills[x], skills[s]) for x, s in edges))
         report = validate_scoped_dag(effort, dag, budgets)
         if (
             not report.admissible or dag.edges != report.covers
             or (len(dag.vertices), len(report.covers), len(dag.transitive_closure)) != (n, e, r)
-            or report.total_learn_effort != L or objective != _objective(weights, n, r, L, D)
+            or report.Phi != Phi or objective != _objective(weights, n, r, Phi, D)
             or sum((alphas[q] * solution.mean for q, solution in report.task_solutions.items()), Fraction()) != D
         ):
             raise RuntimeError("Constructed optimum disagrees with scoped admissibility")
         return OptimalResult(
-            True, dag, report, objective, n, e, r, L, D,
+            True, dag, report, objective, n, e, r, report.total_learn_effort, D,
             description_bits(len(skills), n, e), key,
         )
 
@@ -815,7 +830,8 @@ def verify_scoped_infeasibility_certificate(
         request = requests[task]
         return effort.solve(request, _selected(dictionary, mask)).worst <= bounds[request]
 
+    costs = _ScopedCosts(effort)
     return _verify_certificate(
-        certificate, len(dictionary.skills), _task_supports(dictionary), budgets.learn_budget, step, passing,
-        _ScopedCosts(effort).order_support, _culmination_ids(dictionary),
+        certificate, len(dictionary.skills), costs.supports, budgets.learn_budget, step, passing,
+        costs.order_support, _culmination_ids(dictionary), charge=costs.charge,
     )

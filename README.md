@@ -10,4 +10,4 @@ What is the optimal way to compress one or more mathematically specified theorie
 | [Research responses](docs/research/responses/) | Arguments submitted in answer to individual questions. |
 | [Working rules](AGENTS.md) | How to formulate questions, review results, and maintain the repository. |
 
-The general construction problem is open.
+The [Unified Completion Theorem](docs/research/results/unified-completion-theorem.md) resolves the construction problem for finite amalgamated representational move specifications with bounded exploration and finite task profiles. Given the supplied representations, tasks, effort prices, and budgets, the exact constructor returns an optimal labeled mastery DAG or a replayable certificate of infeasibility. It covers scoped certifications, diagrammatic views, and cross-representation preparation.

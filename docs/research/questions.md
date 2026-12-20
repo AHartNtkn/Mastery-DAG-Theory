@@ -2,6 +2,10 @@
 
 Given a mathematically specified theory (together with its explicit representational format, target tasks, and routine-work parameters), derive its skills and prerequisites, construct a finite mastery DAG, and prove it is an optimal compression on the stated class. The [charter](charter.md) defines the objective and the [completion standard](completion.md) states the proof obligations.
 
+## Foundational reset: Theory-derived skills and non-cheating inputs (R0–R3)
+
+Forensic audit of the completed M1–M5 slice and the initial Grade 4 stress-test showed that M1–M5's `Production`/`Call` input schema allowed hand-authored procedures and call trees to supply candidate skills and dependencies in advance, validating only the back-end scoping and DAG optimizer rather than deriving skills from bare mathematical theories. Active work therefore resets to a strictly unbundled foundational track—[R0](open/R0-non-cheating-theory-input.md) (non-cheating theory input), [R1](open/R1-deriving-skills-from-theory.md) (deriving skills from theory), [R2a](open/R2a-peer-reversible-moves.md)–[R2c](open/R2c-propositions-vs-skills.md) (peer reversible moves, mastery-dependent search, and propositions vs. skills), and [R3](open/R3-backend-audit-and-reintegration.md) (back-end transfer audit and reintegration)—which must close one gate at a time before re-opening theory-derived [S1](open/S1-scale-and-realism-grade4.md)–[S3](open/S3-approximability-and-realistic-tractability.md) and [F1](open/F1-automatic-visual-representation-generation.md).
+
 ## Active vertical slice: Representational arithmetic (Grade 4 reference testbed)
 
 M1–M3 are complete for finite representational move specifications with bounded exploration and finite task profiles. The [settled results](results/representational-move-slice.md) give an exact construction of an optimal admissible mastery DAG or a certificate of infeasibility. [M4](open/M4-extensions-and-generalization.md) will examine interacting theories, progressive difficulty within a schema, cross-representation preparation, and review credit.
@@ -20,9 +24,9 @@ Rather than resolving maximalist foundational questions in isolation, current wo
 
 With the unified construction proved on the finite effective input class, current work shifts to three strictly gated stress-tests: [S1](open/S1-scale-and-realism-grade4.md) tests curriculum-scale realism against the full Grade 4 math domain, [S2](open/S2-adversarial-domain-boundaries.md) probes radically different and potentially incompatible subjects (such as Euclidean geometry and ZX-calculus), and [S3](open/S3-approximability-and-realistic-tractability.md) investigates approximability and realistic-instance tractability. Each gate must pass—or have its uncovered structural flaws resolved—before moving to the next.
 
-- [S1. Scale and realism stress-test: Full Grade 4 mathematics](open/S1-scale-and-realism-grade4.md) — **Active gate**
-- [S2. Adversarial domain boundaries: Non-arithmetic and incompatible subjects](open/S2-adversarial-domain-boundaries.md) — *(deferred until S1 passes)*
-- [S3. Approximability and realistic-instance tractability](open/S3-approximability-and-realistic-tractability.md) — *(deferred until S1–S2 pass)*
+- [S1. Scale and realism stress-test: Full Grade 4 mathematics](open/S1-scale-and-realism-grade4.md) — *(re-run gated on R0–R3; M1–M5 run validated back end only)*
+- [S2. Adversarial domain boundaries: Non-arithmetic and incompatible subjects](open/S2-adversarial-domain-boundaries.md) — *(paused pending R0–R3)*
+- [S3. Approximability and realistic-instance tractability](open/S3-approximability-and-realistic-tractability.md) — *(deferred until R0–R3 and theory-derived S1–S2 pass)*
 
 ## Post-stress-test follow-ups
 

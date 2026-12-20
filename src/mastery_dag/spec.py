@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import Enum
+from fractions import Fraction
 from typing import Callable, Literal as LiteralKind, TypeAlias
 
 Predicate: TypeAlias = Callable[[object], bool]
@@ -103,6 +105,9 @@ class Contract:
     relation: Relation
     domain: Predicate = unrestricted
     form: Predicate | None = None
+    rank: int | None = None
+    workspace_effect: Callable[[object, object, tuple], bool] | None = None
+    stream_effect: Callable[[object, object, tuple], bool] | None = None
 
     def accepts(self, value: Value) -> bool:
         return (
@@ -114,14 +119,38 @@ class Contract:
         return check_answer(source, answer, self.output, self.relation, self.form)
 
 
+class Tool(Enum):
+    MENTAL = "mental"
+    PAPER = "paper"
+
+
 @dataclass(frozen=True, eq=False)
 class Request:
     name: str
     operation: Contract
     profile: tuple[Value, ...]
-    restrict: Predicate = unrestricted
+    tool: Tool = Tool.MENTAL
+    limit: int = 1
+    masses: tuple[Fraction, ...] | None = None
     form: Predicate | None = None
     relation: Relation | None = None
+    output_format: Format | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.tool, Tool) or type(self.limit) is not int or self.limit < 1:
+            raise SpecificationError(f"Invalid tool or attempt bound for {self.name}")
+        if not self.profile:
+            raise SpecificationError(f"Empty profile for {self.name}")
+        masses = self.masses
+        if masses is None:
+            masses = (Fraction(1, len(self.profile)),) * len(self.profile)
+        if (len(masses) != len(self.profile)
+                or any(type(m) not in (int, Fraction) or m <= 0 for m in masses)
+                or sum(masses) != 1):
+            raise SpecificationError(f"Invalid profile masses for {self.name}")
+        object.__setattr__(self, "masses", tuple(map(Fraction, masses)))
+        if self.output is not self.operation.output and self.relation is None:
+            raise SpecificationError("A different terminal format requires a target relation")
 
     @property
     def input(self) -> Format:
@@ -129,11 +158,13 @@ class Request:
 
     @property
     def output(self) -> Format:
-        return self.operation.output
+        return self.output_format or self.operation.output
 
     def check(self, source: Value, answer: Value) -> AnswerChecks:
+        form = self.form
         return check_answer(
-            source, answer, self.output, self.relation or self.operation.relation, self.form,
+            source, answer, self.output, self.relation or self.operation.relation,
+            None if form is None else lambda y: self.output.normal(y) and form(y),
         )
 
 
@@ -192,6 +223,10 @@ class Primitive:
     kind: LiteralKind["wire", "F", "P", "T"]
     interpret: Callable[[object], object]
 
+    def __post_init__(self) -> None:
+        if self.kind not in {"wire", "F", "P", "T"}:
+            raise SpecificationError(f"Invalid primitive kind {self.kind!r}")
+
 
 class Expr:
     """An expression evaluated by value in program order."""
@@ -228,7 +263,8 @@ class Apply(Expr):
 class Call(Expr):
     operation: Contract
     argument: Expr
-    on_miss: Expr | None = None
+    cap: int = 1
+    stream: bool = False
 
 
 class Statement:
@@ -273,7 +309,7 @@ class For(Statement):
     traversal: Expr
     cap: Expr
     body: Block
-    enter: Block = ()
+    measured: bool = True
 
 
 @dataclass(frozen=True)
@@ -283,14 +319,114 @@ class While(Statement):
     body: Block
 
 
+@dataclass(frozen=True, eq=False)
+class Storage:
+    """A typed slot family. Workspace slots are shared across frames."""
+
+    name: str
+    format: Format
+    private: bool = False
+    workspace: bool = False
+    buffered: bool = False
+
+    def __post_init__(self) -> None:
+        if self.private and self.workspace:
+            raise SpecificationError("Workspace slots cannot be private")
+
+
+@dataclass(frozen=True)
+class Address:
+    storage: Storage
+    index: Expr = Literal(None)
+
+
 @dataclass(frozen=True)
 class Acquire(Statement):
-    units: Expr = Literal(1)
+    address: Address
+    value: Expr
 
 
 @dataclass(frozen=True)
 class Release(Statement):
-    units: Expr = Literal(1)
+    address: Address
+
+
+@dataclass(frozen=True)
+class Update(Statement):
+    """Replace an internal item without an intervening gap in its lifetime."""
+
+    address: Address
+    value: Expr
+
+
+@dataclass(frozen=True)
+class Access(Expr):
+    address: Address
+    mode: LiteralKind["peek", "load", "take"] = "peek"
+
+
+@dataclass(frozen=True)
+class Present(Expr):
+    address: Address
+
+
+@dataclass(frozen=True)
+class PaperWrite(Statement):
+    address: Address
+
+
+@dataclass(frozen=True)
+class PaperRead(Statement):
+    address: Address
+
+
+@dataclass(frozen=True)
+class Match(Statement):
+    guard: Guard
+    argument: Expr
+    then: Block
+    otherwise: Block = ()
+
+
+@dataclass(frozen=True)
+class Choose(Expr):
+    traversal: Expr
+
+
+@dataclass(frozen=True)
+class Prompt(Expr):
+    pass
+
+
+@dataclass(frozen=True)
+class ToolIs(Expr):
+    tool: Tool
+
+
+@dataclass(frozen=True)
+class History(Expr):
+    """Completed attempt records in execution order."""
+
+
+@dataclass(frozen=True)
+class Emit(Statement):
+    value: Expr
+
+
+@dataclass(frozen=True)
+class Finish(Statement):
+    formatter: Primitive
+
+
+@dataclass(frozen=True)
+class Advance(Statement):
+    value: Expr
+    goal: Contract
+
+
+@dataclass(frozen=True, eq=False)
+class Cue:
+    name: str
 
 
 @dataclass(frozen=True)
@@ -299,6 +435,7 @@ class Production:
     body: Block
     guard: Guard | None = None
     parameter: str = "input"
+    cue: Cue | None = None
 
 
 @dataclass(frozen=True)
@@ -309,7 +446,10 @@ class Operation:
 
 @dataclass(frozen=True)
 class Presentation:
+    """The grammar lists the allowed complete trees for each interface."""
+
     operations: tuple[Operation, ...]
+    node_bound: int | None = None
 
 
 @dataclass(frozen=True)

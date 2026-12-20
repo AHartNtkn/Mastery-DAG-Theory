@@ -5,9 +5,10 @@ from fractions import Fraction
 from math import gcd
 
 from ..spec import (
-    Acquire, Apply, Bind, Call, Contract, For, Format, Get, Guard, If, Law, Literal, Miss,
-    Operation, Pack, Presentation, Primitive, Production, Ref, Release, Request, Return,
-    Set, Sort, Specification, Symbol, Theory, While, product, unchanged,
+    Access, Acquire, Address, Advance, Apply, Bind, Call, Contract, Emit, Finish, For,
+    Format, Get, Guard, If, Law, Literal, Match, Miss, Operation, Pack, Present,
+    Presentation, Primitive, Production, Ref, Release, Request, Return, Set, Sort,
+    Specification, Storage, Symbol, Theory, Tool, Update, While, product, unchanged,
 )
 from ._syntax import BOOL, NAT, action, apply, sequence
 
@@ -64,6 +65,8 @@ def mixed_valid(value):
 
 NATURALS = Sort("natural numbers", NAT.valid)
 RATIONALS = Sort("nonnegative rationals", lambda x: isinstance(x, Fraction) and x >= 0)
+INTEGER = Sort("integers", lambda x: type(x) is int)
+SOLUTIONS = Sort("rationals", lambda x: isinstance(x, Fraction))
 BOOLEANS = Sort("Booleans", BOOL.valid)
 SIGNS = Sort("comparison signs", lambda x: type(x) is int and -1 <= x <= 1)
 NUMERAL = Format("decimal numeral", natural_word, numeral_value, sort=NATURALS)
@@ -122,8 +125,11 @@ def wire(name, inputs, output, interpret):
     return action(name, "wire", inputs, output, interpret)
 
 
-def test(name, inputs, interpret):
-    return action(name, "T", inputs, BOOL, interpret)
+def test(name, inputs, interpret, relation):
+    return action(name, "T", inputs, BOOL, interpret, relation=relation)
+
+
+CORRECTION = Storage("corrected column", AUGMENTED, workspace=True, buffered=True)
 
 
 def column_domain(args):
@@ -131,55 +137,57 @@ def column_domain(args):
     return index + 1 < len(buffer) and any(buffer[index + 1:])
 
 
-def borrow_correct(args, result):
+def donor_position(buffer, index):
+    return next(i for i in range(index, len(buffer)) if buffer[i] > 0)
+
+
+def across_effect(args, result, changes):
+    buffer, start = args
+    donor = donor_position(buffer, start)
+    return result == donor and changes == tuple((CORRECTION, i, 9) for i in range(start, donor))
+
+
+def borrow_effect(args, result, changes):
     buffer, index = args
-    return (
-        len(result) == len(buffer) and result[:index] == buffer[:index]
-        and result[index] == buffer[index] + 10 and all(d <= 9 for d in result[index + 1:])
-        and scratch_value(buffer) == scratch_value(result)
+    donor = donor_position(buffer, index + 1)
+    expected = (
+        *((CORRECTION, i, 9) for i in range(index + 1, donor)),
+        (CORRECTION, donor, buffer[donor] - 1),
+        (CORRECTION, index, buffer[index] + 10),
     )
+    return result == buffer[index] + 10 and changes == expected
 
 
-def zero_block_domain(args):
-    buffer, index = args
-    return index < len(buffer) and buffer[index] == 0 and any(buffer[index + 1:])
-
-
-def zero_block_correct(args, result):
-    buffer, index = args
-    return (
-        len(result) == len(buffer) and result[:index] == buffer[:index]
-        and all(d <= 9 for d in result[index:])
-        and scratch_value(buffer) - 10**index == scratch_value(result)
-    )
-
-
-A = Contract("A", product(DIGIT, DIGIT, DIGIT), DIGIT_PAIR,
+A = Contract("AddDigit", product(DIGIT, DIGIT, DIGIT), DIGIT_PAIR,
              lambda args, out: sum(args) == out[0] + 10 * out[1], lambda args: args[2] <= 1)
-D = Contract("D", product(DIGIT, DIGIT, DIGIT), DIGIT_PAIR,
+D = Contract("MulDigit", product(DIGIT, DIGIT, DIGIT), DIGIT_PAIR,
              lambda args, out: args[0] * args[1] + args[2] == out[0] + 10 * out[1])
-S = Contract("S", product(AUGMENTED, DIGIT), DIGIT,
+S = Contract("SubDigit", product(AUGMENTED, DIGIT), DIGIT,
              lambda args, out: args[0] - args[1] == out, lambda args: 0 <= args[0] - args[1] <= 9)
 DIV = Contract("Div", NUMERALS, NUMERALS,
                lambda args, out: args[0] == args[1] * out[0] + out[1] and out[1] < args[1],
                lambda args: numeral_value(args[0]) <= 144 and 0 < numeral_value(args[1]) <= 144)
-CMP = Contract("Cmp", NUMERALS, SIGN, lambda args, out: out == sign(args[0] - args[1]),
+CMP = Contract("CompareInt", NUMERALS, SIGN, lambda args, out: out == sign(args[0] - args[1]),
                lambda args: all(numeral_value(n) <= 144 for n in args))
 
-ADD = Contract("Addition", NUMERALS, NUMERAL, lambda args, out: sum(args) == out)
-SUB = Contract("Subtraction", NUMERALS, NUMERAL, lambda args, out: args[0] - args[1] == out,
+ADD = Contract("Add", NUMERALS, NUMERAL, lambda args, out: sum(args) == out)
+SUB = Contract("Subtract", NUMERALS, NUMERAL, lambda args, out: args[0] - args[1] == out,
                lambda args: numeral_value(args[0]) >= numeral_value(args[1]))
-B = Contract("B", BUFFER_POS, BUFFER, borrow_correct, column_domain)
-Z = Contract("Z", BUFFER_POS, BUFFER, zero_block_correct, zero_block_domain)
-MUL = Contract("Multiplication", NUMERALS, NUMERAL, lambda args, out: args[0] * args[1] == out)
+B = Contract("Borrow", BUFFER_POS, AUGMENTED, lambda args, out: out == args[0][args[1]] + 10,
+             column_domain, workspace_effect=borrow_effect)
+Z = Contract("AcrossZeros", BUFFER_POS, NAT, lambda args, out: out == donor_position(*args),
+             lambda args: column_domain(args) and args[0][args[1]] == 0,
+             workspace_effect=across_effect)
+MUL = Contract("Multiply", NUMERALS, NUMERAL, lambda args, out: args[0] * args[1] == out)
 ROW = Contract("Row", ROW_ARGS, NUMERAL, MUL.relation)
 DIVIDES = Contract("Divisibility", NUMERALS, TRUTH,
                    lambda args, out: (args[1] % args[0] == 0) == out, lambda args: args[0] != "0")
 GCD = Contract("Gcd", NUMERALS, NUMERAL, lambda args, out: gcd(*args) == out,
                lambda args: args != ("0", "0"))
 REDUCE = Contract("Reduce", FRACTION, FRACTION, unchanged)
-COMPARE = Contract("Comparison", FRACTIONS, SIGN, lambda args, out: sign(args[0] - args[1]) == out)
-HALF = Contract("Half", FRACTION, SIGN, lambda arg, out: sign(arg - Fraction(1, 2)) == out)
+COMPARE = Contract("Compare", FRACTIONS, SIGN, lambda args, out: sign(args[0] - args[1]) == out)
+HALF = Contract("Half", FRACTION, SIGN, lambda arg, out: sign(arg - Fraction(1, 2)) == out,
+                lambda f: all(numeral_value(n) <= 144 for n in (f.numerator, f.denominator)))
 FRAC_SUM = Contract("Fraction sum", FRACTIONS, FRACTION, lambda args, out: sum(args) == out,
                    lambda args: args[0].denominator != args[1].denominator)
 TO_MIXED = Contract("To mixed", FRACTION, MIXED, unchanged,
@@ -212,13 +220,10 @@ PAIR_COUNT = wire("digit pair count", (NUMERAL, NUMERAL), NAT, lambda a, b: len(
 PADDED = wire("padded digit", (NUMERAL, NAT), DIGIT, lambda n, i: int(n[-i - 1]) if i < len(n) else 0)
 SCRATCH = wire("working copy", (NUMERAL,), BUFFER, digits)
 PENDING = wire("live incoming carry", (DIGIT,), NAT, lambda carry: int(carry != 0))
-WRITE = wire("write digit", (BUFFER, DIGIT), BUFFER, lambda buffer, d: (*buffer, d))
 VIEW = wire("numeral view of written digits", (BUFFER, DIGIT), NUMERAL, written_numeral)
 BUFFER_DIGIT = wire("read scratch digit", (BUFFER, NAT), AUGMENTED, lambda buffer, i: buffer[i])
 NEXT = wire("next traversal position", (NAT,), NAT, lambda i: i + 1)
 BLOCK_WIDTH = wire("remaining block width", (BUFFER, NAT), NAT, lambda buffer, i: len(buffer) - i)
-REVERSED = wire("reverse stacked positions", (POSITIONS,), POSITIONS, lambda positions: positions[::-1])
-STACK_SIZE = wire("position stack size", (POSITIONS,), NAT, len)
 JOIN_POSITIONS = wire("combined place index", (NAT, NAT), NAT, lambda i, j: i + j)
 FRAC_FIELDS_OF = wire("fraction projections", (FRACTION,), FRAC_FIELDS,
                       lambda f: (f.numerator, f.denominator))
@@ -228,88 +233,121 @@ MAKE_FRACTION = wire("construct fraction fields", (NUMERAL, NUMERAL), FRACTION, 
 MAKE_MIXED = wire("construct mixed fields", (NUMERAL, NUMERAL, NUMERAL), MIXED, MixedSyntax)
 BOUND = wire("initial natural loop cap", (NUMERAL,), NAT, numeral_value)
 
-DEFICIENT = test("digit below subtrahend digit", (AUGMENTED, DIGIT), lambda a, b: a < b)
-IS_ZERO = test("zero digit", (AUGMENTED,), lambda digit: digit == 0)
-IS_ZERO_NUMERAL = action("zero remainder", "T", (NUMERAL,), TRUTH, lambda word: word == "0")
-POSITIVE = test("positive divisor", (NUMERAL,), lambda word: word != "0")
-HALF_GUARD_TEST = test("signs separate at the benchmark", (SIGN, SIGN), lambda s, t: s != t or s == t == 0)
-SIGN_ORDER = action("order benchmark signs", "P", (SIGN, SIGN), SIGN, lambda s, t: sign(s - t))
-DECREMENT = action("decrement positive digit", "P", (BUFFER, NAT), BUFFER,
-                   lambda buf, i: with_digit(buf, i, buf[i] - 1),
-                   domain=lambda args: 0 < args[0][args[1]] <= 9)
-AUGMENT = action("augment deficient digit", "P", (BUFFER, NAT), BUFFER,
-                 lambda buf, i: with_digit(buf, i, buf[i] + 10),
-                 domain=lambda args: 0 <= args[0][args[1]] <= 9)
-PUSH_POSITION = action(
-    "push zero and advance", "P", (POSITIONS, NAT), product(POSITIONS, NAT),
-    lambda stack, i: ((*stack, i), i + 1),
-)
-POP_NINE = action(
-    "pop position and write nine", "P", (BUFFER, POSITIONS), product(BUFFER, POSITIONS),
-    lambda buffer, stack: (with_digit(buffer, stack[-1], 9), stack[:-1]),
-    domain=lambda args: bool(args[1]) and args[0][args[1][-1]] == 0,
-)
+DEFICIENT = test("digit below subtrahend digit", (AUGMENTED, DIGIT), lambda a, b: a < b,
+                 lambda args, result: result == (args[1] - args[0] > 0))
+IS_ZERO = test("zero digit", (AUGMENTED,), lambda digit: digit == 0,
+               lambda args, result: result != (args[0] > 0))
+IS_ZERO_NUMERAL = action("zero remainder", "T", (NUMERAL,), TRUTH, lambda word: word == "0",
+                         relation=lambda args, result: result == (numeral_value(args[0]) == 0))
+POSITIVE = test("positive divisor", (NUMERAL,), lambda word: word != "0",
+                lambda args, result: result == (numeral_value(args[0]) > 0))
+HALF_GUARD_TEST = test("signs separate at the benchmark", (SIGN, SIGN), lambda s, t: s != t or s == t == 0,
+                       lambda args, result: result == (args not in ((-1, -1), (1, 1))))
+SIGN_ORDER = action("order benchmark signs", "P", (SIGN, SIGN), SIGN, lambda s, t: sign(s - t),
+                    relation=lambda args, out: (out > 0) == (args[0] > args[1])
+                    and (out < 0) == (args[0] < args[1]))
+DECREMENT = action("decrement positive digit", "P", (AUGMENTED,), AUGMENTED,
+                   lambda digit: digit - 1, domain=lambda args: 0 < args[0] <= 9,
+                   relation=lambda args, out: out + 1 == args[0])
+AUGMENT = action("augment deficient digit", "P", (AUGMENTED,), AUGMENTED,
+                 lambda digit: digit + 10, domain=lambda args: args[0] <= 9,
+                 relation=lambda args, out: out - 10 == args[0])
+NINE = action("replace zero by nine", "P", (AUGMENTED,), AUGMENTED,
+              lambda digit: 9, domain=lambda args: args[0] == 0,
+              relation=lambda args, out: out + 1 == 10 and args[0] == 0)
 SHIFT = action("shift written numeral", "P", (NUMERAL, NAT), NUMERAL,
                lambda word, i: word + "0" * i if word != "0" else word,
                relation=lambda args, out: numeral_value(args[0]) * 10**args[1] == out)
 
 
+RESULT = Storage("pending result digit", DIGIT, buffered=True)
+CARRY = Address(Storage("outgoing carry", DIGIT))
+SCAN = Address(Storage("zero scan cursor", NAT, private=True))
+PRESENT = Guard("occupied", lambda value: value is True)
+NONZERO = Guard("nonzero carry", lambda digit: digit != 0)
+LAST = Guard("highest column", lambda args: args[0] == args[1] - 1)
+DRAIN = wire("descending buffered positions", (NAT,), POSITIONS,
+             lambda width: tuple(range(width - 2, -1, -1)))
+DIGIT_STREAM = sequence("output digit stream", DIGIT)
+NUMERAL_STREAM = Primitive(
+    Contract("assemble numeral stream", DIGIT_STREAM, NUMERAL,
+             lambda digits, value: scratch_value(digits[::-1]) == value),
+    "wire", lambda digits: "".join(map(str, digits)).lstrip("0") or "0",
+)
+WITH_DIGIT = wire("substitute current field", (BUFFER, NAT, AUGMENTED), BUFFER, with_digit)
+
+
+def finish_columns(width):
+    return (
+        For("drain", apply(DRAIN, width), width,
+            (Emit(Access(Address(RESULT, Ref("drain")), "take")),), measured=False),
+        Finish(NUMERAL_STREAM),
+    )
+
+
 def column_production(operation, name, width, second_digit):
-    a, digit_index, carry = Get(x, 0), Ref("column"), Ref("carry")
+    a, column, carry = Get(x, 0), Ref("column"), Ref("carry")
+    digit, outgoing = Get(Ref("pair"), 0), Get(Ref("pair"), 1)
     return production(
-        name,
-        Bind("width", width), Bind("written", EMPTY), Bind("carry", ZERO),
+        name, Bind("width", width),
         For("column", apply(POSITIONS_OF, Ref("width")), Ref("width"), (
-            Bind("pair", call(operation, apply(PADDED, a, digit_index), second_digit, carry)),
-            Set("written", apply(WRITE, Ref("written"), Get(Ref("pair"), 0))),
-            Set("carry", Get(Ref("pair"), 1)),
-            Release(Ref("incoming_pending")),
-        ), enter=(Bind("incoming_pending", apply(PENDING, carry)), Acquire(Ref("incoming_pending")))),
-        Return(apply(VIEW, Ref("written"), carry)),
+            Bind("carry", ZERO),
+            Match(PRESENT, Present(CARRY), (Set("carry", Access(CARRY)),)),
+            Bind("pair", call(operation, apply(PADDED, a, column), second_digit, carry)),
+            Match(PRESENT, Present(CARRY), (Release(CARRY),)),
+            Match(LAST, Pack((column, Ref("width"))), (Emit(outgoing), Emit(digit)), (
+                Match(NONZERO, outgoing, (Acquire(CARRY, outgoing),)),
+                Acquire(Address(RESULT, column), digit),
+            )),
+        )),
+        *finish_columns(Ref("width")),
     )
 
 
 def subtraction_productions():
-    buffer, column, right = Ref("buffer"), Ref("column"), Ref("right")
+    buffer, column, right, current = (Ref(name) for name in ("buffer", "column", "right", "current"))
+    correction = Address(CORRECTION, column)
     subtraction = production(
-        "Subtraction",
-        Bind("buffer", apply(SCRATCH, Get(x, 0))), Bind("written", EMPTY),
-        Bind("width", apply(WIDTH, Get(x, 0))),
+        "Subtract",
+        Bind("buffer", apply(SCRATCH, Get(x, 0))),
+        Bind("width", apply(WIDE, Get(x, 0), Get(x, 1))),
         For("column", apply(POSITIONS_OF, Ref("width")), Ref("width"), (
             Bind("right", apply(PADDED, Get(x, 1), column)),
-            If(apply(DEFICIENT, apply(BUFFER_DIGIT, buffer, column), right), (
-                Set("buffer", call(B, buffer, column)),
+            Bind("current", apply(BUFFER_DIGIT, buffer, column)),
+            Match(PRESENT, Present(correction), (Set("current", Access(correction, "load")),)),
+            If(apply(DEFICIENT, current, right), (
+                Match(PRESENT, Present(correction), (Release(correction),)),
+                Bind("borrowed", call(B, apply(WITH_DIGIT, buffer, column, current), column)),
+                Set("current", Access(correction, "load")),
             )),
-            Bind("difference", call(S, apply(BUFFER_DIGIT, buffer, column), right)),
-            Set("written", apply(WRITE, Ref("written"), Ref("difference"))),
+            Bind("difference", call(S, current, right)),
+            Match(PRESENT, Present(correction), (Release(correction),)),
+            Match(LAST, Pack((column, Ref("width"))), (Emit(Ref("difference")),),
+                  (Acquire(Address(RESULT, column), Ref("difference")),)),
         )),
-        Return(apply(VIEW, Ref("written"), ZERO)),
+        *finish_columns(Ref("width")),
     )
-    higher, scan, stack = Ref("higher"), Ref("scan"), Ref("stack")
+    higher, scan = Ref("higher"), Ref("scan")
     borrow = production(
-        "Borrow",
-        Acquire(), Bind("buffer", Get(x, 0)), Bind("higher", apply(NEXT, Get(x, 1))),
+        "Borrow", Bind("buffer", Get(x, 0)), Bind("higher", apply(NEXT, Get(x, 1))),
         If(apply(IS_ZERO, apply(BUFFER_DIGIT, buffer, higher)), (
-            Set("buffer", call(Z, buffer, higher)),
-        ), (
-            Set("buffer", apply(DECREMENT, buffer, higher)),
+            Set("higher", call(Z, buffer, higher)),
         )),
-        Set("buffer", apply(AUGMENT, buffer, Get(x, 1))), Release(), Return(buffer),
+        Acquire(Address(CORRECTION, higher), apply(DECREMENT, apply(BUFFER_DIGIT, buffer, higher))),
+        Bind("low", apply(AUGMENT, apply(BUFFER_DIGIT, buffer, Get(x, 1)))),
+        Acquire(Address(CORRECTION, Get(x, 1)), Ref("low")),
+        Return(Ref("low")),
     )
-    update = Ref("update")
     across_zeros = production(
-        "Borrow across zeros",
-        Bind("buffer", Get(x, 0)), Bind("scan", Get(x, 1)), Bind("stack", EMPTY),
-        While(apply(IS_ZERO, apply(BUFFER_DIGIT, buffer, scan)), apply(BLOCK_WIDTH, buffer, scan), (
-            Bind("update", apply(PUSH_POSITION, stack, scan)), Acquire(),
-            Set("stack", Get(update, 0)), Set("scan", Get(update, 1)),
+        "AcrossZeros",
+        Bind("buffer", Get(x, 0)), Acquire(SCAN, Get(x, 1)),
+        While(apply(IS_ZERO, apply(BUFFER_DIGIT, buffer, Access(SCAN))),
+              apply(BLOCK_WIDTH, buffer, Access(SCAN)), (
+            Bind("scan", Access(SCAN)),
+            Acquire(Address(CORRECTION, scan), apply(NINE, apply(BUFFER_DIGIT, buffer, scan))),
+            Update(SCAN, apply(NEXT, scan)),
         )),
-        Set("buffer", apply(DECREMENT, buffer, scan)),
-        For("position", apply(REVERSED, stack), apply(STACK_SIZE, stack), (
-            Bind("update", apply(POP_NINE, buffer, stack)), Release(),
-            Set("buffer", Get(update, 0)), Set("stack", Get(update, 1)),
-        )),
-        Return(buffer),
+        Return(Access(SCAN, "take")),
     )
     return Operation(SUB, (subtraction,)), Operation(B, (borrow,)), Operation(Z, (across_zeros,))
 
@@ -320,20 +358,23 @@ def multiplication_productions():
     i, pair_j = Get(pair, 0), Get(pair, 1)
     pair_digit = call(D, apply(PADDED, a, i), apply(PADDED, b, pair_j), ZERO)
 
+    running = Address(Storage("running sum", NUMERAL))
+
     def accumulate(name, item, traversal, cap, prepare, numeral, places):
         return production(
-            name, Bind("sum", ZERO_NUMERAL), Acquire(),
+            name, Acquire(running, ZERO_NUMERAL),
             For(item, traversal, cap, (
                 *prepare,
                 Bind("summand", apply(SHIFT, numeral, places)),
-                Set("sum", call(ADD, Ref("sum"), Ref("summand"))),
+                Bind("sum", call(ADD, Access(running), Ref("summand"))),
+                Update(running, Ref("sum")),
             )),
-            Release(), Return(Ref("sum")),
+            Return(Access(running, "take")),
         )
 
     digit_pair = Ref("digit_pair")
     partial = accumulate(
-        "Partial products", "pair", apply(PAIR_POSITIONS, a, b), apply(PAIR_COUNT, a, b),
+        "Partial Products", "pair", apply(PAIR_POSITIONS, a, b), apply(PAIR_COUNT, a, b),
         (Bind("digit_pair", pair_digit),),
         apply(VIEW, Pack((Get(digit_pair, 0),)), Get(digit_pair, 1)),
         apply(JOIN_POSITIONS, i, pair_j),
@@ -347,7 +388,7 @@ def multiplication_productions():
 
 def fraction_productions():
     a, b, d, e = (Ref(name) for name in ("a", "b", "d", "e"))
-    left, right, denominator = (Ref(name) for name in ("left", "right", "denominator"))
+    left, right = Ref("left"), Ref("right")
     fields, other_fields = Ref("fields"), Ref("other_fields")
     first = (
         Bind("fields", apply(FRAC_FIELDS_OF, x)),
@@ -359,36 +400,49 @@ def fraction_productions():
         Bind("a", Get(fields, 0)), Bind("b", Get(fields, 1)),
         Bind("d", Get(other_fields, 0)), Bind("e", Get(other_fields, 1)),
     )
+    cross = Address(Storage("first cross product", DIGIT_PAIR))
+    benchmark_sign = Address(Storage("first benchmark sign", SIGN))
+    pending_left, pending_right, pending_denominator = (
+        Address(Storage(name, NUMERAL)) for name in ("left product", "right product", "denominator")
+    )
+    divisor = Address(Storage("gcd divisor", NUMERAL))
+    quotient = Address(Storage("first quotient", NUMERAL))
+    right_digit_pair = Ref("right_product")
     common = production(
-        "Common denominator", *pair,
-        Bind("left", call(MUL, a, e)), Acquire(),
-        Bind("right", call(MUL, d, b)), Release(),
-        Return(call(CMP, left, right)),
+        "Common Denominator", *pair,
+        Acquire(cross, call(D, apply(AS_DIGIT, a), apply(AS_DIGIT, e), ZERO)),
+        Bind("right_product", call(D, apply(AS_DIGIT, d), apply(AS_DIGIT, b), ZERO)),
+        Bind("left_product", Access(cross, "take")),
+        Return(call(CMP, apply(PAIR_NUMERAL, Ref("left_product")), apply(PAIR_NUMERAL, right_digit_pair))),
     )
     benchmark = production(
-        "Half benchmark",
-        Bind("left", call(HALF, Get(x, 0))), Acquire(),
-        Bind("right", call(HALF, Get(x, 1))), Release(),
+        "Benchmark",
+        Acquire(benchmark_sign, call(HALF, Get(x, 0))),
+        Bind("right", call(HALF, Get(x, 1))),
+        Bind("left", Access(benchmark_sign, "take")),
         If(apply(HALF_GUARD_TEST, left, right), (Return(apply(SIGN_ORDER, left, right)),), (Miss(),)),
         guard=Guard("half benchmark", lambda args: (
-            (s := sign(FRACTION.decode(args[0]) - Fraction(1, 2)))
-            != (t := sign(FRACTION.decode(args[1]) - Fraction(1, 2))) or s == t == 0
+            (s := sign(2 * numeral_value(args[0].numerator) - numeral_value(args[0].denominator)))
+            != (t := sign(2 * numeral_value(args[1].numerator) - numeral_value(args[1].denominator)))
+            or s == t == 0
         )),
     )
-    half = production("Half", *first, Bind("twice", call(ADD, a, a)), Return(call(CMP, Ref("twice"), b)))
     summation = production(
-        "Fraction sum", *pair,
-        Bind("left", call(MUL, a, e)), Acquire(),
-        Bind("right", call(MUL, d, b)), Acquire(),
-        Bind("denominator", call(MUL, b, e)), Acquire(),
-        Release(Literal(2)), Bind("numerator", call(ADD, left, right)),
-        Release(), Return(call(REDUCE, apply(MAKE_FRACTION, Ref("numerator"), denominator))),
+        "Fraction Sum", *pair,
+        Acquire(pending_left, call(MUL, a, e)),
+        Acquire(pending_right, call(MUL, d, b)),
+        Acquire(pending_denominator, call(MUL, b, e)),
+        Bind("numerator", call(ADD, Access(pending_left, "take"), Access(pending_right, "take"))),
+        Return(call(REDUCE, apply(MAKE_FRACTION, Ref("numerator"), Access(pending_denominator, "take")))),
     )
     reduced = production(
-        "Reduce", *first, Bind("divisor", call(GCD, a, b)),
-        Bind("above", call(DIV, a, Ref("divisor"))),
-        Bind("below", call(DIV, b, Ref("divisor"))),
-        Return(apply(MAKE_FRACTION, Get(Ref("above"), 0), Get(Ref("below"), 0))),
+        "Reduce", *first,
+        Acquire(divisor, call(GCD, a, b)),
+        Bind("above", call(DIV, a, Access(divisor))),
+        Bind("division_args", Pack((b, Access(divisor, "take")))),
+        Acquire(quotient, Get(Ref("above"), 0)),
+        Bind("below", call(DIV, Ref("division_args"))),
+        Return(apply(MAKE_FRACTION, Access(quotient, "take"), Get(Ref("below"), 0))),
     )
     mixed = production(
         "To mixed", *first, Bind("division", call(DIV, a, b)),
@@ -401,25 +455,81 @@ def fraction_productions():
         Return(apply(MAKE_FRACTION, Ref("numerator"), Get(fields, 2))),
     )
     return (
-        Operation(COMPARE, (common, benchmark)), Operation(HALF, (half,)),
+        Operation(COMPARE, (common, benchmark)),
         Operation(FRAC_SUM, (summation,)), Operation(REDUCE, (reduced,)),
         Operation(TO_MIXED, (mixed,)), Operation(TO_FRACTION, (improper,)),
     )
 
 
-def request(operation, *profile):
-    return Request(operation.name, operation, tuple(map(operation.input.represent, profile)))
+AS_DIGIT = wire("single digit field", (NUMERAL,), DIGIT, numeral_value)
+PAIR_NUMERAL = wire("assemble digit pair", (DIGIT_PAIR,), NUMERAL, lambda ds: written_numeral((ds[0],), ds[1]))
+
+
+@dataclass(frozen=True)
+class Equation:
+    coefficient: int
+    offset: int
+    rhs: int
+
+    def __str__(self):
+        coefficient = str(self.coefficient) if self.coefficient != 1 else ""
+        offset = f"{self.offset:+d}" if self.offset else ""
+        return f"{coefficient}x{offset}={self.rhs}"
+
+
+EQUATION = Format(
+    "integer linear equation",
+    lambda e: isinstance(e, Equation) and all(type(n) is int for n in (e.coefficient, e.offset, e.rhs))
+    and e.coefficient > 0,
+    lambda e: Fraction(e.rhs - e.offset, e.coefficient), sort=SOLUTIONS,
+)
+ISOLATE = Contract("Isolate", EQUATION, EQUATION, unchanged)
+SOLVED = Guard("isolated variable", lambda e: e.coefficient == 1 and e.offset == 0)
+SHIFT_GUARD = Guard("nonzero offset", lambda e: e.offset != 0)
+SCALE_GUARD = Guard("divides both fields", lambda e: (
+    e.coefficient > 1 and e.offset % e.coefficient == e.rhs % e.coefficient == 0
+))
+EQUATION_WORK = Address(Storage("current equation", EQUATION, workspace=True))
+
+
+def equation_productions():
+    shift = action("subtract offset", "P", (EQUATION,), EQUATION,
+                   lambda e: Equation(e.coefficient, 0, e.rhs - e.offset),
+                   relation=lambda args, out: EQUATION.decode(args[0]) == out)
+    scale = action("divide equation", "P", (EQUATION,), EQUATION,
+                   lambda e: Equation(1, e.offset // e.coefficient, e.rhs // e.coefficient),
+                   relation=lambda args, out: EQUATION.decode(args[0]) == out)
+    moves = []
+    for name, guard, edit in (("Shift", SHIFT_GUARD, shift), ("Scale", SCALE_GUARD, scale)):
+        current, result = Ref("current"), Ref("result")
+        moves.append(production(
+            name, Match(guard, x, (
+                Bind("current", x),
+                Match(PRESENT, Present(EQUATION_WORK), (Set("current", Access(EQUATION_WORK, "take")),)),
+                Bind("result", apply(edit, current)),
+                Match(SOLVED, result, (), (Acquire(EQUATION_WORK, result),)),
+                Advance(result, ISOLATE),
+            ), (Miss(),)), guard=guard,
+        ))
+    return Operation(ISOLATE, tuple(moves))
+
+
+def request(operation, *profile, tool=Tool.MENTAL, limit=1, form=None):
+    suffix = " (paper)" if tool is Tool.PAPER else ""
+    return Request(operation.name + suffix, operation, tuple(map(operation.input.represent, profile)),
+                   tool=tool, limit=limit, form=form)
 
 
 def build() -> Specification:
-    left, right = Ref("left"), Ref("right")
+    pair = Address(Storage("Euclidean pair", NUMERALS, private=True))
+    left, right = Get(Access(pair), 0), Get(Access(pair), 1)
     gcd_body = production(
-        "Euclidean Gcd", Bind("left", Get(x, 0)), Bind("right", Get(x, 1)), Acquire(),
+        "Gcd", Acquire(pair, x),
         While(apply(POSITIVE, right), apply(BOUND, right), (
-            Bind("division", call(DIV, left, right)),
-            Set("left", right), Set("right", Get(Ref("division"), 1)),
+            Bind("division", call(DIV, left, right)), Bind("previous_divisor", right),
+            Update(pair, Pack((Ref("previous_divisor"), Get(Ref("division"), 1)))),
         )),
-        Release(), Return(left),
+        Return(Get(Access(pair, "take"), 0)),
     )
     divides = production(
         "Divisibility", Bind("division", call(DIV, Get(x, 1), Get(x, 0))),
@@ -431,26 +541,31 @@ def build() -> Specification:
         fact(S, lambda args: args[0] - args[1]),
         fact(DIV, lambda args: tuple(map(str, divmod(*map(numeral_value, args))))),
         fact(CMP, lambda args: sign(numeral_value(args[0]) - numeral_value(args[1]))),
+        fact(HALF, lambda f: sign(2 * numeral_value(f.numerator) - numeral_value(f.denominator))),
         Operation(ADD, (column_production(
-            A, "Addition", apply(WIDE, Get(x, 0), Get(x, 1)),
+            A, "Add", apply(WIDE, Get(x, 0), Get(x, 1)),
             apply(PADDED, Get(x, 1), Ref("column")),
         ),)),
         *subtraction_productions(), Operation(MUL, multiplication_productions()),
         Operation(ROW, (column_production(D, "Row", apply(WIDTH, Get(x, 0)), Get(x, 1)),)),
         Operation(GCD, (gcd_body,)), Operation(DIVIDES, (divides,)), *fraction_productions(),
+        equation_productions(),
     )
     f, m = FractionSyntax, MixedSyntax
+    add = ("347", "286"), ("519", "483"), ("312", "126")
+    sub = ("453", "127"), ("403", "157"), ("1003", "157")
     requests = (
-        request(ADD, ("347", "286"), ("519", "483"), ("312", "126")),
-        request(SUB, ("453", "127"), ("403", "157"), ("1003", "157")),
+        request(ADD, *add), request(ADD, *add, tool=Tool.PAPER),
+        request(SUB, *sub), request(SUB, *sub, tool=Tool.PAPER),
         request(MUL, ("23", "14"), ("36", "27")),
         request(DIVIDES, ("3", "12"), ("5", "12")),
-        request(REDUCE, f("8", "12"), f("6", "9"), f("2", "3"), f("7", "4")),
+        request(REDUCE, f("8", "12"), f("6", "9"), f("7", "4")),
         request(COMPARE, (f("1", "3"), f("3", "4")), (f("2", "5"), f("1", "3")),
-                (f("2", "4"), f("3", "6"))),
+                (f("2", "4"), f("3", "6")), limit=2),
         request(FRAC_SUM, (f("1", "3"), f("1", "4")), (f("1", "6"), f("1", "3"))),
         request(TO_MIXED, f("7", "4"), f("11", "3")),
         request(TO_FRACTION, m("1", "3", "4"), m("3", "2", "3")),
+        request(ISOLATE, Equation(2, 6, 14), Equation(3, 2, 11), limit=3, form=SOLVED.applies),
     )
     return Specification(arithmetic_theory(), Presentation(operations), requests)
 
@@ -459,7 +574,7 @@ def arithmetic_theory() -> Theory:
     natural_pair = NATURALS, NATURALS
     rationals = RATIONALS, RATIONALS
     return Theory(
-        (NATURALS, RATIONALS, BOOLEANS, SIGNS),
+        (NATURALS, RATIONALS, BOOLEANS, SIGNS, INTEGER, SOLUTIONS),
         (
             Symbol("natural sum", natural_pair, NATURALS, lambda a, b: a + b),
             Symbol("natural difference", natural_pair, NATURALS, lambda a, b: a - b,
@@ -475,6 +590,8 @@ def arithmetic_theory() -> Theory:
             Symbol("greatest common divisor", natural_pair, NATURALS, gcd),
             Symbol("rational sum", rationals, RATIONALS, lambda a, b: a + b),
             Symbol("rational comparison", rationals, SIGNS, lambda a, b: sign(a - b)),
+            Symbol("linear equation solution", (NATURALS, INTEGER, INTEGER), SOLUTIONS,
+                   lambda a, b, c: Fraction(c - b, a), lambda args: args[0] > 0),
         ),
         (
             Law("Regrouping", natural_pair, lambda d, h: d + 10 * h == d + 10 + 10 * (h - 1),

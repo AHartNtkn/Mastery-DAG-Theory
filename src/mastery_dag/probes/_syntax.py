@@ -1,6 +1,6 @@
 """Convenience constructors for declared probe syntax operations."""
 
-from ..spec import Apply, Contract, Expr, Format, Pack, Primitive, product, unrestricted
+from ..spec import Apply, Contract, Expr, Format, Pack, Primitive, SpecificationError, product, unrestricted
 
 BOOL = Format("Boolean", lambda value: type(value) is bool)
 NAT = Format("natural", lambda value: type(value) is int and value >= 0)
@@ -11,6 +11,8 @@ def sequence(name, item):
 
 
 def action(name, kind, inputs, output, interpret, *, domain=unrestricted, relation=None):
+    if kind != "wire" and relation is None:
+        raise SpecificationError(f"Primitive {name} requires an independent effect check")
     fields = product(*inputs)
     syntax = Format(fields.name, fields.valid, fields=inputs)
     return Primitive(

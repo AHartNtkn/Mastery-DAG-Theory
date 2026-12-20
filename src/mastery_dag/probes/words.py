@@ -1,9 +1,10 @@
 """The free-monoid grammar and profiles from M1 §6."""
 
 from ..spec import (
-    Acquire, Apply, Bind, Call, Contract, For, Format, Get, If, Law, Literal, Operation,
-    Pack, Presentation, Primitive, Production, Ref, Release, Request, Return, Set, Sort,
-    Specification, Symbol, Theory, product, unchanged,
+    Access, Acquire, Address, Apply, Bind, Call, Contract, Emit, Finish, For, Format,
+    Get, Guard, If, Law, Literal, Match, Operation, Pack, Present, Presentation,
+    Primitive, Production, Ref, Release, Request, Return, Sort, Specification, Storage,
+    Set, Symbol, Theory, Tool, Update, product, unchanged,
 )
 from ._syntax import BOOL, NAT, action, apply, sequence
 
@@ -15,7 +16,7 @@ def is_word(value):
 WORDS = Sort("free monoid on a and b", is_word)
 COUNTS = Sort("repetition counts", NAT.valid)
 WORD = Format("literal word", is_word, sort=WORDS)
-LETTER = Format("letter", lambda x: isinstance(x, str) and x in ("a", "b"))
+LETTER = Format("letter", lambda x: x in ("a", "b"))
 TALLY = Format("positive tally", lambda x: isinstance(x, str) and bool(x) and set(x) == {"|"})
 MARK = Format("tally mark", lambda x: x == "|")
 RUN = product(LETTER, TALLY)
@@ -24,99 +25,114 @@ RUNS = Format(
     "runs", RUN_LIST.valid, lambda runs: "".join(letter * len(tally) for letter, tally in runs),
     lambda runs: all(left[0] != right[0] for left, right in zip(runs, runs[1:])), WORDS,
 )
-STACK = sequence("letter stack", LETTER)
+LETTER_STREAM = sequence("letter stream", LETTER)
 
-REVERSE = Contract("Reversal", WORD, WORD, lambda word, out: word[::-1] == out)
+REVERSE = Contract("Reverse", WORD, WORD, lambda word, out: word[::-1] == out)
 ENCODE = Contract("Encode", WORD, RUNS, unchanged)
 DECODE = Contract("Decode", RUNS, WORD, unchanged)
-APPEND = Contract("Append", product(WORD, LETTER), WORD, lambda args, out: args[0] + args[1] == out)
-PREPEND = Contract("Prepend", product(WORD, LETTER), WORD, lambda args, out: args[1] + args[0] == out)
+EMIT = Contract("Emit", LETTER, LETTER, unchanged,
+                stream_effect=lambda letter, result, suffix: suffix == (letter,))
 
 WIDTH = action("word length", "wire", (WORD,), NAT, len)
-STACK_SIZE = action("stack size", "wire", (STACK,), NAT, len)
-POSITIONS = action("stack traversal positions", "wire", (NAT,), sequence("positions", NAT),
-                   lambda size: tuple(range(size)))
+POSITIONS = sequence("positions", NAT)
+FORWARD = action("forward positions", "wire", (WORD,), POSITIONS, lambda s: tuple(range(len(s))))
+BACKWARD = action("backward positions", "wire", (WORD,), POSITIONS,
+                  lambda s: tuple(range(len(s) - 1, -1, -1)))
+STACK_POSITIONS = action("pop positions from stack height", "wire", (NAT,), POSITIONS,
+                         lambda size: tuple(range(size - 1, -1, -1)))
+NEXT_HEIGHT = action("height after push", "wire", (NAT,), NAT, lambda i: i + 1)
+LETTER_AT = action("prompt letter", "wire", (WORD, NAT), LETTER, lambda word, i: word[i])
 RUN_COUNT = action("run count", "wire", (RUNS,), NAT, len)
 TALLY_LENGTH = action("tally length", "wire", (TALLY,), NAT, len)
-RUN_ITEMS = action("written run traversal", "wire", (RUNS,), RUN_LIST, tuple)
 MARKS = action("written mark traversal", "wire", (TALLY,), sequence("marks", MARK), tuple)
-PUSH = action("push letter", "P", (STACK, LETTER), STACK, lambda stack, letter: (*stack, letter))
-POP = action(
-    "pop letter", "P", (STACK,), product(STACK, LETTER), lambda stack: (stack[:-1], stack[-1]),
-    domain=lambda args: bool(args[0]),
+PUSH = action("push letter", "P", (LETTER,), LETTER, lambda letter: letter,
+              relation=lambda args, out: out == args[0])
+POP = action("pop letter", "P", (LETTER,), LETTER, lambda letter: letter,
+             relation=lambda args, out: out == args[0])
+APPEND = Primitive(EMIT, "P", lambda letter: letter)
+OPTIONAL_LETTER = Format("possibly empty last letter", lambda x: x is None or LETTER.valid(x))
+OPTIONAL = action("optional letter", "wire", (LETTER,), OPTIONAL_LETTER, lambda letter: letter)
+NEW_RUN = action("new run", "T", (OPTIONAL_LETTER, LETTER), BOOL, lambda prior, letter: prior != letter,
+                 relation=lambda args, result: (not result) == (args[0] == args[1]))
+START_RUN = action("start singleton", "P", (LETTER,), RUN, lambda letter: (letter, "|"),
+                   relation=lambda args, run: run[0] == args[0] and len(run[1]) == 1)
+EXTEND_RUN = action("extend tally", "P", (RUN,), RUN, lambda run: (run[0], run[1] + "|"),
+                    relation=lambda args, run: run[0] == args[0][0] and len(run[1]) == len(args[0][1]) + 1)
+WORD_STREAM = Primitive(
+    Contract("assemble letters", LETTER_STREAM, WORD, lambda letters, word: tuple(word) == letters),
+    "wire", "".join,
 )
-NEW_RUN = action(
-    "empty list or different last letter", "T", (RUNS, LETTER), BOOL,
-    lambda runs, letter: not runs or runs[-1][0] != letter,
+RUN_STREAM = Primitive(
+    Contract("assemble runs", RUN_LIST, RUNS, lambda runs, word: RUNS.decode(runs) == word),
+    "wire", tuple,
 )
-START_RUN = action(
-    "start singleton", "P", (RUNS, LETTER), RUNS,
-    lambda runs, letter: (*runs, (letter, "|")),
-    domain=lambda args: not args[0] or args[0][-1][0] != args[1],
-)
-EXTEND_RUN = action(
-    "extend last tally", "P", (RUNS,), RUNS,
-    lambda runs: (*runs[:-1], (runs[-1][0], runs[-1][1] + "|")),
-    domain=lambda args: bool(args[0]),
-)
+PRESENT = Guard("occupied", lambda value: value is True)
 
 
 def build() -> Specification:
-    source, output, stack, letter = (Ref(name) for name in ("input", "output", "stack", "letter"))
-    empty_word, empty_tuple = Literal(""), Literal(())
-    accumulation = Production("Prepending", (
-        Bind("output", empty_word),
-        For("letter", source, apply(WIDTH, source), (
-            Set("output", Call(PREPEND, Pack((output, letter)))),
-        )),
-        Return(output),
+    source, position, letter, run = (Ref(name) for name in ("input", "position", "letter", "run"))
+    stack = Address(Storage("stack letter", LETTER, buffered=True), position)
+    open_run = Address(Storage("open run", RUN, private=True))
+    located = apply(LETTER_AT, source, position)
+    width = apply(WIDTH, source)
+    backward_positions = apply(BACKWARD, source)
+
+    def emit(expr):
+        return Bind("emitted", Call(EMIT, expr, stream=True))
+
+    backward = Production("Backward", (
+        For("position", backward_positions, width, (emit(located),)),
+        Finish(WORD_STREAM),
     ))
-    reversal_stack = Production("Stack reversal", (
-        Bind("stack", empty_tuple), Bind("output", empty_word),
-        For("letter", source, apply(WIDTH, source), (
-            Set("stack", apply(PUSH, stack, letter)), Acquire(),
+    height = Ref("height")
+    reversal_stack = Production("Stack", (
+        Bind("height", Literal(0)),
+        For("position", apply(FORWARD, source), width, (
+            Acquire(stack, apply(PUSH, located)), Set("height", apply(NEXT_HEIGHT, position)),
         )),
-        Bind("size", apply(STACK_SIZE, stack)),
-        For("position", apply(POSITIONS, Ref("size")), Ref("size"), (
-            Bind("popped", apply(POP, stack)), Release(),
-            Set("stack", Get(Ref("popped"), 0)),
-            Set("output", Call(APPEND, Pack((output, Get(Ref("popped"), 1))))),
+        For("position", apply(STACK_POSITIONS, height), height, (
+            Bind("letter", apply(POP, Access(stack, "load"))), Release(stack), emit(letter),
         )),
-        Return(output),
+        Finish(WORD_STREAM),
     ))
     encoder = Production("Encode", (
-        Bind("output", empty_tuple),
-        For("letter", source, apply(WIDTH, source), (
-            If(apply(NEW_RUN, output, letter), (Set("output", apply(START_RUN, output, letter)),),
-               (Set("output", apply(EXTEND_RUN, output)),)),
-        )),
-        Return(output),
-    ))
-    run = Ref("run")
-    decoder = Production("Decode", (
-        Bind("output", empty_word),
-        For("run", apply(RUN_ITEMS, source), apply(RUN_COUNT, source), (
-            For("mark", apply(MARKS, Get(run, 1)), apply(TALLY_LENGTH, Get(run, 1)), (
-                Set("output", Call(APPEND, Pack((output, Get(run, 0))))),
+        For("letter", source, width, (
+            Bind("last", Literal(None)),
+            Match(PRESENT, Present(open_run), (Set("last", apply(OPTIONAL, Get(Access(open_run), 0))),)),
+            If(apply(NEW_RUN, Ref("last"), letter), (
+                Match(PRESENT, Present(open_run), (Emit(Access(open_run, "take")),)),
+                Acquire(open_run, apply(START_RUN, letter)),
+            ), (
+                Update(open_run, apply(EXTEND_RUN, Access(open_run))),
             )),
         )),
-        Return(output),
+        Match(PRESENT, Present(open_run), (Emit(Access(open_run, "take")),)),
+        Finish(RUN_STREAM),
+    ))
+    decoder = Production("Decode", (
+        For("run", source, apply(RUN_COUNT, source), (
+            For("mark", apply(MARKS, Get(run, 1)), apply(TALLY_LENGTH, Get(run, 1)), (
+                emit(Get(run, 0)),
+            )),
+        )),
+        Finish(WORD_STREAM),
     ))
 
-    def single_edit(contract, interpret):
-        primitive = Primitive(contract, "P", interpret)
-        return Operation(contract, (Production(contract.name, (Return(Apply(primitive, source)),)),))
-
     operations = (
-        Operation(REVERSE, (accumulation, reversal_stack)),
+        Operation(REVERSE, (backward, reversal_stack)),
         Operation(ENCODE, (encoder,)), Operation(DECODE, (decoder,)),
-        single_edit(APPEND, lambda args: args[0] + args[1]),
-        single_edit(PREPEND, lambda args: args[1] + args[0]),
+        Operation(EMIT, (Production("Emit", (
+            Bind("letter", Apply(APPEND, source)), Emit(letter), Return(letter),
+        )),)),
     )
+    reversal = tuple(map(WORD.represent, ("ab", "aabb", "abaa")))
     profiles = (
-        (REVERSE, ("ab", "aabb", "abaa")),
-        (ENCODE, ("aabb", "abaa")),
-        (DECODE, ((("a", "||"), ("b", "||")), (("a", "|"), ("b", "|"), ("a", "||")))),
+        Request("Reverse", REVERSE, reversal),
+        Request("Reverse (paper)", REVERSE, reversal, tool=Tool.PAPER),
+        Request("Encode", ENCODE, tuple(map(WORD.represent, ("aabb", "abaa")))),
+        Request("Decode", DECODE, tuple(map(RUNS.represent, (
+            (("a", "||"), ("b", "||")), (("a", "|"), ("b", "|"), ("a", "||")),
+        )))),
     )
     theory = Theory(
         (WORDS, COUNTS),
@@ -133,7 +149,4 @@ def build() -> Specification:
             Law("Reversal", (WORDS, WORDS), lambda a, b: (a + b)[::-1] == b[::-1] + a[::-1]),
         ),
     )
-    return Specification(theory, Presentation(operations), tuple(
-        Request(operation.name, operation, tuple(map(operation.input.represent, profile)))
-        for operation, profile in profiles
-    ))
+    return Specification(theory, Presentation(operations), profiles)

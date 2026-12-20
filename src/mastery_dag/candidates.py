@@ -1,65 +1,29 @@
-"""Shared production choices and ordered, alpha-normalized candidate identity."""
+"""Finite production-tree enumeration and structural identity."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, fields
 from types import MappingProxyType
-from typing import Iterator, Mapping
+from typing import Iterator, Mapping, TypeAlias
 
 from .spec import (
-    Apply, Bind, Block, Call, Contract, Expr, For, If, Literal, Operation,
-    Production, Ref, Request, Set, Specification, SpecificationError, Statement, While,
+    Address, Advance, Apply, Bind, Block, Call, Contract, Cue, Expr, Finish, For, History, If,
+    Literal, Match, Production, Ref, Set, Specification, SpecificationError, Statement,
+    Storage, While,
 )
 
-Identity = tuple[object, ...]
+Identity: TypeAlias = tuple[object, ...]
 
 
-def _calls(node: object) -> Iterator[Contract]:
-    if isinstance(node, Call):
-        yield node.operation
-    if isinstance(node, (Expr, Statement)):
-        for field in fields(node):
-            yield from _calls(getattr(node, field.name))
-    if isinstance(node, tuple):
-        for item in node:
-            yield from _calls(item)
-
-
-def _operations(specification: Specification) -> dict[Contract, Operation]:
-    operations: dict[Contract, Operation] = {}
-    for operation in specification.presentation.operations:
-        if operation.contract in operations or not operation.productions:
-            raise SpecificationError(f"Expected one nonempty grammar for {operation.contract.name}")
-        operations[operation.contract] = operation
-    return operations
-
-
-def _ranks(operations: Mapping[Contract, Operation]) -> dict[Contract, int]:
-    ranks: dict[Contract, int] = {}
-    visiting: set[Contract] = set()
-
-    def visit(contract: Contract) -> int:
-        if contract in ranks:
-            return ranks[contract]
-        if contract in visiting:
-            raise SpecificationError(f"Cyclic call graph at {contract.name}")
-        if contract not in operations:
-            raise SpecificationError(f"No productions for {contract.name}")
-        visiting.add(contract)
-        ranks[contract] = 1 + max(
-            (visit(child) for p in operations[contract].productions for child in _calls(p.body)),
-            default=-1,
-        )
-        visiting.remove(contract)
-        return ranks[contract]
-
-    for contract in operations:
-        visit(contract)
-    return ranks
-
-
-def operation_ranks(specification: Specification) -> dict[Contract, int]:
-    return _ranks(_operations(specification))
+def _nodes(tree: object) -> Iterator[object]:
+    if isinstance(tree, (Expr, Statement, Address)):
+        yield tree
+        if not isinstance(tree, Literal):
+            for field in fields(tree):
+                yield from _nodes(getattr(tree, field.name))
+    elif isinstance(tree, tuple):
+        for item in tree:
+            yield from _nodes(item)
 
 
 @dataclass(frozen=True, eq=False)
@@ -67,8 +31,17 @@ class Candidate:
     operation: Contract
     production: Production
     rank: int
-    callees: Mapping[Contract, Candidate]
     identity: Identity
+    workspace: frozenset[Storage]
+    reads_history: bool
+
+    @property
+    def cue(self) -> Cue | Contract:
+        return self.production.cue or self.operation
+
+    @property
+    def name(self) -> str:
+        return self.production.name
 
     def __hash__(self) -> int:
         return hash(self.identity)
@@ -79,9 +52,18 @@ class Candidate:
 
 @dataclass(frozen=True)
 class CandidateSpace:
-    roots: Mapping[Request, tuple[Candidate, ...]]
-    candidates: tuple[Candidate, ...]
+    by_interface: Mapping[Contract, tuple[Candidate, ...]]
     ranks: Mapping[Contract, int]
+
+    @property
+    def candidates(self) -> tuple[Candidate, ...]:
+        return tuple(h for choices in self.by_interface.values() for h in choices)
+
+    def restrict(self, available: set[Candidate]) -> CandidateSpace:
+        return CandidateSpace(MappingProxyType({
+            op: tuple(h for h in choices if h in available)
+            for op, choices in self.by_interface.items()
+        }), self.ranks)
 
 
 def _constant(value: object) -> object:
@@ -96,21 +78,27 @@ def _constant(value: object) -> object:
     return type(value), value
 
 
-def _body_key(production: Production, callees: Mapping[Contract, Candidate]) -> Identity:
+def _body_key(production: Production) -> Identity:
+    local_storage: dict[Storage, int] = {}
+
     def slot(name: str, scope: list[str]) -> int:
         try:
             return scope[::-1].index(name)
         except ValueError as exc:
             raise SpecificationError(f"Unbound variable {name!r} in {production.name}") from exc
 
-    def block(body: Block, scope: list[str]) -> tuple[tuple[object, ...], list[str]]:
+    def block(body: Block, scope: list[str]) -> Identity:
         scope = scope.copy()
         keys = []
+        bound_here = set()
         for statement in body:
             keys.append(key(statement, scope))
             if isinstance(statement, Bind):
+                if statement.name in bound_here:
+                    raise SpecificationError(f"Duplicate binding {statement.name}")
+                bound_here.add(statement.name)
                 scope.append(statement.name)
-        return tuple(keys), scope
+        return tuple(keys)
 
     def test_key(test: Apply, scope: list[str]) -> object:
         if not isinstance(test, Apply) or test.primitive.kind != "T":
@@ -127,64 +115,97 @@ def _body_key(production: Production, callees: Mapping[Contract, Candidate]) -> 
                 return Bind, key(value, scope)
             case Set(name, value):
                 return Set, slot(name, scope), key(value, scope)
-            case Call(operation, argument, on_miss):
-                return Call, callees[operation].identity, key(argument, scope), key(on_miss, scope)
+            case Call(operation, argument, cap, stream):
+                if type(cap) is not int or cap < 1:
+                    raise SpecificationError("Request attempt bounds must be positive integers")
+                return Call, operation, key(argument, scope), cap, stream
             case If(test, then, otherwise):
-                return If, test_key(test, scope), block(then, scope)[0], block(otherwise, scope)[0]
-            case For(item, traversal, cap, body, enter):
-                entry, inner = block(enter, [*scope, item])
-                return For, key(traversal, scope), key(cap, scope), entry, block(body, inner)[0]
+                return If, test_key(test, scope), block(then, scope), block(otherwise, scope)
+            case Match(guard, argument, then, otherwise):
+                return Match, guard, key(argument, scope), block(then, scope), block(otherwise, scope)
+            case For(item, traversal, cap, body, measured):
+                return For, key(traversal, scope), key(cap, scope), block(body, [*scope, item]), measured
             case While(test, cap, body):
-                return While, test_key(test, scope), key(cap, scope), block(body, scope)[0]
+                return While, test_key(test, scope), key(cap, scope), block(body, scope)
+            case Address(storage, index):
+                declaration = storage if storage.workspace else (
+                    local_storage.setdefault(storage, len(local_storage)),
+                    storage.format, storage.private, storage.buffered,
+                )
+                return Address, declaration, key(index, scope)
             case Expr() | Statement():
                 return type(node), tuple(key(getattr(node, f.name), scope) for f in fields(node))
-            case tuple():
-                return tuple(key(item, scope) for item in node)
             case _:
                 return node
 
-    return production.guard, block(production.body, [production.parameter])[0]
+    return production.guard, block(production.body, [production.parameter])
 
 
 def enumerate_candidates(specification: Specification) -> CandidateSpace:
-    """Enumerate syntactic roots and call boundaries, before profile filtering."""
-    operations = _operations(specification)
-    ranks = _ranks(operations)
-    unique: dict[Identity, Candidate] = {}
+    """Enumerate the explicit finite production trees within the presentation's bound."""
+    bound = specification.presentation.node_bound
+    if bound is not None and (type(bound) is not int or bound < 1):
+        raise SpecificationError("The production node bound must be a positive integer")
+    bodies = {}
+    for operation in specification.presentation.operations:
+        if operation.contract in bodies or not operation.productions:
+            raise SpecificationError(f"Expected one nonempty grammar for {operation.contract.name}")
+        trees = ((body, tuple(_nodes(body.body))) for body in operation.productions)
+        bodies[operation.contract] = tuple(
+            (body, nodes) for body, nodes in trees if bound is None or len(nodes) <= bound
+        )
 
-    def selections(
-        pending: tuple[Contract, ...], chosen: dict[Contract, Production],
-    ) -> Iterator[dict[Contract, Production]]:
-        if not pending:
-            yield chosen
+    ranks: dict[Contract, int] = {}
+    workspaces: dict[Contract, frozenset[Storage]] = {}
+    history_interfaces: set[Contract] = set()
+    visiting: set[Contract] = set()
+
+    def visit(contract: Contract) -> None:
+        if contract in ranks:
             return
-        operation, *rest = pending
-        if operation in chosen:
-            yield from selections(tuple(rest), chosen)
-            return
-        for p in operations[operation].productions:
-            children = tuple(dict.fromkeys(_calls(p.body)))
-            yield from selections(tuple(rest) + children, {**chosen, operation: p})
+        if contract in visiting:
+            raise SpecificationError(f"Cyclic lower requests at {contract.name}")
+        if contract not in bodies:
+            raise SpecificationError(f"No interface declaration for {contract.name}")
+        visiting.add(contract)
+        required_rank, workspace = 0, set()
+        for _, nodes in bodies[contract]:
+            for node in nodes:
+                if isinstance(node, Call):
+                    visit(node.operation)
+                    required_rank = max(required_rank, ranks[node.operation] + 1)
+                    workspace.update(workspaces[node.operation])
+                    if node.operation in history_interfaces:
+                        history_interfaces.add(contract)
+                elif isinstance(node, History):
+                    history_interfaces.add(contract)
+                elif isinstance(node, Address) and node.storage.workspace:
+                    workspace.add(node.storage)
+                elif isinstance(node, Advance):
+                    if node.goal not in bodies or contract.output is not node.goal.input:
+                        raise SpecificationError(f"Ill-typed goal transition from {contract.name}")
+                elif isinstance(node, Finish) and node.formatter.kind != "wire":
+                    raise SpecificationError("Finish requires a structural output formatter")
+        rank = required_rank if contract.rank is None else contract.rank
+        if type(rank) is not int or rank < required_rank:
+            raise SpecificationError(f"Lower requests do not descend from {contract.name}")
+        ranks[contract] = rank
+        workspaces[contract] = frozenset(workspace)
+        visiting.remove(contract)
 
-    def expand(operation: Contract, chosen: Mapping[Contract, Production]) -> Candidate:
-        production = chosen[operation]
-        callees = {
-            child: expand(child, chosen) for child in dict.fromkeys(_calls(production.body))
-        }
-        identity = (operation, *_body_key(production, callees))
-        if identity not in unique:
-            unique[identity] = Candidate(
-                operation, production, ranks[operation], MappingProxyType(callees), identity,
-            )
-        return unique[identity]
-
-    roots = {}
+    for contract in bodies:
+        visit(contract)
     for request in specification.requests:
-        if request.operation not in operations:
-            raise SpecificationError(f"No productions for request {request.name}")
-        roots[request] = tuple(dict.fromkeys(
-            expand(request.operation, choice) for choice in selections((request.operation,), {})
-        ))
-    return CandidateSpace(
-        MappingProxyType(roots), tuple(unique.values()), MappingProxyType(ranks),
-    )
+        if request.operation not in bodies:
+            raise SpecificationError(f"No interface for {request.name}")
+
+    grammar = {}
+    for contract, productions in bodies.items():
+        unique = {}
+        for production, _ in productions:
+            identity = (contract, production.cue or contract, *_body_key(production))
+            unique.setdefault(identity, Candidate(
+                contract, production, ranks[contract], identity, workspaces[contract], contract in history_interfaces,
+            ))
+        grammar[contract] = tuple(unique.values())
+    return CandidateSpace(MappingProxyType(grammar), MappingProxyType(ranks))

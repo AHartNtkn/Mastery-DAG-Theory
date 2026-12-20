@@ -8,9 +8,9 @@ from fractions import Fraction
 from math import gcd, isfinite, lcm
 from time import perf_counter
 
-from ._mip_traces import TracePrices, checked_units
+from ._mip_traces import TracePrices, checked_units, exact_integer
 from .dag import Budgets
-from .optimize import CanonicalKey, ObjectiveWeights, _indices, _objective, _subsets, _weighted_mean
+from .optimize import CanonicalKey, ObjectiveWeights, _indices, _mask, _objective, _subsets, _weighted_mean
 from .progressive import ScopedDAG, _culmination_ids
 from .unified import UnifiedEffort, UnifiedValidationReport, validate_unified_dag
 
@@ -30,6 +30,7 @@ class UnifiedMIPResult:
     dag: ScopedDAG | None
     report: UnifiedValidationReport | None
     key: CanonicalKey | None
+    incumbent_source: str | None
     build_seconds: float
     search_seconds: float
     validation_seconds: float
@@ -47,9 +48,9 @@ def _scaled_expression(terms):
     """Use the coarsest exact integer unit for a nonnegative rational sum."""
     terms = [(var, weight) for var, weight in terms if weight]
     denominator = lcm(*(weight.denominator for _, weight in terms))
-    scaled = [int(weight * denominator) for _, weight in terms]
+    scaled = [exact_integer(weight * denominator) for _, weight in terms]
     divisor = gcd(*scaled) or 1
-    coefficients = [value // divisor for value in scaled]
+    coefficients = [checked_units(value // divisor) for value in scaled]
     checked_units(sum(coef * var.Proto().domain[-1] for (var, _), coef in zip(terms, coefficients)))
     return (sum(coef * var for (var, _), coef in zip(terms, coefficients)),
             Fraction(divisor, denominator))
@@ -61,7 +62,7 @@ def _table(model, bits, rows, name):
         return []
     shift = min(price for _, price in rows)
     denominator = lcm(*((price - shift).denominator for _, price in rows))
-    scaled = [int((price - shift) * denominator) for _, price in rows]
+    scaled = [exact_integer((price - shift) * denominator) for _, price in rows]
     divisor = gcd(*scaled) or 1
     domain = max(scaled) // divisor
     if domain:
@@ -98,7 +99,11 @@ def _projected_prices(model, effort, budgets, weights, selected, covers, ancestr
 
     bounds = budgets.bounds_for(effort.observed)
     alphas = weights.weights_for(effort.observed)
-    for q, (request, mask) in enumerate(zip(effort.requests, effort.supports)):
+    # Under culmination, a proper stage changes no terminal price once
+    # its full label is selected. Project terminal tables onto full labels.
+    full = _mask(effort.dictionary.index[s] for s in effort.dictionary.full.values())
+    for q, (request, support) in enumerate(zip(effort.requests, effort.supports)):
+        mask = support & full
         bits = tuple(_indices(mask))
         rows = [
             (tuple(int(bool(active & (1 << u))) for u in bits), _weighted_mean(mean, alphas[request]))
@@ -315,10 +320,12 @@ def solve_unified_mip(
 
     validation_seconds = search_seconds = deterministic_time = 0.0
     incumbent = None
+    incumbent_source = None
     if initial_dag is not None:
         started = perf_counter()
         key, report = _validated_key(effort, budgets, weights, initial_dag)
         incumbent = key, initial_dag, report
+        incumbent_source = "validated seed"
         validation_seconds += perf_counter() - started
 
     skills = effort.candidates
@@ -403,7 +410,7 @@ def solve_unified_mip(
         for pairs, edges in ((covers, dag.edges), (ancestry, dag.transitive_closure)):
             for (u, s), var in pairs.items():
                 model.AddHint(var, int((skills[u], skills[s]) in edges))
-        model.Add(primary <= int((key[0] - offset) / unit))
+        model.Add(primary <= checked_units(exact_integer((key[0] - offset) / unit)))
 
     build_seconds = perf_counter() - start - validation_seconds
     bound = offset
@@ -438,7 +445,10 @@ def solve_unified_mip(
             response = solver.ResponseProto()
             deterministic_time += response.deterministic_time
             if code == cp_model.MODEL_INVALID:
-                raise RuntimeError(f"Invalid CP-SAT model: {model.Validate() or response.solution_info}")
+                error = model.Validate() or response.solution_info
+                if "overflow" in error.lower():
+                    raise OverflowError(f"Exact CP-SAT model exceeds the integer range: {error}")
+                raise RuntimeError(f"Invalid CP-SAT model: {error}")
             if code == cp_model.INFEASIBLE:
                 if incumbent is not None:
                     raise RuntimeError("CP-SAT disproved an independently validated incumbent")
@@ -478,10 +488,14 @@ def solve_unified_mip(
                 raise RuntimeError("CP-SAT ancestry disagrees with independent closure")
             if key[0] != offset + unit * solver.Value(primary):
                 raise RuntimeError("CP-SAT price disagrees with independent objective")
+            for index, terms, shift in ((3, L, L_offset), (4, D, D_offset)):
+                if key[index] != shift + sum(coef * solver.Value(var) for var, coef in terms):
+                    raise RuntimeError("CP-SAT effort disagrees with independent pricing")
             if coordinate < 6 and key[coordinate] != intercept + scale * solver.Value(expr):
                 raise RuntimeError("CP-SAT coordinate disagrees with independent price")
             if incumbent is None or key < incumbent[0]:
                 incumbent = key, dag, report
+                incumbent_source = "solver"
             validation_seconds += perf_counter() - started
             if code == cp_model.OPTIMAL or (coordinate == 0 and bound == key[0]):
                 if coordinate == 0:
@@ -507,7 +521,7 @@ def solve_unified_mip(
     gap = (objective - bound) / max(1, abs(objective)) if objective is not None else None
     return UnifiedMIPResult(
         key is not None, primary_proof, full_proof, status, objective, None if infeasible else bound,
-        gap, dag, report, key, build_seconds, search_seconds, validation_seconds, perf_counter() - start,
+        gap, dag, report, key, incumbent_source, build_seconds, search_seconds, validation_seconds, perf_counter() - start,
         deterministic_time, len(model.Proto().variables), len(model.Proto().constraints),
         missing, redundant, spurious, marginals,
     )

@@ -7,6 +7,12 @@ from math import floor, gcd, lcm
 from .optimize import _indices
 
 
+def exact_integer(value):
+    if value.denominator != 1:
+        raise ValueError("CP-SAT price is not integral on the selected lattice")
+    return int(value)
+
+
 def checked_units(value):
     # Leave headroom for CP-SAT linear constraints and signed domain arithmetic.
     if abs(value) > (1 << 62) - 1:
@@ -22,9 +28,20 @@ class TracePrices:
         self.weights = weights
         self.selected = selected
         self.allowed = allowed
-        prices = [*vars(effort.params).values(), *(r.credit for r in effort.preparation.records)]
+        self.eta = effort.params.procedural_residual
+        params = effort.params
+        base = (params.f, params.p, params.r, params.i, params.w, params.d_W,
+                params.d_R, params.k, params.c, params.s, params.lam)
+        prices = (*base, *(r.credit for r in effort.preparation.records), *(
+            share * price for price in base[:5] for share in (self.eta, 1 - self.eta)
+        ))
         denominator = lcm(*(price.denominator for price in prices))
-        self.scale = Fraction(denominator, gcd(*(int(price * denominator) for price in prices)))
+        self.scale = Fraction(denominator, gcd(*(exact_integer(price * denominator) for price in prices)))
+        self.units = {price: checked_units(exact_integer(price * self.scale)) for price in prices}
+        self.parts = {
+            price: (self.units[price], self.units[(1 - self.eta) * price], self.units[self.eta * price])
+            for price in base[:5]
+        }
         self.covers = {}
         self.masks = {}
         self.any_cache = {}
@@ -35,7 +52,7 @@ class TracePrices:
         }
 
     def _units(self, price):
-        return checked_units(int(price * self.scale))
+        return checked_units(exact_integer(price * self.scale))
 
     def _any(self, bits):
         if any(isinstance(bit, int) and bit for bit in bits):
@@ -62,10 +79,7 @@ class TracePrices:
             )
         return self.covers[key]
 
-    def _discount(self, frame, key, active):
-        covered = self._covering(frame)
-        if key is None or not frame.succeeded:
-            return self._any([active[i] for i in covered if i in active])
+    def _practice(self, frame, key, covered, active):
         cache_key = frame.candidate, covered, key
         if cache_key not in self.masks:
             skills = self.effort.dictionary.skills
@@ -74,6 +88,24 @@ class TracePrices:
                 i for i in self.index[frame.candidate] if i in covered or key in transfer[skills[i]]
             )
         return self._any([active[i] for i in self.masks[cache_key] if i in active])
+
+    def _term(self, frame, key, covered, c, active, price):
+        if isinstance(c, int) and c:
+            return 0, ()
+        units, practice, coverage = self.parts[price]
+        b = (self._practice(frame, key, covered, active)
+             if practice and key is not None and frame.succeeded else c)
+        # The two discounts can refer to the same OR. Aggregate both coefficients.
+        discounts = []
+        for bit, coefficient in ((b, practice), (c, coverage)):
+            if isinstance(bit, int):
+                units -= coefficient * bit
+            elif coefficient:
+                discounts.append((bit.Index(), coefficient))
+        return units, discounts
+
+    def _affine(self, constant, discounts):
+        return constant - sum(coef * self.model.GetBoolVarFromProtoIndex(i) for i, coef in discounts)
 
     def _extreme(self, values, upper, *, maximum):
         if len(values) == 1:
@@ -90,49 +122,46 @@ class TracePrices:
         constant = self._units(stats.overhead)
         discounts = Counter()
         holdings = {}
-        cleared = set()
+        width = self.effort.params.w
         for i, (frame, direct, live) in enumerate(zip(stats.frames, stats.direct, stats.holdings)):
             eligible = focal if i == 0 and focal is not None else active
+            covered = self._covering(frame)
+            c = self._any([eligible[j] for j in covered if j in eligible])
             for price, key in direct:
-                units = self._units(price)
-                bit = self._discount(frame, key, eligible)
-                if isinstance(bit, int):
-                    constant += units * (1 - bit)
-                else:
-                    constant += units
-                    discounts[bit.Index()] += units
+                offset, coefficients = self._term(frame, key, covered, c, eligible, price)
+                constant += offset
+                for bit, coefficient in coefficients:
+                    discounts[bit] += coefficient
             for ident, key in live:
-                bit = self._discount(frame, key, eligible)
-                if not isinstance(bit, int):
-                    holdings[ident] = bit.Index()
-                elif bit:
-                    cleared.add(ident)
+                holdings[ident] = self._term(frame, key, covered, c, eligible, width)
 
-        # Identical discount multisets need only the largest starting load.
-        loads = {}
+        shared_width = self.units[width]
+        loads = set()
         for shared, live in stats.loads:
-            load = shared + len(live - cleared)
-            bits = tuple(sorted(holdings[i] for i in live if i in holdings))
-            loads[bits] = max(load, loads.get(bits, 0))
-        floor_load = loads.get((), 0)
-        relevant = tuple(sorted((bits, load) for bits, load in loads.items() if bits and load > floor_load))
-        upper = max(loads.values())
+            load = shared_width * shared
+            coefficients = Counter()
+            for ident in live:
+                offset, terms = holdings[ident]
+                load += offset
+                for bit, coefficient in terms:
+                    coefficients[bit] += coefficient
+            loads.add((checked_units(load), tuple(sorted(coefficients.items()))))
+        floor_load = max((load for load, terms in loads if not terms), default=0)
+        relevant = tuple(sorted((load, terms) for load, terms in loads if terms and load > floor_load))
+        upper = max(load for load, _ in loads)
         peak = floor_load
         if relevant:
             key = floor_load, relevant
             if key not in self.peak_cache:
                 peak = self.model.NewIntVar(floor_load, upper, "")
                 self.model.AddMaxEquality(peak, [floor_load, *(
-                    load - sum(self.model.GetBoolVarFromProtoIndex(i) for i in bits)
-                    for bits, load in relevant
+                    self._affine(load, terms) for load, terms in relevant
                 )])
                 self.peak_cache[key] = peak
             peak = self.peak_cache[key]
 
-        width = self._units(self.effort.params.w)
-        upper_price = checked_units(constant + width * upper)
-        return (constant - sum(coef * self.model.GetBoolVarFromProtoIndex(i) for i, coef in discounts.items())
-                + width * peak, upper_price)
+        upper_price = checked_units(constant + upper)
+        return self._affine(constant, sorted(discounts.items())) + peak, upper_price
 
     def _credit(self, skill, active):
         offers = [0]

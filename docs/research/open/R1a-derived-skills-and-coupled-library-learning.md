@@ -1,6 +1,6 @@
 # R1a. Derived skills and coupled library learning
 
-**Active gate · Layer 0, Step 2a.**
+**Tentative baseline · Layer 0, Step 2a.** Working [tentative R1a solution](../responses/R1a-derived-skills-and-coupled-library-learning.md) and [verification audit](../responses/R1a-verification-audit.md) are in place to build [R1b](R1b-cold-start-discovery-and-complete-subdomains.md) on (subject to revision if R1b–R3 expose defects).
 
 ## Inputs
 

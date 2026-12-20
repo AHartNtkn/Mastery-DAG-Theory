@@ -1,6 +1,6 @@
 # R1b. Cold-start discovery and complete subdomains
 
-*Gated on [R1a](R1a-derived-skills-and-coupled-library-learning.md) · Layer 0, Step 2b.*
+**Active gate · Layer 0, Step 2b** (building on tentative [R0](R0-non-cheating-theory-input.md) and [R1a](R1a-derived-skills-and-coupled-library-learning.md)).
 
 ## Inputs
 

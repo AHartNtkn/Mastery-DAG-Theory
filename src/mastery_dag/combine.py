@@ -4,20 +4,20 @@ from __future__ import annotations
 
 from dataclasses import dataclass, fields, replace
 from fractions import Fraction
-from functools import cache
 from itertools import product
-from math import inf
 from types import MappingProxyType
 from typing import Callable, Iterable, Iterator, Mapping, Sequence, TypeVar
 
 from .candidates import Candidate, _nodes
 from .cross_rep import (
     PreparationModel, PreparationRecord, PreparedEffort, PreparedOptimalResult, _objective,
-    _subset_dp, _validated_result, validate_prepared_dag,
+    _validated_result, validate_prepared_dag,
 )
 from .dag import Budgets, MasteryDAG, Rational
 from .effort import Cost, DEFAULT_PARAMS, EffortParams
-from .optimize import CanonicalKey, ObjectiveWeights, _SearchCosts, _indices, _subsets
+from .optimize import (
+    CanonicalKey, IndexEdge, ObjectiveWeights, _SearchCosts, _full_mask, _indices, _order_choices,
+)
 from .spec import (
     Apply, Contract, Finish, Operation, Presentation, Primitive, Production, Request,
     Sort, Specification, SpecificationError, Theory,
@@ -438,7 +438,7 @@ def _design_key(
     ids = {skill: i for i, skill in enumerate(effort.candidates)}
     edges = tuple(sorted((ids[x], ids[s]) for x, s in dag.covers))
     n, e, r = len(vertices), len(edges), len(dag.transitive_closure)
-    return _objective(weights, n, e, L, D), n, e, r, L, D, vertices, edges
+    return _objective(weights, n, r, L, D), n, r, L, D, e, vertices, edges
 
 
 def glue_disjoint_results(
@@ -476,61 +476,54 @@ def glue_disjoint_results(
 
 def is_pareto_efficient_design(
     effort: PreparedEffort, budgets: Budgets, dag: MasteryDAG,
-    task_weights: Mapping[Request, Rational] | None = None,
+    task_weights: Mapping[Request, Rational] | None = None, *, primary: bool = False,
 ) -> bool:
-    """Check feasibility and exact Pareto membership on the four M4c coordinates."""
-    weights = ObjectiveWeights(1, 1, 1, 1, task_weights)
-    alphas = weights.weights_for(effort.observed)
+    """Check design Pareto membership, or use the four priced coordinates with primary=True."""
     report = validate_prepared_dag(effort, dag, budgets)
     if not report.admissible:
         return False
-    L = report.total_learn_effort
-    assert L is not None
-    n, e = len(dag.vertices), len(dag.covers)
-    D = sum((alphas[q] * report.task_solutions[q].mean for q in effort.requests), Fraction())
+    assert report.total_learn_effort is not None
+    alphas = ObjectiveWeights(1, 1, 1, 1, task_weights).weights_for(effort.observed)
+    means = tuple(Fraction(report.task_solutions[q].mean) for q in effort.requests)
     return _is_pareto_efficient(
-        effort, budgets.bounds_for(effort.observed), alphas, (n, e, L, D),
-        lambda block: _subset_dp(effort, block, budgets.learn_budget).cost,
+        effort, budgets, effort.observed, alphas,
+        (len(dag.vertices), len(dag.transitive_closure), report.total_learn_effort, means, len(dag.edges)),
+        primary=primary,
     )
 
 
 def _is_pareto_efficient(
-    effort: _SearchCosts, target_bounds: Mapping[Request, Fraction],
-    alphas: Mapping[Request, Fraction], coordinates: tuple[int, int, Fraction, Fraction],
-    chain_cost: Callable[[int], Cost],
+    effort: _SearchCosts, budgets: Budgets, observed: Observations, alphas: Mapping[Request, Fraction],
+    coordinates: tuple[int, int, Fraction, tuple[Fraction, ...], int],
+    culmination: tuple[IndexEdge, ...] = (), *, primary: bool,
 ) -> bool:
-    n, e, L, D = coordinates
-    bounds = tuple(target_bounds[q] for q in effort.requests)
+    n, r, L, means, e = coordinates
+    bounds = tuple(budgets.bounds_for(observed)[q] for q in effort.requests)
+    fulls = _full_mask(len(effort.candidates), culmination)
 
-    @cache
-    def block_cost(block: int) -> Cost:
-        return chain_cost(block)
+    def task_coordinates(values: tuple[Fraction, ...]) -> tuple[Fraction, ...]:
+        if primary:
+            return (sum((alphas[q] * d for q, d in zip(effort.requests, values)), Fraction()),)
+        return values
 
-    @cache
-    def cheapest(mask: int, edge_limit: int) -> Cost:
-        if not mask:
-            return Fraction()
-        # Chain each weak Hasse component in linear-extension order. This uses
-        # no more covers, preserves feasibility, and can only lower learning.
-        pivot = mask & -mask
-        return min((
-            block_cost(block) + cheapest(mask ^ block, edge_limit - (block.bit_count() - 1))
-            for block in _subsets(pivot, mask) if block.bit_count() - 1 <= edge_limit
-        ), default=inf)
-
+    terminal = task_coordinates(means)
     for mask in range(1 << len(effort.candidates)):
         size = mask.bit_count()
-        if size > n:
+        if size > n or any(mask & (1 << s) and not mask & (1 << f) for s, f in culmination):
             continue
-        costs = tuple(effort.task(i, mask) for i in range(len(bounds)))
+        costs = tuple(effort.task(i, mask & fulls) for i in range(len(bounds)))
         if any(worst > bound for (worst, _), bound in zip(costs, bounds)):
             continue
-        mean = sum((alphas[q] * d for q, (_, d) in zip(effort.requests, costs)), Fraction())
-        if mean > D:
+        rival_terminal = task_coordinates(tuple(Fraction(d) for _, d in costs))
+        if any(d > limit for d, limit in zip(rival_terminal, terminal)):
             continue
-        minimum = cheapest(mask, e)
-        if minimum > L:
-            continue
-        if mean < D or size < n or minimum < L or (e and cheapest(mask, e - 1) <= L):
-            return False
+        for pairs, learning, covers in _order_choices(
+            mask, effort.order_support, effort.learning, budgets.learn_budget, culmination,
+        ):
+            if pairs > r or learning > L or (not primary and len(covers) > e):
+                continue
+            if (size, pairs, learning, rival_terminal) != (n, r, L, terminal) or (
+                not primary and len(covers) < e
+            ):
+                return False
     return True

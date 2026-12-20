@@ -236,20 +236,20 @@ def arithmetic_negative_checks(checks, observed, s, backbone, augmented, budgets
 
     cycle_dag = MasteryDAG(observed, vertices, edges | {(scale, shift), (shift, scale)})
     cycle = validate(cycle_dag)
-    checks.equal("cycle rejection", cycle.admissible, False)
+    checks.equal("cycle rejection", cycle.budget_feasible, False)
     checks.equal("cycle witness", cycle.cycle in ((scale, shift, scale), (shift, scale, shift)), True)
     checks.equal("cycle stops predecessor pricing", (cycle.step_costs, cycle.total_learn_effort), ({}, None))
     checks.rejects("cyclic proposal has no strict closure", lambda: cycle_dag.transitive_closure)
 
     foundation = validate(MasteryDAG(observed, vertices, edges - {(add_digit, std)} | {(add_digit, fraction_sum)}))
-    checks.equal("unlearnable foundation rejection", foundation.admissible, False)
+    checks.equal("unlearnable foundation rejection", foundation.budget_feasible, False)
     checks.equal("sole foundation failure", failure_summary(foundation), (("Standard", 70, True),))
     checks.equal("Standard foundation preparation", tuple(f.preparation for f in foundation.step_failures),
                  (frozenset(),))
     checks.equal("no target failure for unlearnable foundation", foundation.task_failures, ())
 
     omitted_div = validate(MasteryDAG(observed, vertices, edges - {(div, fraction_sum)}))
-    checks.equal("frontier preparation rejection", omitted_div.admissible, False)
+    checks.equal("frontier preparation rejection", omitted_div.budget_feasible, False)
     checks.equal("sole non-foundation failure", failure_summary(omitted_div), (("Fraction Sum", 74, False),))
     checks.equal("frontier failure preparation", tuple(f.preparation for f in omitted_div.step_failures),
                  (backbone.predecessors(fraction_sum) - {div},))
@@ -262,14 +262,14 @@ def arithmetic_negative_checks(checks, observed, s, backbone, augmented, budgets
         ("omitted Scale", no_scale, {isolate.name: (8, dict.fromkeys(isolate.profile, inf))}),
         ("omitted Common Denominator", no_common, {compare.name: (11, {compare.profile[1]: inf})}),
     ):
-        checks.equal(f"{label} rejected", report.admissible, False)
+        checks.equal(f"{label} rejected", report.budget_feasible, False)
         checks.equal(f"{label} target diagnostics", task_failure_summary(report), expected)
         checks.equal(f"{label} step diagnostics", report.step_failures, ())
 
     tight = Budgets(budgets.learn_budget, {**bounds, compare: 10})
-    checks.equal("Compare bound 10 accepts backbone", validate(backbone, tight).admissible, True)
+    checks.equal("Compare bound 10 accepts backbone", validate(backbone, tight).budget_feasible, True)
     tight_aug = validate(augmented, tight)
-    checks.equal("Compare bound 10 rejects augmentation", tight_aug.admissible, False)
+    checks.equal("Compare bound 10 rejects augmentation", tight_aug.budget_feasible, False)
     checks.equal("augmentation fails only the middle comparison",
                  task_failure_summary(tight_aug), {compare.name: (10, {compare.profile[1]: F(21, 2)})})
     checks.equal("augmentation has no learning failures at Compare bound 10", tight_aug.step_failures, ())
@@ -278,7 +278,7 @@ def arithmetic_negative_checks(checks, observed, s, backbone, augmented, budgets
                  {(10, F(1, 2))})
 
     half_only = validate(MasteryDAG(observed, vertices | {s["Half"]}, edges))
-    checks.equal("Half alone is admissible", half_only.admissible, True)
+    checks.equal("Half alone is admissible", half_only.budget_feasible, True)
     exact_solution(checks, "Half alone Compare", compare, half_only.task_solutions[compare], (10, 10, 10))
 
     loose = Budgets(budgets.learn_budget, {**bounds, compare: 12})
@@ -291,13 +291,13 @@ def arithmetic_negative_checks(checks, observed, s, backbone, augmented, budgets
     intermediate = validate(augmented.restrict(augmented_without_cmp), loose)
     checks.equal("intermediate Compare costs before CompareInt",
                  intermediate.task_solutions[compare].worst, F(25, 2))
-    checks.equal("intermediate ideal fails Compare bound 12", intermediate.admissible, False)
-    checks.equal("full augmentation passes Compare bound 12", validate(augmented, loose).admissible, True)
+    checks.equal("intermediate ideal fails Compare bound 12", intermediate.budget_feasible, False)
+    checks.equal("full augmentation passes Compare bound 12", validate(augmented, loose).budget_feasible, True)
 
     shortcut = (add_digit, fraction_sum)
     transitive = MasteryDAG(observed, vertices, edges | {shortcut})
     transitive_report = validate(transitive)
-    checks.equal("shortcut graph is admissible", transitive_report.admissible, True)
+    checks.equal("shortcut graph is admissible", transitive_report.budget_feasible, True)
     checks.equal("shortcut closure", transitive.transitive_closure, backbone.transitive_closure)
     checks.equal("shortcut Hasse graph", transitive.hasse_edges, backbone.hasse_edges)
     checks.equal("shortcut transitive redundancy", transitive_report.transitively_redundant_edges, {shortcut})
@@ -311,7 +311,7 @@ def arithmetic_negative_checks(checks, observed, s, backbone, augmented, budgets
         source, target = edge
         variant = MasteryDAG(observed, vertices, edges | {edge})
         report = validate(variant)
-        checks.equal(f"{label} extra cover is admissible", report.admissible, True)
+        checks.equal(f"{label} extra cover is admissible", report.budget_feasible, True)
         checks.equal(f"{label} extra cover changes the initial frontier",
                      backbone.frontier(()) - variant.frontier(()), {target})
         checks.equal(f"{label} extra cover learning cost", (base.step_costs[target], report.step_costs[target]),
@@ -332,7 +332,7 @@ def arithmetic_negative_checks(checks, observed, s, backbone, augmented, budgets
                  {skill: relaxed.predecessors(skill) for skill in vertices - {shift}},
                  {skill: chain.predecessors(skill) for skill in vertices - {shift}})
     checks.equal("canonical relaxation introduces the exposed cover", relaxed.edges, edges | {(scale, add), (shift, add)})
-    checks.equal("canonical relaxation is admissible", validate(relaxed).admissible, True)
+    checks.equal("canonical relaxation is admissible", validate(relaxed).budget_feasible, True)
     checks.rejects("transitive pair cannot be relaxed as a cover", lambda: transitive.relax_cover(*shortcut))
 
     checks.equal("arithmetic backbone total learning effort", base.total_learn_effort, 402)
@@ -394,7 +394,7 @@ def verify_arithmetic(checks):
         ("arithmetic backbone", backbone, base, step_costs),
         ("arithmetic augmentation", augmented, aug, {**step_costs, s["Half"]: 3, s["Benchmark"]: 13}),
     ):
-        checks.equal(f"{label} admissibility", report.admissible, True)
+        checks.equal(f"{label} admissibility", report.budget_feasible, True)
         checks.equal(f"{label} exact step costs", report.step_costs, expected_steps)
         checks.equal(f"{label} step and total costs use fractions",
                      {type(cost) for cost in (*report.step_costs.values(), report.total_learn_effort)}, {F})
@@ -472,12 +472,12 @@ def verify_words(checks):
     added = MasteryDAG(observed, observed.candidates, {(emit, stack)})
     base = validate_dag(observed, backbone, budgets)
     augmented = validate_dag(observed, added, budgets)
-    checks.equal("word backbone admissible", base.admissible, True)
+    checks.equal("word backbone admissible", base.budget_feasible, True)
     checks.equal("word backbone edgeless", base.covers, frozenset())
     checks.equal("word backbone foundations", backbone.foundations, vertices)
     checks.equal("word backbone step costs", base.step_costs,
                  {skills[name]: expected_empty[name] for name in expected_empty if name != "Stack"})
-    checks.equal("word augmentation admissible", augmented.admissible, True)
+    checks.equal("word augmentation admissible", augmented.budget_feasible, True)
     checks.equal("word augmentation sole cover", augmented.covers, {(emit, stack)})
     checks.equal("word Stack predecessor", added.predecessors(stack), {emit})
     checks.equal("word Stack learning cost in the DAG", augmented.step_costs[stack], 36)
@@ -512,7 +512,7 @@ def verify_words(checks):
         checks.equal(f"Stack {tool.value} maximum with Emit",
                      max(prompted(observed, stack, {emit}, tool=tool)), new)
     foundation = validate_dag(observed, MasteryDAG(observed, added.vertices), budgets)
-    checks.equal("Stack as foundation rejected", foundation.admissible, False)
+    checks.equal("Stack as foundation rejected", foundation.budget_feasible, False)
     checks.equal("sole Stack foundation failure", failure_summary(foundation), (("Stack", 40, True),))
     checks.equal("Stack foundation leaves terminal faithfulness fixed", foundation.task_solutions, augmented.task_solutions)
 

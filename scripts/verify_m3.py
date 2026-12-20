@@ -8,8 +8,6 @@ from itertools import combinations, product
 from pathlib import Path
 from random import Random
 import sys
-from time import perf_counter
-from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -21,7 +19,6 @@ from mastery_dag import (
     construct_optimal_dag, description_bits, learn, observe, solve, solve_fixed_repertoire,
     validate_dag, verify_infeasibility_certificate,
 )
-from mastery_dag import optimize
 from mastery_dag.probes import arithmetic, words
 
 PARAMS = EffortParams(2, 1, 1, 1, 3, F(1, 2), F(1, 2), 1, 1, 1, F(1, 2))
@@ -73,8 +70,8 @@ def task_costs(label, solution, expected):
         equal(f"{label} prices of minimizing traces", {m.price.total for m in entry.minima}, {entry.cost})
 
 
-def score(weights, n, e, L, D):
-    return weights.w_V * n + weights.w_E * e + weights.w_L * L + weights.w_D * D
+def score(weights, n, r, L, D):
+    return weights.w_V * n + weights.w_R * r + weights.w_L * L + weights.w_D * D
 
 
 def code_bits(h, n, e):
@@ -96,10 +93,18 @@ def check_result(label, observed, budgets, weights, result, vertices, edges, exp
     equal(f"{label} vertices", dag.vertices, vertices)
     equal(f"{label} edges", dag.edges, edges)
     fresh = validate_dag(observed, dag, budgets, params)
-    equal(f"{label} M2 admissible", fresh.admissible, True)
+    equal(f"{label} design admissible", fresh.admissible, True)
     equal(f"{label} Hasse presentation", dag.edges, fresh.covers)
     equal(f"{label} returned report", result.report, fresh)
-    n, e, r = len(dag.vertices), len(dag.edges), len(dag.transitive_closure)
+    before = predecessors(vertices, edges)
+    r = sum(map(len, before.values()))
+    equal(f"{label} independently computed Hasse edges", edges, {
+        (x, s) for s, prep in before.items() for x in prep if not any(x in before[m] for m in prep)
+    })
+    for x, s in edges:
+        equal(f"{label} strict head saving", learn(observed, s, before[s] - {x}, params) >
+              learn(observed, s, before[s], params), True)
+    n, e = len(vertices), len(edges)
     L = sum(fresh.step_costs.values(), F())
     equal(f"{label} consistent step costs", fresh.total_learn_effort, L)
     D = F()
@@ -109,9 +114,9 @@ def check_result(label, observed, budgets, weights, result, vertices, edges, exp
         equal(f"{label} {q.name} profile", tuple(entry.argument for entry in solution.inputs), q.profile)
         task_costs(f"{label} {q.name}", solution, tasks[q.name])
         D += alpha[q] * solution.mean
-    J = score(weights, n, e, L, D)
+    J = score(weights, n, r, L, D)
     indices = {skill: i for i, skill in enumerate(observed.candidates)}
-    key = (J, n, e, r, L, D, tuple(sorted(indices[s] for s in vertices)),
+    key = (J, n, r, L, D, e, tuple(sorted(indices[s] for s in vertices)),
            tuple(sorted((indices[x], indices[s]) for x, s in edges)))
     equal(f"{label} canonical key", result.key, key)
     equal(f"{label} result metrics", (result.n, result.e, result.r, result.L, result.D, result.objective, result.bits),
@@ -201,62 +206,6 @@ def named_edges(skills, edges):
     return frozenset((skills[x], skills[s]) for x, s in edges)
 
 
-def partitions(atoms):
-    if not atoms:
-        yield ()
-        return
-    first, *rest = atoms
-    for partition in partitions(rest):
-        yield (first, *partition)
-        for i, block in enumerate(partition):
-            yield (*partition[:i], block | first, *partition[i + 1:])
-
-
-def connected(block, links):
-    provisional = {next(iter(block))}
-    while True:
-        reached = provisional | {v for x in provisional for v in links[x] if v in block}
-        if reached == provisional:
-            return reached == block
-        provisional = reached
-
-
-def arithmetic_partitions(observed, base, optional, skills):
-    links = {s: set() for s in base | optional}
-    for s in links:
-        for traces in observed.replays[s].values():
-            helpers = {frame.candidate for trace in traces for frame in trace.frames()} & links.keys() - {s}
-            links[s].update(helpers)
-            for helper in helpers:
-                links[helper].add(s)
-    root = skills["Fraction Sum"]
-    helpers = ("AddDigit", "Add", "MulDigit", "Row", "Standard", "Gcd", "Div")
-    equal("Fraction Sum omission prices",
-          tuple(learn(observed, root, base - {root, skills[name]}, PARAMS) for name in helpers),
-          (70, 65, 66, 63, 63, 71, 74))
-    atom = frozenset({root, *(skills[name] for name in helpers)})
-    main = set(atom)
-    pending = list(atom)
-    while pending:
-        new = links[pending.pop()] - main
-        main.update(new)
-        pending.extend(new)
-    equal("main support component's six outside vertices", len(main - atom), 6)
-    atoms = (atom, *(frozenset({s}) for s in main - atom))
-    quotient_edges = tuple((i, j) for i, left in enumerate(atoms) for j in range(i) if any(
-        links[s] & atoms[j] for s in left
-    ))
-    equal("contracted support component is a tree", len(quotient_edges), 6)
-    subtraction = tuple(frozenset({skills[s]}) for s in ("AcrossZeros", "Borrow", "Subtract", "SubDigit"))
-    for label, blocks, count in (
-        ("contracted arithmetic", atoms, 64),
-        ("subtraction", subtraction, 10),
-        ("optional pair", tuple(frozenset({s}) for s in optional), 2),
-    ):
-        equal(f"{label} connected partitions",
-              sum(all(connected(block, links) for block in partition) for partition in partitions(blocks)), count)
-
-
 def verify_arithmetic(observed, budgets):
     skills = {s.name: s for s in observed.candidates}
     half, benchmark = skills["Half"], skills["Benchmark"]
@@ -279,30 +228,29 @@ def verify_arithmetic(observed, budgets):
     }
     edges_l = {
         ("AddDigit", "Add"), ("Add", "Standard"), ("Standard", "Fraction Sum"),
-        ("MulDigit", "Row"), ("Row", "Standard"), ("Standard", "To fraction"),
+        ("MulDigit", "Row"), ("Row", "Standard"), ("AddDigit", "To fraction"),
         ("MulDigit", "Common Denominator"), ("Div", "Gcd"), ("Gcd", "Fraction Sum"),
-        ("Gcd", "Reduce"), ("AcrossZeros", "Borrow"), ("Borrow", "Subtract"), ("SubDigit", "Subtract"),
+        ("Gcd", "Reduce"), ("AcrossZeros", "Borrow"), ("AcrossZeros", "Subtract"), ("SubDigit", "Subtract"),
     }
     edges_a = edges_l | {("Half", "Benchmark")}
-    edges_r = edges_l | {("Div", "Divisibility"), ("Div", "To mixed"), ("CompareInt", "Common Denominator")}
+    edges_r = (edges_l - {("AddDigit", "To fraction"), ("AcrossZeros", "Subtract")} |
+        {("Standard", "To fraction"), ("Borrow", "Subtract")} | {("Div", "Divisibility"), ("Div", "To mixed"), ("CompareInt", "Common Denominator")})
     expected = {
-        "C": (base, edges_c, (20, 7, 8, 402, F(421, 2), 2070, 185)),
-        "L": (base, edges_l, (20, 13, 26, 301, F(421, 2), 2340, 245)),
-        "A": (base | optional, edges_a, (22, 14, 27, 313, 209, 6845, 265)),
+        "C": (base, edges_c, (20, 7, 8, 402, F(421, 2), 2080, 185)),
+        "L": (base, edges_l, (20, 13, 21, 309, F(421, 2), 2372, 245)),
+        "A": (base | optional, edges_a, (22, 14, 22, 321, 209, 6877, 265)),
         "R": (base, edges_r, (20, 16, 29, 295, F(421, 2), 295, 275)),
     }
     results = {}
-    with patch.object(optimize, "_tree_orientations", wraps=optimize._tree_orientations) as tree_search:
-        for name, weights in REGIMES.items():
-            vertices, edges, metrics = expected[name]
-            result = construct_optimal_dag(observed, budgets, weights, PARAMS)
-            check_result(f"arithmetic {name}", observed, budgets, weights, result, vertices,
-                         named_edges(skills, edges), metrics, {
-                             **{q: costs for q, (costs, _) in ARITHMETIC_TASKS.items()},
-                             "Compare": COMPARE_COSTS[3 if name == "A" else 0],
-                         })
-            results[name] = result
-        equal("arithmetic winning blocks use the unique-minimum shortcut", tree_search.call_count, 0)
+    for name, weights in REGIMES.items():
+        vertices, edges, metrics = expected[name]
+        result = construct_optimal_dag(observed, budgets, weights, PARAMS)
+        check_result(f"arithmetic {name}", observed, budgets, weights, result, vertices,
+                     named_edges(skills, edges), metrics, {
+                         **{q: costs for q, (costs, _) in ARITHMETIC_TASKS.items()},
+                         "Compare": COMPARE_COSTS[3 if name == "A" else 0],
+                     })
+        results[name] = result
 
     for q, solution in results["C"].report.task_solutions.items():
         if q.operation in (arithmetic.MUL, arithmetic.FRAC_SUM, arithmetic.TO_FRACTION):
@@ -316,7 +264,7 @@ def verify_arithmetic(observed, budgets):
                   {m.trace.attempts[0].candidate.name for m in solution.inputs[0].minima}, {"Shift", "Scale"})
 
     checks_for_fixed = {q: costs for q, (costs, _) in ARITHMETIC_TASKS.items()}
-    for vertices, minima, J in zip(repertoires, COMPARE_COSTS, (6855, 6868, 6893, 6845)):
+    for vertices, minima, J in zip(repertoires, COMPARE_COSTS, (6887, 6900, 6925, 6877)):
         result = solve_fixed_repertoire(observed, reversed(tuple(vertices)), budgets, REGIMES["A"], PARAMS)
         equal("arithmetic fixed repertoire is M2-admissible", result.report.admissible, True)
         equal("arithmetic fixed repertoire", result.dag.vertices, vertices)
@@ -325,7 +273,7 @@ def verify_arithmetic(observed, budgets):
         for q, solution in result.report.task_solutions.items():
             task_costs(f"arithmetic fixed A {q.name}", solution, minima if q is compare else checks_for_fixed[q.name])
     equal("A's pair acquisition cost",
-          10 * (results["A"].n - results["L"].n) + 3 * (results["A"].e - results["L"].e)
+          10 * (results["A"].n - results["L"].n) + 3 * (results["A"].r - results["L"].r)
           + results["A"].L - results["L"].L, 35)
     equal("A's pair fluency saving", 30 * (results["L"].D - results["A"].D), 45)
 
@@ -333,8 +281,6 @@ def verify_arithmetic(observed, budgets):
         dag = MasteryDAG(observed, base, named_edges(skills, edges))
         return sum(learn(observed, s, dag.predecessors(s), PARAMS) for s in base)
 
-    for extra in edges_r - edges_l:
-        equal(f"individual learning saving for {extra}", results["L"].L - learning(edges_l | {extra}), 2)
     c_atom = {skills[s] for edge in edges_c for s in edge}
     mandatory = {(s, skills["Fraction Sum"]) for s in c_atom - {skills["Fraction Sum"]}}
     equal("C's seven mandatory pairs alone fail", validate_dag(
@@ -353,12 +299,6 @@ def verify_arithmetic(observed, budgets):
           {(skills["AddDigit"], skills["Standard"])})
     equal("C's atom realizes the unique extra compulsory pair", results["C"].dag.transitive_closure - mandatory,
           extra_pairs)
-    equal("L uses seven covers within the atom",
-          sum(x in c_atom and s in c_atom for x, s in results["L"].dag.edges), 7)
-    for s in c_atom:
-        equal(f"L attains full preparation in the atom for {s.name}",
-              results["L"].report.step_costs[s], learn(observed, s, c_atom - {s}, PARAMS))
-    arithmetic_partitions(observed, base, optional, skills)
     bridged = edges_l | {("Scale", "Div")}
     equal("joining independent support components gives no learning saving", learning(bridged), results["L"].L)
     equal("joining independent support components adds a cover",
@@ -366,11 +306,11 @@ def verify_arithmetic(observed, budgets):
 
     compressions = [solve_fixed_repertoire(observed, vertices, budgets, ObjectiveWeights(0, 1, 0, 0), PARAMS)
                     for vertices in repertoires]
-    equal("arithmetic C simultaneously minimizes vertex and cover counts",
+    equal("arithmetic C has the fewest vertices and covers among the pair-optimal repertoires",
           (results["C"].n, results["C"].e), (min(r.n for r in compressions), min(r.e for r in compressions)))
-    equal("arithmetic minimum description length", results["C"].bits, min(r.bits for r in compressions))
+    equal("arithmetic minimum description length among the pair-optimal repertoires", results["C"].bits, min(r.bits for r in compressions))
     check_invariance(observed, budgets, results)
-    print("Arithmetic: C/L/A/R, four repertoires, partition counts and minimum description length passed.")
+    print("Arithmetic: C/L/A/R, four repertoires and description lengths passed.")
     return compare
 
 
@@ -478,26 +418,6 @@ def predecessors(vertices, edges):
     return found
 
 
-def hub_tree_counts():
-    endpoints = tuple(range(6))
-    required = set(product(range(3), range(3, 6)))
-    valid = []
-    for undirected in combinations(tuple(combinations(endpoints, 2)), 5):
-        links = {v: set() for v in endpoints}
-        for x, s in undirected:
-            links[x].add(s)
-            links[s].add(x)
-        if not connected(frozenset(endpoints), links):
-            continue
-        for orientations in product((False, True), repeat=len(undirected)):
-            edges = tuple(sorted((x, s) if forward else (s, x)
-                                 for (x, s), forward in zip(undirected, orientations)))
-            before = predecessors(endpoints, edges)
-            if all(x in before[s] for x, s in required):
-                valid.append((sum(map(len, before.values())), edges))
-    return len(valid), sum(r == 11 for r, _ in valid), min(valid)
-
-
 def verify_hub():
     theory, literal, source = token_schema()
     contracts = tuple(identity_contract(str(i), literal) for i in range(6)) + (identity_contract("z", literal),)
@@ -514,13 +434,12 @@ def verify_hub():
     vertices = frozenset(observed.candidates)
     equal("hub identity index order", tuple(s.name for s in observed.candidates), ("0", "1", "2", "3", "4", "5", "z"))
     skills = {s.name: s for s in vertices}
-    expected = ((0, 1), (1, 3), (1, 4), (1, 5), (2, 1))
-    equal("independent hub oriented-tree counts and canonical minimum", hub_tree_counts(), (207, 6, (11, expected)))
-    with patch.object(optimize, "_tree_orientations", wraps=optimize._tree_orientations) as general_search:
-        result = construct_optimal_dag(observed, budgets, REGIMES["C"], params)
-        equal("hub invokes the general six-endpoint tree search", general_search.call_args_list[0].args, (tuple(range(6)),))
-    equal("hub optimum covers", result.dag.edges, named_edges(skills, {(str(x), str(s)) for x, s in expected}))
-    equal("hub optimum", (result.n, result.e, result.r, result.L, result.D, result.objective), (7, 5, 11, 36, 28, 750))
+    expected = named_edges(skills, set(product(("0", "1", "2"), ("3", "4", "5"))))
+    result = construct_optimal_dag(observed, budgets, REGIMES["C"], params)
+    equal("hub optimum covers", result.dag.edges, expected)
+    equal("hub optimum", (result.n, result.e, result.r, result.L, result.D, result.objective),
+          (7, 9, 9, 36, 28, 790))
+    equal("hub unsupported covers", result.report.unsupported_covers, ())
     equal("isolated hub vertex z", all(skills["z"] not in edge for edge in result.dag.edges), True)
     for s in ("3", "4", "5"):
         for known in subsets(facts):
@@ -528,19 +447,15 @@ def verify_hub():
             equal(f"hub caller {s} preparation size {len(known)}", learn(observed, skills[s], preparation, params),
                   8 + 2 * (3 - len(known)))
     alternatives = (
-        ("via z", ({(x, "z") for x in ("0", "1", "2")} | {("z", s) for s in ("3", "4", "5")}), 6),
-        ("increasing ranks", set(product(("0", "1", "2"), ("3", "4", "5"))), 9),
+        ("via z", {(x, "z") for x in ("0", "1", "2")} | {("z", s) for s in ("3", "4", "5")}),
+        ("chained facts", {("0", "1"), ("1", "2"), *(("2", s) for s in ("3", "4", "5"))}),
     )
-    for label, edges, count in alternatives:
+    for label, edges in alternatives:
         graph = MasteryDAG(observed, vertices, named_edges(skills, edges))
-        equal(f"hub alternative {label} admissible", validate_dag(observed, graph, budgets, params).admissible, True)
-        equal(f"hub alternative {label} cover count", len(graph.covers), count)
-        equal(f"hub alternative {label} loses", 100 * len(vertices) + 10 * count > result.objective, True)
-    equal("hub optimum includes zero-saving non-rank-increasing covers",
-          {(x.name, s.name) for diagnostic in result.report.effort_redundant_covers
-           if diagnostic.rank_violation and diagnostic.zero_saving for x, s in (diagnostic.edge,)},
-          {("0", "1"), ("2", "1")})
-    print("Hub: 207 valid oriented trees, 6 at r=11, canonical 5-cover optimum passed.")
+        report = validate_dag(observed, graph, budgets, params)
+        equal(f"hub alternative {label} passes budgets but fails H",
+              (report.budget_feasible, report.admissible, bool(report.unsupported_covers)), (True, False, True))
+    print("Hub: nine supported covers and isolated z. Both artificial fact orders fail H.")
 
 
 def verify_code_tradeoff():
@@ -638,6 +553,7 @@ def brute_force(observed, budgets):
     minimum_bits = None
     all_counts = dict.fromkeys(range(len(candidates) + 1), 0)
     admissible_counts = dict.fromkeys(all_counts, 0)
+    budget_counts = dict.fromkeys(all_counts, 0)
     for group in subsets(range(len(candidates))):
         indices = tuple(sorted(group))
         n = len(indices)
@@ -658,18 +574,22 @@ def brute_force(observed, budgets):
             prices = tuple(learning(s, frozenset(before[s])) for s in indices)
             if any(price > budgets.learn_budget for price in prices):
                 continue
-            admissible_counts[n] += 1
+            budget_counts[n] += 1
             edges = tuple(sorted((x, s) for s in indices for x in before[s]
                                  if not any(x in before[middle] for middle in before[s])))
+            if any(learning(s, frozenset(before[s] - {x})) <= learning(s, frozenset(before[s]))
+                   for x, s in edges):
+                continue
+            admissible_counts[n] += 1
             e, r, L = len(edges), sum(map(len, before.values())), sum(prices, F())
             bits = code_bits(len(candidates), n, e)
             if minimum_bits is None or bits < minimum_bits:
                 minimum_bits = bits
             for name, weights in REGIMES.items():
-                key = score(weights, n, e, L, D), n, e, r, L, D, indices, edges
+                key = score(weights, n, r, L, D), n, r, L, D, e, indices, edges
                 if name not in best or key < best[name]:
                     best[name] = key
-    return all_counts, {n: count for n, count in admissible_counts.items() if count}, best, minimum_bits
+    return all_counts, {n: count for n, count in budget_counts.items() if count}, {n: count for n, count in admissible_counts.items() if count}, best, minimum_bits
 
 
 def verify_exhaustive(word_observed, word_budgets, word_results):
@@ -695,11 +615,13 @@ def verify_exhaustive(word_observed, word_budgets, word_results):
                      named_edges(skills, edges), metrics, {"Compare": COMPARE_COSTS[3 if name == "A" else 0]})
         compare_results[name] = result
     for label, obs, limits, expected, total, results in (
-        ("Words", word_observed, word_budgets, {4: 219, 5: 1224}, 1443, word_results),
-        ("Compare-only", observed, budgets, {3: 19, 4: 438, 5: 4231}, 4688, compare_results),
+        ("Words", word_observed, word_budgets, {4: 4, 5: 4}, 8, word_results),
+        ("Compare-only", observed, budgets, {3: 4, 4: 8, 5: 8}, 20, compare_results),
     ):
         equal(f"{label} exhaustive dictionary size", len(obs.candidates), 5)
-        orders, counts, keys, bits = brute_force(obs, limits)
+        orders, budget_counts, counts, keys, bits = brute_force(obs, limits)
+        equal(f"{label} budget-feasible counts", budget_counts,
+              {4: 219, 5: 1224} if label == "Words" else {3: 19, 4: 438, 5: 4231})
         equal(f"{label} full-set orders", orders[5], 4231)
         equal(f"{label} admissible counts by size", counts, expected)
         equal(f"{label} total admissible", sum(counts.values()), total)
@@ -735,7 +657,6 @@ def verify_weights(observed, budgets):
 
 
 def main():
-    start = perf_counter()
     equal("exact effort parameters", DEFAULT_PARAMS, PARAMS)
     arithmetic_observed = observe(arithmetic.build())
     word_observed = observe(words.build())
@@ -749,7 +670,7 @@ def main():
     verify_branching_certificate()
     verify_exhaustive(word_observed, word_budgets, word_results)
     verify_weights(word_observed, word_budgets)
-    print(f"M3 verification passed ({perf_counter() - start:.2f} s).")
+    print("M3 verification passed.")
 
 
 if __name__ == "__main__":

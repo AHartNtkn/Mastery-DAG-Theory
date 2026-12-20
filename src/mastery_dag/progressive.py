@@ -19,7 +19,7 @@ from .effort import (
 )
 from .optimize import (
     CanonicalKey, InfeasibilityCertificate, Mask, ObjectiveWeights, OptimalResult,
-    _indices, _mask, _search, _verify_certificate, description_bits,
+    _indices, _mask, _objective, _search, _verify_certificate, description_bits,
 )
 from .spec import (
     Address, Apply, Call, Expr, For, Literal, Primitive, Request, SpecificationError, Statement,
@@ -548,18 +548,27 @@ class ScopedDAG(_PrerequisiteOrder[ScopedSkill]):
 
 @dataclass(frozen=True)
 class ScopedValidationReport(ValidationReport[ScopedSkill]):
-    @property
-    def admissible(self) -> bool:
-        return super().admissible and not self.transitively_redundant_edges
+    """Design diagnostics for scoped labels."""
+
+
+def _culmination(dictionary: ScopeDictionary) -> tuple[Edge[ScopedSkill], ...]:
+    return tuple((s, dictionary.full[s.schema]) for s in dictionary.skills if s != dictionary.full[s.schema])
+
+
+def _culmination_ids(dictionary: ScopeDictionary) -> tuple[tuple[int, int], ...]:
+    return tuple((dictionary.index[stage], dictionary.index[full]) for stage, full in _culmination(dictionary))
 
 
 def validate_scoped_dag(
     effort: ScopedEffort, dag: ScopedDAG, budgets: Budgets,
 ) -> ScopedValidationReport:
     dictionary = effort.dictionary
+    if dag.dictionary is not dictionary:
+        raise ValueError("Graph belongs to a different scope dictionary")
     return _validate_order(
         dictionary.skills, dag, budgets, budgets.bounds_for(dictionary.observed),
         effort.learn, effort.solve, lambda skill: skill.rho, ScopedValidationReport,
+        culmination=_culmination(dictionary),
     )
 
 
@@ -615,7 +624,7 @@ class _ScopedCosts:
         self.candidates = dictionary.skills
         self.requests = dictionary.observed.space.specification.requests
         self.supports = _task_supports(dictionary)
-        self.helpers = tuple(self._helpers(skill) for skill in self.candidates)
+        self.order_support = tuple(self._helpers(skill) for skill in self.candidates)
         self.learn_cache: dict[tuple[int, Mask], Fraction] = {}
         self.task_cache: dict[tuple[int, Mask], tuple[Cost, Cost]] = {}
 
@@ -626,7 +635,7 @@ class _ScopedCosts:
         return _mask(dictionary.index[x] for x in helpers)
 
     def learning(self, skill: int, preparation: Mask) -> Fraction:
-        active = preparation & self.helpers[skill]
+        active = preparation & self.order_support[skill]
         key = skill, active
         if key not in self.learn_cache:
             self.learn_cache[key] = self.effort.learn(
@@ -650,18 +659,20 @@ ScopedOptimalResult: TypeAlias = OptimalResult[ScopedDAG, ScopedValidationReport
 def construct_optimal_scoped_dag(
     effort: ScopedEffort, budgets: Budgets, weights: ObjectiveWeights,
 ) -> ScopedOptimalResult:
-    """Apply the exact component and tree search with lexicographically lower helpers."""
+    """Search supported scoped orders with full culmination."""
     dictionary = effort.dictionary
     observed = dictionary.observed
     alphas = weights.weights_for(observed)
 
     def validate(key: CanonicalKey) -> ScopedOptimalResult:
-        objective, n, e, r, L, D, ids, edges = key
+        objective, n, r, L, D, e, ids, edges = key
         skills = dictionary.skills
         dag = ScopedDAG(dictionary, (skills[i] for i in ids), ((skills[x], skills[s]) for x, s in edges))
         report = validate_scoped_dag(effort, dag, budgets)
         if (
-            not report.admissible or len(dag.transitive_closure) != r or report.total_learn_effort != L
+            not report.admissible or dag.edges != report.covers
+            or (len(dag.vertices), len(report.covers), len(dag.transitive_closure)) != (n, e, r)
+            or report.total_learn_effort != L or objective != _objective(weights, n, r, L, D)
             or sum((alphas[q] * solution.mean for q, solution in report.task_solutions.items()), Fraction()) != D
         ):
             raise RuntimeError("Constructed optimum disagrees with scoped admissibility")
@@ -672,6 +683,7 @@ def construct_optimal_scoped_dag(
 
     return _search(
         _ScopedCosts(effort), budgets.learn_budget, weights, budgets.bounds_for(observed), alphas, validate,
+        _culmination_ids(dictionary),
     )
 
 
@@ -693,4 +705,5 @@ def verify_scoped_infeasibility_certificate(
 
     return _verify_certificate(
         certificate, len(dictionary.skills), _task_supports(dictionary), budgets.learn_budget, step, passing,
+        _ScopedCosts(effort).order_support, _culmination_ids(dictionary),
     )

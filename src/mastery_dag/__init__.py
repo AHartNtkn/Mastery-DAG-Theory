@@ -21,7 +21,7 @@ from .dag import (
     TargetBounds, TaskFailure, ValidationReport, classify_roles, learning_space, validate_dag,
 )
 from .optimize import (
-    InfeasibilityCertificate, ObjectiveWeights, OptimalResult, construct_optimal_dag,
+    InfeasibilityCertificate, ObjectiveWeights, OptimalResult, StructuralExhaustion, construct_optimal_dag,
     description_bits, solve_fixed_repertoire, verify_infeasibility_certificate,
 )
 from .progressive import (

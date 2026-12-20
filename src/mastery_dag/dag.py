@@ -296,15 +296,26 @@ class ValidationReport(Generic[Skill]):
     task_solutions: Mapping[Request, Solution]
     task_failures: tuple[TaskFailure, ...]
 
+    unsupported_covers: tuple[EffortRedundantCover[Skill], ...] = ()
+    missing_culminations: tuple[Edge[Skill], ...] = ()
+    non_preceding_stages: tuple[Edge[Skill], ...] = ()
+
+    @property
+    def budget_feasible(self) -> bool:
+        return self.cycle is None and not self.step_failures and not self.task_failures
+
     @property
     def admissible(self) -> bool:
-        return self.cycle is None and not self.step_failures and not self.task_failures
+        return self.budget_feasible and not (
+            self.transitively_redundant_edges or self.unsupported_covers
+            or self.missing_culminations or self.non_preceding_stages
+        )
 
 
 def validate_dag(
     observed: Observations, dag: MasteryDAG, budgets: Budgets, params: EffortParams = DEFAULT_PARAMS,
 ) -> ValidationReport[Candidate]:
-    """Apply M2's predecessor and terminal tests to a graph proposal."""
+    """Validate the budget-feasible, supported Hasse design."""
     return _validate_order(
         observed.candidates, dag, budgets, budgets.bounds_for(observed),
         lambda skill, prep: learn(observed, skill, prep, params),
@@ -320,6 +331,7 @@ def _validate_order(
     solving: Callable[[Request, State[Skill]], Solution],
     rank: Callable[[Skill], int | tuple[int, int]],
     report_type: type[ValidationReport[Skill]] = ValidationReport,
+    *, culmination: Iterable[Edge[Skill]] = (),
 ) -> ValidationReport[Skill]:
     _require_subset(dag.vertices, frozenset(ground), "Graph")
     if dag.cycle is not None:
@@ -334,14 +346,27 @@ def _validate_order(
         StepFailure(skill, preparations[skill], cost)
         for skill, cost in step_costs.items() if cost > budgets.learn_budget
     )
-    redundant = []
-    for source, target in dag.covers:
+    redundant, unsupported = [], []
+    ids = {skill: i for i, skill in enumerate(ground)}
+    covers = _covers(preparations)
+    for source, target in sorted(covers, key=lambda edge: (ids[edge[0]], ids[edge[1]])):
         relaxed = learning(target, preparations[target] - {source})
+        diagnostic = EffortRedundantCover(
+            (source, target), relaxed, relaxed - step_costs[target], rank(source) >= rank(target),
+        )
         if relaxed <= budgets.learn_budget:
-            redundant.append(EffortRedundantCover(
-                (source, target), relaxed, relaxed - step_costs[target],
-                rank(source) >= rank(target),
-            ))
+            redundant.append(diagnostic)
+        if diagnostic.saving <= 0:
+            unsupported.append(diagnostic)
+
+    missing, parallel = [], []
+    for stage, full in culmination:
+        if stage not in dag.vertices:
+            continue
+        if full not in dag.vertices:
+            missing.append((stage, full))
+        elif stage not in preparations[full]:
+            parallel.append((stage, full))
 
     solutions = {request: solving(request, dag.vertices) for request in bounds}
     task_failures = tuple(
@@ -350,8 +375,9 @@ def _validate_order(
     )
     return report_type(
         None, MappingProxyType(step_costs), step_failures, sum(step_costs.values(), Fraction()),
-        dag.covers, dag.transitively_redundant_edges, tuple(redundant),
-        MappingProxyType(solutions), task_failures,
+        covers, dag.edges - covers, tuple(redundant),
+        MappingProxyType(solutions), task_failures, tuple(unsupported),
+        tuple(missing), tuple(parallel),
     )
 
 

@@ -5,7 +5,6 @@ from dataclasses import replace
 from fractions import Fraction as F
 from functools import cache
 import sys
-from time import perf_counter
 
 sys.dont_write_bytecode = True
 
@@ -16,11 +15,11 @@ from verify_m4a import (
 from mastery_dag import (
     Access, Acquire, Address, Alignment, Apply, Bind, Budgets, Call, Choose, Context, Contract,
     DEFAULT_PARAMS, For, Format, Guard, Literal, Match, Miss, ObjectiveWeights, Operation,
-    Presentation, Primitive, Production, Ref, Request, Return, ScopeDictionary, ScopedEffort,
+    Presentation, Primitive, Production, Ref, Request, Return, ScopeDictionary, ScopedDAG, ScopedEffort,
     ScopedPreparationModel, ScopedPreparationRecord, ScopedSkill, Specification, SpecificationError,
     Set, Storage, Theory, Tool, ToolIs, UnifiedEffort, While, construct_optimal_unified_dag, observe, product,
     root_transfer_keys, scope_columns, scoped_learning_space, synthesize_scopes,
-    unified_learning_space, validate_unified_dag, verify_unified_infeasibility_certificate,
+    unified_learning_space, validate_scoped_dag, validate_unified_dag, verify_unified_infeasibility_certificate,
 )
 from mastery_dag.probes import arithmetic, words
 from mastery_dag.progressive import _scope_rows
@@ -89,7 +88,7 @@ def verify_affine():
     equal("Affine long fresh and practiced work/peak", (effort.work(long), effort.work(long, {short})),
           ((31, 2), (12, 1)))
 
-    for threshold, passes in ((12, 1), (31, 4)):
+    for threshold, passes in ((12, 1), (31, 2)):
         budgets = Budgets(threshold, 4)
         result, _ = winner(effort, budgets, (short, full), {(short, full)}, (2, 1, 1, 22, 4, 29))
         equal("Affine independent oracle", exhaustive(effort, budgets), (6, passes, result.key))
@@ -102,11 +101,14 @@ def verify_affine():
     equal("Affine M5 certificate replay",
           verify_unified_infeasibility_certificate(unified, budgets, result.certificate), True)
 
+    tight = Budgets(12, 4)
+    result, _ = winner(effort, tight, (short, full), {(short, full)}, (2, 1, 1, 22, 4, 210), COMPRESSION)
+    equal("Affine tight compression oracle", exhaustive(effort, tight, COMPRESSION), (6, 1, result.key))
     budgets = Budgets(31, 4)
     result, _ = winner(effort, budgets, (full,), (), (1, 0, 0, 31, 4, 100), COMPRESSION)
-    equal("Affine compression oracle", exhaustive(effort, budgets, COMPRESSION), (6, 4, result.key))
+    equal("Affine compression oracle", exhaustive(effort, budgets, COMPRESSION), (6, 2, result.key))
     print("Affine: fresh 10/31, expansion 4/12, peak 2 to 1, open 4.")
-    print("Affine: 1/6 and 4/6 passing at t=12 and 31, score 29 at both. Failure at t=11 certified. Compression 100.")
+    print("Affine: 1/6 and 2/6 passing at t=12 and 31, score 29 at both. Failure at t=11 certified. Compression 100.")
 
 
 def verify_add():
@@ -173,7 +175,7 @@ def verify_word():
         for background in ((), (two_runs,), (emit,), (emit, two_runs))
     ), (19, 19, 15, 15))
     equal("Encode expansion", tuple(effort.certification_costs(full, {short}).values()), (1, 1, 15))
-    for threshold, passes, states in ((15, 188, 9), (28, 4688, 16)):
+    for threshold, passes, states in ((15, 1, 9), (28, 4, 16)):
         budgets = Budgets(threshold, {encode: 1, decode: 8})
         result, unified = winner(effort, budgets, (short, full, decoded, emit),
                                  {(short, full), (emit, decoded)}, (4, 2, 2, 42, 9, 57))
@@ -201,7 +203,7 @@ def verify_word():
     fails_with("Word unpaired invariant",
                lambda: ScopedPreparationRecord(full, {short}, (replace(alignment, destination="bb"),), 1),
                ValueError, "disagree on the invariant")
-    print("Word: five levels, 188/5552 and 4688/5552 passing. Both winners (4,2,2,42,9,57).")
+    print("Word: five levels, 1/5552 and 4/5552 passing. Both winners (4,2,2,42,9,57).")
     print("Word: 9 ideals at both thresholds, 9 and 16 native states. M5 empty-offer keys agree.")
 
 
@@ -246,9 +248,9 @@ def numbered_orders(size):
 
 
 def ambient_key(key, dictionary, ambient):
-    J, n, e, r, L, D, ids, covers = key
+    J, n, r, L, D, e, ids, covers = key
     index = tuple(ambient.index[s] for s in dictionary.skills)
-    return (J, n, e, r, L, D, tuple(index[i] for i in ids),
+    return (J, n, r, L, D, e, tuple(index[i] for i in ids),
             tuple((index[x], index[y]) for x, y in covers))
 
 
@@ -278,10 +280,20 @@ def bounded_oracle(effort, budgets, weights, ambient):
             )
             if any(price > budgets.learn_budget for price in prices):
                 continue
+            if any(
+                s != dictionary.full[s.schema] and (
+                    dictionary.full[s.schema] not in subset
+                    or i not in predecessors[vertices.index(dictionary.full[s.schema])]
+                ) for i, s in enumerate(vertices)
+            ) or any(
+                learn(vertices[y], frozenset(vertices[i] for i in predecessors[y] if i != x)) <= prices[y]
+                for x, y in covers
+            ):
+                continue
             n, e, L = len(vertices), len(covers), sum(prices, F())
-            J = weights.w_V * n + weights.w_E * e + weights.w_L * L + weights.w_D * D
+            J = weights.w_V * n + weights.w_R * r + weights.w_L * L + weights.w_D * D
             edges = tuple(sorted((ids[x], ids[y]) for x, y in covers))
-            key = J, n, e, r, L, D, ids, edges
+            key = J, n, r, L, D, e, ids, edges
             best = key if best is None else min(best, key)
     return total, best
 
@@ -347,12 +359,16 @@ def verify_unrestricted():
     star = (full_h, child1, child2), {(child1, full_h), (child2, full_h)}, (3, 2, 2, 8, 4, 5)
     for second_bound in (3, 2):
         budgets = Budgets(3, dict(zip(requests, (2, second_bound))))
-        mixed = second_bound == 3
-        exact = ((h1, d2, child1), {(child1, h1)}, (3, 1, 1, 8, 5, 4)) if mixed else star
-        closed = ((h1, full_d, child1), {(child1, h1)}, exact[2]) if mixed else star
+        partial = ScopedDAG(unrestricted.dictionary, {h1, d2, child1}, {(child1, h1)})
+        report = validate_scoped_dag(unrestricted, partial, budgets)
+        equal("Partial h,d proposal fails full culmination", report.admissible, False)
+        equal("Partial h,d missing full labels", set(report.missing_culminations),
+              {(h1, full_h), (d2, full_d)})
+        if second_bound == 3:
+            equal("Partial h,d passes the original budget query", report.budget_feasible, True)
         results = []
         for effort, expected, count in (
-            (unrestricted, exact, 253423), (automatic, star, 318), (reduced, closed, None)
+            (unrestricted, star, 253423), (automatic, star, 318), (reduced, star, None)
         ):
             result, _ = winner(effort, budgets, *expected, weights)
             total, key = bounded_oracle(effort, budgets, weights, ambient)
@@ -360,12 +376,9 @@ def verify_unrestricted():
             if count is not None:
                 equal("Oracle scan size", total, count)
             results.append(key)
-        unrestricted_key, automatic_key, reduced_key = results
-        equal("Downset numeric key", reduced_key[:6], unrestricted_key[:6])
-        equal("Ambient tie at (2,2)", automatic_key == unrestricted_key, not mixed)
-        equal("Downset changes d label at (2,3)", reduced_key[6] != unrestricted_key[6], mixed)
-    print("Oracle: 253423 unrestricted and 318 automatic pairs. Scores 4 vs 5 at (2,3), both 5 at (2,2).")
-    print("Oracle: h vectors incomparable. Downsets retain full d and preserve both numeric keys.")
+        equal("All dictionaries give the same key in ambient IDs", results, [results[0]] * 3)
+    print("Oracle: 253423 unrestricted and 318 automatic pairs. All dictionaries score 5 at both bounds.")
+    print("Oracle: h vectors incomparable. The partial h,d design fails culmination.")
 
 
 def verify_variability():
@@ -490,9 +503,7 @@ def verify_scale():
             body = (For("trip", Apply(indices, source), source, ()), Return(source))
         for n in sizes:
             observed, _ = identity_observations(operation, (Production(kind, body),), range(1, n + 1))
-            start = perf_counter()
             dictionary, provenance = synthesize_scopes(observed)
-            synthesis = perf_counter() - start
             effort = ScopedEffort(dictionary)
             schema, = observed.candidates
             full = dictionary.full[schema]
@@ -518,21 +529,17 @@ def verify_scale():
                           tuple((p.column.kind, p.cut) for p in provenance[skill]),
                           (("trips", F(rank)), ("work", F(1 + rank))))
                 budgets, expected = Budgets(9, 1), (1, 0, 0, 9, 1, 11)
-            optimizer = None
+            result = None
             if kind == "fact" or n == 8:
-                start = perf_counter()
                 result, _ = winner(effort, budgets, (full,), (), expected)
-                optimizer = perf_counter() - start
                 equal("Scale independent oracle", exhaustive(effort, budgets)[2], result.key)
                 if kind == "trips":
                     equal("Scale N=8 only full covers the last entry",
                           tuple(s for s in dictionary.skills if observed.contexts(schema)[-1] in s.contexts), (full,))
                     equal("Scale N=8 full coordination work", effort.learn(full), 9)
-            outcome = f", winner ({','.join(map(str, metrics(result)))})" if optimizer is not None else ""
+            outcome = f", winner ({','.join(map(str, metrics(result)))})" if result is not None else ""
             print(f"Scale {kind} N={n}: {len(columns)} columns, {cuts} cuts before deduplication, "
                   f"{len(dictionary.skills)} final scopes{outcome}.")
-            timing = f"{optimizer:.6f}s (M4a and M5 with winner validation)" if optimizer is not None else "not run"
-            print(f"Timing {kind} N={n}: synthesis {synthesis:.6f}s, optimizers {timing}.", file=sys.stderr)
 
 
 def main():

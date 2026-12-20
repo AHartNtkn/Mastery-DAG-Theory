@@ -3,7 +3,7 @@
 
 from dataclasses import replace
 from fractions import Fraction as F
-from itertools import combinations, permutations, product as choices
+from itertools import combinations, permutations
 from math import inf
 from pathlib import Path
 import sys
@@ -314,13 +314,17 @@ def exhaustive_orders(label, effort, budgets, weights):
         admissible = all(price <= budgets.learn_budget for price in prices.values()) and all(
             opens[q].worst <= bounds[q] for q in bounds
         )
-        equal(f"{label} frontier and target admissibility", report.admissible, admissible)
+        equal(f"{label} budget diagnostics", report.budget_feasible, admissible)
+        admissible = admissible and all(
+            expected_learning(effort, s, dag.predecessors(s) - {x}) > prices[s] for x, s in edges
+        )
+        equal(f"{label} supported design admissibility", report.admissible, admissible)
         if admissible:
             n, e, r = len(dag.vertices), len(dag.covers), len(dag.transitive_closure)
             L = sum(prices.values(), F())
             D = sum((alphas[q] * opens[q].mean for q in opens), F())
-            J = weights.w_V * n + weights.w_E * e + weights.w_L * L + weights.w_D * D
-            key = (J, n, e, r, L, D, tuple(sorted(ids[s] for s in dag.vertices)),
+            J = weights.w_V * n + weights.w_R * r + weights.w_L * L + weights.w_D * D
+            key = (J, n, r, L, D, e, tuple(sorted(ids[s] for s in dag.vertices)),
                    tuple(sorted((ids[x], ids[s]) for x, s in dag.covers)))
             solutions[dag.vertices, dag.covers] = key
             space = prepared_learning_space(effort, dag.vertices, budgets.learn_budget)
@@ -332,7 +336,7 @@ def exhaustive_orders(label, effort, budgets, weights):
         equal(f"{label} constructor full key", result.key, min(solutions.values()))
         equal(f"{label} constructor graph matches key", solutions[pair], result.key)
         equal(f"{label} constructor metrics",
-              (result.objective, result.n, result.e, result.r, result.L, result.D), result.key[:6])
+              (result.objective, result.n, result.r, result.L, result.D, result.e), result.key[:6])
     else:
         equal(f"{label} certificate replay",
               verify_prepared_infeasibility_certificate(effort, budgets, result.certificate), True)
@@ -442,9 +446,9 @@ def verify_reciprocal():
 
     for t, weights, count, expected, edges in (
         (8, BALANCED, 0, None, None),
-        (12, BALANCED, 3, (32, 2, 1, 1, 18, 11), {(u, v)}),
-        (10, BALANCED, 1, (32, 2, 1, 1, 18, 11), {(u, v)}),
-        (12, COMPRESSION, 3, (2, 2, 0, 0, 22, 11), set()),
+        (12, BALANCED, 3, (32, 2, 1, 18, 11, 1), {(u, v)}),
+        (10, BALANCED, 1, (32, 2, 1, 18, 11, 1), {(u, v)}),
+        (12, COMPRESSION, 3, (2, 2, 0, 22, 11, 0), set()),
     ):
         label = f"reciprocal at {t}, learning weight {weights.w_L}"
         budgets = Budgets(t, 7)
@@ -742,9 +746,9 @@ def verify_fraction_bridge():
                       {(1, fan, expected)})
 
     for t, bounds, weights, model_effort, expected, metrics, vertices, edges in (
-        (13, F(3, 2), BALANCED, effort, (23,), (23, 2, 1, 1, 17, 3), {m, s}, {(m, s)}),
-        (22, F(3, 2), BALANCED, effort, (23, 25, 40, 41), (23, 2, 1, 1, 17, 3), {m, s}, {(m, s)}),
-        (22, F(3, 2), COMPRESSION, effort, (1, 2, 2, 2), (1, 1, 0, 0, 22, 2), {s}, set()),
+        (13, F(3, 2), BALANCED, effort, (23,), (23, 2, 1, 17, 3, 1), {m, s}, {(m, s)}),
+        (22, F(3, 2), BALANCED, effort, (23, 25, 40), (23, 2, 1, 17, 3, 1), {m, s}, {(m, s)}),
+        (22, F(3, 2), COMPRESSION, effort, (1, 2, 2), (1, 1, 0, 22, 2, 0), {s}, set()),
         (13, F(3, 2), BALANCED, zero, (), None, None, None),
         (13, {illustrated: 1, bare: 1}, BALANCED, effort, (), None, None, None),
     ):
@@ -805,7 +809,7 @@ def verify_word_identity():
 
 
 def verify_three_skill_component():
-    """Exercise cyclic partitioning, a two-edge tree, and rival native clauses."""
+    """Exercise cyclic help, a supported conjunction fork, and rival native clauses."""
     observed = permutation_probe(("W_I", "W_F", "C_I"))
     u, v, w = observed.candidates
     alignment = (Alignment("st", arc_view(position_swaps("st")), position_swaps, CYCLE.decode),)
@@ -832,31 +836,28 @@ def verify_three_skill_component():
     equal("rival clauses have no canonical compulsory order", space.canonical_dag, None)
 
     budgets = Budgets(10, 7)
-    orders = {}
-    pairs = tuple(combinations(effort.candidates, 2))
-    for directions in choices((0, 1, -1), repeat=len(pairs)):
-        edges = tuple(pair if direction == 1 else pair[::-1]
-                      for pair, direction in zip(pairs, directions) if direction)
-        dag = MasteryDAG(observed, observed.candidates, edges)
-        if dag.cycle is None:
-            orders[dag.transitive_closure] = dag
+    from verify_m4a import strict_orders
+
+    orders = tuple(strict_orders(effort.candidates))
     equal("all three-skill strict orders", len(orders), 19)
     for weights, expected in ((BALANCED, {(u, w), (v, w)}), (COMPRESSION, {(u, w)})):
         exact = []
-        for dag in orders.values():
-            prices = tuple(expected_learning(effort, s, dag.predecessors(s)) for s in effort.candidates)
-            if max(prices) > budgets.learn_budget:
+        for relation, prep, covers in orders:
+            prices = {s: expected_learning(effort, s, prep[s]) for s in effort.candidates}
+            if max(prices.values()) > budgets.learn_budget or any(
+                expected_learning(effort, s, prep[s] - {x}) <= prices[s] for x, s in covers
+            ):
                 continue
-            n, e, r = 3, len(dag.covers), len(dag.transitive_closure)
-            L = sum(prices, F())
-            D = sum((solve(observed, q, dag.vertices).mean for q in effort.requests), F())
+            n, e, r = 3, len(covers), len(relation)
+            L = sum(prices.values(), F())
+            D = sum((solve(observed, q, effort.candidates).mean for q in effort.requests), F())
             ids = {s: i for i, s in enumerate(effort.candidates)}
-            edge_ids = tuple(sorted((ids[x], ids[s]) for x, s in dag.covers))
-            J = weights.w_V * n + weights.w_E * e + weights.w_L * L + weights.w_D * D
-            exact.append((J, n, e, r, L, D, (0, 1, 2), edge_ids))
+            edge_ids = tuple(sorted((ids[x], ids[s]) for x, s in covers))
+            J = weights.w_V * n + weights.w_R * r + weights.w_L * L + weights.w_D * D
+            exact.append((J, n, r, L, D, e, (0, 1, 2), edge_ids))
         result = construct_optimal_prepared_dag(effort, budgets, weights)
         equal("three-skill exhaustive optimum and covers", (result.key, result.dag.covers), (min(exact), expected))
-    print("Cyclic three-skill tree, partition tie-break, and rival learning clauses passed.")
+    print("Cyclic three-skill help, conjunction fork, and rival learning clauses passed.")
 
 
 def main():

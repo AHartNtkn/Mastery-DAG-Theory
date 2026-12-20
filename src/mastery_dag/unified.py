@@ -4,23 +4,24 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
-from functools import cache, cached_property, lru_cache
+from functools import cached_property, lru_cache
 from math import inf
 from types import MappingProxyType
 from typing import Callable, Iterable, Mapping, cast
 
 from .combine import _is_pareto_efficient
-from .cross_rep import Alignment, SubsetDPResult, _fixed_key, _help_chain, _objective, _subset_dp
+from .cross_rep import Alignment, SubsetDPResult, _subset_dp
 from .dag import Budgets, Rational, SkillRole, _classify_roles, _explore_learning_space, _positive, _validate_order
 from .effort import Cost, DEFAULT_PARAMS, EffortParams, Price, Solution
 from .optimize import (
-    CanonicalKey, Mask, ObjectiveWeights, _Conflict, _Projection, _StepClosed, _TaskClosed,
-    _forced_masks, _indices, _mask, _subsets, _task_order, _weighted_mean, _within,
+    CanonicalKey, Mask, ObjectiveWeights, _Conflict, StructuralExhaustion, _Projection, _StepClosed, _TaskClosed,
+    _fixed_key, _forced_masks, _full_mask, _indices, _mask, _objective, _order_choices,
+    _propagate_culmination, _subsets, _task_order, _topological_help, _weighted_mean, _within,
     description_bits,
 )
 from .progressive import (
     ScopeDictionary, ScopedDAG, ScopedEffort, ScopedLearningSpace, ScopedSkill, ScopedState,
-    ScopedValidationReport, _NO_CREDIT, _learning_background, _selected, _task_supports,
+    ScopedValidationReport, _NO_CREDIT, _culmination, _culmination_ids, _learning_background, _selected, _task_supports,
 )
 from .spec import Request
 from .trace import Context, Observations, Trace
@@ -212,6 +213,10 @@ class UnifiedEffort:
             )
         return self._learn_cache[key]
 
+    @property
+    def order_support(self) -> tuple[Mask, ...]:
+        return self._backgrounds
+
     @cached_property
     def helpers(self) -> tuple[Mask, ...]:
         """Compile every potential background and test all strict single-bit toggles."""
@@ -227,7 +232,7 @@ class UnifiedEffort:
         )
 
     def learning(self, skill: int, mastery: Mask) -> Fraction:
-        return self._background_cost(skill, mastery & self.helpers[skill])
+        return self._background_cost(skill, mastery)
 
     def task(self, q: int, mastery: Mask) -> tuple[Cost, Cost]:
         key = q, mastery & self.supports[q]
@@ -243,7 +248,7 @@ class UnifiedEffort:
         return frozenset((x, s) for s, incoming in self.incoming_supports.items() for x in incoming)
 
     def is_acyclic(self, subset: Iterable[ScopedSkill] | None = None) -> bool:
-        return _help_chain(self, self.mask(self.candidates if subset is None else subset)) is not None
+        return _topological_help(self.helpers, self.mask(self.candidates if subset is None else subset)) is not None
 
 
 @dataclass(frozen=True)
@@ -258,7 +263,7 @@ def validate_unified_dag(effort: UnifiedEffort, dag: ScopedDAG, budgets: Budgets
 
     report = cast(UnifiedValidationReport, _validate_order(
         effort.candidates, dag, budgets, bounds, effort.learn, effort.solve,
-        lambda skill: skill.rho, UnifiedValidationReport,
+        lambda skill: skill.rho, UnifiedValidationReport, culmination=_culmination(effort.dictionary),
     ))
     if report.cycle is None:
         roles = _classify_roles(effort.candidates, dag, budgets.learn_budget, bounds, effort.learn, effort.solve)
@@ -291,7 +296,7 @@ class _Branch:
     present: _RepertoireNode
 
 
-_Closed = _Conflict | _TaskClosed | _StepClosed | UnifiedDeadlock
+_Closed = _Conflict | _TaskClosed | _StepClosed | StructuralExhaustion | UnifiedDeadlock
 
 
 @dataclass(frozen=True)
@@ -330,11 +335,14 @@ class _RepertoireSearch:
         self.effort = effort
         self.budget = budgets.learn_budget
         self.root = 0, (1 << len(effort.candidates)) - 1
-        self.tasks = tuple(_task_order(effort.supports))
+        self.culmination = _culmination_ids(effort.dictionary)
+        full = _full_mask(len(effort.candidates), self.culmination)
+        self.supports = tuple(support & full for support in effort.supports)
+        self.tasks = tuple(_task_order(self.supports))
         bounds = budgets.bounds_for(effort.observed)
         self.rows = {
             q: tuple(
-                (mask, mean) for mask in _subsets(0, effort.supports[q])
+                (mask, mean) for mask in _subsets(0, self.supports[q])
                 for worst, mean in (effort.task(q, mask),) if worst <= bounds[effort.requests[q]]
             )
             for q in self.tasks
@@ -343,12 +351,13 @@ class _RepertoireSearch:
     def propagate(
         self, required: Mask, allowed: Mask,
     ) -> tuple[Mask, Mask, tuple[_Projection, ...], _Conflict | _TaskClosed | None, dict[int, Cost]]:
+        required, allowed = _propagate_culmination(required, allowed, self.culmination)
         projections = []
         minima = {}
         while not required & ~allowed:
             before = required, allowed
             for q in self.tasks:
-                support = self.effort.supports[q]
+                support = self.supports[q]
                 low, high = required & support, allowed & support
                 projections.append(_Projection(q, low, high))
                 rows = tuple((mask, mean) for mask, mean in self.rows[q] if _within(low, high, mask))
@@ -356,6 +365,9 @@ class _RepertoireSearch:
                     return required, allowed, tuple(projections), _TaskClosed(q), {}
                 minima[q] = min(mean for _, mean in rows)
                 required, allowed = _forced_masks((mask for mask, _ in rows), required, allowed, support)
+                required, allowed = _propagate_culmination(required, allowed, self.culmination)
+                if required & ~allowed:
+                    break
             if before == (required, allowed):
                 return required, allowed, tuple(projections), None, minima
         return required, allowed, tuple(projections), _Conflict(), {}
@@ -379,9 +391,9 @@ def _validated_result(
     alphas = weights.weights_for(effort.observed)
     D = sum((_weighted_mean(solution.mean, alphas[q]) for q, solution in report.task_solutions.items()),
             Fraction())
-    J = _objective(weights, n, e, L, D)
+    J = _objective(weights, n, r, L, D)
     index = effort.dictionary.index
-    checked = (J, n, e, r, L, D, tuple(_indices(effort.mask(dag.vertices))),
+    checked = (J, n, r, L, D, e, tuple(_indices(effort.mask(dag.vertices))),
                tuple(sorted((index[x], index[s]) for x, s in report.covers)))
     if key != checked:
         raise RuntimeError("Constructed optimum disagrees with its freshly validated key")
@@ -392,15 +404,9 @@ def _validated_result(
 def construct_optimal_unified_dag(
     effort: UnifiedEffort, budgets: Budgets, weights: ObjectiveWeights,
 ) -> UnifiedOptimalResult:
-    """Optimize repertoires, help-component partitions, and oriented Hasse trees."""
+    """Search scoped repertoires and supported Hasse orders."""
     search = _RepertoireSearch(effort, budgets)
     alphas = weights.weights_for(effort.observed)
-    sums: dict[Mask, Cost] = {}
-
-    def chain_cost(mask: Mask) -> Cost:
-        if mask not in sums:
-            sums[mask] = _subset_dp(effort, mask, search.budget).cost
-        return sums[mask]
 
     pending = [search.root]
     decisions: dict[tuple[Mask, Mask], tuple[Mask, Mask, tuple[_Projection, ...], _Closed | int]] = {}
@@ -425,14 +431,19 @@ def construct_optimal_unified_dag(
                 if required == allowed:
                     # A stable leaf has exactly one passing row per task, the projection of V.
                     dp = _subset_dp(effort, required, search.budget)
-                    sums[required] = dp.cost
-                    if dp.cost != inf:
-                        key = _fixed_key(effort, required, search.budget, weights, D, chain_cost)
-                        if best is None or key < best:
-                            best = key
-                            decisions.clear()
-                        continue
-                    reason = UnifiedDeadlock(frozenset(dp.reachable_masks))
+                    if dp.cost == inf:
+                        reason = UnifiedDeadlock(frozenset(dp.reachable_masks))
+                    else:
+                        if best is not None and _objective(weights, required.bit_count(), 0, dp.cost, D) > best[0]:
+                            continue
+                        key = _fixed_key(required, effort, search.budget, weights, D, search.culmination)
+                        if key is None:
+                            reason = StructuralExhaustion()
+                        else:
+                            if best is None or key < best:
+                                best = key
+                                decisions.clear()
+                            continue
                 else:
                     reason = next(_indices(allowed & ~required))
                     bit = 1 << reason
@@ -494,6 +505,11 @@ def verify_unified_infeasibility_certificate(
             if required != allowed or not _closed_under_additions(effort, allowed, search.budget,
                                                                   reason.reachable_masks):
                 return False
+        elif isinstance(reason, StructuralExhaustion):
+            if required != allowed or next(_order_choices(
+                allowed, effort.order_support, effort.learning, search.budget, search.culmination,
+            ), None) is not None:
+                return False
         elif isinstance(reason, _Branch):
             undecided = allowed & ~required
             if not undecided or type(reason.skill) is not int or reason.skill != next(_indices(undecided)):
@@ -507,18 +523,17 @@ def verify_unified_infeasibility_certificate(
 
 def is_unified_pareto_efficient(
     effort: UnifiedEffort, budgets: Budgets, dag: ScopedDAG,
-    task_weights: Mapping[Request, Rational] | None = None,
+    task_weights: Mapping[Request, Rational] | None = None, *, primary: bool = False,
 ) -> bool:
-    """Test for a feasible strict dominator in vertices, covers, learning, and mean work."""
+    """Check design Pareto membership, or use the four priced coordinates with primary=True."""
     report = validate_unified_dag(effort, dag, budgets)
     if not report.admissible:
         return False
     assert report.total_learn_effort is not None
     alphas = ObjectiveWeights(1, 1, 1, 1, task_weights).weights_for(effort.observed)
-    D = sum((_weighted_mean(solution.mean, alphas[q]) for q, solution in report.task_solutions.items()),
-            Fraction())
+    means = tuple(Fraction(report.task_solutions[q].mean) for q in effort.requests)
     return _is_pareto_efficient(
-        effort, budgets.bounds_for(effort.observed), alphas,
-        (len(dag.vertices), len(report.covers), report.total_learn_effort, D),
-        lambda block: _subset_dp(effort, block, budgets.learn_budget).cost,
+        effort, budgets, effort.observed, alphas,
+        (len(dag.vertices), len(dag.transitive_closure), report.total_learn_effort, means, len(dag.edges)),
+        _culmination_ids(effort.dictionary), primary=primary,
     )

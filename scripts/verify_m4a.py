@@ -129,15 +129,18 @@ def exhaustive(effort, budgets, weights=BALANCED, compare_m2=False):
                                      ((x.schema, s.schema) for x, s in covers))
                 old = validate_dag(observed, old_dag, budgets)
                 equal("whole scope order agrees with M2", (passes, prices, solutions), (
-                    old.admissible, {dictionary.full[h]: cost for h, cost in old.step_costs.items()},
+                    old.budget_feasible, {dictionary.full[h]: cost for h, cost in old.step_costs.items()},
                     old.task_solutions,
                 ))
-            if not passes:
+            if not passes or any(
+                s != dictionary.full[s.schema] and (s, dictionary.full[s.schema]) not in relation
+                for s in subset
+            ) or any(learn_cost(s, preparations[s] - {x}) <= prices[s] for x, s in covers):
                 continue
             passing += 1
             n, e, r, L = len(subset), len(covers), len(relation), sum(prices.values(), F())
-            J = weights.w_V * n + weights.w_E * e + weights.w_L * L + weights.w_D * D
-            key = (J, n, e, r, L, D, tuple(sorted(index[s] for s in subset)),
+            J = weights.w_V * n + weights.w_R * r + weights.w_L * L + weights.w_D * D
+            key = (J, n, r, L, D, e, tuple(sorted(index[s] for s in subset)),
                    tuple(sorted((index[x], index[s]) for x, s in covers)))
             best = key if best is None else min(best, key)
     return total, passing, best
@@ -218,7 +221,7 @@ def verify_affine():
             equal("affine long input uncovered without full scope", output.inputs[-1].cost, inf)
 
     chain = {(a, b)}
-    for threshold, count in ((12, 1), (31, 4)):
+    for threshold, count in ((12, 1), (31, 2)):
         budgets = Budgets(threshold, 4)
         result = check_winner(graded, budgets, BALANCED, (a, b), chain, (2, 1, 1, 22, 4, 29))
         equal("affine graded exhaustive enumeration", exhaustive(graded, budgets), (6, count, result.key))
@@ -234,13 +237,15 @@ def verify_affine():
         result = check_winner(effort, budgets, COMPRESSION, (b,), (), (1, 0, 0, 31, 4, 100))
         total, passing, key = exhaustive(effort, budgets, COMPRESSION)
         equal("affine compression full optimum key", key, result.key)
-        equal("affine compression enumeration counts", (total, passing), (6, 4) if effort is graded else (2, 1))
-    equal("affine compression chain cost", COMPRESSION.w_V * 2 + COMPRESSION.w_E, 210)
+        equal("affine compression enumeration counts", (total, passing), (6, 2) if effort is graded else (2, 1))
+    compressed = check_winner(graded, Budgets(12, 4), COMPRESSION, (a, b), chain, (2, 1, 1, 22, 4, 210))
+    equal("affine tight compression oracle", exhaustive(graded, Budgets(12, 4), COMPRESSION),
+          (6, 1, compressed.key))
     equal("affine strict savings on expansion", graded.learn(b) - graded.learn(b, {a}), 19)
     equal("affine directional narrow certification", graded.learn(a, {b}), 10)
     equal("affine unrestricted narrow credit", max(graded.work(trace, {b})[0]
           for trace in tuple(unique_replays(observed, h))[:5]), 4)
-    equal("affine prep overhead for balanced split", BALANCED.w_V + BALANCED.w_E + graded.learn(a), 12)
+    equal("affine prep overhead for balanced split", BALANCED.w_V + BALANCED.w_R + graded.learn(a), 12)
     check_blocks(graded)
     singleton = scope(observed, h, "one seed", lambda z: z.argument.syntax == (0, 1))
     mismatch = scoped(observed, singleton)
@@ -289,6 +294,10 @@ def verify_add():
     equal("entire width and regrouping table", results, expected)
     equal("Add worst prompted for g, g+W, g+Z",
           tuple(effort.learn(full, M) for M in ((g,), (g, W), (g, Z))), (15, 15, 12))
+    graph = ScopedDAG(effort.dictionary, {g, W, full}, {(g, W), (W, full)})
+    report = validate_scoped_dag(effort, graph, Budgets(15, 12))
+    equal("Add width cover has zero saving at the actual full predecessor ideal",
+          tuple(d.edge for d in report.unsupported_covers if d.edge == (W, full)), ((W, full),))
     equal("Both Add trees open minima",
           tuple(row.cost for row in effort.solve(request, {g, full}).inputs), (7, 10, 12))
     equal("Both Add trees open coordinates", effort.solve(request, {g, full}).coordinates, (12, F(29, 3)))
@@ -333,7 +342,7 @@ def verify_words():
     edges = {(a, b), (e, d)}
     check_blocks(graded)
     check_blocks(whole)
-    for threshold, graded_count, whole_count, states in ((15, 20, 0, 9), (28, 238, 19, 16)):
+    for threshold, graded_count, whole_count, states in ((15, 1, 0, 9), (28, 4, 2, 16)):
         budgets = Budgets(threshold, {encode: 1, decode: 8})
         result = check_winner(graded, budgets, BALANCED, (a, b, d, e), edges, (4, 2, 2, 42, 9, 57))
         equal("graded Word exhaustive optimum", exhaustive(graded, budgets), (318, graded_count, result.key))
@@ -357,7 +366,7 @@ def verify_words():
             equal("all Word subsets are native", native.states, frozenset(subsets(graded.dictionary.skills)))
     print("B: Encode 10/10/28, expanded 15. Emit 2. Decode 18/19 -> 14/15. Open D = 9.")
     print("B: scoped (4,2,2,42,9,57) at both budgets. Whole infeasible at 15 and (3,1,1,45,9,58) at 28.")
-    print("B: scoped 20/318 and 238/318, whole 0/32 and 19/32 admissible at t=15/28.")
+    print("B: scoped 1/318 and 4/318, whole 0/32 and 2/32 admissible at t=15/28.")
     print("B: 9 ideals = 9 native states at t=15. All 16 subsets native at t=28.")
 
 

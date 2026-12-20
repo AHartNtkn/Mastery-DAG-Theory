@@ -125,6 +125,9 @@ class Oracle:
                     (vertices[i], vertices[j]) for j, p in enumerate(pred) for i in indices(p)
                     if not any(pred[k] & (1 << i) for k in indices(p))
                 ))
+                if any(learning(y, local[pred[vertices.index(y)]] ^ (1 << x)) <= prices[vertices.index(y)]
+                       for x, y in covers):
+                    continue
                 self.rows.append((len(vertices), len(covers), sum(p.bit_count() for p in pred),
                                   sum(prices, F()), D, vertices, covers))
 
@@ -140,7 +143,7 @@ class Oracle:
         key = min(self.key(weights, row) for row in self.rows)
         equal(f"{label} exact canonical key", result.key, key)
         equal(f"{label} reported metrics",
-              (result.objective, result.n, result.e, result.r, result.L, result.D), key[:6])
+              (result.objective, result.n, result.r, result.L, result.D, result.e), key[:6])
         skills = effort.candidates
         equal(f"{label} graph", result.dag, MasteryDAG(
             effort.observed, (skills[i] for i in key[-2]), ((skills[i], skills[j]) for i, j in key[-1])))
@@ -148,8 +151,8 @@ class Oracle:
 
     @staticmethod
     def key(weights, row):
-        n, e, _, L, D, _, _ = row
-        return (weights.w_V * n + weights.w_E * e + weights.w_L * L + weights.w_D * D, *row)
+        n, e, r, L, D, ids, edges = row
+        return weights.w_V * n + weights.w_R * r + weights.w_L * L + weights.w_D * D, n, r, L, D, e, ids, edges
 
     def for_vertices(self, weights, vertices):
         identifiers = tuple(i for i, skill in enumerate(self.effort.candidates) if skill in vertices)
@@ -256,11 +259,16 @@ def verify_amalgamation_inputs():
     print("Amalgamation validated tagged requests, unnormalized weights, production bounds, and cycle rejection.")
 
 
-def verify_additivity():
+def additive_parts():
     word_spec = words.build()
     cf_spec = permutation_probe(("C_F",)).space.specification
     left = component(word_spec, 36, {q: WORD_TASKS[q.name][1] for q in word_spec.requests})
     right = component(cf_spec, 36, 4)
+    return left, right
+
+
+def verify_additivity():
+    left, right = additive_parts()
     word, cycle = instance(left), instance(right)
     merged, together = joint((left, right))
     separate = (word.effort, cycle.effort)
@@ -268,7 +276,7 @@ def verify_additivity():
     equal("additivity structural independence and (1)",
           (diagnostics.observation_stable, diagnostics.structurally_independent, diagnostics.separable),
           (True, True, True))
-    counts("Word, C_F, combined orders", (1443, 1, 40513), word, cycle, together)
+    counts("Word, C_F, combined orders", (8, 1, 8), word, cycle, together)
     for name, scores in zip(REGIMES, ((400, 100, 500), (451, 106, 557), (761, 136, 897), (45, 6, 51))):
         weights = REGIMES[name]
         a, b, c = (oracle.best(f"{label} {name}", weights)
@@ -280,11 +288,11 @@ def verify_additivity():
         equal(f"{name} Word skills", {s.name for s in a.dag.vertices}, {"Backward", "Encode", "Decode", "Emit"})
         equal(f"{name} Word covers", {(x.name, y.name) for x, y in a.dag.covers},
               set() if name == "C" else {("Emit", "Backward"), ("Emit", "Decode")})
-        equal(f"{name} C_F metrics", b.key[1:6], (1, 0, 0, 6, 4))
+        equal(f"{name} C_F metrics", b.key[1:6], (1, 0, 6, 4, 0))
         equal(f"{name} joint metrics", c.key[1:6],
-              (5, 0, 0, 59, F(79, 3)) if name == "C" else (5, 2, 2, 51, F(79, 3)))
+              (5, 0, 59, F(79, 3), 0) if name == "C" else (5, 2, 51, F(79, 3), 2))
         equal(f"{name} separate and joint scores", (a.objective, b.objective, c.objective), scores)
-    print("§4.1 Word + C_F orders 1,443 / 1 / 40,513. C/L/A/R scores 500 / 557 / 897 / 51.")
+    print("§4.1 Word + C_F orders 8 / 1 / 8. C/L/A/R scores 500 / 557 / 897 / 51.")
 
 
 SMALL = Format("naturals below 20", lambda x: type(x) is int and 0 <= x < 20)
@@ -333,7 +341,7 @@ def verify_shared_helper():
     equal("shared schema has identical contexts for each owner",
           (diagnostic.observation_stable, diagnostic.disjoint_candidates, diagnostic.separable),
           (True, False, False))
-    counts("parity orders", (301, 1, 279), left, right, both)
+    counts("parity orders", (16, 1, 12), left, right, both)
     weights = REGIMES["L"]
     x, y, z = (oracle.best(label, weights)
                for label, oracle in (("parity left", left), ("parity right", right), ("parity union", both)))
@@ -342,7 +350,7 @@ def verify_shared_helper():
     equal("standalone h_B", (y.dag.vertices, y.objective), ({hb}, 105))
     equal("glued antichain", both.for_vertices(weights, {ha, a, hb})[0][:3], (310, 3, 0))
     equal("joint method flip", (z.dag.vertices, z.dag.covers, z.key[:6]),
-          ({hb, b}, {(hb, b)}, (210, 2, 1, 1, 7, 3)))
+          ({hb, b}, {(hb, b)}, (210, 2, 1, 7, 3, 1)))
     a_saving = 205 + 105 - both.for_vertices(weights, {ha, a, hb})[0][0]
     b_saving = 210 + 105 - z.objective
     equal("method flip from differential sharing savings", (a_saving, b_saving, b_saving - a_saving > 210 - 205),
@@ -365,7 +373,7 @@ def verify_shared_helper():
     equal("h_B prices and new open cost",
           (e_left.effort.learn(h), e_joint.effort.learn(h), inputs(e_joint, {h}, 1)), (5, 8, (4,)))
     equal("expanded parity optimum", e_joint.best("expanded parity", weights).objective, 213)
-    print("§4.2 Parity orders 301 / 1 / 279. Separate scores 205 + 105, joint 210, expanded 213.")
+    print("§4.2 Parity orders 16 / 1 / 12. Separate scores 205 + 105, joint 210, expanded 213.")
 
 
 def cue_parts(bound):
@@ -407,7 +415,7 @@ def verify_cue_interference():
            diagnostic.separable), (True, True, (), ((0, u, v), (1, v, u)), (), None, False))
     equal("first exact task-row mismatch has a half-unit fan",
           (diagnostic.task_mismatch.local, diagnostic.task_mismatch.joint), (1, F(3, 2)))
-    counts("cue loose orders", (5, 1, 25), left, right, both)
+    counts("cue loose orders", (3, 1, 3), left, right, both)
     weights = REGIMES["A"]
     a, b, c = (oracle.best(label, weights)
                for label, oracle in (("U/Z", left), ("V", right), ("cue union", both)))
@@ -418,13 +426,13 @@ def verify_cue_interference():
     uv = both.for_vertices(weights, {u, v})[0][0]
     equal("UV score", uv, 114)
     equal("ZV switch", (c.key[:6], c.dag.vertices, c.dag.covers),
-          ((107, 2, 0, 0, 9, F(13, 5)), {z, v}, set()))
+          ((107, 2, 0, 9, F(13, 5), 0), {z, v}, set()))
     equal("ZV means", tuple(c.report.task_solutions[q].mean for q in both.effort.requests), (F(8, 5), 1))
     equal("cue strict score inequalities", a.objective + b.objective < c.objective < uv, True)
     equal("UZV minimum", both.for_vertices(weights, {u, z, v})[0][0], 119)
 
     tight = tuple(budget_variant(oracle, 7, 1) for oracle in (left, right, both))
-    counts("cue tight orders", (4, 1, 0), *tight)
+    counts("cue tight orders", (2, 1, 0), *tight)
     tight[0].best("tight U/Z", weights)
     tight[1].best("tight V", weights)
     cert = tight[2].best("tight cue union", weights).certificate
@@ -435,21 +443,25 @@ def verify_cue_interference():
     equal("cue required-only repertoire has no answer", inputs(both, {v}), (inf, inf))
     equal("cue certificate invalid at four", verify_prepared_infeasibility_certificate(
         merged.effort, merged.budgets, cert), False)
-    print("§4.3 Cue orders at bounds 4 and 1 are 5 / 1 / 25 and 4 / 1 / 0. Scores 84 < 107 < 114.")
+    print("§4.3 Cue orders at bounds 4 and 1 are 3 / 1 / 3 and 2 / 1 / 0. Scores 84 < 107 < 114.")
 
 
-def verify_route_sharing():
+def copy_parts():
     goal = Contract("Boolean copy", BOOL, BOOL, lambda x, result: result == x)
     copy = action("copy Boolean", "P", (BOOL,), BOOL, lambda x: x, relation=lambda args, result: result == args[0])
     guard = Guard("false only", lambda x: x is False)
     narrow = Production("false copy", (Match(guard, SOURCE, (Return(apply(copy, SOURCE)),), (Miss(),)),),
                         guard=guard, cue=Cue("false copy"))
     wide = Production("general copy", (Return(apply(copy, SOURCE)),), cue=Cue("general copy"))
-    parts = tuple(component(task((Operation(goal, (production,)),), goal, (x,)), 2, 1)
-                  for x, production in ((False, narrow), (True, wide)))
+    return tuple(component(task((Operation(goal, (production,)),), goal, (x,)), 2, 1)
+                 for x, production in ((False, narrow), (True, wide)))
+
+
+def verify_route_sharing():
+    parts = copy_parts()
     left, right = map(instance, parts)
     merged, together = joint(parts)
-    counts("copy route orders", (1, 1, 4), left, right, together)
+    counts("copy route orders", (1, 1, 2), left, right, together)
     weights = REGIMES["C"]
     scores = tuple(o.best("Boolean copy", weights) for o in (left, right, together))
     skill = merged.effort.candidates[1]
@@ -462,7 +474,7 @@ def verify_route_sharing():
     equal("copy accepted routes changed and (1) fails",
           (diagnostic.observation_stable, bool(diagnostic.foreign_frames),
            diagnostic.learning_mismatch, diagnostic.separable), (False, True, None, False))
-    print("§4.4 Copy orders 1 / 1 / 4. Joint score 100 versus separate sum 200.")
+    print("§4.4 Copy orders 1 / 1 / 2. Joint score 100 versus separate sum 200.")
 
 
 def visual_parts(costly):
@@ -521,13 +533,13 @@ def verify_visual_augmentation():
               (("H", "V", "R"), (F(1, 5),) * 5))
         equal("fresh visual costs", tuple(merged.effort.learn(s) for s in (h, v, r)),
               (10, 12 if costly else 8, 2))
-        counts("joint visual orders", (26,), oracle)
+        counts("joint visual orders", (5,), oracle)
         for row in oracle.rows:
-            n, e, _, L, D, vertex_ids, cover_ids = row
-            coordinates = (n, e, L, D)
+            n, e, pairs, L, D, vertex_ids, cover_ids = row
+            coordinates = (n, pairs, L, D, e)
             dominated = any(
                 alternative != coordinates and all(x <= y for x, y in zip(alternative, coordinates))
-                for alternative in ((p[0], p[1], p[3], p[4]) for p in oracle.rows)
+                for alternative in ((p[0], p[2], p[3], p[4], p[1]) for p in oracle.rows)
             )
             proposal = MasteryDAG(merged.observed, (merged.effort.candidates[i] for i in vertex_ids),
                                 ((merged.effort.candidates[i], merged.effort.candidates[j]) for i, j in cover_ids))
@@ -570,7 +582,7 @@ def verify_visual_augmentation():
         expected = ((10, 7, 7, 230), (12, 7, 7, 242),
                     (18, F(15, 2), F(67, 10), 239), (20, F(15, 2), F(59, 10), 227))
         for selected, row in zip(options, expected):
-            J, _, e, _, L, D, _, covers = oracle.for_vertices(weights, selected)[0]
+            J, _, _, L, D, e, _, covers = oracle.for_vertices(weights, selected)[0]
             equal("visual mask table", (L, max(inputs(oracle, selected)), D, J, e, covers), (*row, 0, ()))
         equal("actual cheapest visual use on every nonempty word",
               inputs(oracle, {h, v, r}), (F(15, 2),) + (F(11, 2),) * 4)
@@ -583,8 +595,6 @@ def verify_visual_augmentation():
         by_mean = {row[-2]: row[4] for row in oracle.rows}
         equal("all other passing masks have strictly greater mean", all(
             mean > F(59, 10) for ids, mean in by_mean.items() if ids != (0, 1, 2)), True)
-        r_v = next(key for key in oracle.for_vertices(weights, {h, v, r}) if key[-1] == ((2, 1),))
-        equal("R -> V saves one at edge cost three", (r_v[0], r_v[4]), (229, 19))
         equal("exact Pareto membership", is_pareto_efficient_design(
             merged.effort, merged.budgets, dag, merged.task_weights), True)
         equal("HR is Pareto dominated by H", is_pareto_efficient_design(
@@ -605,7 +615,7 @@ def verify_visual_augmentation():
             equal("boundary score equality and strict win above",
                   augmented[0] - direct[0], 0 if fluency == F(300, 11) else F(-1, 10))
             equal("threshold full winner", oracle.best("visual threshold", regime).dag.vertices, expected_mask)
-    print("§4.4 Visual orders 1 / 26 / 26. A scores H/HR/HV/HVR = 230 / 242 / 239 / 227.")
+    print("§4.4 Visual orders 1 / 5 / 5. A scores H/HR/HV/HVR = 230 / 242 / 239 / 227.")
     print("§4.4 HVR Pareto efficient. Fluency threshold 300/11. Costly C/L/A/R = 100 / 110 / 230 / 10.")
 
 
@@ -653,10 +663,10 @@ def verify_preparation():
           32)
     equal("reciprocal separate scores", tuple(instance(p).best("separate inversion", BALANCED).objective
                                              for p in parts), (15, 20))
-    counts("no-records independent R orders", (3,), unprepared)
+    counts("no-records independent R orders", (1,), unprepared)
     result = unprepared.best("unprepared R", REGIMES["R"])
-    equal("unprepared primary tie under R", (tuple(key[0] for key in unprepared.for_vertices(
-        REGIMES["R"], {w, c})), result.dag.covers), ((22, 22, 22), set()))
+    equal("unprepared supported antichain under R", (tuple(key[0] for key in unprepared.for_vertices(
+        REGIMES["R"], {w, c})), result.dag.covers), ((22,), set()))
     unprepared_ten = budget_variant(unprepared, 10, 7)
     counts("unprepared at ten", (0,), unprepared_ten)
     unprepared_ten.best("unprepared at ten", BALANCED)
@@ -672,7 +682,7 @@ def verify_preparation():
                   (35, 32, 33))
         if steps >= 10:
             equal("preparation winner", (result.key[:6], result.dag.covers, dp.witnessing_chain),
-                  ((32, 2, 1, 1, 18, 11), {(w, c)}, (w, c)))
+                  ((32, 2, 1, 18, 11, 1), {(w, c)}, (w, c)))
         else:
             cert = result.certificate
             equal("prepared deadlock masks and witness",

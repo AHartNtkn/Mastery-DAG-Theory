@@ -1,16 +1,15 @@
-"""Exact mastery DAG optimization using M3's component lemma."""
+"""Exact mastery DAG optimization over supported Hasse orders."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from fractions import Fraction
-from itertools import combinations, product
 from math import inf
 from types import MappingProxyType
 from typing import Callable, Generic, Iterable, Iterator, Mapping, Protocol, Sequence, TypeAlias, TypeVar
 
 from .candidates import Candidate
-from .dag import Budgets, MasteryDAG, Rational, ValidationReport, validate_dag
+from .dag import Budgets, MasteryDAG, Rational, validate_dag
 from .effort import Accounting, Cost, DEFAULT_PARAMS, EffortParams, learn, solve
 from .spec import Request
 from .trace import Observations
@@ -21,26 +20,26 @@ Mask: TypeAlias = int
 IndexEdge: TypeAlias = tuple[int, int]
 OrderKey: TypeAlias = tuple[int, Fraction, tuple[IndexEdge, ...]]
 CanonicalKey: TypeAlias = tuple[
-    Fraction, int, int, int, Fraction, Fraction, tuple[int, ...], tuple[IndexEdge, ...],
+    Fraction, int, int, Fraction, Fraction, int, tuple[int, ...], tuple[IndexEdge, ...],
 ]
 
 
 @dataclass(frozen=True, init=False)
 class ObjectiveWeights:
     w_V: Fraction
-    w_E: Fraction
+    w_R: Fraction
     w_L: Fraction
     w_D: Fraction
     task_weights: Mapping[Request, Fraction] | None
 
     def __init__(
-        self, w_V: Rational, w_E: Rational, w_L: Rational, w_D: Rational,
+        self, w_V: Rational, w_R: Rational, w_L: Rational, w_D: Rational,
         task_weights: Mapping[Request, Rational] | None = None,
     ) -> None:
-        weights = (w_V, w_E, w_L, w_D)
+        weights = (w_V, w_R, w_L, w_D)
         if any(type(value) not in (int, Fraction) or value < 0 for value in weights) or not any(weights):
             raise ValueError("Objective weights must be nonnegative rationals with at least one positive")
-        for field, value in zip(("w_V", "w_E", "w_L", "w_D"), weights):
+        for field, value in zip(("w_V", "w_R", "w_L", "w_D"), weights):
             object.__setattr__(self, field, Fraction(value))
         if task_weights is not None:
             if not isinstance(task_weights, Mapping) or any(
@@ -100,7 +99,12 @@ class _Branch:
     present: _Decision
 
 
-_Decision: TypeAlias = _TaskClosed | _StepClosed | _Conflict | _Branch
+@dataclass(frozen=True)
+class StructuralExhaustion:
+    """The fixed repertoire has no passing supported Hasse order."""
+
+
+_Decision: TypeAlias = _TaskClosed | _StepClosed | _Conflict | StructuralExhaustion | _Branch
 
 
 @dataclass(frozen=True)
@@ -183,7 +187,7 @@ class _Costs:
                   for traces in observed.replays[skill].values())
             for skill in self.candidates
         )
-        self.helpers = tuple(
+        self.order_support = tuple(
             _mask(self.index[label] for group in contexts for stats in group for label, _ in stats.local
                   if label != skill)
             for skill, contexts in zip(self.candidates, self.replays)
@@ -203,7 +207,7 @@ class _Costs:
         return frozenset(self.candidates[i] for i in _indices(mask))
 
     def learning(self, skill: int, preparation: Mask) -> Fraction:
-        active = preparation & self.helpers[skill]
+        active = preparation & self.order_support[skill]
         key = skill, active
         if key not in self.learn_cache:
             selected = self.selected(active)
@@ -239,7 +243,7 @@ class _SearchCosts(Protocol):
     def requests(self) -> tuple[Request, ...]: ...
 
     @property
-    def helpers(self) -> tuple[Mask, ...]: ...
+    def order_support(self) -> tuple[Mask, ...]: ...
 
     @property
     def supports(self) -> tuple[Mask, ...]: ...
@@ -308,181 +312,170 @@ def _covers(predecessors: Mapping[int, Mask]) -> tuple[IndexEdge, ...]:
     return tuple(sorted(edges))
 
 
-def _tree_orientations(vertices: tuple[int, ...]) -> Iterator[tuple[IndexEdge, ...]]:
-    root, *children = vertices
-    choices = (tuple(v for v in vertices if v != child) for child in children)
-    for assignment in product(*choices):
-        parents = dict(zip(children, assignment))
-        reached = {root}
-        for child in children:
-            path: set[int] = set()
-            while child not in reached and child not in path:
-                path.add(child)
-                child = parents[child]
-            if child in path:
-                break
-            reached.update(path)
-        else:
-            for directions in product((False, True), repeat=len(children)):
-                yield tuple((x, s) if forward else (s, x)
-                            for x, s, forward in zip(assignment, children, directions))
+def _topological_help(helpers: tuple[Mask, ...], vertices: Mask) -> tuple[int, ...] | None:
+    order = []
+    while vertices:
+        head = next((s for s in _indices(vertices) if not helpers[s] & vertices), None)
+        if head is None:
+            return None
+        order.append(head)
+        vertices ^= 1 << head
+    return tuple(order)
 
 
-def _reconstruct(
-    block: Mask, costs: _SearchCosts, budget: Fraction, learning_priced: bool,
-) -> OrderKey:
-    vertices = tuple(_indices(block))
-    limits = {s: costs.learning(s, block) if learning_priced else budget for s in vertices}
-    forced = _closure(vertices, (
-        (x, s) for s in vertices for x in _indices(block & costs.helpers[s])
-        if costs.learning(s, block ^ (1 << x)) > limits[s]
-    ))
-    # A passing order includes F and at least one minimum-size addition at
-    # every vertex. Unique additions determine every pair if this bound is met.
-    minimum = {}
-    for s in vertices:
-        available = tuple(_indices(block & costs.helpers[s] & ~forced[s]))
-        for size in range(len(available) + 1):
-            preparations = (forced[s] | _mask(group) for group in combinations(available, size))
-            passing = tuple(prep for prep in preparations if costs.learning(s, prep) <= limits[s])
-            if passing:
-                if len(passing) == 1:
-                    minimum[s] = passing[0]
-                break
-    if len(minimum) == len(vertices) and all(
-        not ancestors & (1 << s) and all(not minimum[x] & ~ancestors for x in _indices(ancestors))
-        for s, ancestors in minimum.items()
-    ):
-        covers = _covers(minimum)
-        if len(covers) == len(vertices) - 1:
-            links = [0] * len(costs.candidates)
-            for x, s in covers:
-                _link(links, x, s)
-            if next(_components(block, links)) == block:
-                return (
-                    sum(mask.bit_count() for mask in minimum.values()),
-                    sum((costs.learning(s, prep) for s, prep in minimum.items()), Fraction()),
-                    covers,
-                )
+def _order_choices(
+    vertices: Mask, helpers: tuple[Mask, ...], learning: Callable[[int, Mask], Fraction],
+    budget: Fraction, culmination: tuple[IndexEdge, ...] = (),
+) -> Iterator[OrderKey]:
+    """Enumerate passing orders from support, independently of their objective."""
+    ids = tuple(_indices(vertices))
+    arcs = tuple((x, s) for s in ids for x in _indices(helpers[s] & vertices))
+    possible = _closure(ids, arcs)
+    obligations = tuple((x, s) for x, s in culmination if vertices & (1 << x))
+    if any(not possible.get(s, 0) & (1 << x) for x, s in obligations):
+        return
 
-    best: OrderKey | None = None
-    for edges in _tree_orientations(vertices):
-        predecessors = _closure(vertices, edges)
-        if any(forced[s] & ~predecessors[s] for s in vertices):
-            continue
-        r = sum(mask.bit_count() for mask in predecessors.values())
-        if best is not None and r > best[0]:
-            continue
-        prices = tuple(costs.learning(s, predecessors[s]) for s in vertices)
-        if any(price > limits[s] for s, price in zip(vertices, prices)):
-            continue
-        key = r, sum(prices, Fraction()), tuple(sorted(edges))
-        if best is None or key < best:
-            best = key
-    if best is None:
-        raise RuntimeError("An affordable component must admit a chain in increasing helper order")
-    return best
+    forced = _closure(ids, (*obligations, *(
+        (x, s) for x, s in arcs if learning(s, vertices & ~(1 << x)) > budget
+    )))
+    if any(prep & (1 << s) or prep & ~possible[s] or learning(s, possible[s]) > budget
+           for s, prep in forced.items()):
+        return
 
+    order = _topological_help(helpers, vertices)
+    if order is None:
+        # Reciprocal support need not be reciprocal in a selected order.
+        for mask in _subsets(0, (1 << len(arcs)) - 1):
+            edges = tuple(sorted(arcs[i] for i in _indices(mask)))
+            prep = _closure(ids, edges)
+            if any(p & ((1 << s) | forced[s]) != forced[s] for s, p in prep.items()):
+                continue
+            if _covers(prep) != edges:
+                continue
+            prices = {s: learning(s, p) for s, p in prep.items()}
+            if any(price > budget for price in prices.values()) or any(
+                learning(s, prep[s] ^ (1 << x)) <= prices[s] for x, s in edges
+            ):
+                continue
+            yield sum(p.bit_count() for p in prep.values()), sum(prices.values(), Fraction()), edges
+        return
 
-def _merge_orders(orders: Iterable[OrderKey]) -> OrderKey:
-    r, total, edges = 0, Fraction(), []
-    for pairs, learning, covers in orders:
-        r += pairs
-        total += learning
-        edges.extend(covers)
-    return r, total, tuple(sorted(edges))
+    # Only possible earlier helpers can supply incoming covers. An antichain
+    # uniquely determines the head's predecessor ideal.
+    def incoming(s: int, prep: dict[int, Mask]) -> Iterator[tuple[Mask, Fraction, tuple[IndexEdge, ...]]]:
+        available = helpers[s] & vertices
+        pending = [(available, 0, 0)]
+        while pending:
+            remaining, tails, ancestors = pending.pop()
+            if remaining:
+                candidates = tuple(_indices(remaining))
+                upper = ancestors | remaining
+                for x in candidates:
+                    upper |= prep[x]
+                if forced[s] & ~upper:
+                    continue
+                # Consider larger ideals first so an inherited requirement can
+                # be resolved before branching on its individual ancestors.
+                x = max(candidates, key=lambda u: (prep[u].bit_count(), u))
+                rest = remaining ^ (1 << x)
+                incomparable = rest & ~prep[x] & ~_mask(u for u in candidates if prep[u] & (1 << x))
+                pending.append((rest, tails, ancestors))
+                pending.append((incomparable, tails | (1 << x), ancestors | prep[x] | (1 << x)))
+                continue
+            if forced[s] & ~ancestors:
+                continue
+            price = learning(s, ancestors)
+            if price <= budget and all(
+                learning(s, ancestors ^ (1 << x)) > price for x in _indices(tails)
+            ):
+                yield ancestors, price, tuple((x, s) for x in _indices(tails))
 
-
-def _partition_component(
-    component: Mask, vertices: Mask, links: list[Mask], costs: _SearchCosts,
-    budget: Fraction, weights: ObjectiveWeights,
-) -> OrderKey:
-    forced = [0] * len(links)
-    for s in _indices(component):
-        for x in _indices(component & costs.helpers[s]):
-            if costs.learning(s, vertices ^ (1 << x)) > budget:
-                _link(forced, x, s)
-    atoms = tuple(_components(component, forced))
-    placed = [0]
-    for atom in atoms:
-        placed.append(placed[-1] + atom.bit_count())
-    relaxed_L = sum((costs.learning(s, vertices) for s in _indices(component)), Fraction())
-    block_costs: dict[Mask, Fraction | None] = {}
-    best: tuple[Fraction, int] | None = None
-    minima: list[tuple[Mask, ...]] = []
-    stack: list[tuple[int, tuple[Mask, ...]]] = [(0, ())]
+    # The explicit stack keeps the depth independent of Python's recursion limit.
+    prep: dict[int, Mask] = {}
+    stack = [iter(((0, Fraction(), ()),))]
+    totals = [(0, Fraction(), ())]
     while stack:
-        index, blocks = stack.pop()
-        # Each unplaced atom can create at most one new block. The current
-        # excess of vertices over blocks is already committed to covers.
-        e = placed[index] - len(blocks)
-        lower = weights.w_E * e + weights.w_L * relaxed_L, e
-        if best is not None and lower > best:
+        choice = next(stack[-1], None)
+        if choice is None:
+            stack.pop()
+            totals.pop()
             continue
-        if index < len(atoms):
-            atom = atoms[index]
-            stack.append((index + 1, (*blocks, atom)))
-            for j, block in enumerate(blocks):
-                stack.append((index + 1, (*blocks[:j], block | atom, *blocks[j + 1:])))
-            continue
-        total = Fraction()
-        for block in blocks:
-            if block not in block_costs:
-                prices = tuple(costs.learning(s, block) for s in _indices(block))
-                block_costs[block] = (
-                    sum(prices, Fraction())
-                    if max(prices) <= budget and next(_components(block, links)) == block else None
-                )
-            price = block_costs[block]
-            if price is None:
-                break
-            total += price
+        pos = len(stack) - 1
+        ancestors, price, edges = choice
+        r, L, previous = totals[-1]
+        if pos:
+            prep[order[pos - 1]] = ancestors
+        total = r + ancestors.bit_count(), L + price, previous + edges
+        if pos == len(order):
+            yield total[0], total[1], tuple(sorted(total[2]))
         else:
-            key = weights.w_E * e + weights.w_L * total, e
-            if best is None or key < best:
-                best, minima = key, []
-            if key == best:
-                minima.append(blocks)
+            stack.append(incoming(order[pos], prep))
+            totals.append(total)
 
-    reconstructed: dict[Mask, OrderKey] = {}
-    for partition in minima:
-        for block in partition:
-            if block not in reconstructed:
-                reconstructed[block] = _reconstruct(block, costs, budget, weights.w_L > 0)
-    return min(_merge_orders(reconstructed[block] for block in partition) for partition in minima)
+
+def _objective(weights: ObjectiveWeights, n: int, r: int, L: Fraction, D: Fraction) -> Fraction:
+    return weights.w_V * n + weights.w_R * r + weights.w_L * L + weights.w_D * D
 
 
 def _fixed_key(
     vertices: Mask, costs: _SearchCosts, budget: Fraction, weights: ObjectiveWeights, D: Fraction,
-) -> CanonicalKey:
+    culmination: tuple[IndexEdge, ...] = (),
+) -> CanonicalKey | None:
+    helpers = costs.order_support
     links = [0] * len(costs.candidates)
     for s in _indices(vertices):
-        for x in _indices(vertices & costs.helpers[s]):
+        for x in _indices(vertices & helpers[s]):
             _link(links, x, s)
-    r, L, edges = _merge_orders(
-        _partition_component(component, vertices, links, costs, budget, weights)
-        for component in _components(vertices, links)
-    )
-    n, e = vertices.bit_count(), len(edges)
-    J = weights.w_V * n + weights.w_E * e + weights.w_L * L + weights.w_D * D
-    return J, n, e, r, L, D, tuple(_indices(vertices)), edges
+    r, L, edges = 0, Fraction(), []
+    for component in _components(vertices, links):
+        choices = _order_choices(
+            component, helpers, costs.learning, budget,
+            tuple((x, s) for x, s in culmination if component & (1 << x)),
+        )
+        best = min(choices, key=lambda row: (
+            weights.w_R * row[0] + weights.w_L * row[1], row[0], row[1], len(row[2]), row[2],
+        ), default=None)
+        if best is None:
+            return None
+        r += best[0]
+        L += best[1]
+        edges.extend(best[2])
+    n = vertices.bit_count()
+    return _objective(weights, n, r, L, D), n, r, L, D, len(edges), tuple(_indices(vertices)), tuple(sorted(edges))
+
+
+def _propagate_culmination(
+    required: Mask, allowed: Mask, culmination: tuple[IndexEdge, ...],
+) -> tuple[Mask, Mask]:
+    for stage, full in culmination:
+        if required & (1 << stage):
+            required |= 1 << full
+        if not allowed & (1 << full):
+            allowed &= ~(1 << stage)
+    return required, allowed
+
+
+def _full_mask(count: int, culmination: tuple[IndexEdge, ...]) -> Mask:
+    return ((1 << count) - 1) & ~_mask(stage for stage, _ in culmination)
 
 
 def _validated_result(
     observed: Observations, budgets: Budgets, params: EffortParams,
-    alphas: Mapping[Request, Fraction], key: CanonicalKey,
+    weights: ObjectiveWeights, key: CanonicalKey,
 ) -> OptimalResult:
-    J, n, e, r, L, D, vertices, edges = key
+    J, n, r, L, D, e, vertices, edges = key
     candidates = observed.candidates
     dag = MasteryDAG(observed, (candidates[i] for i in vertices),
                      ((candidates[x], candidates[s]) for x, s in edges))
     report = validate_dag(observed, dag, budgets, params)
+    alphas = weights.weights_for(observed)
     if (
         not report.admissible or dag.edges != report.covers or len(dag.transitive_closure) != r
-        or report.total_learn_effort != L
+        or (len(dag.vertices), len(report.covers)) != (n, e) or report.total_learn_effort != L
+        or J != _objective(weights, n, r, L, D)
         or sum((_weighted_mean(report.task_solutions[q].mean, alphas[q]) for q in alphas), Fraction()) != D
     ):
-        raise RuntimeError("Constructed optimum disagrees with M2 validation")
+        raise RuntimeError("Constructed optimum disagrees with design validation")
     return OptimalResult(
         feasible=True, dag=dag, report=report, objective=J, n=n, e=e, r=r, L=L, D=D,
         bits=description_bits(len(candidates), n, e), key=key,
@@ -510,7 +503,7 @@ def solve_fixed_repertoire(
             return None
         D += _weighted_mean(mean, alphas[q])
     key = _fixed_key(mask, costs, budgets.learn_budget, weights, D)
-    return _validated_result(observed, budgets, params, alphas, key)
+    return None if key is None else _validated_result(observed, budgets, params, weights, key)
 
 
 def construct_optimal_dag(
@@ -523,7 +516,7 @@ def construct_optimal_dag(
     costs = _Costs(observed, params)
     return _search(
         costs, budgets.learn_budget, weights, bounds, alphas,
-        lambda key: _validated_result(observed, budgets, params, alphas, key),
+        lambda key: _validated_result(observed, budgets, params, weights, key),
     )
 
 
@@ -531,12 +524,15 @@ def _search(
     costs: _SearchCosts, budget: Fraction, weights: ObjectiveWeights,
     bounds: Mapping[Request, Fraction], alphas: Mapping[Request, Fraction],
     validate: Callable[[CanonicalKey], OptimalResult[Graph, Report]],
+    culmination: tuple[IndexEdge, ...] = (),
 ) -> OptimalResult[Graph, Report]:
     required, allowed = 0, (1 << len(costs.candidates)) - 1
     projections = []
     tables: dict[int, list[tuple[Mask, Fraction]]] = {}
-    for q in _task_order(costs.supports):
-        support = costs.supports[q]
+    full = _full_mask(len(costs.candidates), culmination)
+    supports = tuple(support & full for support in costs.supports)
+    for q in _task_order(supports):
+        support = supports[q]
         projection = _Projection(q, required & support, allowed & support)
         projections.append(projection)
         rows = []
@@ -549,13 +545,15 @@ def _search(
             return OptimalResult(False, certificate=InfeasibilityCertificate(tuple(projections), _TaskClosed(q)))
         tables[q] = rows
         required, allowed = _forced_masks((mask for mask, _ in rows), required, allowed, support)
+        required, allowed = _propagate_culmination(required, allowed, culmination)
 
     root = required, allowed
     pending = [root]
     decisions: dict[tuple[Mask, Mask], _Decision | int] = {}
     best: CanonicalKey | None = None
     while pending:
-        required, allowed = state = pending.pop()
+        state = pending.pop()
+        required, allowed = _propagate_culmination(*state, culmination)
         if required & ~allowed:
             if best is None:
                 decisions[state] = _Conflict()
@@ -571,7 +569,7 @@ def _search(
         else:
             D = Fraction()
             for q, rows in tables.items():
-                support = costs.supports[q]
+                support = supports[q]
                 minimum = min((mean for mask, mean in rows if _within(required & support, allowed & support, mask)),
                               default=None)
                 if minimum is None:
@@ -585,8 +583,11 @@ def _search(
                 if best is not None and lower > best[0]:
                     continue
                 if required == allowed:
-                    key = _fixed_key(required, costs, budget, weights, D)
-                    if best is None or key < best:
+                    key = _fixed_key(required, costs, budget, weights, D, culmination)
+                    if key is None:
+                        if best is None:
+                            decisions[state] = StructuralExhaustion()
+                    elif best is None or key < best:
                         best = key
                         decisions.clear()
                     continue
@@ -602,13 +603,14 @@ def _search(
     # The depth-first visitation put each parent before its children. Build
     # the immutable certificate from the closed leaves back to the root.
     closed: dict[tuple[Mask, Mask], _Decision] = {}
-    for (required, allowed), decision in reversed(decisions.items()):
+    for state, decision in reversed(decisions.items()):
+        required, allowed = _propagate_culmination(*state, culmination)
         if isinstance(decision, int):
             bit = 1 << decision
             absent = closed.pop((required, allowed ^ bit))
             present = closed.pop((required | bit, allowed))
             decision = _Branch(decision, absent, present)
-        closed[required, allowed] = decision
+        closed[state] = decision
     return OptimalResult(False, certificate=InfeasibilityCertificate(tuple(projections), closed[root]))
 
 
@@ -631,16 +633,19 @@ def verify_infeasibility_certificate(
 
     bounds = budgets.bounds_for(observed)
     return _verify_certificate(
-        certificate, len(candidates), _task_supports(observed), budgets.learn_budget, step, passing,
+        certificate, len(candidates), _task_supports(observed), budgets.learn_budget, step, passing, _Costs(observed, params).order_support,
     )
 
 
 def _verify_certificate(
     certificate: InfeasibilityCertificate, count: int, supports: tuple[Mask, ...], budget: Fraction,
     step: Callable[[int, Mask], Fraction], passing: Callable[[int, Mask], bool],
+    helpers: tuple[Mask, ...], culmination: tuple[IndexEdge, ...] = (),
 ) -> bool:
     if not isinstance(certificate, InfeasibilityCertificate):
         return False
+    full = _full_mask(count, culmination)
+    supports = tuple(support & full for support in supports)
     order = _task_order(supports)
     if len(certificate.propagations) > len(order):
         return False
@@ -659,12 +664,14 @@ def _verify_certificate(
             return index + 1 == len(certificate.propagations) and certificate.root == _TaskClosed(q)
         tables[q] = rows
         required, allowed = _forced_masks(rows, required, allowed, support)
+        required, allowed = _propagate_culmination(required, allowed, culmination)
     if len(tables) != len(order):
         return False
 
     pending = [(required, allowed, certificate.root)]
     while pending:
         required, allowed, node = pending.pop()
+        required, allowed = _propagate_culmination(required, allowed, culmination)
         if isinstance(node, _Conflict):
             if not required & ~allowed:
                 return False
@@ -679,6 +686,9 @@ def _verify_certificate(
                 return False
             support = supports[node.task]
             if any(_within(required & support, allowed & support, mask) for mask in tables[node.task]):
+                return False
+        elif isinstance(node, StructuralExhaustion):
+            if required != allowed or next(_order_choices(allowed, helpers, step, budget, culmination), None) is not None:
                 return False
         elif isinstance(node, _Branch):
             undecided = allowed & ~required

@@ -16,10 +16,9 @@ from .dag import (
 )
 from .effort import Accounting, Cost, DEFAULT_PARAMS, EffortParams, Solution, solve
 from .optimize import (
-    CanonicalKey, Mask, ObjectiveWeights, OrderKey, _Conflict, _Projection, _SearchCosts,
-    _StepClosed, _TaskClosed, _closure, _components, _forced_masks, _indices, _link,
-    _mask, _merge_orders, _reconstruct, _subsets, _task_order, _task_supports,
-    _tree_orientations, _weighted_mean, _within, description_bits,
+    CanonicalKey, Mask, ObjectiveWeights, _Conflict, _Projection, _SearchCosts,
+    _StepClosed, _TaskClosed, _fixed_key, _forced_masks, _indices, _mask, _objective,
+    _subsets, _task_order, _task_supports, _topological_help, _weighted_mean, _within, description_bits,
 )
 from .spec import Request
 from .trace import Observations, Trace
@@ -242,6 +241,10 @@ class PreparedEffort:
         return self._task_cache[key]
 
     @property
+    def order_support(self) -> tuple[Mask, ...]:
+        return self._backgrounds
+
+    @property
     def helpers(self) -> tuple[Mask, ...]:
         if self._helpers is None:
             self._helpers = tuple(
@@ -267,7 +270,7 @@ class PreparedEffort:
 def validate_prepared_dag(
     effort: PreparedEffort, dag: MasteryDAG, budgets: Budgets,
 ) -> ValidationReport[Candidate]:
-    """Apply M2's ideal-frontier and terminal tests with prepared learning."""
+    """Validate a supported Hasse design with prepared learning."""
     return _validate_order(
         effort.candidates, dag, budgets, budgets.bounds_for(effort.observed), effort.learn,
         effort.solve, lambda skill: skill.rank,
@@ -285,18 +288,13 @@ class _HelpCosts(_SearchCosts, Protocol[Label]):
     @property
     def candidates(self) -> tuple[Label, ...]: ...
 
+    @property
+    def helpers(self) -> tuple[Mask, ...]: ...
+
 
 def _help_chain(effort: _HelpCosts[object], block: Mask) -> tuple[int, ...] | None:
     """Topologically order an induced help block, breaking ties by identity."""
-    chain = []
-    remaining = block
-    while remaining:
-        skill = next((s for s in _indices(remaining) if not effort.helpers[s] & remaining), None)
-        if skill is None:
-            return None
-        chain.append(skill)
-        remaining ^= 1 << skill
-    return tuple(chain)
+    return _topological_help(effort.helpers, block)
 
 
 class _AcyclicReachableMasks(Set[Mask]):
@@ -332,7 +330,7 @@ class SubsetDPResult(NamedTuple):
 
 
 def _subset_dp(effort: _HelpCosts[Label], block: Mask, budget: Fraction) -> SubsetDPResult[Label]:
-    if (chain := _help_chain(effort, block)) is not None:
+    if (chain := _topological_help(effort.order_support, block)) is not None:
         prices = tuple(effort.learning(s, block) for s in chain)
         reachable = _AcyclicReachableMasks(effort, block, budget)
         if any(price > budget for price in prices):
@@ -368,108 +366,6 @@ def subset_dp(
 ) -> SubsetDPResult[Candidate]:
     """Find the minimum feasible chain and reachable masks in M1 enumeration order."""
     return _subset_dp(effort, effort.mask(block), _positive(learn_budget, "Learn budget"))
-
-
-def _reconstruct_block(
-    effort: _HelpCosts[object], block: Mask, budget: Fraction, minimum: Fraction, priced: bool,
-) -> OrderKey:
-    if _help_chain(effort, block) is not None:
-        return _reconstruct(block, effort, budget, priced)
-
-    vertices = tuple(_indices(block))
-    forced = {
-        s: _mask(x for x in _indices(block & effort.helpers[s])
-                 if effort.learning(s, block ^ (1 << x)) > budget)
-        for s in vertices
-    }
-    best = None
-    for edges in _tree_orientations(vertices):
-        predecessors = _closure(vertices, edges)
-        if any(forced[s] & ~predecessors[s] for s in vertices):
-            continue
-        prices = tuple(effort.learning(s, predecessors[s]) for s in vertices)
-        total = sum(prices, Fraction())
-        if max(prices) <= budget and (not priced or total == minimum):
-            key = sum(mask.bit_count() for mask in predecessors.values()), total, tuple(sorted(edges))
-            if best is None or key < best:
-                best = key
-    if best is None:
-        raise RuntimeError("A feasible block must admit its witnessing chain")
-    return best
-
-
-def _partition_component(
-    effort: _HelpCosts[object], component: Mask, vertices: Mask, links: list[Mask],
-    budget: Fraction, weights: ObjectiveWeights, chain_cost: Callable[[Mask], Cost],
-) -> OrderKey:
-    forced = [0] * len(links)
-    for s in _indices(component):
-        for x in _indices(component & effort.helpers[s]):
-            if effort.learning(s, vertices ^ (1 << x)) > budget:
-                _link(forced, x, s)
-    atoms = tuple(_components(component, forced))
-    relaxed = sum((effort.learning(s, vertices) for s in _indices(component)), Fraction())
-    best: tuple[Fraction, int] | None = None
-    minima: list[tuple[Mask, ...]] = []
-    pending: list[tuple[int, int, tuple[Mask, ...]]] = [(0, 0, ())]
-    while pending:
-        index, placed, blocks = pending.pop()
-        edges = placed - len(blocks)
-        lower = weights.w_E * edges + weights.w_L * relaxed, edges
-        if best is not None and lower > best:
-            continue
-        if index < len(atoms):
-            atom = atoms[index]
-            count = placed + atom.bit_count()
-            pending.append((index + 1, count, (*blocks, atom)))
-            for j, block in enumerate(blocks):
-                pending.append((index + 1, count, (*blocks[:j], block | atom, *blocks[j + 1:])))
-            continue
-        total = Fraction()
-        for block in blocks:
-            if next(_components(block, links)) != block:
-                break
-            price = chain_cost(block)
-            if not isinstance(price, Fraction):
-                break
-            total += price
-        else:
-            key = weights.w_E * edges + weights.w_L * total, edges
-            if best is None or key < best:
-                best, minima = key, []
-            if key == best:
-                minima.append(blocks)
-
-    reconstructed = {}
-    for partition in minima:
-        for block in partition:
-            if block not in reconstructed:
-                price = chain_cost(block)
-                assert isinstance(price, Fraction)
-                reconstructed[block] = _reconstruct_block(
-                    effort, block, budget, price, weights.w_L > 0,
-                )
-    return min(_merge_orders(reconstructed[block] for block in partition) for partition in minima)
-
-
-def _objective(weights: ObjectiveWeights, n: int, e: int, L: Fraction, D: Fraction) -> Fraction:
-    return weights.w_V * n + weights.w_E * e + weights.w_L * L + weights.w_D * D
-
-
-def _fixed_key(
-    effort: _HelpCosts[object], vertices: Mask, budget: Fraction, weights: ObjectiveWeights,
-    D: Fraction, chain_cost: Callable[[Mask], Cost],
-) -> CanonicalKey:
-    links = [0] * len(effort.candidates)
-    for s in _indices(vertices):
-        for x in _indices(vertices & effort.helpers[s]):
-            _link(links, x, s)
-    r, L, edges = _merge_orders(
-        _partition_component(effort, component, vertices, links, budget, weights, chain_cost)
-        for component in _components(vertices, links)
-    )
-    n, e = vertices.bit_count(), len(edges)
-    return _objective(weights, n, e, L, D), n, e, r, L, D, tuple(_indices(vertices)), edges
 
 
 @dataclass(frozen=True)
@@ -530,9 +426,9 @@ def _validated_result(
     assert L is not None
     alphas = weights.weights_for(effort.observed)
     D = sum((_weighted_mean(report.task_solutions[q].mean, alphas[q]) for q in alphas), Fraction())
-    J = _objective(weights, n, e, L, D)
+    J = _objective(weights, n, r, L, D)
     edge_ids = tuple(sorted((effort._index[x], effort._index[s]) for x, s in dag.covers))
-    if key != (J, n, e, r, L, D, tuple(_indices(effort.mask(dag.vertices))), edge_ids):
+    if key != (J, n, r, L, D, e, tuple(_indices(effort.mask(dag.vertices))), edge_ids):
         raise RuntimeError("Constructed optimum disagrees with its freshly validated key")
     return PreparedOptimalResult(True, dag, report, J, n, e, r, L, D,
                                  description_bits(len(candidates), n, e), key)
@@ -562,13 +458,6 @@ def construct_optimal_prepared_dag(
             return PreparedOptimalResult(False, certificate=PreparedInfeasibilityCertificate(tuple(projections), root))
         tables[q] = rows
         required, allowed = _forced_masks((mask for mask, _ in rows), required, allowed, support)
-
-    chain_cache: dict[Mask, Cost] = {}
-
-    def chain_cost(mask: Mask) -> Cost:
-        if mask not in chain_cache:
-            chain_cache[mask] = _subset_dp(effort, mask, budget).cost
-        return chain_cache[mask]
 
     root = required, allowed
     pending = [root]
@@ -600,9 +489,12 @@ def construct_optimal_prepared_dag(
                         continue
                     if required == allowed:
                         chain = _subset_dp(effort, required, budget)
-                        chain_cache[required] = chain.cost
                         if chain.cost != inf:
-                            key = _fixed_key(effort, required, budget, weights, D, chain_cost)
+                            if best is not None and _objective(weights, required.bit_count(), 0, chain.cost, D) > best[0]:
+                                continue
+                            key = _fixed_key(required, effort, budget, weights, D)
+                            if key is None:
+                                raise RuntimeError("Affordable full-only repertoire has no supported order")
                             if best is None or key < best:
                                 best = key
                                 decisions.clear()

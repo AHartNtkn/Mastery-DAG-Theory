@@ -32,7 +32,7 @@ from verify_m4b import (
     COMPRESSION as VERTICES_ONLY, HISTORIES, REFINE, arc_view, exhaustive_orders, follow_strand,
     fraction_probe, grid_marks, identity, permutation_probe, position_swaps, rejects,
 )
-from verify_m4c import Oracle, visual_parts
+from verify_m4c import Oracle, additive_parts, copy_parts, cue_parts, instance, joint, parity_parts, visual_parts
 
 
 BOARD = (1, 3, 0, 2, 4)
@@ -244,6 +244,9 @@ def order_oracle(effort, budgets, learning, opens):
                 opens[block][q].worst > bound for q, bound in bounds.items()
             ):
                 continue
+            if any(s != effort.dictionary.full[s.schema] and (s, effort.dictionary.full[s.schema]) not in relation
+                   for s in block) or any(learning[s, prep[s] - {x}] <= learning[s, prep[s]] for x, s in covers):
+                continue
             edges = tuple(sorted((effort.dictionary.index[x], effort.dictionary.index[s]) for x, s in covers))
             passing.append((len(block), len(edges), len(relation), sum(prices, F()), ids, edges))
     return total, passing
@@ -255,8 +258,8 @@ def order_keys(effort, weights, passing, opens):
     for n, e, r, L, ids, edges in passing:
         block = frozenset(effort.candidates[i] for i in ids)
         D = sum((opens[block][q].mean * alpha for q, alpha in alphas.items()), F())
-        score = weights.w_V * n + weights.w_E * e + weights.w_L * L + weights.w_D * D
-        keys.append((score, n, e, r, L, D, ids, edges))
+        score = weights.w_V * n + weights.w_R * r + weights.w_L * L + weights.w_D * D
+        keys.append((score, n, r, L, D, e, ids, edges))
     return keys
 
 
@@ -274,6 +277,13 @@ def run_search(effort, budgets, weights, key):
         report = validate_unified_dag(effort, result.dag, budgets)
         equal("winner validation and cover presentation", (report.admissible, report, report.covers),
               (True, result.report, result.dag.edges))
+        full_projection = result.dag.vertices & set(effort.dictionary.full.values())
+        for q in effort.requests:
+            equal("M5 terminal equality with full projection",
+                  report.task_solutions[q], effort.solve(q, full_projection))
+        for x, s in result.dag.edges:
+            equal("M5 winning cover has a strict marginal",
+                  effort.learn(s, result.dag.predecessors(s) - {x}) > report.step_costs[s], True)
         native = unified_learning_space(effort, result.dag.vertices, budgets.learn_budget)
         equal("winner ideals embed in native learning space", result.dag.ideals() <= native.states, True)
         for state in result.dag.ideals():
@@ -284,14 +294,18 @@ def run_search(effort, budgets, weights, key):
 
 def check_pareto(effort, budgets, keys):
     skills = effort.candidates
-    for key in keys:
-        _, n, e, _, L, D, ids, edges = key
-        point = n, e, L, D
-        alternatives = ((x[1], x[2], x[4], x[5]) for x in keys)
-        dominated = any(p != point and all(a <= b for a, b in zip(p, point)) for p in alternatives)
-        dag = ScopedDAG(effort.dictionary, (skills[i] for i in ids), ((skills[x], skills[s]) for x, s in edges))
-        equal("exact Pareto membership against all admissible orders",
-              is_unified_pareto_efficient(effort, budgets, dag), not dominated)
+    design_points = []
+    for _, n, r, L, D, e, ids, edges in keys:
+        block = frozenset(skills[i] for i in ids)
+        means = tuple(effort.solve(q, block).mean for q in effort.requests)
+        dag = ScopedDAG(effort.dictionary, block, ((skills[x], skills[y]) for x, y in edges))
+        design_points.append((dag, (n, r, L, *means, e), (n, r, L, D)))
+    for dag, detailed, priced in design_points:
+        for primary, coordinate, point in ((False, 1, detailed), (True, 2, priced)):
+            dominated = any(other != point and all(a <= b for a, b in zip(other, point))
+                            for other in (row[coordinate] for row in design_points))
+            equal("exact Pareto membership against all admissible orders",
+                  is_unified_pareto_efficient(effort, budgets, dag, primary=primary), not dominated)
 
 
 def deadlocks(node):
@@ -377,7 +391,7 @@ def verify_integrated():
         equal("control enumeration and infeasibility", order_oracle(effort, t9, costs, solutions), (total, []))
         run_search(effort, t9, REGIMES["C"], None)
     count, rows = order_oracle(baseline, t9, table, opens)
-    equal("rescue enumeration", (count, len(rows), sum(r[0] == 4 for r in rows)), (318, 7, 6))
+    equal("rescue enumeration", (count, len(rows), sum(r[0] == 4 for r in rows)), (318, 2, 1))
     for row in rows:
         dag = ScopedDAG(dictionary, (dictionary.skills[i] for i in row[-2]),
                         ((dictionary.skills[i], dictionary.skills[j]) for i, j in row[-1]))
@@ -386,10 +400,10 @@ def verify_integrated():
     ak = order_keys(baseline, REGIMES["A"], rows, opens)
     compression = run_search(baseline, t9, REGIMES["C"], min(ck))
     augmentation = run_search(baseline, t9, REGIMES["A"], min(ak))
-    equal("rescue C metrics", metrics(compression), (3, 2, 3, 24, 4, 320))
-    equal("rescue A metrics", metrics(augmentation), (4, 3, 4, 27, F(17, 6), 161))
+    equal("rescue C metrics", metrics(compression), (3, 2, 3, 24, 4, 330))
+    equal("rescue A metrics", metrics(augmentation), (4, 3, 4, 27, F(17, 6), 164))
     equal("rescue A full covers", augmentation.dag.edges, {(m, a), (a, b), (m, v)})
-    equal("chain score under A", next(key[0] for key in ak if key[-2] == compression.key[-2]), 180)
+    equal("chain score under A", next(key[0] for key in ak if key[-2] == compression.key[-2]), 183)
     role = augmentation.report.roles[v]
     equal("visual maximal, non-blocking augmentation", (role.target_necessary, role.learning_necessary_in_order,
                                                          role.non_blocking_augmentation), (False, False, True))
@@ -399,8 +413,8 @@ def verify_integrated():
     equal("reciprocal credit preserves feasible graphs at t=9",
           {row[-2:] for row in rows} <= {row[-2:] for row in stronger}, True)
     check_pareto(baseline, t9, ak)
-    print("M5 integrated rows and fibres passed. t=9 rescue 7/318, whole-only 0/32, no offer 0/318.")
-    print("M5 t=9 C (3, 2, 3, 24, 4, 320), A (4, 3, 4, 27, 17/6, 161), chain under A 180.")
+    print("M5 integrated rows and fibres passed. t=9 rescue 2/318, whole-only 0/32, no offer 0/318.")
+    print("M5 t=9 C (3, 2, 3, 24, 4, 330), A (4, 3, 4, 27, 17/6, 164), chain under A 183.")
 
     t8 = Budgets(8, 5)
     ground = frozenset(dictionary.skills)
@@ -429,15 +443,18 @@ def verify_integrated():
     dp = check_dp(reciprocal, 10, reciprocal_table)
     equal("reciprocal F({a,m}) and F(H_uni)", (dp[frozenset({a, m})], dp[ground]), (15, 26))
     count, rows = order_oracle(reciprocal, t10, reciprocal_table, reciprocal_open)
-    equal("reciprocal t=10 enumeration", (count, len(rows)), (318, 27))
+    equal("reciprocal t=10 enumeration", (count, len(rows)), (318, 7))
     ak = order_keys(reciprocal, REGIMES["A"], rows, reciprocal_open)
     winner = run_search(reciprocal, t10, REGIMES["A"], min(ak))
-    equal("reconstructed cyclic help tree", (winner.dag.edges, metrics(winner)),
-          ({(a, b), (a, m), (m, v)}, (4, 3, 4, 26, F(17, 6), 160)))
-    equal("affordable a to b' base score", next(key[0] for key in ak if key[-2:] == ((0, 1), ((0, 1),))), 161)
+    equal("reciprocal optimum culminates directly", (winner.dag.edges, metrics(winner)),
+          ({(a, b)}, (2, 1, 1, 18, 4, 161)))
+    extra_edges = tuple(sorted((dictionary.index[x], dictionary.index[y]) for x, y in
+                               ((a, b), (a, m), (m, v))))
+    equal("indirect reciprocal augmentation pays for inherited a < v",
+          next(key[0] for key in ak if key[-1] == extra_edges), 163)
     check_pareto(reciprocal, t10, ak)
     print("M5 reciprocal t=8 0/318, both {0} deadlocks certified and tampering rejected.")
-    print("M5 reciprocal t=10 27/318, DP 15 and 26, A (4, 3, 4, 26, 17/6, 160), base 161.")
+    print("M5 reciprocal t=10 7/318, DP 15 and 26, A 161, augmentation 163.")
 
 
 def verify_replay_floor():
@@ -502,8 +519,8 @@ def verify_word_specializations():
     budgets = make_budgets(observed, 36, WORD_TASKS)
     compare_rows(effort, dictionary.full.__getitem__, observed.candidates,
                  lambda s, M: learn(observed, s, M), lambda q, M: solve(observed, q, M))
-    _, counts, keys, _ = brute_force(observed, budgets)
-    equal("M3 Word passing orders", sum(counts.values()), 1443)
+    _, _, counts, keys, _ = brute_force(observed, budgets)
+    equal("M3 Word passing orders", sum(counts.values()), 8)
     for name, score in zip(REGIMES, (400, 451, 761, 45)):
         weights = REGIMES[name]
         old = construct_optimal_dag(observed, budgets, weights)
@@ -512,12 +529,12 @@ def verify_word_specializations():
         equal("M3 Word winners", {s.schema.name for s in result.dag.vertices}, {"Backward", "Encode", "Decode", "Emit"})
         expected = set() if name == "C" else {("Emit", "Backward"), ("Emit", "Decode")}
         equal("M3 Word exact covers", {(x.schema.name, s.schema.name) for x, s in result.dag.edges}, expected)
-    print("M5 M3 Word 1,443 passing. C/L/A/R scores 400/451/761/45 and exact covers.")
+    print("M5 M3 Word eight passing. C/L/A/R scores 400/451/761/45 and exact covers.")
 
     observed, encode, decode = word_profile()
     enc, dec, emit = observed.candidates
     narrow = scope(observed, enc, "constant-letter Encode", lambda z: len(set(z.argument.syntax)) == 1)
-    for extras, expected_counts in (((narrow,), (20, 238)), ((), (0, 19))):
+    for extras, expected_counts in (((narrow,), (1, 4)), ((), (0, 2))):
         old = scoped(observed, *extras)
         effort = model(old.dictionary)
         costs, opens = compare_rows(effort, identity, effort.candidates, old.learn, old.solve)
@@ -542,7 +559,7 @@ def verify_word_specializations():
                 else:
                     equal("M4a Word every subset attainable at t=28", native.states,
                           frozenset(subsets(effort.candidates)))
-    print("M5 M4a Word Encode 20 and 238 passing at 15 and 28. Balanced (4, 2, 2, 42, 9, 57).")
+    print("M5 M4a Word Encode 1 and 4 passing at 15 and 28. Balanced (4, 2, 2, 42, 9, 57).")
 
 
 def m4b_reciprocal():
@@ -607,13 +624,13 @@ def verify_m4b_specializations():
     effort = lift_prepared(old)
     costs, opens = compare_rows(effort, effort.dictionary.full.__getitem__, old.candidates, old.learn, old.solve)
     m, s = effort.candidates
-    for t, count in ((13, 1), (22, 4)):
+    for t, count in ((13, 1), (22, 3)):
         budgets = Budgets(t, F(3, 2))
         result = check_prepared_regime(f"M4b Fraction at {t}", old, effort, costs, opens, budgets, BALANCED, count)
         equal("M4b Fraction balanced winner", (result.dag.edges, metrics(result)),
               ({(m, s)}, (2, 1, 1, 17, 3, 23)))
     result = check_prepared_regime("M4b Fraction vertex-only", old, effort, costs, opens,
-                                   Budgets(22, F(3, 2)), VERTICES_ONLY, 4)
+                                   Budgets(22, F(3, 2)), VERTICES_ONLY, 3)
     equal("M4b Fraction vertex-only winner", (result.dag.vertices, result.dag.edges, metrics(result)),
           ({s}, set(), (1, 0, 0, 22, 2, 1)))
     for label, prior, budgets in (
@@ -629,6 +646,38 @@ def verify_m4b_specializations():
     print("M5 M4b Fraction balanced (2, 1, 1, 17, 3, 23) at 13 and 22. Vertex-only Symbolic.")
 
 
+def verify_joint_specializations():
+    for label, parts, expected, weights in (
+        ("parity", parity_parts(6, 6, 1), (16, 1, 12), REGIMES["L"]),
+        ("loose cue", cue_parts(4), (3, 1, 3), REGIMES["A"]),
+        ("tight cue", cue_parts(1), (2, 1, 0), REGIMES["A"]),
+        ("Boolean copy", copy_parts(), (1, 1, 2), REGIMES["C"]),
+    ):
+        _, combined = joint(parts)
+        for oracle, count in zip((*map(instance, parts), combined), expected):
+            old = oracle.effort
+            effort = lift_prepared(old)
+            costs, opens = compare_rows(
+                effort, effort.dictionary.full.__getitem__, old.candidates, old.learn, old.solve,
+            )
+            _, rows = order_oracle(effort, oracle.budgets, costs, opens)
+            local_weights = replace(weights, task_weights=oracle.alphas)
+            keys = order_keys(effort, local_weights, rows, opens)
+            equal(f"M5 {label} counts and full keys", (len(rows), sorted(keys)),
+                  (count, sorted(oracle.key(local_weights, row) for row in oracle.rows)))
+            run_search(effort, oracle.budgets, local_weights, min(keys, default=None))
+
+    combined, oracle = joint(additive_parts())
+    effort = lift_prepared(oracle.effort)
+    equal("combined Word and fixed point supported count", len(oracle.rows), 8)
+    for name, score in zip(REGIMES, (500, 557, 897, 51)):
+        weights = combined.objective_weights(REGIMES[name])
+        key = min(oracle.key(weights, row) for row in oracle.rows)
+        equal("M5 combined Word and fixed point score", run_search(effort, oracle.budgets, weights, key).objective,
+              score)
+    print("M5 joint specialization counts and optima agree with the exhaustive M4c oracle.")
+
+
 def verify_visual_specialization():
     parts, bridge = visual_parts(False)
     joint = combine_specifications(parts, bridge)
@@ -641,12 +690,12 @@ def verify_visual_specialization():
     oracle = Oracle(old, joint.budgets, joint.task_weights)
     original = oracle.best("M4c visual under A", weights)
     equal("M4c visual per-order keys and counts", (count, len(rows), sorted(keys)),
-          (32, 26, sorted(oracle.key(weights, row) for row in oracle.rows)))
+          (32, 5, sorted(oracle.key(weights, row) for row in oracle.rows)))
     result = run_search(effort, joint.budgets, weights, original.key)
     equal("M4c Visual HVR antichain", (result.dag.vertices, result.dag.edges, metrics(result)),
           (set(effort.candidates), set(), (3, 0, 0, 20, F(59, 10), 227)))
     equal("M4c Visual H score", next(k[0] for k in keys if k[-2] == (0,)), 230)
-    print("M5 M4c Visual 26 passing. HVR antichain 227 versus H 230.")
+    print("M5 M4c Visual five passing. HVR antichain 227 versus H 230.")
 
 
 def main():
@@ -654,6 +703,7 @@ def main():
     verify_replay_floor()
     verify_word_specializations()
     verify_m4b_specializations()
+    verify_joint_specializations()
     verify_visual_specialization()
     print("M5 verification passed.")
 

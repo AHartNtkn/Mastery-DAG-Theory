@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
-from functools import cache, cached_property
+from functools import cache, cached_property, lru_cache
 from math import inf
 from types import MappingProxyType
 from typing import Callable, Iterable, Mapping, cast
@@ -93,7 +93,8 @@ class UnifiedEffort:
     _backgrounds: tuple[Mask, ...] = field(repr=False)
     supports: tuple[Mask, ...]
     _learn_cache: dict[tuple[int, Mask], Fraction] = field(repr=False)
-    _task_cache: dict[tuple[int, Mask], tuple[Cost, Cost]] = field(repr=False)
+    _task_cache: dict[tuple[int, Mask], tuple[Cost, Cost]]
+    _request_supports: Mapping[Request, Mask] = field(repr=False)
 
     def __init__(
         self, dictionary: ScopeDictionary, preparation: ScopedPreparationModel | None = None,
@@ -114,6 +115,7 @@ class UnifiedEffort:
             for skill in dictionary.skills
         ))
         object.__setattr__(self, "supports", _task_supports(dictionary))
+        object.__setattr__(self, "_request_supports", MappingProxyType(dict(zip(self.requests, self.supports))))
         object.__setattr__(self, "_learn_cache", {})
         object.__setattr__(self, "_task_cache", {})
 
@@ -189,8 +191,18 @@ class UnifiedEffort:
         selected = self._check_target(skill, mastered)
         return self._background_cost(self.dictionary.index[skill], self.mask(selected))
 
+    @cached_property
+    def _solve_projection(self):
+        @lru_cache(maxsize=2048)
+        def solution(request: Request, mask: Mask) -> Solution:
+            return self._scoped.solve(request, self.selected(mask))
+
+        return solution
+
     def solve(self, request: Request, mastered: Iterable[ScopedSkill] = ()) -> Solution:
-        return self._scoped.solve(request, mastered)
+        if request not in self._request_supports:
+            return self._scoped.solve(request, mastered)
+        return self._solve_projection(request, self.mask(mastered) & self._request_supports[request])
 
     def _background_cost(self, skill: int, mastery: Mask) -> Fraction:
         key = skill, mastery & self._backgrounds[skill]
@@ -220,7 +232,7 @@ class UnifiedEffort:
     def task(self, q: int, mastery: Mask) -> tuple[Cost, Cost]:
         key = q, mastery & self.supports[q]
         if key not in self._task_cache:
-            self._task_cache[key] = self.solve(self.requests[q], self.selected(key[1])).coordinates
+            self._task_cache[key] = self._solve_projection(self.requests[q], key[1]).coordinates
         return self._task_cache[key]
 
     @cached_property
@@ -244,26 +256,12 @@ def validate_unified_dag(effort: UnifiedEffort, dag: ScopedDAG, budgets: Budgets
         raise ValueError("Graph belongs to a different scope dictionary")
     bounds = budgets.bounds_for(effort.observed)
 
-    def learning(skill: ScopedSkill, mastered: ScopedState) -> Fraction:
-        return max(effort.certification_costs(skill, mastered).values())
-
-    supports = dict(zip(effort.requests, map(effort.selected, effort.supports)))
-    solutions: dict[tuple[Request, ScopedState], Solution] = {}
-
-    def solving(request: Request, mastered: ScopedState) -> Solution:
-        # Role classification tries every single deletion. Reprice the actual
-        # repertoire once per cue projection, which determines the full Solution.
-        key = request, mastered & supports[request]
-        if key not in solutions:
-            solutions[key] = effort.solve(request, mastered)
-        return solutions[key]
-
     report = cast(UnifiedValidationReport, _validate_order(
-        effort.candidates, dag, budgets, bounds, learning, solving,
+        effort.candidates, dag, budgets, bounds, effort.learn, effort.solve,
         lambda skill: skill.rho, UnifiedValidationReport,
     ))
     if report.cycle is None:
-        roles = _classify_roles(effort.candidates, dag, budgets.learn_budget, bounds, learning, solving)
+        roles = _classify_roles(effort.candidates, dag, budgets.learn_budget, bounds, effort.learn, effort.solve)
         return replace(report, roles=roles)
     return report
 

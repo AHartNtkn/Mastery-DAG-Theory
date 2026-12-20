@@ -8,6 +8,7 @@ from math import ceil, gcd, inf, isfinite, lcm, nextafter
 from time import perf_counter
 from typing import TYPE_CHECKING
 
+from ._mip_traces import TracePrices, supports_trace_pricing
 from .cross_rep import _help_chain, _objective
 from .dag import Budgets
 from .optimize import ObjectiveWeights, _indices, _subsets, _weighted_mean
@@ -16,6 +17,8 @@ from .unified import UnifiedEffort, UnifiedValidationReport, validate_unified_da
 
 if TYPE_CHECKING:
     from ortools.sat.python import cp_model
+
+_TABLE_WIDTH_LIMIT = 12
 
 
 @dataclass(frozen=True)
@@ -71,6 +74,48 @@ def _forest(
         model.Add(depths[s] == 0).OnlyEnforceIf(selected[s].Not())
     # Depth forces parent paths to terminate. Each label is the index of its
     # unique root (the smallest member). An absent vertex labels only itself.
+    return roots, labels, same
+
+
+def _selected_blocks(traversal, chosen, helpers):
+    """Split a rank chain without losing any potential learning credit."""
+    membership = {s: s for s in chosen}
+
+    def root(s):
+        while membership[s] != s:
+            membership[s] = membership[membership[s]]
+            s = membership[s]
+        return s
+
+    for s in traversal:
+        if s in chosen:
+            for u in _indices(helpers[s]):
+                if u in chosen:
+                    membership[root(s)] = root(u)
+    blocks = {}
+    for s in traversal:
+        if s in chosen:
+            blocks.setdefault(root(s), []).append(s)
+    return blocks
+
+
+def _blocks(model, selected, helpers):
+    """Allow any component partition, charging one cover per nonroot."""
+    roots = [model.NewBoolVar(f"root_{s}") for s in range(len(selected))]
+    labels = [model.NewIntVar(0, s, f"component_{s}") for s in range(len(selected))]
+    for s, (root, label) in enumerate(zip(roots, labels)):
+        model.Add(label == s).OnlyEnforceIf(root)
+        model.AddImplication(root, selected[s])
+        model.Add(label != s).OnlyEnforceIf([selected[s], root.Not()])
+        model.Add(label == s).OnlyEnforceIf(selected[s].Not())
+        model.AddElement(label, roots[:s + 1], selected[s])
+    same = {}
+    for s, support in enumerate(helpers):
+        for u in _indices(support):
+            pair = min(s, u), max(s, u)
+            together = same[pair] = model.NewBoolVar("")
+            model.Add(labels[s] == labels[u]).OnlyEnforceIf(together)
+            model.Add(labels[s] != labels[u]).OnlyEnforceIf(together.Not())
     return roots, labels, same
 
 
@@ -189,6 +234,8 @@ def solve_unified_mip(
     *,
     time_limit_seconds: float | None = None,
     num_workers: int = 1,
+    deterministic_time_limit: float | None = None,
+    initial_dag: ScopedDAG | None = None,
     allow_near_optimal: bool = True,
 ) -> UnifiedMIPResult:
     """Minimize the exact scalar M5 objective and validate the returned Hasse DAG.
@@ -204,9 +251,14 @@ def solve_unified_mip(
 
     The time limit applies to CP-SAT search. Reported time includes model
     building and validation. One worker gives deterministic search without a
-    wall-clock cutoff. Only the scalar objective is optimized. If a cutoff
-    leaves an incumbent without proof and allow_near_optimal is false, raise
-    TimeoutError. UNKNOWN indicates that no incumbent was found.
+    wall-clock cutoff. On wide, offer-free instances with a deterministic
+    cutoff and near-optimal solutions allowed, solve the repertoire relaxation.
+    Its price uses all available earlier helpers and charges only the covers
+    forced by learning budgets. Splitting the selected rank chain into help
+    components preserves these prices and yields a validated upper bound.
+    An initial DAG can seed that bounded search. TimeoutError signals an
+    incumbent without proof when allow_near_optimal is false. UNKNOWN means
+    CP-SAT found no incumbent.
     Raise OverflowError if the exact scaled objective exceeds the integer range.
     """
     start = perf_counter()
@@ -219,20 +271,74 @@ def solve_unified_mip(
     except (ImportError, ValueError) as error:
         raise ImportError("solve_unified_mip requires a working OR-Tools CP-SAT installation") from error
 
+    if deterministic_time_limit is not None and (
+        not isfinite(deterministic_time_limit) or deterministic_time_limit <= 0
+    ):
+        raise ValueError("deterministic_time_limit must be finite and positive")
+
     count = len(effort.candidates)
-    chain = _help_chain(effort, (1 << count) - 1)
+    # Rank descends on calls, and proper focal scopes have fewer contexts.
+    # Without offers this is a linear extension of every potential help edge.
+    direct = supports_trace_pricing(effort) and max(
+        (mask.bit_count() for mask in (*effort.supports, *effort._backgrounds)), default=0
+    ) > _TABLE_WIDTH_LIMIT
+    if direct:
+        helpers = effort._backgrounds
+        chain = sorted(range(count), key=lambda i: (effort.candidates[i].rho, i))
+    else:
+        helpers = effort.helpers
+        chain = _help_chain(effort, (1 << count) - 1)
     model = cp_model.CpModel()
     selected = [model.NewBoolVar(f"selected_{s}") for s in range(count)]
-    roots, labels, same = _forest(model, selected, effort.helpers)
+    # A bounded large-domain search can optimize the repertoire with every
+    # earlier helper available. Its cover-free objective bounds the full M5
+    # optimum below. The block reconstruction preserves all of those credits.
+    relaxed = direct and allow_near_optimal and deterministic_time_limit is not None
+    if relaxed:
+        roots, labels = (), ()
+        same = {(min(s, u), max(s, u)): selected[u]
+                for s, support in enumerate(helpers) for u in _indices(support)}
+    else:
+        components = _blocks if direct else _forest
+        roots, labels, same = components(model, selected, helpers)
+    if initial_dag is not None:
+        if not relaxed or initial_dag.dictionary is not effort.dictionary:
+            raise ValueError("Initial DAG requires bounded trace search and a matching dictionary")
+        for skill, variable in zip(effort.candidates, selected):
+            model.AddHint(variable, int(skill in initial_dag.vertices))
     order = (
         [model.NewIntVar(0, count - 1, f"order_{s}") for s in range(count)]
         if chain is None else None
     )
-    tables = _price_tables(model, effort, budgets, weights, selected, same, order)
-    # Charge w_V + w_E per selected skill and refund w_E per component.
-    linear = [(var, weights.w_V + weights.w_E) for var in selected]
+    needs_predecessor = (
+        frozenset(s for s in range(count) if effort._background_cost(s, 0) > budgets.learn_budget)
+        if relaxed else frozenset(range(count))
+    )
+    # Each skill that is over budget without preparation must have an
+    # incoming cover, even in the relaxed price model.
+    linear = [(var, weights.w_V + (weights.w_E if s in needs_predecessor else 0))
+              for s, var in enumerate(selected)]
     linear.extend((root, -weights.w_E) for root in roots)
-    objective, offset, unit = _minimize(model, tables, linear)
+    if direct:
+        prices = TracePrices(model, effort, budgets, weights, selected)
+        objective, offset, unit = prices.minimize(same, linear)
+    else:
+        tables = _price_tables(model, effort, budgets, weights, selected, same, order)
+        objective, offset, unit = _minimize(model, tables, linear)
+
+    incumbent = None
+    if initial_dag is not None:
+        # CP-SAT first completes the hinted graph's route and price assignment.
+        # A complete feasible solution can be injected before bounded search.
+        incumbent = cp_model.CpSolver()
+        incumbent.parameters.num_search_workers = 1
+        incumbent.parameters.fix_variables_to_their_hinted_value = True
+        if incumbent.Solve(model) != cp_model.OPTIMAL:
+            raise ValueError("Initial DAG has no valid complete CP-SAT assignment")
+        model.ClearHints()
+        for i in range(len(model.Proto().variables)):
+            var = model.GetIntVarFromProtoIndex(i)
+            model.AddHint(var, incumbent.Value(var))
 
     solver = cp_model.CpSolver()
     solver.parameters.num_search_workers = num_workers
@@ -240,23 +346,46 @@ def solve_unified_mip(
     solver.parameters.relative_gap_limit = 0
     if time_limit_seconds is not None:
         solver.parameters.max_time_in_seconds = time_limit_seconds
+    if deterministic_time_limit is not None:
+        solver.parameters.max_deterministic_time = deterministic_time_limit
     code = solver.Solve(model)
     status = solver.StatusName(code)
     if code == cp_model.MODEL_INVALID:
         raise RuntimeError(f"Invalid M5 CP-SAT model: {model.Validate()}")
-    if code not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+    if code == cp_model.UNKNOWN and incumbent is not None:
+        assignment = incumbent
+        status = "FEASIBLE"
+    elif code in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+        assignment = solver
+    else:
         return UnifiedMIPResult(False, False, status, None, None, None, None, None, perf_counter() - start)
 
-    optimal = code == cp_model.OPTIMAL
+    optimal = code == cp_model.OPTIMAL and not relaxed
     if not optimal and not allow_near_optimal:
         raise TimeoutError("CP-SAT found an admissible incumbent without proving optimality")
 
-    blocks: dict[int, list[int]] = {}
-    traversal = chain if order is None else sorted(range(count), key=lambda s: (solver.Value(order[s]), s))
+    traversal = chain if order is None else sorted(range(count), key=lambda s: (assignment.Value(order[s]), s))
     assert traversal is not None
-    for s in traversal:
-        if solver.BooleanValue(selected[s]):
-            blocks.setdefault(solver.Value(labels[s]), []).append(s)
+    chosen = {s for s in traversal if assignment.BooleanValue(selected[s])}
+    if relaxed:
+        chosen_mask = sum(1 << s for s in chosen)
+        supports = [0] * len(helpers)
+        for s in traversal:
+            if s not in chosen:
+                continue
+            support = helpers[s] & chosen_mask
+            price = effort._background_cost(s, support)
+            for u in _indices(support):
+                without = support ^ (1 << u)
+                if effort._background_cost(s, without) == price:
+                    support = without
+            supports[s] = support
+        blocks = _selected_blocks(traversal, chosen, supports)
+    else:
+        blocks = {}
+        for s in traversal:
+            if s in chosen:
+                blocks.setdefault(assignment.Value(labels[s]), []).append(s)
     skills = effort.candidates
     dag = ScopedDAG(effort.dictionary, (skills[s] for block in blocks.values() for s in block), (
         (skills[u], skills[s]) for block in blocks.values() for u, s in zip(block, block[1:])
@@ -269,11 +398,18 @@ def solve_unified_mip(
     mean = sum((_weighted_mean(solution.mean, alphas[q]) for q, solution in report.task_solutions.items()),
                Fraction())
     exact = _objective(weights, len(dag.vertices), len(report.covers), report.total_learn_effort, mean)
-    if exact != offset + unit * solver.Value(objective):
+    encoded = offset + unit * assignment.Value(objective)
+    # A time-limited trace model can improve its route choices without
+    # changing the incumbent graph. Validation recomputes their exact minima.
+    omitted_edge_cost = weights.w_E * (len(report.covers) - len(chosen & needs_predecessor)) if relaxed else 0
+    expected = exact - omitted_edge_cost
+    if expected != encoded and (not direct or code == cp_model.OPTIMAL or expected > encoded):
         raise RuntimeError("CP-SAT objective disagrees with the exact M5 objective")
 
     bound = exact
-    if not optimal:
+    if relaxed and code == cp_model.OPTIMAL:
+        bound = encoded
+    elif not optimal:
         integer_bound = solver.BestObjectiveBound()
         # The CP-SAT API returns a double, even for integer models.
         if abs(integer_bound) >= 1 << 53:
@@ -281,6 +417,8 @@ def solve_unified_mip(
         bound = max(Fraction(), offset + unit * ceil(integer_bound))
         if bound > exact:
             raise RuntimeError("CP-SAT lower bound exceeds the exact M5 incumbent")
+    optimal = bound == exact
+    status = "OPTIMAL" if optimal else "FEASIBLE"
     gap = (exact - bound) / max(1, abs(exact))
     return UnifiedMIPResult(True, optimal, status, exact, _bound_float(bound, lower=not optimal),
                             float(gap), dag, report, perf_counter() - start)

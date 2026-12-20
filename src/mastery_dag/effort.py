@@ -30,10 +30,17 @@ class EffortParams:
     c: Fraction = Fraction(1)
     s: Fraction = Fraction(1)
     lam: Fraction = Fraction(1, 2)
+    procedural_residual: int | Fraction = Fraction(1, 4)
 
     def __post_init__(self) -> None:
+        residual = self.procedural_residual
+        if type(residual) not in (int, Fraction) or not 0 < residual <= 1:
+            raise ValueError(f"Invalid procedural_residual={residual!r}")
+        object.__setattr__(self, "procedural_residual", Fraction(residual))
         for field in fields(self):
             name = field.name
+            if name == "procedural_residual":
+                continue
             value = getattr(self, name)
             if type(value) not in (int, Fraction) or value < 0 or (value == 0 and name not in {"s", "lam"}):
                 raise ValueError(f"Invalid rational price {name}={value!r}")

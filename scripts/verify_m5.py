@@ -168,7 +168,7 @@ def integrated_rows(effort, request, direct, narrow_credit=0, reverse_credit=0, 
                 if skill in (a, b):
                     seed, n = z.argument.syntax
                     fresh = 1 + 3 * n + 6
-                    prepared = fresh if skill == a or a not in M else (4 if n == 1 else 1 + n + 3)
+                    prepared = fresh if skill == a or a not in M else (4 if n == 1 else 4 + (3 * n + 3) * F(1, 4))
                     floor = 4
                     discount = narrow_credit if skill == a and m in M else 0
                     if not M:
@@ -380,7 +380,7 @@ def verify_integrated():
     equal("long replay action and private holding keys covered", root_transfer_keys(long) <=
           frozenset().union(*(root_transfer_keys(direct[x, 1]) for x in range(5))), True)
     equal("long work and residual peak", tuple(baseline.work(long, M) for M in ((), (a,), (b,))),
-          ((19, 2), (8, 1), (4, 1)))
+          ((19, 2), (F(31, 4), F(5, 4)), (4, 1)))
 
     t9 = Budgets(9, 5)
     for effort, costs in ((baseline, table), (reciprocal, reciprocal_table),
@@ -400,10 +400,10 @@ def verify_integrated():
     ak = order_keys(baseline, REGIMES["A"], rows, opens)
     compression = run_search(baseline, t9, REGIMES["C"], min(ck))
     augmentation = run_search(baseline, t9, REGIMES["A"], min(ak))
-    equal("rescue C metrics", metrics(compression), (3, 2, 3, 24, 4, 330))
-    equal("rescue A metrics", metrics(augmentation), (4, 3, 4, 27, F(17, 6), 164))
+    equal("rescue C metrics", metrics(compression), (3, 2, 3, F(95, 4), 4, 330))
+    equal("rescue A metrics", metrics(augmentation), (4, 3, 4, F(107, 4), F(17, 6), F(655, 4)))
     equal("rescue A full covers", augmentation.dag.edges, {(m, a), (a, b), (m, v)})
-    equal("chain score under A", next(key[0] for key in ak if key[-2] == compression.key[-2]), 183)
+    equal("chain score under A", next(key[0] for key in ak if key[-2] == compression.key[-2]), F(731, 4))
     role = augmentation.report.roles[v]
     equal("visual maximal, non-blocking augmentation", (role.target_necessary, role.learning_necessary_in_order,
                                                          role.non_blocking_augmentation), (False, False, True))
@@ -414,12 +414,12 @@ def verify_integrated():
           {row[-2:] for row in rows} <= {row[-2:] for row in stronger}, True)
     check_pareto(baseline, t9, ak)
     print("M5 integrated rows and fibres passed. t=9 rescue 2/318, whole-only 0/32, no offer 0/318.")
-    print("M5 t=9 C (3, 2, 3, 24, 4, 330), A (4, 3, 4, 27, 17/6, 164), chain under A 183.")
+    print("M5 t=9 C L=95/4, J=330. A with visual L=107/4, J=655/4.")
 
     t8 = Budgets(8, 5)
     ground = frozenset(dictionary.skills)
     equal("all fully helped prices at t=8", tuple(reciprocal.learn(s, ground - {s}) for s in dictionary.skills),
-          (7, 8, 3, 5))
+          (7, F(31, 4), 3, 5))
     check_dp(reciprocal, 8, reciprocal_table)
     equal("reciprocal t=8 enumeration", order_oracle(reciprocal, t8, reciprocal_table, reciprocal_open), (318, []))
     failed = run_search(reciprocal, t8, REGIMES["A"], None)
@@ -441,20 +441,20 @@ def verify_integrated():
     equal("reject obsolete budget certificate",
           verify_unified_infeasibility_certificate(reciprocal, t10, cert), False)
     dp = check_dp(reciprocal, 10, reciprocal_table)
-    equal("reciprocal F({a,m}) and F(H_uni)", (dp[frozenset({a, m})], dp[ground]), (15, 26))
+    equal("reciprocal F({a,m}) and F(H_uni)", (dp[frozenset({a, m})], dp[ground]), (15, F(103, 4)))
     count, rows = order_oracle(reciprocal, t10, reciprocal_table, reciprocal_open)
     equal("reciprocal t=10 enumeration", (count, len(rows)), (318, 7))
     ak = order_keys(reciprocal, REGIMES["A"], rows, reciprocal_open)
     winner = run_search(reciprocal, t10, REGIMES["A"], min(ak))
     equal("reciprocal optimum culminates directly", (winner.dag.edges, metrics(winner)),
-          ({(a, b)}, (2, 1, 1, 18, 4, 161)))
+          ({(a, b)}, (2, 1, 1, F(71, 4), 4, F(643, 4))))
     extra_edges = tuple(sorted((dictionary.index[x], dictionary.index[y]) for x, y in
                                ((a, b), (a, m), (m, v))))
     equal("indirect reciprocal augmentation pays for inherited a < v",
-          next(key[0] for key in ak if key[-1] == extra_edges), 163)
+          next(key[0] for key in ak if key[-1] == extra_edges), F(651, 4))
     check_pareto(reciprocal, t10, ak)
     print("M5 reciprocal t=8 0/318, both {0} deadlocks certified and tampering rejected.")
-    print("M5 reciprocal t=10 7/318, DP 15 and 26, A 161, augmentation 163.")
+    print("M5 reciprocal t=10 7/318, DP 15 and 103/4, A 643/4, augmentation 651/4.")
 
 
 def verify_replay_floor():
@@ -534,11 +534,11 @@ def verify_word_specializations():
     observed, encode, decode = word_profile()
     enc, dec, emit = observed.candidates
     narrow = scope(observed, enc, "constant-letter Encode", lambda z: len(set(z.argument.syntax)) == 1)
-    for extras, expected_counts in (((narrow,), (1, 4)), ((), (0, 2))):
+    for extras, expected_counts in (((narrow,), (0, 1, 4)), ((), (0, 0, 2))):
         old = scoped(observed, *extras)
         effort = model(old.dictionary)
         costs, opens = compare_rows(effort, identity, effort.candidates, old.learn, old.solve)
-        for t, expected_count in zip((15, 28), expected_counts):
+        for t, expected_count in zip((15, 17, 28), expected_counts):
             budgets = Budgets(t, {encode: 1, decode: 8})
             count, rows = order_oracle(effort, budgets, costs, opens)
             expected_key = min(order_keys(effort, BALANCED, rows, opens), default=None)
@@ -548,18 +548,23 @@ def verify_word_specializations():
             equal("M4a Word prior optimizer key", prior.key, expected_key)
             result = run_search(effort, budgets, BALANCED, expected_key)
             check_dp(effort, t, costs)
-            if extras:
+            if extras and expected_count:
                 full = effort.dictionary.full
-                equal("M4a Word scoped winner", (metrics(result), result.dag.edges),
-                      ((4, 2, 2, 42, 9, 57), {(narrow, full[enc]), (full[emit], full[dec])}))
+                tight = t == 17
+                edges = {(full[emit], full[dec])}
+                expected = (3, 1, 1, 45, 9, 58)
+                if tight:
+                    edges.add((narrow, full[enc]))
+                    expected = (4, 2, 2, F(175, 4), 9, F(235, 4))
+                equal("M4a Word scoped winner", (metrics(result), result.dag.edges), (expected, edges))
                 native = unified_learning_space(effort, effort.candidates, t)
-                if t == 15:
+                if tight:
                     equal("M4a Word recovered compulsory order", (native.states, native.canonical_dag),
                           (result.dag.ideals(), result.dag))
                 else:
                     equal("M4a Word every subset attainable at t=28", native.states,
                           frozenset(subsets(effort.candidates)))
-    print("M5 M4a Word Encode 1 and 4 passing at 15 and 28. Balanced (4, 2, 2, 42, 9, 57).")
+    print("M5 Word manual 0/1/4 of 318 at t=15/17/28. Balanced 235/4 and 58.")
 
 
 def m4b_reciprocal():

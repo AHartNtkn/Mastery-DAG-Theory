@@ -21,6 +21,7 @@ from mastery_dag import (
     validate_dag, validate_scoped_dag, verify_scoped_infeasibility_certificate,
 )
 from mastery_dag.probes import arithmetic, words
+from mastery_dag.progressive import _frame_keys
 
 BALANCED = ObjectiveWeights(1, 1, 1, 1)
 COMPRESSION = ObjectiveWeights(100, 10, 0, 0)
@@ -62,10 +63,8 @@ def unique_replays(observed, schema):
 
 def action_occurrences(trace):
     root, = trace.attempts
-    return tuple(
-        ActionKey(root.candidate, root.context.tool, event.site, event.declaration, event.operands, event.result)
-        for event in root.events if event.kind in {"F", "P", "T"} and not event.coordination
-    )
+    actions, _ = _frame_keys(root)
+    return tuple(actions.values())
 
 
 def metrics(result):
@@ -203,7 +202,7 @@ def verify_affine():
     b = graded.dictionary.full[h]
     equal("affine scope sizes", tuple(len(s.contexts) for s in graded.dictionary.skills), (5, 6))
     equal("affine fresh prices", per_entry(graded, h), (10,) * 5 + (31,))
-    equal("affine practiced prices", tuple(graded.certification_costs(b, {a}).values()), (4,) * 5 + (12,))
+    equal("affine practiced prices", tuple(graded.certification_costs(b, {a}).values()), (4,) * 5 + (F(43, 4),))
     long = tuple(unique_replays(observed, h))[-1]
     events = tuple(event for event in long.attempts[0].events if event.kind == "P")
     equal("affine update inputs", tuple(event.operands for event in events[::2]), (0, 1, 3, 2) * 2)
@@ -212,7 +211,7 @@ def verify_affine():
     equal("affine long iterations", len(long.attempts[0].loop_iterations), 8)
     equal("affine practiced keys cover long replay", root_transfer_keys(long) <= graded.transfer_keys[a], True)
     equal("affine long fresh peak", graded.work(long), (31, 2))
-    equal("affine long transfer peak", graded.work(long, {a}), (12, 1))
+    equal("affine long transfer peak", graded.work(long, {a}), (F(43, 4), F(5, 4)))
     for mask in subsets(graded.dictionary.skills):
         output = graded.solve(request, mask)
         if b in mask:
@@ -221,16 +220,16 @@ def verify_affine():
             equal("affine long input uncovered without full scope", output.inputs[-1].cost, inf)
 
     chain = {(a, b)}
-    for threshold, count in ((12, 1), (31, 2)):
+    for threshold, count in ((11, 1), (12, 1), (31, 2)):
         budgets = Budgets(threshold, 4)
-        result = check_winner(graded, budgets, BALANCED, (a, b), chain, (2, 1, 1, 22, 4, 29))
+        result = check_winner(graded, budgets, BALANCED, (a, b), chain, (2, 1, 1, F(83, 4), 4, F(111, 4)))
         equal("affine graded exhaustive enumeration", exhaustive(graded, budgets), (6, count, result.key))
     infeasible(whole, Budgets(12, 4))
-    infeasible(graded, Budgets(11, 4))
+    infeasible(graded, Budgets(10, 4))
     equal("affine reversed cover fails directional lesson",
           validate_scoped_dag(graded, ScopedDAG(graded.dictionary, {a, b}, {(b, a)}), Budgets(12, 4)).admissible,
           False)
-    equal("affine exhaustive infeasibility at 11", exhaustive(graded, Budgets(11, 4)), (6, 0, None))
+    equal("affine exhaustive infeasibility at 10", exhaustive(graded, Budgets(10, 4)), (6, 0, None))
     budgets = Budgets(31, 4)
     check_winner(whole, budgets, BALANCED, (b,), (), (1, 0, 0, 31, 4, 36))
     for effort in (whole, graded):
@@ -238,10 +237,10 @@ def verify_affine():
         total, passing, key = exhaustive(effort, budgets, COMPRESSION)
         equal("affine compression full optimum key", key, result.key)
         equal("affine compression enumeration counts", (total, passing), (6, 2) if effort is graded else (2, 1))
-    compressed = check_winner(graded, Budgets(12, 4), COMPRESSION, (a, b), chain, (2, 1, 1, 22, 4, 210))
+    compressed = check_winner(graded, Budgets(12, 4), COMPRESSION, (a, b), chain, (2, 1, 1, F(83, 4), 4, 210))
     equal("affine tight compression oracle", exhaustive(graded, Budgets(12, 4), COMPRESSION),
           (6, 1, compressed.key))
-    equal("affine strict savings on expansion", graded.learn(b) - graded.learn(b, {a}), 19)
+    equal("affine strict savings on expansion", graded.learn(b) - graded.learn(b, {a}), F(81, 4))
     equal("affine directional narrow certification", graded.learn(a, {b}), 10)
     equal("affine unrestricted narrow credit", max(graded.work(trace, {b})[0]
           for trace in tuple(unique_replays(observed, h))[:5]), 4)
@@ -250,13 +249,14 @@ def verify_affine():
     singleton = scope(observed, h, "one seed", lambda z: z.argument.syntax == (0, 1))
     mismatch = scoped(observed, singleton)
     keys = mismatch.transfer_keys[singleton]
-    equal("affine singleton transfer keys", (sum(isinstance(k, ActionKey) for k in keys),
-          sum(isinstance(k, HoldingKey) for k in keys)), (2, 1))
-    equal("affine mismatch matches two iterations", sum(key in keys for key in action_occurrences(long)), 4)
-    equal("affine mismatch cost and peak", mismatch.work(long, {singleton}), (27, 2))
-    print("A: fresh 10/31, practiced 4/12, mismatch 27 (peak 2), open 4.")
-    print("A: balanced whole infeasible/36 and scoped 29/29 at t=12/31. Compression 100 vs chain 210.")
-    print("A: 1/6 and 4/6 admissible at t=12/31. Certificates verified for whole t=12 and scoped t=11.")
+    equal("affine singleton direct keys", sorted(k.kind for k in keys if isinstance(k, ActionKey)),
+          ["I", "P", "P"])
+    equal("affine singleton holding key count", sum(isinstance(k, HoldingKey) for k in keys), 1)
+    equal("affine one seed matches every occurrence", sum(key in keys for key in action_occurrences(long)), 24)
+    equal("affine one-seed residual work and peak", mismatch.work(long, {singleton}),
+          (4 + 27 * DEFAULT_PARAMS.procedural_residual, F(5, 4)))
+    print("Affine: fresh 10/31, practiced 4/43/4, residual peak 5/4, open 4.")
+    print("Affine: 0/1/1/2 of 6 at t=10/11/12/31. Balanced 111/4 when feasible. Compression 210/100.")
 
 
 def count_carries(inputs):
@@ -283,25 +283,24 @@ def verify_add():
         width, carries = max(map(len, value.syntax)), count_carries(value.syntax)
         peaks = tuple(effort.work(trace, M)[1] for M in backgrounds)
         equal("Add scopes leave peak unchanged", peaks, (peaks[0],) * 5)
-        equal("Add has no transferable root keys", root_transfer_keys(trace), frozenset())
         prices = tuple(effort.work(trace, M)[0] for M in backgrounds)
         results.append((value.syntax, width, carries, peaks[0], *prices))
     expected = [
         (("12", "26"), 2, 0, 1, 13, 9, 7, 7, 7),
         (("47", "86"), 2, 2, 2, 16, 12, 10, 12, 10),
-        (("312", "126"), 3, 0, 2, 21, 15, 15, 12, 12),
+        (("312", "126"), 3, 0, 2, 21, 15, F(51, 4), 12, 12),
     ]
     equal("entire width and regrouping table", results, expected)
     equal("Add worst prompted for g, g+W, g+Z",
-          tuple(effort.learn(full, M) for M in ((g,), (g, W), (g, Z))), (15, 15, 12))
+          tuple(effort.learn(full, M) for M in ((g,), (g, W), (g, Z))), (15, F(51, 4), 12))
     graph = ScopedDAG(effort.dictionary, {g, W, full}, {(g, W), (W, full)})
     report = validate_scoped_dag(effort, graph, Budgets(15, 12))
-    equal("Add width cover has zero saving at the actual full predecessor ideal",
-          tuple(d.edge for d in report.unsupported_covers if d.edge == (W, full)), ((W, full),))
+    equal("Add width cover is supported", report.admissible, True)
+    equal("Add width marginal", effort.learn(full, {g}) - effort.learn(full, {g, W}), F(9, 4))
     equal("Both Add trees open minima",
           tuple(row.cost for row in effort.solve(request, {g, full}).inputs), (7, 10, 12))
     equal("Both Add trees open coordinates", effort.solve(request, {g, full}).coordinates, (12, F(29, 3)))
-    print("Add: fresh 13/16/21, +g 9/12/15, +g,W 7/10/15, +g,Z 7/12/12, full 7/10/12.")
+    print("Add: fresh 13/16/21, +g 9/12/15, +g,W 7/10/51/4, +g,Z 7/12/12, full 7/10/12.")
     print("Add: shared peaks 1/2/2. Open (worst, mean) = (12, 29/3).")
 
 
@@ -322,15 +321,15 @@ def verify_words():
     whole = scoped(observed)
     b, d, e = (graded.dictionary.full[h] for h in (enc, dec, em))
     equal("fresh Encode", per_entry(graded, enc), (10, 10, 28))
-    equal("Encode after a", tuple(graded.certification_costs(b, {a}).values()), (1, 1, 15))
+    equal("Encode after a", tuple(graded.certification_costs(b, {a}).values()), (1, 1, F(67, 4)))
     long = tuple(unique_replays(observed, enc))[-1]
-    equal("Encode practiced long peak", graded.work(long, {a}), (15, 1))
+    equal("Encode practiced long peak", graded.work(long, {a}), (F(67, 4), 1))
     events = long.attempts[0].events
     equal("Encode long direct events", tuple(sum(event.kind == k for event in events) for k in "PTI"),
           (8, 8, 8))
     uncredited = tuple(key for key in action_occurrences(long) if key not in graded.transfer_keys[a])
-    equal("Encode exactly three changed-letter tests remain", tuple(k.primitive.kind for k in uncredited),
-          ("T", "T", "T"))
+    equal("Encode familiar occurrences", len(action_occurrences(long)) - len(uncredited), 15)
+    equal("Encode unfamiliar transitions", tuple(k.kind for k in uncredited), ("I", "T", "P") * 3)
     equal("Encode private runs cross iteration boundaries",
           all(u.crosses_loop for u in long.attempts[0].holdings), True)
     equal("Emit lesson", graded.learn(e), 2)
@@ -342,32 +341,34 @@ def verify_words():
     edges = {(a, b), (e, d)}
     check_blocks(graded)
     check_blocks(whole)
-    for threshold, graded_count, whole_count, states in ((15, 1, 0, 9), (28, 4, 2, 16)):
+    for threshold, graded_count, whole_count in ((15, 0, 0), (17, 1, 0), (28, 4, 2)):
         budgets = Budgets(threshold, {encode: 1, decode: 8})
-        result = check_winner(graded, budgets, BALANCED, (a, b, d, e), edges, (4, 2, 2, 42, 9, 57))
-        equal("graded Word exhaustive optimum", exhaustive(graded, budgets), (318, graded_count, result.key))
-        if threshold == 15:
-            whole_result = infeasible(whole, budgets)
+        if graded_count:
+            tight = threshold == 17
+            result = check_winner(
+                graded, budgets, BALANCED, (a, b, d, e) if tight else (b, d, e),
+                edges if tight else {(e, d)}, (4, 2, 2, F(175, 4), 9, F(235, 4))
+                if tight else (3, 1, 1, 45, 9, 58),
+            )
+            native = scoped_learning_space(graded, result.dag.vertices, threshold)
+            expected = result.dag.ideals() if tight else frozenset(subsets(result.dag.vertices))
+            equal("Word exact native states", native.states, expected)
+            if tight:
+                equal("canonical compulsory order", native.canonical_dag, result.dag)
+                for skill, prep in ((a, frozenset()), (b, frozenset({a})),
+                                    (e, frozenset()), (d, frozenset({e}))):
+                    equal("unique native preparation clause", native.minimal_clauses(skill), {prep})
         else:
-            whole_result = check_winner(whole, budgets, BALANCED, (b, d, e), {(e, d)}, (3, 1, 1, 45, 9, 58))
+            result = infeasible(graded, budgets)
+        equal("graded Word exhaustive optimum", exhaustive(graded, budgets), (318, graded_count, result.key))
+        whole_result = check_winner(whole, budgets, BALANCED, (b, d, e), {(e, d)}, (3, 1, 1, 45, 9, 58)
+                                    ) if whole_count else infeasible(whole, budgets)
         equal("whole Word exhaustive optimum", exhaustive(whole, budgets, compare_m2=True),
               (32, whole_count, whole_result.key))
         check_identity(whole, budgets, (BALANCED,))
-        native = scoped_learning_space(graded, result.dag.vertices, threshold)
-        equal("Word native state count", len(native.states), states)
-        equal("Word DAG ideal count", len(result.dag.ideals()), 9)
-        if threshold == 15:
-            equal("native states equal DAG ideals", native.states, result.dag.ideals())
-            equal("canonical compulsory order", native.canonical_dag, result.dag)
-            for skill, prep in ((a, frozenset()), (b, frozenset({a})),
-                                (e, frozenset()), (d, frozenset({e}))):
-                equal("unique native preparation clause", native.minimal_clauses(skill), {prep})
-        else:
-            equal("all Word subsets are native", native.states, frozenset(subsets(graded.dictionary.skills)))
-    print("B: Encode 10/10/28, expanded 15. Emit 2. Decode 18/19 -> 14/15. Open D = 9.")
-    print("B: scoped (4,2,2,42,9,57) at both budgets. Whole infeasible at 15 and (3,1,1,45,9,58) at 28.")
-    print("B: scoped 1/318 and 4/318, whole 0/32 and 2/32 admissible at t=15/28.")
-    print("B: 9 ideals = 9 native states at t=15. All 16 subsets native at t=28.")
+    print("Word: Encode long work 67/4, 15/24 familiar occurrences, peak 1. Open D = 9.")
+    print("Word: manual 0/1/4 of 318 and full-only 0/0/2 of 32 at t=15/17/28.")
+    print("Word: balanced 235/4 at t=17 and 58 at t=28.")
 
 
 def verify_reverse():

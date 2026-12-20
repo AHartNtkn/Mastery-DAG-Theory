@@ -11,7 +11,7 @@ from typing import Callable, Iterable, Iterator, Literal as Kind, Mapping, TypeA
 from .candidates import Candidate, CandidateSpace, enumerate_candidates
 from .spec import (
     Access, Acquire, Address, Advance, Apply, Bind, Block, Call, Choose, Contract, Emit,
-    Expr, Finish, For, Format, Get, History, If, Literal, Match, Miss, Pack, PaperRead, PaperWrite,
+    Expr, Finish, For, Format, Get, Guard, History, If, Literal, Match, Miss, Pack, PaperRead, PaperWrite,
     Present, Primitive, Prompt, Ref, Release, Request, Return, Set, Specification,
     SpecificationError, Statement, Storage, Tool, ToolIs, Update, Value, While,
 )
@@ -33,6 +33,38 @@ class Event:
     site: Site | None = field(default=None, compare=False)
     coordination: bool = field(default=False, compare=False)
     iterations: tuple[int, ...] = field(default=(), compare=False)
+    record: int = field(default=0, compare=False)
+
+
+@dataclass(frozen=True)
+class Decision:
+    site: Site
+    kind: Kind["T", "If", "Match", "While"]
+    declaration: Primitive | Guard
+    outcome: bool
+
+
+@dataclass(frozen=True, slots=True)
+class LocalRecord:
+    """One frame-local region, with indices into that frame's event list."""
+
+    role: Kind["outside", "setup", "iteration", "exit"]
+    loop: int | None  # Index of this invocation's setup record.
+    declaration: For | While | None
+    observations: tuple[int | Decision, ...]
+    site: Site
+
+
+@dataclass(slots=True)
+class _Recording:
+    role: Kind["outside", "setup", "iteration", "exit"]
+    loop: int | None = None
+    declaration: For | While | None = None
+    observations: list[int | Decision] = field(default_factory=list)
+    site: Site = ()
+
+    def freeze(self) -> LocalRecord:
+        return LocalRecord(self.role, self.loop, self.declaration, tuple(self.observations), self.site)
 
 
 @dataclass(frozen=True)
@@ -46,6 +78,8 @@ class PrivateHolding:
     crosses_loop: bool
     crosses_call: bool
     crosses_paper: bool
+    updates: tuple[Site, ...] = field(default=(), compare=False)
+    record: int = field(default=0, compare=False)
 
 
 @dataclass(frozen=True)
@@ -93,6 +127,7 @@ class Frame:
     holdings: tuple[PrivateHolding, ...] = field(default=(), compare=False)
     enclosing_iterations: tuple[int, ...] = field(default=(), compare=False)
     loop_iterations: tuple[LoopIteration, ...] = field(default=(), compare=False)
+    records: tuple[LocalRecord, ...] = field(default=(), compare=False)
 
     @property
     def argument(self) -> Value:
@@ -175,6 +210,8 @@ class _Active:
     paper_transfers: int = 0
     holdings: list[PrivateHolding] = field(default_factory=list)
     loop_iterations: list[LoopIteration] = field(default_factory=list)
+    records: list[_Recording] = field(default_factory=lambda: [_Recording("outside")])
+    record: int = 0
 
     @property
     def boundaries(self) -> tuple[int, int, int]:
@@ -188,6 +225,8 @@ class _LiveHolding:
     values: list[Value]
     iterations: tuple[int, ...]
     boundaries: tuple[int, int, int]
+    record: int
+    updates: list[Site] = field(default_factory=list)
 
 
 class _Stop(Exception):
@@ -254,10 +293,33 @@ class _Run:
 
     def event(self, event: Event) -> None:
         active = self.stack[-1]
+        if event.kind in {"T", "request"}:
+            active.records[active.record].observations.append(len(active.events))
         active.events.append(replace(
             event, site=active.site, coordination=active.coordination, iterations=active.iterations,
+            record=active.record,
         ))
         self.snapshot(event.kind)
+
+    def decision(
+        self, kind: Kind["If", "Match", "While"], declaration: Primitive | Guard, outcome: bool,
+    ) -> None:
+        active = self.stack[-1]
+        active.records[active.record].observations.append(Decision(active.site, kind, declaration, outcome))
+
+    @contextmanager
+    def recording(self, record: _Recording) -> Iterator[None]:
+        active = self.stack[-1]
+        parent = active.record
+        active.record = len(active.records)
+        record.site = active.site
+        active.records.append(record)
+        active.loop_boundaries += 1
+        try:
+            yield
+        finally:
+            active.record = parent
+            active.loop_boundaries += 1
 
     @contextmanager
     def at(self, *path: int | str, coordination: bool = False) -> Iterator[None]:
@@ -278,13 +340,11 @@ class _Run:
         site, entry = active.site, len(self.instants)
         active.iterations = (*enclosing, identifier)
         self.next_iteration += 1
-        active.loop_boundaries += 1
         try:
             yield
         finally:
             active.loop_iterations.append(LoopIteration(identifier, site, enclosing, entry, len(self.instants)))
             active.iterations = enclosing
-            active.loop_boundaries += 1
 
     def end_holding(self, cell: Cell, site: Site | None) -> None:
         holding = self.private_holdings.pop(cell, None)
@@ -295,7 +355,7 @@ class _Run:
             )
             active.holdings.append(PrivateHolding(
                 holding.id, cell[1], holding.site, site, tuple(holding.values), holding.iterations,
-                loop, call, paper,
+                loop, call, paper, tuple(holding.updates), holding.record,
             ))
 
     def invoke(
@@ -373,6 +433,7 @@ class _Run:
             active.id, candidate, context, outcome, answer, goal, tuple(active.events),
             entry, len(self.instants) - 1, tuple(active.holdings), enclosing,
             tuple(sorted(active.loop_iterations, key=lambda iteration: iteration.id)),
+            tuple(record.freeze() for record in active.records),
         )
 
     @staticmethod
@@ -561,35 +622,44 @@ class _Run:
                 raise _Stop("miss")
             case If(test, then, otherwise):
                 passed = self.syntax(self.expression(test, scopes, "test"))
+                self.decision("If", test.primitive, passed)
                 self.block(then if passed else otherwise, [*scopes, {}], "then" if passed else "otherwise")
             case Match(guard, argument, then, otherwise):
                 value = self.syntax(self.expression(argument, scopes, "argument"))
                 passed = guard.applies(value)
+                self.decision("Match", guard, bool(passed))
                 self.block(then if passed else otherwise, [*scopes, {}], "then" if passed else "otherwise")
             case For(item, traversal, cap, inner, measured):
-                active.loop_boundaries += 1
-                limit = self.natural(cap, scopes)
-                values = self.select_sequence(traversal, scopes)
+                invocation = len(active.records)
+                with self.recording(_Recording("setup", invocation, statement)):
+                    limit = self.natural(cap, scopes)
+                    values = self.select_sequence(traversal, scopes)
                 for index, value in enumerate(values):
                     if index >= limit:
                         raise SpecificationError("For exceeded its entry cap")
-                    with self.iteration():
+                    with self.recording(_Recording("iteration", invocation, statement)), self.iteration():
                         if measured:
                             self.event(Event("I", index, value))
                         self.block(inner, [*scopes, {item: value}])
-                active.loop_boundaries += 1
             case While(test, cap, inner):
-                active.loop_boundaries += 1
-                limit = self.natural(cap, scopes)
+                invocation = len(active.records)
+                with self.recording(_Recording("setup", invocation, statement)):
+                    limit = self.natural(cap, scopes)
                 index = 0
-                while self.syntax(self.expression(test, scopes, "test", coordination=True)):
-                    if index >= limit:
-                        raise SpecificationError("While exceeded its entry cap")
-                    with self.iteration():
-                        self.event(Event("I", index, index))
-                        self.block(inner, [*scopes, {}])
+                while True:
+                    record = _Recording("exit", invocation, statement)
+                    with self.recording(record):
+                        passed = self.syntax(self.expression(test, scopes, "test", coordination=True))
+                        self.decision("While", test.primitive, passed)
+                        if not passed:
+                            break
+                        if index >= limit:
+                            raise SpecificationError("While exceeded its entry cap")
+                        record.role = "iteration"
+                        with self.iteration():
+                            self.event(Event("I", index, index))
+                            self.block(inner, [*scopes, {}])
                     index += 1
-                active.loop_boundaries += 1
             case Acquire(address, expr) | Update(address, expr):
                 cell = self.cell(address, scopes)
                 fmt = address.storage.format
@@ -608,9 +678,11 @@ class _Run:
                     if holding is None:
                         self.private_holdings[cell] = _LiveHolding(
                             len(self.instants), active.site, [value], active.iterations, active.boundaries,
+                            active.record,
                         )
                     else:
                         holding.values.append(value)
+                        holding.updates.append(active.site)
                 self.items[cell] = Item(value)
                 self.snapshot(f"after {action}")
                 if address.storage.buffered and self.tool is Tool.PAPER:

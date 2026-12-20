@@ -22,10 +22,10 @@ from .optimize import (
     _indices, _mask, _objective, _search, _verify_certificate, description_bits,
 )
 from .spec import (
-    Address, Apply, Call, Expr, For, Literal, Primitive, Request, SpecificationError, Statement,
+    Address, Apply, Call, Contract, Expr, For, Literal, Primitive, Request, SpecificationError, Statement,
     Tool, Value, While,
 )
-from .trace import Context, Frame, Observations, Site, Trace, replay
+from .trace import Context, Decision, Frame, Observations, Site, Trace, replay
 
 Scope: TypeAlias = frozenset[Context]
 
@@ -98,7 +98,7 @@ class ScopeDictionary:
         object.__setattr__(self, "index", MappingProxyType({skill: i for i, skill in enumerate(skills)}))
 
 
-_Statistic: TypeAlias = Kind["trips", "test", "returns", "nonzero", "peak", "work"]
+_Statistic: TypeAlias = Kind["trips", "test", "returns", "nonzero", "peak", "work", "variety"]
 _CountKey: TypeAlias = tuple[_Statistic, Site | None, bool | int | None]
 
 
@@ -122,6 +122,8 @@ class ScopeColumn:
             return "fresh peak internal load"
         if self.kind == "work":
             return "fan-free fresh work"
+        if self.kind == "variety":
+            return "distinct root procedural keys"
         site = "/".join(map(str, self.site or ()))
         if self.kind == "trips":
             return f"{self.operation} at {site} entered iterations"
@@ -159,7 +161,7 @@ def scope_columns(schema: Candidate) -> tuple[ScopeColumn, ...]:
             calls.append(ScopeColumn("returns", site, name))
             calls.extend(ScopeColumn("nonzero", site, name, field_index=i)
                          for i, _ in enumerate(node.operation.output.fields or ()))
-    return (*loops, *tests, *calls, ScopeColumn("peak"), ScopeColumn("work"))
+    return (*loops, *tests, *calls, ScopeColumn("peak"), ScopeColumn("work"), ScopeColumn("variety"))
 
 
 def _root_counts(trace: Trace) -> Counter[_CountKey]:
@@ -174,20 +176,25 @@ def _root_counts(trace: Trace) -> Counter[_CountKey]:
             answer = event.child.answer
             assert answer is not None
             counts["returns", event.site, None] += 1
-            for i, _ in enumerate(answer.format.fields or ()):
-                value = answer.syntax[i]
-                if type(value) is int and value != 0:
+            for i, tag in enumerate(_field_tags(answer)):
+                if tag == "nonzero":
                     counts["nonzero", event.site, i] += 1
     return counts
+
+
+def _root_variety(trace: Trace) -> int:
+    root, = trace.attempts
+    actions = _action_keys(root)
+    return len({id(key) for key in actions.values() if key.kind != "F"})
 
 
 def _scope_rows(
     observed: Observations, schema: Candidate, columns: tuple[ScopeColumn, ...], params: EffortParams,
 ) -> Iterator[tuple[int | Fraction, ...]]:
-    count_keys = tuple(column._count_key for column in columns[:-2])
+    count_keys = tuple(column._count_key for column in columns[:-3])
     for traces in observed.replays[schema].values():
         maxima: Counter[_CountKey] = Counter()
-        peak, work = 0, None
+        peak, work, variety = 0, None, 0
         for trace in traces:
             if not trace.attempts[0].succeeded:
                 continue
@@ -197,9 +204,10 @@ def _scope_rows(
             peak = max(peak, accounting.peak())
             price = accounting.work()
             work = price if work is None else min(work, price)
+            variety = max(variety, _root_variety(trace))
         if work is None:
             raise SpecificationError(f"Missing successful isolated replay for {schema.name}")
-        yield (*(maxima[key] for key in count_keys), peak, work)
+        yield (*(maxima[key] for key in count_keys), peak, work, variety)
 
 
 @dataclass(frozen=True)
@@ -232,6 +240,8 @@ class ScopePredicate:
         if column.kind in {"peak", "work"}:
             accounts = (Accounting.from_trace(trace, self._params) for trace in successes)
             values = (a.work() if column.kind == "work" else a.peak() for a in accounts)
+        elif column.kind == "variety":
+            values = map(_root_variety, successes)
         else:
             key = column._count_key
             values = (_root_counts(trace)[key] for trace in successes)
@@ -307,14 +317,29 @@ def synthesize_scopes(
     return dictionary, MappingProxyType(provenance)
 
 
+_FieldTag: TypeAlias = Kind["zero", "nonzero", "other"]
+_DecisionSummary: TypeAlias = frozenset[tuple[Site, str, bool]]
+
+
+@dataclass(frozen=True)
+class _RequestObservation:
+    site: Site
+    contract: Contract
+    schema: Candidate
+    outcome: str
+    decisions: _DecisionSummary
+    fields: tuple[tuple[_FieldTag, bool], ...]
+
+
 @dataclass(frozen=True)
 class ActionKey:
     schema: Candidate
     tool: Tool
     site: Site
-    primitive: Primitive
-    operands: object = field(hash=False)
-    result: object = field(hash=False)
+    kind: str
+    declaration: Primitive | For | While = field(hash=False)
+    observations: tuple[Decision | _RequestObservation, ...]
+    payload: tuple[Value, ...] = field(hash=False)
 
 
 @dataclass(frozen=True)
@@ -323,8 +348,8 @@ class HoldingKey:
     tool: Tool
     declaration: int
     acquisition: Site
+    updates: tuple[Site, ...]
     release: Site
-    values: tuple[Value, ...] = field(hash=False)
     actions: tuple[ActionKey, ...]
 
 
@@ -332,37 +357,115 @@ TransferKey: TypeAlias = ActionKey | HoldingKey
 ScopedState: TypeAlias = State[ScopedSkill]
 
 
-def _frame_keys(frame: Frame) -> tuple[dict[int, ActionKey], dict[int, HoldingKey]]:
-    schema, tool = frame.candidate, frame.context.tool
-    actions = {}
-    iteration_actions: dict[int, list[ActionKey]] = defaultdict(list)
-    for index, event in enumerate(frame.events):
-        if event.kind in {"F", "P", "T"} and event.site is not None and not event.coordination:
-            assert isinstance(event.declaration, Primitive)
-            key = ActionKey(schema, tool, event.site, event.declaration, event.operands, event.result)
-            actions[index] = key
-            for iteration in event.iterations[len(frame.enclosing_iterations):]:
-                iteration_actions[iteration].append(key)
+def _field_tags(answer: Value) -> Iterator[_FieldTag]:
+    for i, _ in enumerate(answer.format.fields or ()):
+        value = answer.syntax[i]
+        yield "other" if type(value) is not int else "nonzero" if value else "zero"
 
-    holdings = {}
-    eligible = (
-        u for u in frame.holdings
-        if u.release is not None and len(u.iterations) > len(frame.enclosing_iterations)
-        and not (u.crosses_loop or u.crosses_call or u.crosses_paper)
-        and iteration_actions.get(u.iterations[-1])
-    )
-    declarations = None
-    for u in eligible:
-        if declarations is None:
-            storage = dict.fromkeys(
-                node.storage for node in _nodes(schema.production.body) if isinstance(node, Address)
-            )
-            declarations = {slot: index for index, slot in enumerate(storage)}
-        assert u.release is not None
-        holdings[u.id] = HoldingKey(
-            schema, tool, declarations[u.storage], u.acquisition, u.release,
-            u.values, tuple(iteration_actions[u.iterations[-1]]),
+
+def _test_observation(frame: Frame, index: int) -> Decision:
+    event = frame.events[index]
+    assert event.kind == "T" and type(event.result) is bool
+    assert event.site is not None and isinstance(event.declaration, Primitive)
+    return Decision(event.site, "T", event.declaration, event.result)
+
+
+def _child_decisions(frame: Frame) -> _DecisionSummary:
+    decisions = set()
+    for record in frame.records:
+        for observation in record.observations:
+            if isinstance(observation, int):
+                if frame.events[observation].kind != "T":
+                    continue
+                observation = _test_observation(frame, observation)
+            decisions.add((observation.site, observation.kind, observation.outcome))
+    return frozenset(decisions)
+
+
+def _local_observations(frame: Frame) -> Iterator[tuple[Decision | _RequestObservation, ...]]:
+    # A nested or later loop invocation has its own setup index and its own history.
+    last_iteration = {
+        record.loop: i for i, record in enumerate(frame.records) if record.role == "iteration"
+    }
+    seen_nonzero: set[tuple[int, Site, int]] = set()
+    for i, record in enumerate(frame.records):
+        observations = []
+        for observation in record.observations:
+            if isinstance(observation, Decision):
+                observations.append(observation)
+                continue
+            event = frame.events[observation]
+            if event.kind == "T":
+                observations.append(_test_observation(frame, observation))
+                continue
+            child = event.child
+            assert child is not None and event.site is not None and isinstance(event.declaration, Contract)
+            tags = []
+            if child.answer is not None:
+                for field_index, tag in enumerate(_field_tags(child.answer)):
+                    internal = False
+                    if record.role == "iteration":
+                        assert record.loop is not None
+                        location = record.loop, event.site, field_index
+                        if tag == "nonzero":
+                            seen_nonzero.add(location)
+                        elif tag == "zero":
+                            internal = location in seen_nonzero and i < last_iteration[record.loop]
+                    tags.append((tag, internal))
+            observations.append(_RequestObservation(
+                event.site, event.declaration, child.candidate, child.outcome, _child_decisions(child), tuple(tags),
+            ))
+        yield tuple(observations)
+
+
+def _action_keys(frame: Frame) -> dict[int, ActionKey]:
+    records = tuple(_local_observations(frame))
+    keys = {}
+    interned: dict[ActionKey, ActionKey] = {}
+    for index, event in enumerate(frame.events):
+        if event.kind not in {"F", "P", "T", "I"}:
+            continue
+        declaration = frame.records[event.record].declaration if event.kind == "I" else event.declaration
+        assert event.site is not None and isinstance(declaration, (Primitive, For, While))
+        payload = ()
+        if event.kind == "F":
+            assert isinstance(declaration, Primitive)
+            contract = declaration.contract
+            payload = (contract.input.represent(event.operands), contract.output.represent(event.result))
+        key = ActionKey(
+            frame.candidate, frame.context.tool, event.site, event.kind, declaration, records[event.record], payload,
         )
+        keys[index] = interned.setdefault(key, key)
+    return keys
+
+
+def _frame_keys(frame: Frame) -> tuple[dict[int, ActionKey], dict[int, HoldingKey]]:
+    if not frame.succeeded:
+        return {}, {}
+    actions = _action_keys(frame)
+    eligible = [
+        u for u in frame.holdings
+        if u.release is not None and frame.records[u.record].role == "iteration"
+        and not (u.crosses_loop or u.crosses_call or u.crosses_paper)
+    ]
+    if not eligible:
+        return actions, {}
+
+    iteration_actions: dict[int, list[ActionKey]] = defaultdict(list)
+    for index, key in actions.items():
+        iteration_actions[frame.events[index].record].append(key)
+    storage = dict.fromkeys(
+        node.storage for node in _nodes(frame.candidate.production.body)
+        if isinstance(node, Address) and not node.storage.workspace
+    )
+    declarations = {slot: index for index, slot in enumerate(storage)}
+    holdings = {
+        u.id: HoldingKey(
+            frame.candidate, frame.context.tool, declarations[u.storage], u.acquisition, u.updates,
+            u.release, tuple(iteration_actions[u.record]),
+        )
+        for u in eligible if u.release is not None and iteration_actions.get(u.record)
+    }
     return actions, holdings
 
 
@@ -412,17 +515,24 @@ class _TraceCost:
 
     def work(
         self, credit: Mapping[Candidate, _Credit], focal: _Credit | None = None,
-    ) -> tuple[Fraction, int]:
+    ) -> tuple[Fraction, Fraction]:
+        residual = self.params.procedural_residual
         total = self.overhead
-        unmasked = set()
+        fresh, practiced = set(), set()
         for i, (frame, direct, holdings) in enumerate(zip(self.frames, self.direct, self.holdings)):
             eligible = focal if i == 0 and focal is not None else credit.get(frame.candidate, _NO_CREDIT)
             if eligible.covers(frame):
                 continue
             keys = eligible.keys if frame.succeeded else frozenset()
-            total += sum(price for price, key in direct if key not in keys)
-            unmasked.update(holding for holding, key in holdings if key not in keys)
-        peak = max(shared + len(live & unmasked) for shared, live in self.loads)
+            total += sum(price * residual if key in keys else price for price, key in direct)
+            for holding, key in holdings:
+                (practiced if key in keys else fresh).add(holding)
+        # Compare loads in common integer units and convert the maximum exactly once.
+        unit = residual.denominator
+        peak = Fraction(max(
+            unit * (shared + len(live & fresh)) + residual.numerator * len(live & practiced)
+            for shared, live in self.loads
+        ), unit)
         return total + self.params.w * peak, peak
 
     def allows_open(self, credit: Mapping[Candidate, _Credit]) -> bool:
@@ -442,7 +552,9 @@ class ScopedEffort:
         self.params = params
         by_entry = {
             h: {
-                z: frozenset.intersection(*(root_transfer_keys(trace) for trace in traces))
+                z: frozenset.intersection(*(
+                    root_transfer_keys(trace) for trace in traces if trace.attempts[0].succeeded
+                ))
                 for z, traces in contexts.items()
             }
             for h, contexts in dictionary.observed.replays.items()
@@ -477,7 +589,7 @@ class ScopedEffort:
             for schema, levels in grouped.items()
         }
 
-    def work(self, trace: Trace, mastered: Iterable[ScopedSkill] = ()) -> tuple[Fraction, int]:
+    def work(self, trace: Trace, mastered: Iterable[ScopedSkill] = ()) -> tuple[Fraction, Fraction]:
         """Price A and the residual peak for a fixed trace, without certification screening."""
         return self._trace(trace).work(self._credit(self._selected(mastered)))
 

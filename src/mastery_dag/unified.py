@@ -161,7 +161,7 @@ class UnifiedEffort:
 
         return price
 
-    def work(self, trace: Trace, mastered: Iterable[ScopedSkill] = ()) -> tuple[Fraction, int]:
+    def work(self, trace: Trace, mastered: Iterable[ScopedSkill] = ()) -> tuple[Fraction, Fraction]:
         """Price a fixed replay without offers or focal screening."""
         return self._scoped.work(trace, mastered)
 

@@ -9,7 +9,7 @@ from .spec import (
     Tool, ToolIs, Update, Value, While, product,
 )
 from .trace import (
-    Context, Event, Frame, Instant, LoopIteration, Observations, PrivateHolding, Site, Trace,
+    Context, Decision, Event, Frame, Instant, LocalRecord, LoopIteration, Observations, PrivateHolding, Site, Trace,
     derive, observe, replay,
 )
 from .effort import (

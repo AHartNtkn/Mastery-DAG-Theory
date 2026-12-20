@@ -157,8 +157,8 @@ def verify_word_and_affine():
     equal("parallel stage passes budgets but fails F",
           (report.budget_feasible, report.admissible, report.non_preceding_stages),
           (True, False, ((short, full),)))
-    winner = construct_optimal_unified_dag(effort, Budgets(12, 4), BALANCED)
-    audit(effort, winner.dag, Budgets(12, 4))
+    winner = construct_optimal_unified_dag(effort, Budgets(11, 4), BALANCED)
+    audit(effort, winner.dag, Budgets(11, 4))
     equal("Affine intermediate mastery changes entry prices",
           effort.certification_costs(full, {short}) != effort.certification_costs(full), True)
     equal("Affine intermediate open query still lacks the full route", effort.solve(q, {short}).worst > 4, True)
@@ -175,16 +175,17 @@ def verify_word_and_affine():
     forced = ScopedDAG(effort.dictionary, winner.dag.vertices | {narrow_decode},
                        winner.dag.edges | {(narrow_decode, full_dec)})
     report = validate_unified_dag(effort, forced, budgets)
-    equal("compulsory zero-saving Decode stage fails H",
-          (report.budget_feasible, report.admissible, tuple(d.edge for d in report.unsupported_covers)),
-          (True, False, ((narrow_decode, full_dec),)))
+    equal("two-run Decode stage supports the cover", report.admissible, True)
+    predecessors = forced.predecessors(full_dec)
+    equal("two-run Decode actual cover marginal",
+          effort.learn(full_dec, predecessors - {narrow_decode}) - report.step_costs[full_dec], F(21, 4))
     equal("short Encode can execute before culmination",
           effort.solve(encode, {extra}).inputs[0].cost, 1)
 
 
 def verify_grade4_scopes():
     observed = observe(grade4_full.build())
-    dictionary, _ = synthesize_scopes(observed)
+    dictionary, provenance = synthesize_scopes(observed)
     effort = UnifiedEffort(dictionary)
     full = set(dictionary.full.values())
     budgets = Budgets(10000, 10000)
@@ -219,7 +220,15 @@ def verify_grade4_scopes():
 
     excluded = next(s for s in full if s.schema.name == "Accumulate place-valued partial quotients")
     quotient = next(s for s in full if s.schema.name == "Find a quotient digit")
-    practice, = (s for s in dictionary.by_schema[quotient.schema] if len(s.contexts) == 217)
+    bring_down = next(s for s in full if s.schema.name == "Bring down digits in long division")
+
+    def work_cut(head, cut):
+        return next(s for s in dictionary.by_schema[head.schema]
+                    if any(p.column is not None and p.column.kind == "work" and p.cut == cut
+                           for p in provenance[s]))
+
+    practice = work_cut(quotient, 79)
+    bringing = work_cut(bring_down, 113)
 
     def witness(vertices):
         before, covers = {}, set()
@@ -238,24 +247,36 @@ def verify_grade4_scopes():
             covers.update((u, s) for u in maximal)
         return ScopedDAG(dictionary, vertices, covers)
 
-    for t, vertices, expected in (
-        (110, full - {excluded}, (89, 111, 376, F(4249, 2))),
-        (105, (full - {excluded}) | {practice}, (90, 112, 404, F(4333, 2))),
-    ):
-        dag = witness(vertices)
-        # This checks the section 5 progression and graph witness at its step
-        # budget. The frozen terminal-bound comparison belongs to the solver gate.
-        budgets = Budgets(t, 10000)
+    full_only = full - {excluded}
+    dag = witness(full_only)
+    before = audit(effort, dag, Budgets(110, 10000))
+    report = validate_unified_dag(effort, dag, Budgets(110, 10000))
+    equal("Grade 4 full-only witness",
+          (len(dag.vertices), len(dag.edges), len(dag.transitive_closure), report.total_learn_effort),
+          (89, 111, 376, F(4249, 2)))
+
+    add = next(s for s in full if s.schema.operation is arithmetic.ADD)
+    zero = next(s for s in dictionary.by_schema[add.schema] if len(s.contexts) == 115)
+    rejected = ScopedDAG(dictionary, dag.vertices | {zero},
+                         dag.edges | {(lower, zero) for lower in before[add]} | {(zero, add)})
+    report = validate_unified_dag(effort, rejected, Budgets(110, 10000))
+    equal("zero outgoing carry stage fails H at its full head",
+          (report.budget_feasible, report.admissible, (zero, add) in {d.edge for d in report.unsupported_covers}),
+          (True, False, True))
+
+    for stage, stage_price in ((work_cut(quotient, 35), 23), (practice, 47)):
+        dag = witness(full_only | {stage, bringing})
+        budgets = Budgets(95, 10000)
         before = audit(effort, dag, budgets)
         report = validate_unified_dag(effort, dag, budgets)
-        equal("Grade 4 progression witness",
-              (len(vertices), len(dag.edges), len(dag.transitive_closure), report.total_learn_effort), expected)
-        if practice in vertices:
-            equal("217-entry practice is a budget-necessary cover into 222-entry full certification",
-                  ((practice, quotient) in dag.edges, len(quotient.contexts),
-                   report.step_costs[practice], report.step_costs[quotient],
-                   effort.learn(quotient, before[quotient] - {practice})),
-                  (True, 222, 47, 105, 110))
+        for narrow, head, narrow_price, price, bare in (
+            (stage, quotient, stage_price, 95, 110),
+            (bringing, bring_down, 46, F(379, 4), 97),
+        ):
+            equal("Grade 4 progression has a budget-necessary cover",
+                  ((narrow, head) in dag.edges, report.step_costs[narrow], report.step_costs[head],
+                   effort.learn(head, before[head] - {narrow})),
+                  (True, narrow_price, price, bare))
 
 
 def verify_easy_entry_and_structural_certificate():

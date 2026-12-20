@@ -9,7 +9,7 @@ import sys
 sys.dont_write_bytecode = True
 
 from verify_m4a import (
-    BALANCED, COMPRESSION, affine_profile, check_winner, equal, exhaustive, infeasible,
+    BALANCED, COMPRESSION, action_occurrences, affine_profile, check_winner, equal, exhaustive, infeasible,
     metrics, per_entry, strict_orders, subsets, unique_replays, word_profile,
 )
 from mastery_dag import (
@@ -83,16 +83,16 @@ def verify_affine():
     equal("Affine ordered provenance", tuple((p.column.kind, p.cut) for p in provenance[short]),
           (("trips", F(1)), ("work", F(10))))
     equal("Affine fresh", per_entry(effort, schema), (10,) * 5 + (31,))
-    equal("Affine expansion", tuple(effort.certification_costs(full, {short}).values()), (4,) * 5 + (12,))
+    equal("Affine expansion", tuple(effort.certification_costs(full, {short}).values()), (4,) * 5 + (F(43, 4),))
     long = tuple(unique_replays(observed, schema))[-1]
     equal("Affine long fresh and practiced work/peak", (effort.work(long), effort.work(long, {short})),
-          ((31, 2), (12, 1)))
+          ((31, 2), (F(43, 4), F(5, 4))))
 
-    for threshold, passes in ((12, 1), (31, 2)):
+    for threshold, passes in ((11, 1), (12, 1), (31, 2)):
         budgets = Budgets(threshold, 4)
-        result, _ = winner(effort, budgets, (short, full), {(short, full)}, (2, 1, 1, 22, 4, 29))
+        result, _ = winner(effort, budgets, (short, full), {(short, full)}, (2, 1, 1, F(83, 4), 4, F(111, 4)))
         equal("Affine independent oracle", exhaustive(effort, budgets), (6, passes, result.key))
-    budgets = Budgets(11, 4)
+    budgets = Budgets(10, 4)
     infeasible(effort, budgets)
     equal("Affine independent infeasibility", exhaustive(effort, budgets), (6, 0, None))
     unified = UnifiedEffort(dictionary)
@@ -102,13 +102,12 @@ def verify_affine():
           verify_unified_infeasibility_certificate(unified, budgets, result.certificate), True)
 
     tight = Budgets(12, 4)
-    result, _ = winner(effort, tight, (short, full), {(short, full)}, (2, 1, 1, 22, 4, 210), COMPRESSION)
+    result, _ = winner(effort, tight, (short, full), {(short, full)}, (2, 1, 1, F(83, 4), 4, 210), COMPRESSION)
     equal("Affine tight compression oracle", exhaustive(effort, tight, COMPRESSION), (6, 1, result.key))
     budgets = Budgets(31, 4)
     result, _ = winner(effort, budgets, (full,), (), (1, 0, 0, 31, 4, 100), COMPRESSION)
     equal("Affine compression oracle", exhaustive(effort, budgets, COMPRESSION), (6, 2, result.key))
-    print("Affine: fresh 10/31, expansion 4/12, peak 2 to 1, open 4.")
-    print("Affine: 1/6 and 2/6 passing at t=12 and 31, score 29 at both. Failure at t=11 certified. Compression 100.")
+    print("Affine auto: 0/1/1/2 of 6 at t=10/11/12/31. Balanced 111/4. Compression 210/100.")
 
 
 def verify_add():
@@ -123,9 +122,9 @@ def verify_add():
     columns = scope_columns(add)
     equal("Add ordered columns", tuple((c.kind, c.field_index) for c in columns),
           (("trips", None), ("trips", None), ("returns", None),
-           ("nonzero", 0), ("nonzero", 1), ("peak", None), ("work", None)))
+           ("nonzero", 0), ("nonzero", 1), ("peak", None), ("work", None), ("variety", None)))
     equal("Add column values", tuple(_scope_rows(observed, add, columns, DEFAULT_PARAMS)),
-          ((2, 1, 2, 2, 0, 1, F(13)), (2, 1, 2, 2, 2, 2, F(16)), (3, 2, 3, 3, 0, 2, F(21))))
+          ((2, 1, 2, 2, 0, 1, F(13), 2), (2, 1, 2, 2, 2, 2, F(16), 2), (3, 2, 3, 3, 0, 2, F(21), 2)))
     for skill, column, cut in ((first, columns[5], 1), (width, columns[0], 2), (zero, columns[4], 0)):
         prediction = provenance[skill][0]
         equal("Add display predicate", (prediction.column, prediction.cut), (column, F(cut)))
@@ -133,19 +132,18 @@ def verify_add():
     equal("Add frozen zero carries on final carry and no carry",
           tuple(predicate.matches(new_context(add.operation, args)) for args in (("50", "50"), ("20", "30"))),
           (False, True))
-    equal("Add root replay keys", tuple(root_transfer_keys(trace) for trace in unique_replays(observed, add)),
-          (frozenset(),) * 3)
-    equal("Add root scope keys", tuple(effort.transfer_keys[s] for s in dictionary.by_schema[add]),
-          (frozenset(),) * 4)
+    long = tuple(unique_replays(observed, add))[-1]
+    equal("Add width matches all three measured columns",
+          sum(key in effort.transfer_keys[width] for key in action_occurrences(long)), 3)
     equal("Add prompted entries", tuple(
         tuple(effort.certification_costs(full, preparation).values())
         for preparation in ({g}, {g, width}, {g, zero})
-    ), ((9, 12, 15), (7, 10, 15), (7, 12, 12)))
+    ), ((9, 12, 15), (7, 10, F(51, 4)), (7, 12, 12)))
     open_run = effort.solve(request, {g, full})
     equal("Add open inputs", tuple(row.cost for row in open_run.inputs), (7, 10, 12))
     equal("Add open coordinates", open_run.coordinates, (12, F(29, 3)))
     print("Add: width {1,2}, zero outgoing carries {1,3}, peak {1}. AddDigit full only.")
-    print("Add: prompted 9/12/15, 7/10/15, 7/12/12. Open (12, 29/3).")
+    print("Add: prompted 9/12/15, 7/10/51/4, 7/12/12. Open (12, 29/3).")
 
 
 def verify_word():
@@ -159,10 +157,10 @@ def verify_word():
           ("aa", "bb"))
     equal("Decode ordered extensions", entry_indices(dictionary, dec), ((1,), (1, 2)))
     equal("Emit full only", emit, dictionary.full[em])
-    trips, false_tests, true_tests, work = provenance[short]
+    trips, false_tests, true_tests, work, variety = provenance[short]
     equal("Encode generating descriptions in order", tuple(
-        (p.column.kind, p.column.outcome, p.cut) for p in (trips, false_tests, true_tests, work)
-    ), (("trips", None, F(2)), ("test", False, F(1)), ("test", True, F(1)), ("work", None, F(10))))
+        (p.column.kind, p.column.outcome, p.cut) for p in (trips, false_tests, true_tests, work, variety)
+    ), (("trips", None, F(2)), ("test", False, F(1)), ("test", True, F(1)), ("work", None, F(10)), ("variety", None, F(6))))
     equal("Encode new-run operation", true_tests.column.operation, "new run")
     equal("Encode distinct predictions for coalesced extensions",
           tuple(tuple(p.matches(new_context(words.ENCODE, s)) for p in (trips, true_tests))
@@ -173,20 +171,31 @@ def verify_word():
     equal("Decode three-run cost with or without two-run scope", tuple(
         tuple(effort.certification_costs(decoded, background).values())[-1]
         for background in ((), (two_runs,), (emit,), (emit, two_runs))
-    ), (19, 19, 15, 15))
-    equal("Encode expansion", tuple(effort.certification_costs(full, {short}).values()), (1, 1, 15))
-    for threshold, passes, states in ((15, 1, 9), (28, 4, 16)):
+    ), (19, F(55, 4), 15, F(39, 4)))
+    equal("Encode expansion", tuple(effort.certification_costs(full, {short}).values()), (1, 1, F(67, 4)))
+    long_decode = tuple(unique_replays(observed, dec))[-1]
+    equal("Two-run Decode practices all seven measured occurrences",
+          tuple(key.kind for key in action_occurrences(long_decode) if key in effort.transfer_keys[two_runs]),
+          ("I",) * 7)
+    equal("Decode strict marginal with Emit", effort.learn(decoded, {emit}) -
+          effort.learn(decoded, {emit, two_runs}), F(21, 4))
+    for threshold, passes in ((15, 0), (17, 2), (28, 10)):
         budgets = Budgets(threshold, {encode: 1, decode: 8})
-        result, unified = winner(effort, budgets, (short, full, decoded, emit),
-                                 {(short, full), (emit, decoded)}, (4, 2, 2, 42, 9, 57))
+        if passes:
+            tight = threshold == 17
+            result, unified = winner(
+                effort, budgets, (short, full, decoded, emit) if tight else (full, decoded, emit),
+                {(short, full), (emit, decoded)} if tight else {(emit, decoded)},
+                (4, 2, 2, F(175, 4), 9, F(235, 4)) if tight else (3, 1, 1, 45, 9, 58),
+            )
+            native = scoped_learning_space(effort, result.dag.vertices, threshold)
+            expected = result.dag.ideals() if tight else frozenset(subsets(result.dag.vertices))
+            equal("Word exact native states", native.states, expected)
+            equal("Word M5 native state agreement",
+                  unified_learning_space(unified, result.dag.vertices, threshold).states, native.states)
+        else:
+            result = infeasible(effort, budgets)
         equal("Word independent oracle", exhaustive(effort, budgets), (5552, passes, result.key))
-        ideals = result.dag.ideals()
-        native = scoped_learning_space(effort, result.dag.vertices, threshold)
-        equal("Word native and ideal counts", (len(native.states), len(ideals)), (states, 9))
-        equal("Word M5 native state agreement",
-              unified_learning_space(unified, result.dag.vertices, threshold).states, native.states)
-        expected = ideals if threshold == 15 else frozenset(subsets(result.dag.vertices))
-        equal("Word exact native states", native.states, expected)
 
     # M5 accepts literal synthesized labels with validated alignments.
     alignment = Alignment("aa", "aa", str, str)
@@ -194,7 +203,7 @@ def verify_word():
     model = ScopedPreparationModel(dictionary, (offer,))
     equal("Word valid offer", model.credit(full, {short}), 1)
     prepared = UnifiedEffort(dictionary, model)
-    equal("Word valid offer affects certification", prepared.learn(full, {short}), 14)
+    equal("Word valid offer affects certification", prepared.learn(full, {short}), F(63, 4))
     equal("Word offer leaves open execution", prepared.solve(encode, {full}), effort.solve(encode, {full}))
     unknown = ScopedSkill(enc, {observed.contexts(enc)[0]})
     bad_offer = ScopedPreparationRecord(full, {unknown}, (alignment,), 1)
@@ -203,8 +212,7 @@ def verify_word():
     fails_with("Word unpaired invariant",
                lambda: ScopedPreparationRecord(full, {short}, (replace(alignment, destination="bb"),), 1),
                ValueError, "disagree on the invariant")
-    print("Word: five levels, 1/5552 and 4/5552 passing. Both winners (4,2,2,42,9,57).")
-    print("Word: 9 ideals at both thresholds, 9 and 16 native states. M5 empty-offer keys agree.")
+    print("Word auto: 0/2/10 of 5552 at t=15/17/28. Balanced 235/4 and 58. Unit offer 63/4.")
 
 
 def identity_contract(name):
@@ -401,16 +409,19 @@ def verify_variability():
     short, full = effort.dictionary.skills
     columns = scope_columns(schema)
     equal("Variability columns", tuple(_scope_rows(observed, schema, columns, DEFAULT_PARAMS)),
-          ((0, 0, F(1)), (3, 0, F(1))))
+          ((0, 0, F(1), 0), (3, 0, F(1), 2)))
     first, second = observed.replays[schema].values()
     empty, long = second
     equal("Variability actual traversal counts",
           tuple(len(trace.attempts[0].loop_iterations) for trace in (*first, empty, long)), (0, 0, 3))
     equal("Variability fresh prices", (effort.work(empty), effort.work(long)), ((1, 0), (7, 0)))
     equal("Variability individual keys",
-          (len(root_transfer_keys(empty)), len(root_transfer_keys(long))), (0, 1))
+          (len(root_transfer_keys(empty)), len(root_transfer_keys(long))), (0, 2))
     equal("Variability guaranteed keys", tuple(effort.transfer_keys.values()), (frozenset(),) * 2)
-    predicate, = provenance[short]
+    predicate, variety = provenance[short]
+    equal("Variability variety cut", (variety.column.kind, variety.cut), ("variety", F(0)))
+    equal("Variety takes the maximum before intersection",
+          tuple(variety.matches(new_context(operation, x)) for x in (1, 2, 4)), (True, False, False))
     equal("Variability cut", (predicate.column.kind, predicate.cut), ("trips", F(0)))
     equal("Variability predictions",
           tuple(predicate.matches(new_context(operation, x)) for x in (1, 2)), (True, False))
@@ -476,11 +487,11 @@ def verify_context_columns():
         ("returns", ("body", 2, "value"), None, None),
         ("nonzero", ("body", 2, "value"), None, 0),
         ("nonzero", ("body", 2, "value"), None, 1),
-        ("peak", None, None, None), ("work", None, None, None),
+        ("peak", None, None, None), ("work", None, None, None), ("variety", None, None, None),
     ))
     equal("Context columns count unmeasured trips, coordination tests and exact integer tags",
           tuple(_scope_rows(observed, schema, columns, DEFAULT_PARAMS)),
-          ((1, 1, 1, 1, 1, 0, 0, 0, F(5)), (0, 0, 1, 0, 1, 1, 0, 0, F(3))))
+          ((1, 1, 1, 1, 1, 0, 0, 0, F(5), 3), (0, 0, 1, 0, 1, 1, 0, 0, F(3), 1)))
     equal("Context same input gets distinct scopes in M5 order", entry_indices(effort.dictionary, schema),
           ((1,), (2,), (1, 2)))
     mental_level, paper_level, _ = effort.dictionary.by_schema[schema]
@@ -511,15 +522,15 @@ def verify_scale():
             cuts = sum(len(predicates) for predicates in provenance.values()) - 1
             cut_ranks = tuple(1 << i for i in range((n - 1).bit_length())) if kind == "trips" else ()
             equal("Scale column and pre-dedup cut counts", (len(columns), cuts),
-                  (2 if kind == "fact" else 3, 2 * len(cut_ranks)))
+                  (3 if kind == "fact" else 4, 2 * len(cut_ranks)))
             equal("Scale final size", len(dictionary.skills), 1 + len(cut_ranks))
             rows = tuple(_scope_rows(observed, schema, columns, DEFAULT_PARAMS))
             if kind == "fact":
                 equal("Scale distinct transfer keys", len(effort.transfer_keys[full]), n)
-                equal("Scale constant fact columns", rows, ((0, F(3)),) * n)
+                equal("Scale constant fact columns", rows, ((0, F(3), 0),) * n)
                 budgets, expected = Budgets(3, 1), (1, 0, 0, 3, 1, 5)
             else:
-                equal("Scale trip and price columns", rows, tuple((j, 0, F(1 + j)) for j in range(1, n + 1)))
+                equal("Scale trip and price columns", rows, tuple((j, 0, F(1 + j), 1) for j in range(1, n + 1)))
                 equal("Scale dyadic extension ranks", tuple(len(s.contexts) for s in dictionary.skills[:-1]),
                       cut_ranks)
                 equal("Scale dyadic extension entries", entry_indices(dictionary, schema),
@@ -528,10 +539,14 @@ def verify_scale():
                     equal("Scale coalesced cut provenance",
                           tuple((p.column.kind, p.cut) for p in provenance[skill]),
                           (("trips", F(rank)), ("work", F(1 + rank))))
-                budgets, expected = Budgets(9, 1), (1, 0, 0, 9, 1, 11)
+                budgets, expected = Budgets(9, 1), (2, 1, 1, 5, 1, 9)
             result = None
             if kind == "fact" or n == 8:
-                result, _ = winner(effort, budgets, (full,), (), expected)
+                vertices, edges = (full,), ()
+                if kind == "trips":
+                    first = dictionary.skills[0]
+                    vertices, edges = (first, full), {(first, full)}
+                result, _ = winner(effort, budgets, vertices, edges, expected)
                 equal("Scale independent oracle", exhaustive(effort, budgets)[2], result.key)
                 if kind == "trips":
                     equal("Scale N=8 only full covers the last entry",

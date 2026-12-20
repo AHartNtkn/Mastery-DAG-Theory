@@ -39,3 +39,9 @@ from .combine import (
     BridgeData, CombinedSpecification, PriceMismatch, SeparabilityReport, TheoryComponent,
     check_separability, combine_specifications, glue_disjoint_results, is_pareto_efficient_design,
 )
+from .unified import (
+    ScopedPreparationModel, ScopedPreparationRecord, UnifiedDeadlock, UnifiedEffort,
+    UnifiedInfeasibilityCertificate, UnifiedOptimalResult, UnifiedValidationReport,
+    construct_optimal_unified_dag, is_unified_pareto_efficient, unified_learning_space,
+    unified_subset_dp, validate_unified_dag, verify_unified_infeasibility_certificate,
+)

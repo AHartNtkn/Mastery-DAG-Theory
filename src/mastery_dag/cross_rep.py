@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from math import inf
 from types import MappingProxyType
-from typing import Callable, Generic, Iterable, Iterator, Mapping, NamedTuple, TypeVar
+from typing import Callable, Generic, Iterable, Iterator, Mapping, NamedTuple, Protocol, TypeVar
 
 from .candidates import Candidate
 from .dag import (
@@ -16,7 +16,7 @@ from .dag import (
 )
 from .effort import Accounting, Cost, DEFAULT_PARAMS, EffortParams, Solution, solve
 from .optimize import (
-    CanonicalKey, Mask, ObjectiveWeights, OrderKey, _Conflict, _Projection,
+    CanonicalKey, Mask, ObjectiveWeights, OrderKey, _Conflict, _Projection, _SearchCosts,
     _StepClosed, _TaskClosed, _closure, _components, _forced_masks, _indices, _link,
     _mask, _merge_orders, _reconstruct, _subsets, _task_order, _task_supports,
     _tree_orientations, _weighted_mean, _within, description_bits,
@@ -27,6 +27,7 @@ from .trace import Observations, Trace
 Source = TypeVar("Source")
 Visible = TypeVar("Visible")
 Answer = TypeVar("Answer")
+Label = TypeVar("Label", covariant=True)
 
 
 @dataclass(frozen=True)
@@ -280,24 +281,28 @@ def prepared_learning_space(
     return LearningSpace(states.subset, states.states, states._fringes, effort.observed)
 
 
-def _help_chain(effort: PreparedEffort, block: Mask) -> tuple[int, ...] | None:
-    """Return the help-height order for an acyclic induced block."""
-    heights: dict[int, int] = {}
+class _HelpCosts(_SearchCosts, Protocol[Label]):
+    @property
+    def candidates(self) -> tuple[Label, ...]: ...
+
+
+def _help_chain(effort: _HelpCosts[object], block: Mask) -> tuple[int, ...] | None:
+    """Topologically order an induced help block, breaking ties by identity."""
+    chain = []
     remaining = block
     while remaining:
-        layer = tuple(s for s in _indices(remaining) if not effort.helpers[s] & remaining)
-        if not layer:
+        skill = next((s for s in _indices(remaining) if not effort.helpers[s] & remaining), None)
+        if skill is None:
             return None
-        for s in layer:
-            heights[s] = 1 + max((heights[x] for x in _indices(effort.helpers[s] & block)), default=-1)
-            remaining ^= 1 << s
-    return tuple(sorted(heights, key=lambda s: (heights[s], s)))
+        chain.append(skill)
+        remaining ^= 1 << skill
+    return tuple(chain)
 
 
 class _AcyclicReachableMasks(Set[Mask]):
     """Test reachability by Theorem 2, enumerating masks only on demand."""
 
-    def __init__(self, effort: PreparedEffort, block: Mask, budget: Fraction) -> None:
+    def __init__(self, effort: _HelpCosts[object], block: Mask, budget: Fraction) -> None:
         self.effort, self.block, self.budget = effort, block, budget
 
     def __contains__(self, mask: object) -> bool:
@@ -322,11 +327,11 @@ class _AcyclicReachableMasks(Set[Mask]):
 
 class SubsetDPResult(NamedTuple):
     cost: Cost
-    witnessing_chain: tuple[Candidate, ...] | None
+    witnessing_chain: tuple[object, ...] | None
     reachable_masks: Set[Mask]
 
 
-def _subset_dp(effort: PreparedEffort, block: Mask, budget: Fraction) -> SubsetDPResult:
+def _subset_dp(effort: _HelpCosts[Label], block: Mask, budget: Fraction) -> SubsetDPResult[Label]:
     if (chain := _help_chain(effort, block)) is not None:
         prices = tuple(effort.learning(s, block) for s in chain)
         reachable = _AcyclicReachableMasks(effort, block, budget)
@@ -360,21 +365,28 @@ def _subset_dp(effort: PreparedEffort, block: Mask, budget: Fraction) -> SubsetD
 
 def subset_dp(
     effort: PreparedEffort, block: Iterable[Candidate], learn_budget: Rational,
-) -> SubsetDPResult:
+) -> SubsetDPResult[Candidate]:
     """Find the minimum feasible chain and reachable masks in M1 enumeration order."""
     return _subset_dp(effort, effort.mask(block), _positive(learn_budget, "Learn budget"))
 
 
 def _reconstruct_block(
-    effort: PreparedEffort, block: Mask, budget: Fraction, minimum: Fraction, priced: bool,
+    effort: _HelpCosts[object], block: Mask, budget: Fraction, minimum: Fraction, priced: bool,
 ) -> OrderKey:
     if _help_chain(effort, block) is not None:
         return _reconstruct(block, effort, budget, priced)
 
     vertices = tuple(_indices(block))
+    forced = {
+        s: _mask(x for x in _indices(block & effort.helpers[s])
+                 if effort.learning(s, block ^ (1 << x)) > budget)
+        for s in vertices
+    }
     best = None
     for edges in _tree_orientations(vertices):
         predecessors = _closure(vertices, edges)
+        if any(forced[s] & ~predecessors[s] for s in vertices):
+            continue
         prices = tuple(effort.learning(s, predecessors[s]) for s in vertices)
         total = sum(prices, Fraction())
         if max(prices) <= budget and (not priced or total == minimum):
@@ -387,7 +399,7 @@ def _reconstruct_block(
 
 
 def _partition_component(
-    effort: PreparedEffort, component: Mask, vertices: Mask, links: list[Mask],
+    effort: _HelpCosts[object], component: Mask, vertices: Mask, links: list[Mask],
     budget: Fraction, weights: ObjectiveWeights, chain_cost: Callable[[Mask], Cost],
 ) -> OrderKey:
     forced = [0] * len(links)
@@ -445,7 +457,7 @@ def _objective(weights: ObjectiveWeights, n: int, e: int, L: Fraction, D: Fracti
 
 
 def _fixed_key(
-    effort: PreparedEffort, vertices: Mask, budget: Fraction, weights: ObjectiveWeights,
+    effort: _HelpCosts[object], vertices: Mask, budget: Fraction, weights: ObjectiveWeights,
     D: Fraction, chain_cost: Callable[[Mask], Cost],
 ) -> CanonicalKey:
     links = [0] * len(effort.candidates)

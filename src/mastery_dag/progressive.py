@@ -380,6 +380,17 @@ def _selected(dictionary: ScopeDictionary, mask: Mask) -> ScopedState:
     return frozenset(dictionary.skills[i] for i in _indices(mask))
 
 
+def _learning_background(dictionary: ScopeDictionary, skill: ScopedSkill) -> ScopedState:
+    replays = dictionary.observed.replays[skill.schema]
+    descendants = {
+        frame.candidate for z in skill.contexts for trace in replays[z]
+        for frame in trace.attempts[0].walk() if frame is not trace.attempts[0]
+    }
+    return frozenset(x for x in dictionary.by_schema[skill.schema] if x.contexts < skill.contexts) | {
+        x for h in descendants for x in dictionary.by_schema[h]
+    }
+
+
 class _ScopedCosts:
     def __init__(self, effort: ScopedEffort) -> None:
         self.effort = effort
@@ -393,14 +404,7 @@ class _ScopedCosts:
 
     def _helpers(self, skill: ScopedSkill) -> Mask:
         dictionary = self.effort.dictionary
-        replays = dictionary.observed.replays[skill.schema]
-        descendants = {
-            frame.candidate for z in skill.contexts for trace in replays[z]
-            for frame in trace.attempts[0].walk() if frame is not trace.attempts[0]
-        }
-        helpers = tuple(
-            x for x in dictionary.by_schema[skill.schema] if x.contexts < skill.contexts
-        ) + tuple(x for h in descendants for x in dictionary.by_schema[h])
+        helpers = _learning_background(dictionary, skill)
         assert all(x.rho < skill.rho for x in helpers)
         return _mask(dictionary.index[x] for x in helpers)
 

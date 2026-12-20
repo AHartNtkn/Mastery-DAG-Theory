@@ -17,7 +17,7 @@ from .cross_rep import (
 )
 from .dag import Budgets, MasteryDAG, Rational
 from .effort import Cost, DEFAULT_PARAMS, EffortParams
-from .optimize import CanonicalKey, ObjectiveWeights, _indices, _subsets
+from .optimize import CanonicalKey, ObjectiveWeights, _SearchCosts, _indices, _subsets
 from .spec import (
     Apply, Contract, Finish, Operation, Presentation, Primitive, Production, Request,
     Sort, Specification, SpecificationError, Theory,
@@ -488,11 +488,23 @@ def is_pareto_efficient_design(
     assert L is not None
     n, e = len(dag.vertices), len(dag.covers)
     D = sum((alphas[q] * report.task_solutions[q].mean for q in effort.requests), Fraction())
-    bounds = tuple(budgets.bounds_for(effort.observed)[q] for q in effort.requests)
+    return _is_pareto_efficient(
+        effort, budgets.bounds_for(effort.observed), alphas, (n, e, L, D),
+        lambda block: _subset_dp(effort, block, budgets.learn_budget).cost,
+    )
+
+
+def _is_pareto_efficient(
+    effort: _SearchCosts, target_bounds: Mapping[Request, Fraction],
+    alphas: Mapping[Request, Fraction], coordinates: tuple[int, int, Fraction, Fraction],
+    chain_cost: Callable[[int], Cost],
+) -> bool:
+    n, e, L, D = coordinates
+    bounds = tuple(target_bounds[q] for q in effort.requests)
 
     @cache
     def block_cost(block: int) -> Cost:
-        return _subset_dp(effort, block, budgets.learn_budget).cost
+        return chain_cost(block)
 
     @cache
     def cheapest(mask: int, edge_limit: int) -> Cost:

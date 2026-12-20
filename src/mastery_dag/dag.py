@@ -367,20 +367,32 @@ def classify_roles(
     observed: Observations, dag: MasteryDAG, budgets: Budgets, params: EffortParams = DEFAULT_PARAMS,
 ) -> Mapping[Candidate, SkillRole]:
     """Classify single omissions and price each non-blocking augmentation."""
+    return _classify_roles(
+        observed.candidates, dag, budgets.learn_budget, budgets.bounds_for(observed),
+        lambda skill, prep: learn(observed, skill, prep, params),
+        lambda request, mastered: solve(observed, request, mastered, params),
+    )
+
+
+def _classify_roles(
+    ground: tuple[Skill, ...], dag: _PrerequisiteOrder[Skill], learn_budget: Fraction,
+    bounds: Mapping[Request, Fraction],
+    learning: Callable[[Skill, State[Skill]], Fraction],
+    solving: Callable[[Request, State[Skill]], Solution],
+) -> Mapping[Skill, SkillRole]:
     dag._require_order()
-    _require_subset(dag.vertices, frozenset(observed.candidates), "Graph")
-    bounds = budgets.bounds_for(observed)
-    original = {request: solve(observed, request, dag.vertices, params) for request in bounds}
+    _require_subset(dag.vertices, frozenset(ground), "Graph")
+    original = {request: solving(request, dag.vertices) for request in bounds}
     roles = {}
-    for skill in observed.candidates:
+    for skill in ground:
         if skill not in dag.vertices:
             continue
         remaining = dag.vertices - {skill}
-        solutions = {request: solve(observed, request, remaining, params) for request in bounds}
+        solutions = {request: solving(request, remaining) for request in bounds}
         necessary = any(solution.worst > bounds[request] for request, solution in solutions.items())
         dependents = {target for source, target in dag.transitive_closure if source == skill}
         learning_necessary = any(
-            learn(observed, target, dag.predecessors(target) & remaining, params) > budgets.learn_budget
+            learning(target, dag.predecessors(target) & remaining) > learn_budget
             for target in dependents
         )
         augmentation = not necessary and not dependents

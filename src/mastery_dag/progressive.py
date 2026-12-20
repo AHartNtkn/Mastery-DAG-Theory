@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from fractions import Fraction
 from math import inf
 from types import MappingProxyType
-from typing import Iterable, Mapping, TypeAlias
+from typing import Iterable, Iterator, Literal as Kind, Mapping, TypeAlias
 
-from .candidates import Candidate, _nodes
+from .candidates import Candidate, CandidateSpace, _nodes
 from .dag import (
     Budgets, Edge, Rational, State, ValidationReport, _LearningStates, _PrerequisiteOrder,
     _explore_learning_space, _require_subset, _validate_order,
@@ -21,8 +21,11 @@ from .optimize import (
     CanonicalKey, InfeasibilityCertificate, Mask, ObjectiveWeights, OptimalResult,
     _indices, _mask, _search, _verify_certificate, description_bits,
 )
-from .spec import Address, Primitive, Request, Tool, Value
-from .trace import Context, Frame, Observations, Site, Trace
+from .spec import (
+    Address, Apply, Call, Expr, For, Literal, Primitive, Request, SpecificationError, Statement,
+    Tool, Value, While,
+)
+from .trace import Context, Frame, Observations, Site, Trace, replay
 
 Scope: TypeAlias = frozenset[Context]
 
@@ -60,7 +63,6 @@ class ScopeDictionary:
         self, observed: Observations,
         levels: Mapping[Candidate, Iterable[Scope | ScopedSkill]] | None = None,
     ) -> None:
-        object.__setattr__(self, "observed", observed)
         if levels is not None and levels.keys() != set(observed.candidates):
             raise ValueError("Scope dictionary must index exactly the observed schemas")
         by_schema = {}
@@ -81,6 +83,12 @@ class ScopeDictionary:
                     scopes, key=lambda c: (len(c), tuple(sorted(indices[z] for z in c))),
                 )
             )
+        self._initialize(observed, by_schema)
+
+    def _initialize(
+        self, observed: Observations, by_schema: dict[Candidate, tuple[ScopedSkill, ...]],
+    ) -> None:
+        object.__setattr__(self, "observed", observed)
         object.__setattr__(self, "by_schema", MappingProxyType(by_schema))
         object.__setattr__(self, "full", MappingProxyType({
             schema: scopes[-1] for schema, scopes in by_schema.items()
@@ -88,6 +96,215 @@ class ScopeDictionary:
         skills = tuple(skill for scopes in by_schema.values() for skill in scopes)
         object.__setattr__(self, "skills", skills)
         object.__setattr__(self, "index", MappingProxyType({skill: i for i, skill in enumerate(skills)}))
+
+
+_Statistic: TypeAlias = Kind["trips", "test", "returns", "nonzero", "peak", "work"]
+_CountKey: TypeAlias = tuple[_Statistic, Site | None, bool | int | None]
+
+
+@dataclass(frozen=True)
+class ScopeColumn:
+    """One scalar observable in the automatic dictionary rule."""
+
+    kind: _Statistic
+    site: Site | None = None
+    operation: str = ""
+    outcome: bool | None = None
+    field_index: int | None = None  # Zero-based position in the declared return product.
+
+    @property
+    def _count_key(self) -> _CountKey:
+        return self.kind, self.site, self.outcome if self.kind == "test" else self.field_index
+
+    @property
+    def description(self) -> str:
+        if self.kind == "peak":
+            return "fresh peak internal load"
+        if self.kind == "work":
+            return "fan-free fresh work"
+        site = "/".join(map(str, self.site or ()))
+        if self.kind == "trips":
+            return f"{self.operation} at {site} entered iterations"
+        if self.kind == "test":
+            return f"{self.operation} at {site} {str(self.outcome).lower()} outcomes"
+        if self.kind == "returns":
+            return f"{self.operation} at {site} successful returns"
+        assert self.field_index is not None
+        return f"{self.operation} at {site} returns with nonzero integer field {self.field_index + 1}"
+
+
+def _ast_sites(tree: object, site: Site) -> Iterator[tuple[Site, object]]:
+    """Walk in AST preorder using the executor's site path components."""
+    if isinstance(tree, (Expr, Statement, Address)):
+        yield site, tree
+        if not isinstance(tree, Literal):
+            for member in fields(tree):
+                yield from _ast_sites(getattr(tree, member.name), (*site, member.name))
+    elif isinstance(tree, tuple):
+        for index, node in enumerate(tree):
+            yield from _ast_sites(node, (*site, index))
+
+
+def scope_columns(schema: Candidate) -> tuple[ScopeColumn, ...]:
+    """Return the canonical column order, including sites absent from every replay."""
+    loops, tests, calls = [], [], []
+    for site, node in _ast_sites(schema.production.body, ("body",)):
+        if isinstance(node, (For, While)):
+            loops.append(ScopeColumn("trips", site, type(node).__name__))
+        elif isinstance(node, Apply) and node.primitive.kind == "T":
+            tests.extend(ScopeColumn("test", site, node.primitive.contract.name, outcome)
+                         for outcome in (False, True))
+        elif isinstance(node, Call):
+            name = node.operation.name
+            calls.append(ScopeColumn("returns", site, name))
+            calls.extend(ScopeColumn("nonzero", site, name, field_index=i)
+                         for i, _ in enumerate(node.operation.output.fields or ()))
+    return (*loops, *tests, *calls, ScopeColumn("peak"), ScopeColumn("work"))
+
+
+def _root_counts(trace: Trace) -> Counter[_CountKey]:
+    root, = trace.attempts
+    counts: Counter[_CountKey] = Counter()
+    for iteration in root.loop_iterations:
+        counts["trips", iteration.site, None] += 1
+    for event in root.events:
+        if event.kind == "T" and type(event.result) is bool:
+            counts["test", event.site, event.result] += 1
+        elif event.kind == "request" and event.child is not None and event.child.succeeded:
+            answer = event.child.answer
+            assert answer is not None
+            counts["returns", event.site, None] += 1
+            for i, _ in enumerate(answer.format.fields or ()):
+                value = answer.syntax[i]
+                if type(value) is int and value != 0:
+                    counts["nonzero", event.site, i] += 1
+    return counts
+
+
+def _scope_rows(
+    observed: Observations, schema: Candidate, columns: tuple[ScopeColumn, ...], params: EffortParams,
+) -> Iterator[tuple[int | Fraction, ...]]:
+    count_keys = tuple(column._count_key for column in columns[:-2])
+    for traces in observed.replays[schema].values():
+        maxima: Counter[_CountKey] = Counter()
+        peak, work = 0, None
+        for trace in traces:
+            if not trace.attempts[0].succeeded:
+                continue
+            for key, count in _root_counts(trace).items():
+                maxima[key] = max(maxima[key], count)
+            accounting = Accounting.from_trace(trace, params)
+            peak = max(peak, accounting.peak())
+            price = accounting.work()
+            work = price if work is None else min(work, price)
+        if work is None:
+            raise SpecificationError(f"Missing successful isolated replay for {schema.name}")
+        yield (*(maxima[key] for key in count_keys), peak, work)
+
+
+@dataclass(frozen=True)
+class ScopePredicate:
+    """A stored threshold, or successful applicability for a full level."""
+
+    schema: Candidate
+    column: ScopeColumn | None
+    cut: Fraction | None
+    _space: CandidateSpace = field(repr=False, hash=False)
+    _params: EffortParams = field(repr=False)
+
+    @property
+    def description(self) -> str:
+        if self.column is None:
+            return "at least one successful isolated replay (full applicability)"
+        quantifier = "at least one" if self.column.kind == "work" else "every"
+        return f"{quantifier} successful isolated replay: {self.column.description} <= {self.cut}"
+
+    def matches(self, context: Context) -> bool:
+        """Exhaust bounded isolated replays in the frozen observed space."""
+        successes = (
+            trace for trace in replay(self._space, self.schema, context) if trace.attempts[0].succeeded
+        )
+        column = self.column
+        if column is None:
+            # A later branch can still raise a specification error.
+            return sum(1 for _ in successes) > 0
+        assert self.cut is not None
+        if column.kind in {"peak", "work"}:
+            accounts = (Accounting.from_trace(trace, self._params) for trace in successes)
+            values = (a.work() if column.kind == "work" else a.peak() for a in accounts)
+        else:
+            key = column._count_key
+            values = (_root_counts(trace)[key] for trace in successes)
+        aggregate = min if column.kind == "work" else max
+        value = aggregate(values, default=None)
+        return value is not None and value <= self.cut
+
+
+@dataclass(slots=True)
+class _ScopeTrie:
+    children: dict[int, _ScopeTrie] = field(default_factory=dict)
+    extension: bytes | None = None
+    predicates: list[ScopePredicate] = field(default_factory=list)
+
+    def insert(self, extension: bytes, predicate: ScopePredicate) -> None:
+        node = self
+        for bit in extension:
+            if bit not in node.children:
+                node.children[bit] = _ScopeTrie()
+            node = node.children[bit]
+        node.extension = extension
+        node.predicates.append(predicate)
+
+    def ordered(self, size: int) -> Iterator[_ScopeTrie]:
+        buckets: list[list[_ScopeTrie]] = [[] for _ in range(size + 1)]
+        pending = [self]
+        while pending:
+            node = pending.pop()
+            if node.extension is not None:
+                buckets[node.extension.count(1)].append(node)
+            else:
+                # For equal sizes, a set bit at the first difference means an earlier entry.
+                pending.extend(node.children[bit] for bit in (0, 1) if bit in node.children)
+        for bucket in buckets:
+            yield from bucket
+
+
+def synthesize_scopes(
+    observed: Observations, params: EffortParams = DEFAULT_PARAMS,
+) -> tuple[ScopeDictionary, Mapping[ScopedSkill, tuple[ScopePredicate, ...]]]:
+    """Synthesize M5-indexed levels and their predicates in generating order.
+
+    The first predicate names the level and serves as its prediction rule.
+    The remaining predicates record every other cut with the same observed extension.
+    """
+    by_schema = {}
+    provenance = {}
+    for schema in observed.candidates:
+        contexts = observed.contexts(schema)
+        columns = scope_columns(schema)
+        trie = _ScopeTrie()
+        trie.insert(bytes([1]) * len(contexts), ScopePredicate(schema, None, None, observed.space, params))
+        data = zip(*_scope_rows(observed, schema, columns, params))
+        for column, values in zip(columns, data):
+            distinct = sorted(set(values))
+            rank = 1
+            while rank < len(distinct):
+                cut = distinct[rank - 1]
+                extension = bytes(value <= cut for value in values)
+                trie.insert(extension, ScopePredicate(schema, column, Fraction(cut), observed.space, params))
+                rank *= 2
+        skills = []
+        for leaf in trie.ordered(len(contexts)):
+            assert leaf.extension is not None
+            scope = frozenset(z for z, bit in zip(contexts, leaf.extension) if bit)
+            predicates = tuple(leaf.predicates)
+            skill = ScopedSkill(schema, scope, f"{schema.name}: {predicates[0].description}")
+            provenance[skill] = predicates
+            skills.append(skill)
+        by_schema[schema] = tuple(skills)
+    dictionary = object.__new__(ScopeDictionary)
+    dictionary._initialize(observed, by_schema)
+    return dictionary, MappingProxyType(provenance)
 
 
 @dataclass(frozen=True)

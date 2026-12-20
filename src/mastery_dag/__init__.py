@@ -25,9 +25,9 @@ from .optimize import (
     description_bits, solve_fixed_repertoire, verify_infeasibility_certificate,
 )
 from .progressive import (
-    ActionKey, HoldingKey, Scope, ScopeDictionary, ScopedDAG, ScopedEffort, ScopedLearningSpace,
+    ActionKey, HoldingKey, Scope, ScopeColumn, ScopeDictionary, ScopePredicate, ScopedDAG, ScopedEffort, ScopedLearningSpace,
     ScopedOptimalResult, ScopedSkill, ScopedValidationReport, construct_optimal_scoped_dag, root_transfer_keys,
-    scoped_learning_space, validate_scoped_dag, verify_scoped_infeasibility_certificate,
+    scope_columns, scoped_learning_space, synthesize_scopes, validate_scoped_dag, verify_scoped_infeasibility_certificate,
 )
 from .cross_rep import (
     Alignment, FibreConflict, FibreSoundness, PreparationModel, PreparationRecord, PreparedDeadlock,

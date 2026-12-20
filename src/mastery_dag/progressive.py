@@ -8,7 +8,7 @@ from fractions import Fraction
 from functools import cached_property
 from math import inf
 from types import MappingProxyType
-from typing import Iterable, Iterator, Literal as Kind, Mapping, TypeAlias
+from typing import Callable, Iterable, Iterator, Literal as Kind, Mapping, TypeAlias
 
 from .candidates import Candidate, CandidateSpace, _nodes
 from .dag import (
@@ -17,7 +17,7 @@ from .dag import (
 )
 from .effort import (
     Accounting, Cost, DEFAULT_PARAMS, EffortParams, InputSolution, Minimum, Price, Solution,
-    learning_charge, reference_load,
+    automatic_entry_loads, learning_charge,
 )
 from .optimize import (
     CanonicalKey, InfeasibilityCertificate, Mask, ObjectiveWeights, OptimalResult,
@@ -60,16 +60,20 @@ class ScopeDictionary:
     full: Mapping[Candidate, ScopedSkill] = field(repr=False)
     skills: tuple[ScopedSkill, ...]
     index: Mapping[ScopedSkill, int] = field(repr=False)
+    dormant: Mapping[Candidate, tuple[ScopePredicate, ...]] = field(repr=False)
+    generators: Mapping[ScopedSkill, tuple[ScopePredicate, ...]] = field(repr=False)
 
     def __init__(
         self, observed: Observations,
         levels: Mapping[Candidate, Iterable[Scope | ScopedSkill]] | None = None,
+        *, ambient: ScopeDictionary | None = None,
     ) -> None:
         if levels is not None and levels.keys() != set(observed.candidates):
             raise ValueError("Scope dictionary must index exactly the observed schemas")
         by_schema = {}
         for schema in observed.candidates:
-            indices = {z: i for i, z in enumerate(observed.contexts(schema))}
+            contexts = observed.contexts(schema)
+            indices = {z: i for i, z in enumerate(contexts)}
             whole = frozenset(indices)
             entries = (whole,) if levels is None else levels[schema]
             scopes = {}
@@ -77,7 +81,8 @@ class ScopeDictionary:
                 skill = entry if isinstance(entry, ScopedSkill) else ScopedSkill(schema, entry)
                 if skill.schema != schema or not skill.contexts <= whole:
                     raise ValueError(f"Invalid scope extension for {schema.name}")
-                scopes.setdefault(skill.contexts, ScopedSkill(schema, skill.contexts, skill.name))
+                scope = frozenset(contexts[indices[z]] for z in skill.contexts)
+                scopes.setdefault(scope, ScopedSkill(schema, scope, skill.name))
             if whole not in scopes:
                 raise ValueError(f"Scope dictionary requires the full level of {schema.name}")
             by_schema[schema] = tuple(
@@ -85,19 +90,51 @@ class ScopeDictionary:
                     scopes, key=lambda c: (len(c), tuple(sorted(indices[z] for z in c))),
                 )
             )
-        self._initialize(observed, by_schema)
+        self._initialize(observed, by_schema, ambient=ambient)
 
     def _initialize(
         self, observed: Observations, by_schema: dict[Candidate, tuple[ScopedSkill, ...]],
+        *, ambient: ScopeDictionary | None = None,
+        dormant: Mapping[Candidate, tuple[ScopePredicate, ...]] | None = None,
+        generators: Mapping[ScopedSkill, tuple[ScopePredicate, ...]] | None = None,
     ) -> None:
+        if ambient is not None:
+            if set(by_schema) != set(ambient.by_schema):
+                raise ValueError("Ambient dictionary must have the same schemas")
+            ordered = {}
+            for schema, population_levels in ambient.by_schema.items():
+                local = {skill.contexts: skill for skill in by_schema[schema]}
+                whole = by_schema[schema][-1].contexts
+                if not whole <= ambient.full[schema].contexts:
+                    raise ValueError("Local entries must belong to the ambient dictionary")
+                restriction = tuple(skill.contexts & whole for skill in population_levels)
+                if len(restriction) != len(local) or set(restriction) != local.keys():
+                    raise ValueError("Ambient scope restriction must be bijective")
+                ordered[schema] = tuple(local[scope] for scope in restriction)
+            by_schema = ordered
+        object.__setattr__(self, "dormant", MappingProxyType(dict(dormant or {})))
         object.__setattr__(self, "observed", observed)
         object.__setattr__(self, "by_schema", MappingProxyType(by_schema))
         object.__setattr__(self, "full", MappingProxyType({
             schema: scopes[-1] for schema, scopes in by_schema.items()
         }))
         skills = tuple(skill for scopes in by_schema.values() for skill in scopes)
+        object.__setattr__(self, "generators", MappingProxyType({s: generators[s] for s in skills}
+                                                               if generators is not None else {}))
         object.__setattr__(self, "skills", skills)
         object.__setattr__(self, "index", MappingProxyType({skill: i for i, skill in enumerate(skills)}))
+
+    @cached_property
+    def _scope_ids(self) -> Mapping[ScopedSkill, frozenset[int]]:
+        return {s: frozenset(map(id, s.contexts)) for s in self.skills}
+
+    @cached_property
+    def _entry_dependencies(self) -> Mapping[Candidate, Mapping[int, frozenset[Candidate]]]:
+        return {
+            h: {id(z): frozenset(frame.candidate for t in traces for a in t.attempts[0].attempts
+                                for frame in a.walk()) for z, traces in rows.items()}
+            for h, rows in self.observed.replays.items()
+        }
 
 
 _Statistic: TypeAlias = Kind["trips", "test", "returns", "nonzero", "peak", "work", "variety"]
@@ -221,9 +258,17 @@ class ScopePredicate:
     cut: Fraction | None
     _space: CandidateSpace = field(repr=False, hash=False)
     _params: EffortParams = field(repr=False)
+    declared_name: str | None = None
+    _declared: Callable[[Candidate, Context], bool] | None = field(default=None, repr=False)
+
+    @property
+    def identity(self) -> tuple[ScopeColumn | str | None, Fraction | None]:
+        return self.declared_name or self.column, self.cut
 
     @property
     def description(self) -> str:
+        if self.declared_name is not None:
+            return self.declared_name
         if self.column is None:
             return "at least one successful isolated replay (full applicability)"
         quantifier = "at least one" if self.column.kind == "work" else "every"
@@ -237,7 +282,7 @@ class ScopePredicate:
         column = self.column
         if column is None:
             # A later branch can still raise a specification error.
-            return sum(1 for _ in successes) > 0
+            return sum(1 for _ in successes) > 0 and (self._declared is None or self._declared(self.schema, context))
         assert self.cut is not None
         if column.kind in {"peak", "work"}:
             accounts = (Accounting.from_trace(trace, self._params) for trace in successes)
@@ -252,71 +297,80 @@ class ScopePredicate:
         return value is not None and value <= self.cut
 
 
-@dataclass(slots=True)
-class _ScopeTrie:
-    children: dict[int, _ScopeTrie] = field(default_factory=dict)
-    extension: bytes | None = None
-    predicates: list[ScopePredicate] = field(default_factory=list)
-
-    def insert(self, extension: bytes, predicate: ScopePredicate) -> None:
-        node = self
-        for bit in extension:
-            if bit not in node.children:
-                node.children[bit] = _ScopeTrie()
-            node = node.children[bit]
-        node.extension = extension
-        node.predicates.append(predicate)
-
-    def ordered(self, size: int) -> Iterator[_ScopeTrie]:
-        buckets: list[list[_ScopeTrie]] = [[] for _ in range(size + 1)]
-        pending = [self]
-        while pending:
-            node = pending.pop()
-            if node.extension is not None:
-                buckets[node.extension.count(1)].append(node)
-            else:
-                # For equal sizes, a set bit at the first difference means an earlier entry.
-                pending.extend(node.children[bit] for bit in (0, 1) if bit in node.children)
-        for bucket in buckets:
-            yield from bucket
+def _grid_cuts(maximum: Fraction) -> Iterator[Fraction]:
+    cut = 0
+    while cut < maximum:
+        yield Fraction(cut)
+        cut = 2 * cut if cut else 1
 
 
 def synthesize_scopes(
-    observed: Observations, params: EffortParams = DEFAULT_PARAMS,
+    observed: Observations, params: EffortParams = DEFAULT_PARAMS, *,
+    ambient: ScopeDictionary | None = None,
+    declared: Mapping[str, Callable[[Candidate, Context], bool]] | None = None,
 ) -> tuple[ScopeDictionary, Mapping[ScopedSkill, tuple[ScopePredicate, ...]]]:
-    """Synthesize M5-indexed levels and their predicates in generating order.
-
-    The first predicate names the level and serves as its prediction rule.
-    The remaining predicates record every other cut with the same observed extension.
-    """
-    by_schema = {}
-    provenance = {}
+    """Synthesize value-grid levels and retain every stored generating predicate."""
+    levels, provenance, dormant = {}, {}, {}
     for schema in observed.candidates:
         contexts = observed.contexts(schema)
         columns = scope_columns(schema)
-        trie = _ScopeTrie()
-        trie.insert(bytes([1]) * len(contexts), ScopePredicate(schema, None, None, observed.space, params))
-        data = zip(*_scope_rows(observed, schema, columns, params))
-        for column, values in zip(columns, data):
-            distinct = sorted(set(values))
-            rank = 1
-            while rank < len(distinct):
-                cut = distinct[rank - 1]
+        whole = bytes([1]) * len(contexts)
+        groups = {whole: [ScopePredicate(schema, None, None, observed.space, params)]}
+        for column, values in zip(columns, zip(*_scope_rows(observed, schema, columns, params))):
+            for cut in _grid_cuts(max(values)):
                 extension = bytes(value <= cut for value in values)
-                trie.insert(extension, ScopePredicate(schema, column, Fraction(cut), observed.space, params))
-                rank *= 2
+                groups.setdefault(extension, []).append(ScopePredicate(schema, column, cut, observed.space, params))
+        for name, predicate in (declared or {}).items():
+            if not name:
+                raise ValueError("Declared scope predicates need names")
+            values = tuple(predicate(schema, context) for context in contexts)
+            if any(type(value) is not bool for value in values):
+                raise ValueError("Declared scope predicates must be Boolean")
+            groups.setdefault(bytes(values), []).append(
+                ScopePredicate(schema, None, None, observed.space, params, name, predicate)
+            )
+        dormant[schema] = tuple(groups.pop(bytes(len(contexts)), ()))
         skills = []
-        for leaf in trie.ordered(len(contexts)):
-            assert leaf.extension is not None
-            scope = frozenset(z for z, bit in zip(contexts, leaf.extension) if bit)
-            predicates = tuple(leaf.predicates)
-            skill = ScopedSkill(schema, scope, f"{schema.name}: {predicates[0].description}")
-            provenance[skill] = predicates
+        for bits in sorted(groups, key=lambda bits: (bits.count(1), tuple(i for i, bit in enumerate(bits) if bit))):
+            generators = tuple(groups[bits])
+            extension = frozenset(z for z, bit in zip(contexts, bits) if bit)
+            skill = ScopedSkill(schema, extension, f"{schema.name}: {generators[0].description}")
+            provenance[skill] = generators
             skills.append(skill)
-        by_schema[schema] = tuple(skills)
+        levels[schema] = tuple(skills)
     dictionary = object.__new__(ScopeDictionary)
-    dictionary._initialize(observed, by_schema)
-    return dictionary, MappingProxyType(provenance)
+    dictionary._initialize(observed, levels, ambient=ambient, dormant=dormant, generators=provenance)
+    return dictionary, dictionary.generators
+
+
+def _request_rebinding(
+    source: Mapping[str, Request], target: Mapping[str, Request],
+) -> dict[Request, Request]:
+    if source.keys() != target.keys() or any(len(set(rows.values())) != len(rows) for rows in (source, target)):
+        raise ValueError("Rebinding requires matching, unique request tags")
+    return {source[tag]: target[tag] for tag in source}
+
+
+def rebind_budgets(budgets: Budgets, source: Mapping[str, Request], target: Mapping[str, Request]) -> Budgets:
+    requests = _request_rebinding(source, target)
+    bounds = budgets.target_bounds
+    if isinstance(bounds, Mapping):
+        if bounds.keys() != requests.keys():
+            raise ValueError("Target bounds must cover the source requests")
+        bounds = {requests[q]: bound for q, bound in bounds.items()}
+    return Budgets(budgets.learn_budget, bounds)
+
+
+def rebind_weights(
+    weights: ObjectiveWeights, source: Mapping[str, Request], target: Mapping[str, Request],
+) -> ObjectiveWeights:
+    requests = _request_rebinding(source, target)
+    alphas = weights.task_weights
+    if alphas is not None:
+        if alphas.keys() != requests.keys():
+            raise ValueError("Task weights must cover the source requests")
+        alphas = {requests[q]: alpha for q, alpha in alphas.items()}
+    return ObjectiveWeights(weights.w_V, weights.w_R, weights.w_L, weights.w_D, alphas)
 
 
 _FieldTag: TypeAlias = Kind["zero", "nonzero", "other"]
@@ -561,8 +615,10 @@ class ScopedEffort:
             }
             for h, contexts in dictionary.observed.replays.items()
         }
+        self.entry_keys = MappingProxyType({h: MappingProxyType(rows) for h, rows in by_entry.items()})
+        by_id = {h: {id(z): keys for z, keys in rows.items()} for h, rows in by_entry.items()}
         self.transfer_keys: Mapping[ScopedSkill, frozenset[TransferKey]] = MappingProxyType({
-            skill: frozenset().union(*(by_entry[skill.schema][z] for z in skill.contexts))
+            skill: frozenset().union(*(by_id[skill.schema][i] for i in dictionary._scope_ids[skill]))
             for skill in dictionary.skills
         })
         self._traces: dict[int, _TraceCost] = {}
@@ -620,8 +676,10 @@ class ScopedEffort:
 
     @cached_property
     def _references(self) -> Mapping[ScopedSkill, Fraction]:
+        entries = automatic_entry_loads(self.dictionary.observed, self.params)
+        by_id = {h: {id(z): price for z, price in rows.items()} for h, rows in entries.items()}
         return MappingProxyType({
-            skill: reference_load(self.dictionary.observed, skill.schema, self.params, contexts=skill.contexts)
+            skill: max(by_id[skill.schema][i] for i in self.dictionary._scope_ids[skill])
             for skill in self.dictionary.skills
         })
 
@@ -731,12 +789,10 @@ def _selected(dictionary: ScopeDictionary, mask: Mask) -> ScopedState:
 
 
 def _learning_background(dictionary: ScopeDictionary, skill: ScopedSkill) -> ScopedState:
-    replays = dictionary.observed.replays[skill.schema]
-    descendants = {
-        frame.candidate for z in skill.contexts for trace in replays[z]
-        for frame in trace.attempts[0].walk() if frame is not trace.attempts[0]
-    }
-    return frozenset(x for x in dictionary.by_schema[skill.schema] if x.contexts < skill.contexts) | {
+    scope = dictionary._scope_ids[skill]
+    dependencies = dictionary._entry_dependencies[skill.schema]
+    descendants = frozenset().union(*(dependencies[i] for i in scope))
+    return frozenset(x for x in dictionary.by_schema[skill.schema] if dictionary._scope_ids[x] < scope) | {
         x for h in descendants for x in dictionary.by_schema[h]
     }
 

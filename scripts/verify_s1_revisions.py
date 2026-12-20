@@ -227,8 +227,8 @@ def verify_grade4_scopes():
                     if any(p.column is not None and p.column.kind == "work" and p.cut == cut
                            for p in provenance[s]))
 
-    practice = work_cut(quotient, 79)
-    bringing = work_cut(bring_down, 113)
+    practice = work_cut(quotient, 64)
+    bringing = work_cut(bring_down, 128)
 
     def witness(vertices):
         before, covers = {}, set()
@@ -264,7 +264,7 @@ def verify_grade4_scopes():
           (report.budget_feasible, report.admissible, (zero, add) in {d.edge for d in report.unsupported_covers}),
           (True, False, True))
 
-    for stage, stage_price in ((work_cut(quotient, 35), 23), (practice, 47)):
+    for stage, stage_price in ((work_cut(quotient, 32), 20), (practice, 38)):
         dag = witness(full_only | {stage, bringing})
         budgets = Budgets(95, 10000)
         before = audit(effort, dag, budgets)

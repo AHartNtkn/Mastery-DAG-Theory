@@ -156,6 +156,8 @@ def fresh_cut(effort, full, limit):
                           if min(Accounting.from_trace(trace, effort.params).work(()) for trace in traces) <= limit)
     stage, = (s for s in effort.dictionary.by_schema[full.schema] if s.contexts == extension)
     assert stage != full
+    assert any(p.column is not None and p.column.kind == "work" and p.cut == limit
+               for p in effort.dictionary.generators[stage])
     return stage
 
 
@@ -213,12 +215,12 @@ def certify_lower_bounds(full, auto, bounds):
         assert {t.attempts[-1].candidate.name for t in runs[entry] if t.answer is not None} == {LONG, PARTIAL}
     quotient, bring, long, partial = (label(dictionary, name) for name in (QUOTIENT, BRING, LONG, PARTIAL))
     fulls = set(dictionary.full.values())
-    q35, q79, b113 = (fresh_cut(auto, skill, limit) for skill, limit in
-                      ((quotient, 35), (quotient, 79), (bring, 113)))
+    q32, q64, b128 = (fresh_cut(auto, skill, limit) for skill, limit in
+                      ((quotient, 32), (quotient, 64), (bring, 128)))
     rows = []
     for stage, target, size, cost, fresh, helped in (
-        (q35, quotient, 213, 23, 110, 95), (q79, quotient, 217, 47, 110, 95),
-        (b113, bring, 132, 46, 97, F(379, 4)),
+        (q32, quotient, 212, 20, 110, 95), (q64, quotient, 216, 38, 110, 95),
+        (b128, bring, 132, 46, 97, F(379, 4)),
     ):
         lower = {s for s in fulls if s.schema.rank < target.schema.rank}
         assert (len(stage.contexts), auto.learn(stage, lower), auto.learn(target, lower),
@@ -243,21 +245,24 @@ def certify_lower_bounds(full, auto, bounds):
                                 if z != context for t in replays))
     assert Counter(k.kind for k in keys) == {"T": 10, "I": 8, "P": 8}
     assert len(keys) == 26 and sum(k in other for k in keys) == 20
-    assert all(k in other for k in keys if k in auto._scoped.transfer_keys[q35])
-    assert sum(k in auto._scoped.transfer_keys[q35] for k in keys) == 20
+    assert all(k in other for k in keys if k in auto._scoped.transfer_keys[q32])
+    assert sum(k in auto._scoped.transfer_keys[q32] for k in keys) == 20
     assert Accounting.from_trace(critical).work(s.schema for s in fulls - {quotient}) == 110
     assert auto.learn(long, fulls - {long, bring}) >= 98
     assert 89 + len(keys) > 110
     sweeps = {}
     for name, effort, threshold, passes in (
         ("auto_379_4", auto, F(379, 4), False), ("auto_95", auto, 95, True),
-        ("full_219_2", full, F(219, 2), False), ("full_110", full, 110, True),
+        ("full_439_4", full, F(439, 4), False), ("full_110", full, 110, True),
     ):
         row = sweeps[name] = sweep_certificate(effort, threshold, bounds)
         assert bool(row["failed_bounds"]) != passes
+        if not passes:
+            assert all(effort.dictionary.index[label(effort.dictionary, algorithm)] not in row["reached"]
+                       for algorithm in (LONG, PARTIAL))
     print(f"Division cuts {rows}; critical quotient entry matches 20 of 26 events", flush=True)
     return {"stages": rows, "sweeps": sweeps, "fully_automatic_540_30": [89, 132],
-            "critical_entry": ["240", "30"], "direct_occurrences": 26, "maximum_matches": 20}, (q35, b113), q79
+            "critical_entry": ["240", "30"], "direct_occurrences": 26, "maximum_matches": 20}, (q32, b128), q64
 
 
 def reprice_columns(effort):
@@ -697,7 +702,7 @@ def run_batches(batches, parallel):
                 process.join()
 
 
-def main(results_path=RESULTS, *, parallel=False):
+def main(results_path=RESULTS, *, parallel=False, quick=False):
     start = perf_counter()
     syllabus = ROOT / "docs/research/responses/E3-grade4-math-academy-syllabus.md"
     grade4_full.validate_partition(syllabus.read_text())
@@ -723,16 +728,16 @@ def main(results_path=RESULTS, *, parallel=False):
     for row, support in zip(catalog, auto.order_support):
         row["order_support"] = list(_indices(support))
     support_bits = sum(m.bit_count() for m in auto.order_support)
-    assert (len(catalog), support_bits) == (315, 7073)
+    assert (len(catalog), support_bits) == (296, 6889)
     lattice = price_lattice(params)
     print(f"Automatic dictionary {len(catalog)} labels, {support_bits} "
           f"projected learning support bits, price unit={lattice}", flush=True)
-    certificate, stages, q79 = certify_lower_bounds(full, auto, bounds)
+    certificate, stages, q64 = certify_lower_bounds(full, auto, bounds)
     full_seed, sharp_seed = witness(full), witness(auto, stages)
     witnesses = {}
     for name, effort, t, seed, count in (
         ("full_only_110", full, 110, full_seed, 89), ("auto_95", auto, 95, sharp_seed, 91),
-        ("auto_95_alternate", auto, 95, witness(auto, (q79, stages[1])), 91),
+        ("auto_95_alternate", auto, 95, witness(auto, (q64, stages[1])), 91),
     ):
         report, row = graph_metrics(effort, seed, Budgets(t, bounds), units)
         assert (len(seed.vertices), max(report.step_costs.values())) == (count, t)
@@ -756,25 +761,35 @@ def main(results_path=RESULTS, *, parallel=False):
     order = sorted(range(len(dictionary.skills)), key=lambda i: (dictionary.skills[i].rho, i))
     culmination = _culmination_ids(dictionary)
     hinge_checks = {}
-    for t, expected_allowed in ((95, 305), (105, 305), (110, 307), (120, 307)):
+    for t, expected_allowed in ((95, 284), (105, 284), (110, 286), (120, 286)):
         allowed = _attainable(overload, F(t), order, culmination)
         hinges = sum(overload.reference_load(dictionary.skills[i]) < 20 < min(t, overload.learning(i, 0))
                      for i in _indices(allowed))
-        assert (allowed.bit_count(), hinges) == (expected_allowed, 118)
+        assert (allowed.bit_count(), hinges) == (expected_allowed, 105)
         hinge_checks[t] = {"allowed": allowed.bit_count(), "hinges": hinges}
         print(f"O t={t} attainable heads={allowed.bit_count()} hinge heads={hinges}", flush=True)
 
-    q35, b113 = stages
+    q32, b128 = stages
     a4, s2, s4 = (width_stage(auto, op, width) for op, width in
                   ((grade4_full.ADD, 4), (grade4_full.SUB, 2), (grade4_full.SUB, 4)))
-    fourth = witness(auto, (a4, s2, s4, q35))
-    fifth = witness(auto, (a4, s2, s4, q35, b113))
-    for name, seed, t, expected in (("fourth", fourth, 105, (93, 115, 464, 2739, 97)),
-                                    ("fifth", fifth, 95, (94, 116, 473, F(11415, 4), 95))):
+    fourth = witness(auto, (a4, s2, s4, q32))
+    fifth = witness(auto, (a4, s2, s4, q32, b128))
+    for name, seed, t, expected in (("fourth", fourth, 105, (93, 116, 463, 2691, 97)),
+                                    ("fifth", fifth, 95, (94, 117, 472, F(11223, 4), 95))):
         report, graph = graph_metrics(overload, seed, Budgets(t, bounds), units)
         assert (graph["n"], graph["e"], graph["r"], report.Phi, max(report.step_costs.values())) == expected
         assert score(overload, seed, report, ObjectiveWeights(*BALANCED))[0] == F(89714, 105)
         witnesses[f"O_{name}"] = graph
+
+    if quick:
+        for setting, (full_effort, auto_effort) in efforts.items():
+            for t, effort, seed in ((110, full_effort, full_seed), (95, auto_effort, sharp_seed)):
+                budgets, weights = Budgets(t, bounds), ObjectiveWeights(*BALANCED)
+                report = validate_unified_dag(effort, seed, budgets)
+                D, J = score(effort, seed, report, weights)
+                assert max(report.step_costs.values()) == t and D == F(89714, 105)
+                print(f"S1 {setting} t={t} n={len(seed.vertices)} Phi={report.Phi} D={D} J={J}", flush=True)
+        return
 
     def run(name, effort, t, coefficients, expected, seed, cap, audit_auto=None, hinges=None, *,
             audit_provenance=provenance):
@@ -858,7 +873,7 @@ def main(results_path=RESULTS, *, parallel=False):
             seed = None if not expected else (
                 sharp_seed if t < 110 else auto_full_seed if uses_auto else full_seed
             )
-            hinges = 118 if (setting == "O" and expected and uses_auto) else None
+            hinges = 105 if (setting == "O" and expected and uses_auto) else None
             tag = f"{setting} {name}"
             runs[name] = run(tag, effort, t, coefficients, expected, seed, SEARCH_LIMIT, current_auto, hinges)
             if expected and uses_auto:
@@ -869,7 +884,7 @@ def main(results_path=RESULTS, *, parallel=False):
 
     def seeded_overload():
         return {str(t): {name: run(f"O witness t={t} {name}", overload, t, BALANCED, True,
-                                  fifth if t == 95 else fourth, cap, overload, 118)
+                                  fifth if t == 95 else fourth, cap, overload, 105)
                          for name, cap in (("0.8", SEARCH_LIMIT), ("8.0", EXTENDED_LIMIT))}
                 for t in (95, 105, 110, 120)}
 
@@ -951,5 +966,6 @@ if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--results", type=Path, default=RESULTS)
     parser.add_argument("--parallel", action="store_true", help="Run independent experiment batches concurrently")
+    parser.add_argument("--quick", action="store_true", help="Verify structural checks and baseline witnesses")
     args = parser.parse_args()
-    main(args.results, parallel=args.parallel)
+    main(args.results, parallel=args.parallel, quick=args.quick)

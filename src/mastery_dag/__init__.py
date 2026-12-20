@@ -28,7 +28,7 @@ from .optimize import (
 from .progressive import (
     ActionKey, HoldingKey, Scope, ScopeColumn, ScopeDictionary, ScopePredicate, ScopedDAG, ScopedEffort, ScopedLearningSpace,
     ScopedOptimalResult, ScopedSkill, ScopedValidationReport, construct_optimal_scoped_dag, root_transfer_keys,
-    scope_columns, scoped_learning_space, synthesize_scopes, validate_scoped_dag, verify_scoped_infeasibility_certificate,
+    rebind_budgets, rebind_weights, scope_columns, scoped_learning_space, synthesize_scopes, validate_scoped_dag, verify_scoped_infeasibility_certificate,
 )
 from .cross_rep import (
     Alignment, FibreConflict, FibreSoundness, PreparationModel, PreparationRecord, PreparedDeadlock,
@@ -47,3 +47,10 @@ from .unified import (
     unified_subset_dp, validate_unified_dag, verify_unified_infeasibility_certificate,
 )
 from .solver_mip import UnifiedMIPResult, solve_unified_mip
+
+from .domain import (
+    CandidateAudit, CoverageEvidence, DomainCoverageCertificate, DomainCoverageResult, DomainRound,
+    InputRef, InputSource, RefinementWitness, ScopeComparison, StructuralDomain, TerminalLowerBound,
+    automatic_terminal_bound, check_witness_sufficiency, refine_domain,
+    verify_domain_certificate,
+)

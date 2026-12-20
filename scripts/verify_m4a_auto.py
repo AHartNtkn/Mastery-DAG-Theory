@@ -81,7 +81,7 @@ def verify_affine():
     short, full = dictionary.skills
     equal("Affine extensions", entry_indices(dictionary, schema), ((1, 2, 3, 4, 5), tuple(range(1, 7))))
     equal("Affine ordered provenance", tuple((p.column.kind, p.cut) for p in provenance[short]),
-          (("trips", F(1)), ("work", F(10))))
+          (("trips", F(1)), ("trips", F(2)), ("trips", F(4)), ("work", F(16))))
     equal("Affine fresh", per_entry(effort, schema), (10,) * 5 + (31,))
     equal("Affine expansion", tuple(effort.certification_costs(full, {short}).values()), (4,) * 5 + (F(43, 4),))
     long = tuple(unique_replays(observed, schema))[-1]
@@ -128,7 +128,8 @@ def verify_add():
     for skill, column, cut in ((first, columns[5], 1), (width, columns[0], 2), (zero, columns[4], 0)):
         prediction = provenance[skill][0]
         equal("Add display predicate", (prediction.column, prediction.cut), (column, F(cut)))
-    predicate, = provenance[zero]
+    equal("Add outgoing cuts coalesce", tuple(p.cut for p in provenance[zero]), (0, 1))
+    predicate = provenance[zero][0]
     equal("Add frozen zero carries on final carry and no carry",
           tuple(predicate.matches(new_context(add.operation, args)) for args in (("50", "50"), ("20", "30"))),
           (False, True))
@@ -157,10 +158,11 @@ def verify_word():
           ("aa", "bb"))
     equal("Decode ordered extensions", entry_indices(dictionary, dec), ((1,), (1, 2)))
     equal("Emit full only", emit, dictionary.full[em])
-    trips, false_tests, true_tests, work, variety = provenance[short]
+    trips, _, _, _, true_tests, _, _, _ = provenance[short]
     equal("Encode generating descriptions in order", tuple(
-        (p.column.kind, p.column.outcome, p.cut) for p in (trips, false_tests, true_tests, work, variety)
-    ), (("trips", None, F(2)), ("test", False, F(1)), ("test", True, F(1)), ("work", None, F(10)), ("variety", None, F(6))))
+        (p.column.kind, p.column.outcome, p.cut) for p in provenance[short]
+    ), (("trips", None, 2), ("trips", None, 4), ("test", False, 1), ("test", False, 2),
+        ("test", True, 1), ("test", True, 2), ("work", None, 16), ("variety", None, 8)))
     equal("Encode new-run operation", true_tests.column.operation, "new run")
     equal("Encode distinct predictions for coalesced extensions",
           tuple(tuple(p.matches(new_context(words.ENCODE, s)) for p in (trips, true_tests))
@@ -262,15 +264,15 @@ def ambient_key(key, dictionary, ambient):
             tuple((index[x], index[y]) for x, y in covers))
 
 
-def bounded_oracle(effort, budgets, weights, ambient):
-    """Scan all pairs of size <= 5, which suffices here because J >= n and J* <= 5."""
+def bounded_oracle(effort, budgets, weights, ambient, max_size=5):
+    """Scan all repertoires and strict orders up to the supplied size bound."""
     dictionary = effort.dictionary
     bounds = budgets.bounds_for(dictionary.observed)
     alpha = weights.weights_for(dictionary.observed)
     learn = cache(effort.learn)
     total, best = 0, None
     for subset in subsets(dictionary.skills):
-        if len(subset) > 5:
+        if len(subset) > max_size:
             continue
         vertices = tuple(s for s in dictionary.skills if s in subset)
         ids = tuple(ambient.index[s] for s in vertices)
@@ -418,8 +420,11 @@ def verify_variability():
     equal("Variability individual keys",
           (len(root_transfer_keys(empty)), len(root_transfer_keys(long))), (0, 2))
     equal("Variability guaranteed keys", tuple(effort.transfer_keys.values()), (frozenset(),) * 2)
-    predicate, variety = provenance[short]
-    equal("Variability variety cut", (variety.column.kind, variety.cut), ("variety", F(0)))
+    predicate, *_, variety = provenance[short]
+    equal("Variability trip and variety grids",
+          tuple((p.column.kind, p.cut) for p in provenance[short]),
+          (("trips", 0), ("trips", 1), ("trips", 2), ("variety", 0), ("variety", 1)))
+    equal("Variability variety cut", (variety.column.kind, variety.cut), ("variety", F(1)))
     equal("Variety takes the maximum before intersection",
           tuple(variety.matches(new_context(operation, x)) for x in (1, 2, 4)), (True, False, False))
     equal("Variability cut", (predicate.column.kind, predicate.cut), ("trips", F(0)))
@@ -441,7 +446,7 @@ def verify_variability():
     extended, _ = identity_observations(operation, (production,), (1, 2, 4))
     other, audit = discover(extended)
     work_level = other.dictionary.skills[1]
-    work_rule, = audit[work_level]
+    work_rule = next(p for p in audit[work_level] if p.column.kind == "work" and p.cut == 1)
     equal("Variability existential work cut", (work_rule.column.kind, work_rule.cut), ("work", F(1)))
     equal("Variability work separates mixed and long-only replay lists",
           tuple(work_rule.matches(new_context(operation, x)) for x in (2, 4)), (True, False))
@@ -520,9 +525,11 @@ def verify_scale():
             full = dictionary.full[schema]
             columns = scope_columns(schema)
             cuts = sum(len(predicates) for predicates in provenance.values()) - 1
-            cut_ranks = tuple(1 << i for i in range((n - 1).bit_length())) if kind == "trips" else ()
+            trips = tuple(1 << i for i in range((n - 1).bit_length())) if kind == "trips" else ()
+            work = tuple(1 << i for i in range(1, n.bit_length())) if kind == "trips" else ()
+            cut_ranks = tuple(sorted(set(trips) | {cut - 1 for cut in work}))
             equal("Scale column and pre-dedup cut counts", (len(columns), cuts),
-                  (3 if kind == "fact" else 4, 2 * len(cut_ranks)))
+                  (3 if kind == "fact" else 4, len(trips) + len(work)))
             equal("Scale final size", len(dictionary.skills), 1 + len(cut_ranks))
             rows = tuple(_scope_rows(observed, schema, columns, DEFAULT_PARAMS))
             if kind == "fact":
@@ -538,7 +545,8 @@ def verify_scale():
                 for skill, rank in zip(dictionary.skills, cut_ranks):
                     equal("Scale coalesced cut provenance",
                           tuple((p.column.kind, p.cut) for p in provenance[skill]),
-                          (("trips", F(rank)), ("work", F(1 + rank))))
+                          tuple((column, cut) for column, cut, all_cuts in
+                                (("trips", rank, trips), ("work", rank + 1, work)) if cut in all_cuts))
                 budgets, expected = Budgets(9, 1), (2, 1, 1, 5, 1, 9)
             result = None
             if kind == "fact" or n == 8:
@@ -547,7 +555,16 @@ def verify_scale():
                     first = dictionary.skills[0]
                     vertices, edges = (first, full), {(first, full)}
                 result, _ = winner(effort, budgets, vertices, edges, expected)
-                equal("Scale independent oracle", exhaustive(effort, budgets)[2], result.key)
+                if kind == "trips":
+                    # Full culmination gives r >= n-1, each head costs at least
+                    # its unit reference, and terminal work is at least one.
+                    # Thus n >= 3 gives J >= 9 and loses the vertex-count tie.
+                    assert all(effort.reference_load(s) == 1 for s in dictionary.skills)
+                    assert effort.solve(next(iter(observed.target_runs)), {full}).mean == 1
+                    equal("Scale bounded exhaustive oracle",
+                          bounded_oracle(effort, budgets, BALANCED, dictionary, max_size=2)[1], result.key)
+                else:
+                    equal("Scale independent oracle", exhaustive(effort, budgets)[2], result.key)
                 if kind == "trips":
                     equal("Scale N=8 only full covers the last entry",
                           tuple(s for s in dictionary.skills if observed.contexts(schema)[-1] in s.contexts), (full,))

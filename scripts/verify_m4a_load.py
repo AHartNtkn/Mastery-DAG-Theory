@@ -878,7 +878,7 @@ def check_grade4():
     base, _, overload = efforts
     oracle = ReplayOracle(base)
     scoped_effort = ScopedEffort(dictionary)
-    equal("Grade 4 automatic observation size", (len(observed.candidates), len(dictionary.skills)), (90, 315))
+    equal("Grade 4 automatic observation size", (len(observed.candidates), len(dictionary.skills)), (90, 296))
 
     columns = {}
     for op in (arithmetic.ADD, arithmetic.SUB, arithmetic.ROW):
@@ -909,12 +909,12 @@ def check_grade4():
                   base.learn(full, lower | {zero}), base.learn(full, lower))
 
     quotient, bring = (label(dictionary, name) for name in (QUOTIENT, BRING))
-    q35, q79, b113 = (fresh_cut(base, s, lim) for s, lim in ((quotient, 35), (quotient, 79), (bring, 113)))
+    q32, q64, b128 = (fresh_cut(base, s, lim) for s, lim in ((quotient, 32), (quotient, 64), (bring, 128)))
     local_rows = [
         columns[arithmetic.ADD, 2], columns[arithmetic.ADD, 4],
         columns[arithmetic.SUB, 2], columns[arithmetic.SUB, 4], columns[arithmetic.ROW, 2],
     ]
-    for stage, full in ((q35, quotient), (q79, quotient), (b113, bring)):
+    for stage, full in ((q32, quotient), (q64, quotient), (b128, bring)):
         lower = frozenset(s for s in dictionary.full.values() if s.schema.rank < full.schema.rank)
         local_rows.append((stage, full, lower, (oracle.raw(stage, lower), oracle.raw(full, lower),
                                                oracle.raw(full, lower | {stage}))))
@@ -924,8 +924,8 @@ def check_grade4():
         ((70, 107), (13, 34), (17, 48, F(93, 2)), (4, 238, F(425, 2)), (-F(31, 2), -F(5, 2), F(43, 2))),
         ((105, 107), (22, 34), (28, 48, F(75, 2)), (102, 238, F(119, 2)), (-F(35, 2), F(9, 2), F(153, 2))),
         ((128, 141), (11, 15), (13, 18, F(63, 4)), (2, 3, F(3, 4)), (-F(43, 4), F(1, 4), F(1, 4))),
-        ((213, 222), (12, 78), (23, 110, 95), (59, 544, 289), (-8, 4, 196)),
-        ((217, 222), (27, 78), (47, 110, 95), (340, 544, 289), (-32, -5, -85)),
+        ((212, 222), (9, 78), (20, 110, 95), (11, 544, 289), (-5, 4, 244)),
+        ((216, 222), (21, 78), (38, 110, 95), (289, 544, 289), (-23, -2, -34)),
         ((132, 136), (37, 88), (46, 97, F(379, 4)), (153, 153, F(459, 4)), (-F(175, 4), -F(27, 4), -F(459, 4))),
     )
     for (stage, full, lower, raw), expected in zip(local_rows, expected_rows):
@@ -945,13 +945,13 @@ def check_grade4():
         ), expected)
 
     a2, a4, s2, s4, row2, _, _, _ = (row[0] for row in local_rows)
-    extras = ((), (q35, b113), (a4, s4, q35), (a4, s2, s4, q35), (a4, s2, s4, q35, b113))
+    extras = ((), (q32, b128), (a4, s4, q32), (a4, s2, s4, q32), (a4, s2, s4, q32, b128))
     expected = (
         (89, 111, 376, 7, 11, 110, F(4249, 2), 275, 3115),
-        (91, 113, 412, 8, 11, 95, F(8705, 4), F(1111, 4), F(12135, 4)),
-        (92, 114, 431, 8, 12, 97, F(4333, 2), 266, 2786),
-        (93, 115, 464, 9, 13, 97, F(4361, 2), 267, 2739),
-        (94, 116, 473, 9, 13, 95, F(8897, 4), F(1095, 4), F(11415, 4)),
+        (91, 113, 412, 8, 11, 95, F(8693, 4), F(1111, 4), F(11943, 4)),
+        (92, 114, 431, 8, 12, 97, F(4327, 2), 266, 2738),
+        (93, 116, 463, 8, 13, 97, F(4355, 2), 267, 2691),
+        (94, 117, 472, 8, 13, 95, F(8885, 4), F(1095, 4), F(11223, 4)),
     )
     bounds = {q: F(TARGET_BOUNDS[q.name]) for q in base.requests}
     budgets = Budgets(120, bounds)
@@ -978,7 +978,7 @@ def check_grade4():
                   {s: charge(l, references[s], effort.params) for s, l in raw.items()})
         outdegree = Counter(x for x, _ in dag.edges)
         indegree = Counter(s for _, s in dag.edges)
-        equal("Grade 4 witness joins", sum(d > 1 for d in indegree.values()), 35)
+        equal("Grade 4 witness joins", sum(d > 1 for d in indegree.values()), 36 if len(dag.vertices) >= 93 else 35)
         equal("Grade 4 supported design shape, budget and all learning totals", (
             len(dag.vertices), len(dag.edges), len(dag.transitive_closure), depth(dag),
             sum(d > 1 for d in outdegree.values()), max(row[0].step_costs.values()), *(report.Phi for report in row),
@@ -990,23 +990,23 @@ def check_grade4():
     marginal = {d.edge: d.saving for d in report.effort_redundant_covers}
     equal("Grade 4 fourth witness staged attempts and raw cover savings at t=120", (
         tuple(report.step_costs[s] for s in (s2, s4, subtract)),
-        tuple(marginal[edge] for edge in ((s2, s4), (s4, subtract), (a4, add), (q35, quotient))),
+        tuple(marginal[edge] for edge in ((s2, s4), (s4, subtract), (a4, add), (q32, quotient))),
     ), ((17, 25, F(75, 2)), (3, 9, F(9, 2), 15)))
     sharp = validate_unified_dag(overload, dags[4], Budgets(95, bounds))
     assert sharp.admissible
     equal("Bring-down stage gives the last raw saving at 95", (
-        sharp.step_costs[bring], overload.learn(bring, dags[4].predecessors(bring) - {b113}),
+        sharp.step_costs[bring], overload.learn(bring, dags[4].predecessors(bring) - {b128}),
     ), (F(379, 4), 97))
     equal("Grade 4 balanced O redesign savings", (
         expected[2][8] - expected[0][8], expected[3][8] - expected[2][8],
         expected[2][0] - expected[0][0] + expected[2][2] - expected[0][2] + expected[2][8] - expected[0][8],
-    ), (-329, -47, -271))
+    ), (-377, -47, -319))
     equal("Grade 4 balanced baseline redesign cost", (
         expected[2][0] - expected[0][0] + expected[2][2] - expected[0][2] + expected[2][6] - expected[0][6]
-    ), 100)
+    ), 97)
     for stage, pairs, score in zip(
-        (a2, a4, s2, s4, row2, q35, q79, b113), (32, 23, 31, 4, 4, 28, 28, 7),
-        (F(89, 4), -F(65, 2), F(21, 2), -F(143, 2), F(19, 4), -167, 114, F(491, 4)),
+        (a2, a4, s2, s4, row2, q32, q64, b128), (32, 23, 31, 4, 4, 28, 28, 7),
+        (F(89, 4), -F(65, 2), F(21, 2), -F(143, 2), F(19, 4), -215, 63, F(491, 4)),
     ):
         rebuilt = witness(overload, (stage,))
         report = validate_unified_dag(overload, rebuilt, budgets)

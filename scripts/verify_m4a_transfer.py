@@ -422,14 +422,14 @@ def verify_discovery_and_length():
     equal("Overlapping practice does not stack", effort.work(length_seven, {one, two}), (F(11, 4), 0))
     for skill, n in ((one, 1), (two, 2)):
         equal("Dyadic trip and work cuts coalesce in generating order",
-              tuple((p.column.kind, p.cut) for p in provenance[skill]), (("trips", n), ("work", 1 + n)))
+              tuple((p.column.kind, p.cut) for p in provenance[skill]), ((("trips", 1), ("work", 2)) if n == 1 else (("trips", 2), ("trips", 4), ("work", 4))))
     for n in range(1, 18):
         varied, _ = identity_observations(operation, (Production(operation.name, (
             For("trip", Apply(indices, x), x, ()), Return(x),
         )),), range(1, n + 1))
         dictionary, cuts = discover(varied)
         p_plus_one = len(scope_columns(varied.candidates[0]))
-        bound = 1 + p_plus_one * (n - 1).bit_length()
+        bound = 1 + p_plus_one * (1 + n.bit_length())
         equal("The size bound holds even before equal extensions coalesce",
               len(dictionary.dictionary.skills) <= sum(map(len, cuts.values())) <= bound, True)
 

@@ -6,7 +6,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from fractions import Fraction
 from types import MappingProxyType
-from typing import Iterable, Mapping, TypeAlias
+from typing import AbstractSet, Callable, Generic, Iterable, Mapping, Protocol, TypeAlias, TypeVar
 
 from .candidates import Candidate
 from .effort import DEFAULT_PARAMS, Cost, EffortParams, InputSolution, Solution, learn, solve
@@ -15,10 +15,18 @@ from .trace import Observations
 
 Rational: TypeAlias = int | Fraction
 TargetBounds: TypeAlias = Rational | Mapping[Request, Rational]
-State: TypeAlias = frozenset[Candidate]
-Edge: TypeAlias = tuple[Candidate, Candidate]
-Cycle: TypeAlias = tuple[Candidate, ...]
 
+
+class _NamedSkill(Protocol):
+    @property
+    def name(self) -> str: ...
+
+
+Skill = TypeVar("Skill", bound=_NamedSkill)
+Order = TypeVar("Order", bound="_PrerequisiteOrder")
+State: TypeAlias = frozenset[Skill]
+Edge: TypeAlias = tuple[Skill, Skill]
+Cycle: TypeAlias = tuple[Skill, ...]
 
 def _positive(value: Rational, label: str) -> Fraction:
     if type(value) not in (int, Fraction) or value <= 0:
@@ -58,17 +66,17 @@ class Budgets:
         return MappingProxyType({request: bounds[request] for request in requests})
 
 
-def _require_subset(selected: State, ground: State, label: str) -> None:
+def _require_subset(selected: State[Skill], ground: AbstractSet[Skill], label: str) -> None:
     if unknown := selected - ground:
         names = ", ".join(sorted(skill.name for skill in unknown))
         raise ValueError(f"{label} contains unknown candidate identities: {names}")
 
 
 def _topological_order(
-    vertices: State, edges: frozenset[Edge],
-) -> tuple[list[Candidate], dict[Candidate, set[Candidate]], Cycle | None]:
-    parents: dict[Candidate, set[Candidate]] = {skill: set() for skill in vertices}
-    children: dict[Candidate, set[Candidate]] = {skill: set() for skill in vertices}
+    vertices: State[Skill], edges: frozenset[Edge[Skill]],
+) -> tuple[list[Skill], dict[Skill, set[Skill]], Cycle[Skill] | None]:
+    parents: dict[Skill, set[Skill]] = {skill: set() for skill in vertices}
+    children: dict[Skill, set[Skill]] = {skill: set() for skill in vertices}
     for source, target in edges:
         parents[target].add(source)
         children[source].add(target)
@@ -90,8 +98,8 @@ def _topological_order(
 
     # Every unprocessed vertex has an unprocessed parent. Following parents finds
     # a cycle even if the starting vertex is only downstream of one.
-    path: list[Candidate] = []
-    positions: dict[Candidate, int] = {}
+    path: list[Skill] = []
+    positions: dict[Skill, int] = {}
     skill = next(iter(remaining))
     while skill not in positions:
         positions[skill] = len(path)
@@ -100,7 +108,7 @@ def _topological_order(
     return order, parents, (skill, *reversed(path[positions[skill]:]))
 
 
-def _covers(predecessors: Mapping[Candidate, State]) -> frozenset[Edge]:
+def _covers(predecessors: Mapping[Skill, State[Skill]]) -> frozenset[Edge[Skill]]:
     # The sources of covers are the maximal elements of each predecessor set.
     return frozenset(
         (source, target)
@@ -110,21 +118,20 @@ def _covers(predecessors: Mapping[Candidate, State]) -> frozenset[Edge]:
 
 
 @dataclass(frozen=True, init=False)
-class MasteryDAG:
+class _PrerequisiteOrder(Generic[Skill]):
     """A labeled graph proposal, retaining a cycle witness for inadmissible inputs."""
 
-    vertices: State
-    edges: frozenset[Edge]
-    cycle: Cycle | None = field(compare=False)
-    _observed: Observations = field(repr=False, compare=False)
-    _predecessors: Mapping[Candidate, State] = field(repr=False, compare=False)
-    _closure: frozenset[Edge] = field(repr=False, compare=False)
-    _hasse_edges: frozenset[Edge] = field(repr=False, compare=False)
+    vertices: State[Skill]
+    edges: frozenset[Edge[Skill]]
+    cycle: Cycle[Skill] | None = field(compare=False)
+    _predecessors: Mapping[Skill, State[Skill]] = field(repr=False, compare=False)
+    _closure: frozenset[Edge[Skill]] = field(repr=False, compare=False)
+    _hasse_edges: frozenset[Edge[Skill]] = field(repr=False, compare=False)
 
     def __init__(
-        self, observed: Observations, vertices: Iterable[Candidate], edges: Iterable[Edge] = (),
+        self, ground: Iterable[Skill], vertices: Iterable[Skill], edges: Iterable[Edge[Skill]] = (),
     ) -> None:
-        candidates = {skill: skill for skill in observed.candidates}
+        candidates = {skill: skill for skill in ground}
         selected = frozenset(vertices)
         _require_subset(selected, frozenset(candidates), "Graph")
         selected = frozenset(candidates[skill] for skill in selected)
@@ -136,7 +143,7 @@ class MasteryDAG:
         frozen_edges = frozenset(edge_set)
 
         order, parents, cycle = _topological_order(selected, frozen_edges)
-        predecessors: dict[Candidate, State] = {}
+        predecessors: dict[Skill, State[Skill]] = {}
         if cycle is None:
             for skill in order:
                 predecessors[skill] = frozenset(parents[skill]).union(
@@ -146,7 +153,6 @@ class MasteryDAG:
         object.__setattr__(self, "vertices", selected)
         object.__setattr__(self, "edges", frozen_edges)
         object.__setattr__(self, "cycle", cycle)
-        object.__setattr__(self, "_observed", observed)
         object.__setattr__(self, "_predecessors", MappingProxyType(predecessors))
         object.__setattr__(self, "_closure", frozenset(
             (source, target) for target, ancestors in predecessors.items() for source in ancestors
@@ -158,36 +164,36 @@ class MasteryDAG:
             raise ValueError("A cyclic graph has no strict prerequisite order")
 
     @property
-    def transitive_closure(self) -> frozenset[Edge]:
+    def transitive_closure(self) -> frozenset[Edge[Skill]]:
         self._require_order()
         return self._closure
 
     @property
-    def hasse_edges(self) -> frozenset[Edge]:
+    def hasse_edges(self) -> frozenset[Edge[Skill]]:
         self._require_order()
         return self._hasse_edges
 
     @property
-    def covers(self) -> frozenset[Edge]:
+    def covers(self) -> frozenset[Edge[Skill]]:
         return self.hasse_edges
 
     @property
-    def transitively_redundant_edges(self) -> frozenset[Edge]:
+    def transitively_redundant_edges(self) -> frozenset[Edge[Skill]]:
         return self.edges - self.hasse_edges
 
-    def predecessors(self, skill: Candidate) -> State:
+    def predecessors(self, skill: Skill) -> State[Skill]:
         self._require_order()
         return self._predecessors[skill]
 
     @property
-    def foundations(self) -> State:
+    def foundations(self) -> State[Skill]:
         self._require_order()
         return frozenset(skill for skill, parents in self._predecessors.items() if not parents)
 
-    def _frontier(self, mastered: State) -> State:
+    def _frontier(self, mastered: State[Skill]) -> State[Skill]:
         return frozenset(skill for skill in self.vertices - mastered if self.predecessors(skill) <= mastered)
 
-    def frontier(self, mastered: Iterable[Candidate]) -> State:
+    def frontier(self, mastered: Iterable[Skill]) -> State[Skill]:
         self._require_order()
         selected = frozenset(mastered)
         _require_subset(selected, self.vertices, "Mastery state")
@@ -195,10 +201,10 @@ class MasteryDAG:
             raise ValueError("Mastery state must be an order ideal")
         return self._frontier(selected)
 
-    def ideals(self) -> frozenset[State]:
+    def ideals(self) -> frozenset[State[Skill]]:
         """Enumerate the order ideals by single-skill frontier additions."""
         self._require_order()
-        states: set[State] = {frozenset()}
+        states: set[State[Skill]] = {frozenset()}
         pending = deque(states)
         while pending:
             state = pending.popleft()
@@ -209,27 +215,47 @@ class MasteryDAG:
                     pending.append(following)
         return frozenset(states)
 
-    def restrict(self, subset: Iterable[Candidate]) -> MasteryDAG:
+    def restrict(self: Order, subset: Iterable[Skill]) -> Order:
         """Take the induced order on a subset and return its Hasse presentation."""
         self._require_order()
         selected = frozenset(subset)
         _require_subset(selected, self.vertices, "Restriction")
         predecessors = {skill: self.predecessors(skill) & selected for skill in selected}
-        return MasteryDAG(self._observed, selected, _covers(predecessors))
+        return self._with_order(selected, _covers(predecessors))
 
-    def relax_cover(self, source: Candidate, target: Candidate) -> MasteryDAG:
+    def relax_cover(self: Order, source: Skill, target: Skill) -> Order:
         """Remove one comparable pair from the order and take the new covers."""
         if (source, target) not in self.hasse_edges:
             raise ValueError("Order relaxation requires a cover")
         predecessors = dict(self._predecessors)
         predecessors[target] -= {source}
-        return MasteryDAG(self._observed, self.vertices, _covers(predecessors))
+        return self._with_order(self.vertices, _covers(predecessors))
+
+
+    def _with_order(self: Order, vertices: State[Skill], edges: frozenset[Edge[Skill]]) -> Order:
+        raise NotImplementedError
+
+
+@dataclass(frozen=True, init=False)
+class MasteryDAG(_PrerequisiteOrder[Candidate]):
+    """A labeled graph proposal, retaining a cycle witness for inadmissible inputs."""
+
+    _observed: Observations = field(repr=False, compare=False)
+
+    def __init__(
+        self, observed: Observations, vertices: Iterable[Candidate], edges: Iterable[Edge[Candidate]] = (),
+    ) -> None:
+        super().__init__(observed.candidates, vertices, edges)
+        object.__setattr__(self, "_observed", observed)
+
+    def _with_order(self, vertices: State[Candidate], edges: frozenset[Edge[Candidate]]) -> MasteryDAG:
+        return MasteryDAG(self._observed, vertices, edges)
 
 
 @dataclass(frozen=True)
-class StepFailure:
-    skill: Candidate
-    preparation: State
+class StepFailure(Generic[Skill]):
+    skill: Skill
+    preparation: State[Skill]
     cost: Fraction
 
     @property
@@ -238,8 +264,8 @@ class StepFailure:
 
 
 @dataclass(frozen=True)
-class EffortRedundantCover:
-    edge: Edge
+class EffortRedundantCover(Generic[Skill]):
+    edge: Edge[Skill]
     relaxed_cost: Fraction
     saving: Fraction
     rank_violation: bool
@@ -257,16 +283,16 @@ class TaskFailure:
 
 
 @dataclass(frozen=True)
-class ValidationReport:
+class ValidationReport(Generic[Skill]):
     """A cycle witness or the diagnostics for an acyclic proposal."""
 
-    cycle: Cycle | None
-    step_costs: Mapping[Candidate, Fraction]
-    step_failures: tuple[StepFailure, ...]
+    cycle: Cycle[Skill] | None
+    step_costs: Mapping[Skill, Fraction]
+    step_failures: tuple[StepFailure[Skill], ...]
     total_learn_effort: Fraction | None
-    covers: frozenset[Edge]
-    transitively_redundant_edges: frozenset[Edge]
-    effort_redundant_covers: tuple[EffortRedundantCover, ...]
+    covers: frozenset[Edge[Skill]]
+    transitively_redundant_edges: frozenset[Edge[Skill]]
+    effort_redundant_covers: tuple[EffortRedundantCover[Skill], ...]
     task_solutions: Mapping[Request, Solution]
     task_failures: tuple[TaskFailure, ...]
 
@@ -277,38 +303,52 @@ class ValidationReport:
 
 def validate_dag(
     observed: Observations, dag: MasteryDAG, budgets: Budgets, params: EffortParams = DEFAULT_PARAMS,
-) -> ValidationReport:
+) -> ValidationReport[Candidate]:
     """Apply M2's predecessor and terminal tests to a graph proposal."""
-    _require_subset(dag.vertices, frozenset(observed.candidates), "Graph")
-    bounds = budgets.bounds_for(observed)
+    return _validate_order(
+        observed.candidates, dag, budgets, budgets.bounds_for(observed),
+        lambda skill, prep: learn(observed, skill, prep, params),
+        lambda request, mastered: solve(observed, request, mastered, params),
+        lambda skill: observed.space.ranks[skill.operation],
+    )
+
+
+def _validate_order(
+    ground: tuple[Skill, ...], dag: _PrerequisiteOrder[Skill], budgets: Budgets,
+    bounds: Mapping[Request, Fraction],
+    learning: Callable[[Skill, State[Skill]], Fraction],
+    solving: Callable[[Request, State[Skill]], Solution],
+    rank: Callable[[Skill], int | tuple[int, int]],
+    report_type: type[ValidationReport[Skill]] = ValidationReport,
+) -> ValidationReport[Skill]:
+    _require_subset(dag.vertices, frozenset(ground), "Graph")
     if dag.cycle is not None:
-        return ValidationReport(
+        return report_type(
             dag.cycle, MappingProxyType({}), (), None, frozenset(), frozenset(), (),
             MappingProxyType({}), (),
         )
 
-    preparations = {skill: dag.predecessors(skill) for skill in observed.candidates if skill in dag.vertices}
-    step_costs = {skill: learn(observed, skill, prep, params) for skill, prep in preparations.items()}
+    preparations = {skill: dag.predecessors(skill) for skill in ground if skill in dag.vertices}
+    step_costs = {skill: learning(skill, prep) for skill, prep in preparations.items()}
     step_failures = tuple(
         StepFailure(skill, preparations[skill], cost)
         for skill, cost in step_costs.items() if cost > budgets.learn_budget
     )
     redundant = []
-    ranks = observed.space.ranks
     for source, target in dag.covers:
-        relaxed = learn(observed, target, preparations[target] - {source}, params)
+        relaxed = learning(target, preparations[target] - {source})
         if relaxed <= budgets.learn_budget:
             redundant.append(EffortRedundantCover(
                 (source, target), relaxed, relaxed - step_costs[target],
-                ranks[source.operation] >= ranks[target.operation],
+                rank(source) >= rank(target),
             ))
 
-    solutions = {request: solve(observed, request, dag.vertices, params) for request in bounds}
+    solutions = {request: solving(request, dag.vertices) for request in bounds}
     task_failures = tuple(
         TaskFailure(request, bounds[request], tuple(entry for entry in solution.inputs if entry.cost > bounds[request]))
         for request, solution in solutions.items() if solution.worst > bounds[request]
     )
-    return ValidationReport(
+    return report_type(
         None, MappingProxyType(step_costs), step_failures, sum(step_costs.values(), Fraction()),
         dag.covers, dag.transitively_redundant_edges, tuple(redundant),
         MappingProxyType(solutions), task_failures,
@@ -353,32 +393,31 @@ def classify_roles(
 
 
 @dataclass(frozen=True)
-class LearningSpace:
-    subset: State
-    states: frozenset[State]
-    _fringes: Mapping[State, State] = field(repr=False)
-    _observed: Observations = field(repr=False, compare=False)
+class _LearningStates(Generic[Skill]):
+    subset: State[Skill]
+    states: frozenset[State[Skill]]
+    _fringes: Mapping[State[Skill], State[Skill]] = field(repr=False)
 
-    def outer_fringe(self, mastered: Iterable[Candidate]) -> State:
+    def outer_fringe(self, mastered: Iterable[Skill]) -> State[Skill]:
         selected = frozenset(mastered)
         if selected not in self.states:
             raise ValueError("Mastery state must be attainable in this learning space")
         return self._fringes[selected]
 
-    def minimal_clauses(self, skill: Candidate) -> frozenset[State]:
+    def minimal_clauses(self, skill: Skill) -> frozenset[State[Skill]]:
         """Return the inclusion-minimal attainable preparations for a skill."""
         if skill not in self.subset:
             raise ValueError("Skill must belong to the learning space subset")
-        clauses: set[State] = set()
+        clauses: set[State[Skill]] = set()
         for state in sorted(self.states, key=len):
             if skill in self._fringes[state] and not any(clause <= state for clause in clauses):
                 clauses.add(state)
         return frozenset(clauses)
 
-    def _least_states(self) -> dict[Candidate, State] | None:
+    def _least_states(self) -> dict[Skill, State[Skill]] | None:
         # In a union-closed learning space, intersection closure is equivalent
         # to a least attainable state for each reachable skill (Theorem 3).
-        least: dict[Candidate, State] = {}
+        least: dict[Skill, State[Skill]] = {}
         for state in self.states:
             for skill in state:
                 least[skill] = least.get(skill, state) & state
@@ -388,16 +427,25 @@ class LearningSpace:
     def is_intersection_closed(self) -> bool:
         return self._least_states() is not None
 
-    @property
-    def canonical_dag(self) -> MasteryDAG | None:
-        """Recover the canonical compulsory DAG when Theorem 3 applies to the subset."""
+    def _canonical_covers(self) -> frozenset[Edge[Skill]] | None:
         if self.subset not in self.states:
             return None
         least = self._least_states()
         if least is None:
             return None
         predecessors = {skill: state - {skill} for skill, state in least.items()}
-        return MasteryDAG(self._observed, self.subset, _covers(predecessors))
+        return _covers(predecessors)
+
+
+@dataclass(frozen=True)
+class LearningSpace(_LearningStates[Candidate]):
+    _observed: Observations = field(repr=False, compare=False)
+
+    @property
+    def canonical_dag(self) -> MasteryDAG | None:
+        """Recover the canonical compulsory DAG when Theorem 3 applies to the subset."""
+        covers = self._canonical_covers()
+        return None if covers is None else MasteryDAG(self._observed, self.subset, covers)
 
 
 def learning_space(
@@ -405,19 +453,30 @@ def learning_space(
     params: EffortParams = DEFAULT_PARAMS,
 ) -> LearningSpace:
     """Explore attainable endpoints under single-skill additions (exponential in the subset size)."""
+    states = _explore_learning_space(
+        observed.candidates, subset, learn_budget,
+        lambda skill, state: learn(observed, skill, state, params),
+    )
+    return LearningSpace(states.subset, states.states, states._fringes, observed)
+
+
+def _explore_learning_space(
+    ground: tuple[Skill, ...], subset: Iterable[Skill], learn_budget: Rational,
+    learning: Callable[[Skill, State[Skill]], Fraction],
+) -> _LearningStates[Skill]:
     budget = _positive(learn_budget, "Learn budget")
     selected = frozenset(subset)
-    _require_subset(selected, frozenset(observed.candidates), "Learning space")
-    states: set[State] = {frozenset()}
+    _require_subset(selected, frozenset(ground), "Learning space")
+    states: set[State[Skill]] = {frozenset()}
     pending = deque(states)
     fringes = {}
     while pending:
         state = pending.popleft()
-        fringe = frozenset(skill for skill in selected - state if learn(observed, skill, state, params) <= budget)
+        fringe = frozenset(skill for skill in selected - state if learning(skill, state) <= budget)
         fringes[state] = fringe
         for skill in fringe:
             following = state | {skill}
             if following not in states:
                 states.add(following)
                 pending.append(following)
-    return LearningSpace(selected, frozenset(states), MappingProxyType(fringes), observed)
+    return _LearningStates(selected, frozenset(states), MappingProxyType(fringes))

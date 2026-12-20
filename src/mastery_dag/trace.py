@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from copy import deepcopy
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import Callable, Iterable, Iterator, Literal as Kind, Mapping, TypeAlias, TypeVar
 
@@ -12,10 +13,11 @@ from .spec import (
     Access, Acquire, Address, Advance, Apply, Bind, Block, Call, Choose, Contract, Emit,
     Expr, Finish, For, Format, Get, History, If, Literal, Match, Miss, Pack, PaperRead, PaperWrite,
     Present, Primitive, Prompt, Ref, Release, Request, Return, Set, Specification,
-    SpecificationError, Storage, Tool, ToolIs, Update, Value, While,
+    SpecificationError, Statement, Storage, Tool, ToolIs, Update, Value, While,
 )
 
 Cell: TypeAlias = tuple[int | None, Storage, object]
+Site: TypeAlias = tuple[int | str, ...]
 Outcome = Kind["success", "miss", "exhausted"]
 AttemptRecord: TypeAlias = tuple[Candidate, Value, Outcome, Value | None]
 Option = TypeVar("Option")
@@ -28,6 +30,33 @@ class Event:
     result: object = None
     declaration: object = None
     child: Frame | None = None
+    site: Site | None = field(default=None, compare=False)
+    coordination: bool = field(default=False, compare=False)
+    iterations: tuple[int, ...] = field(default=(), compare=False)
+
+
+@dataclass(frozen=True)
+class PrivateHolding:
+    id: int
+    storage: Storage
+    acquisition: Site
+    release: Site | None
+    values: tuple[Value, ...]
+    iterations: tuple[int, ...]
+    crosses_loop: bool
+    crosses_call: bool
+    crosses_paper: bool
+
+
+@dataclass(frozen=True)
+class LoopIteration:
+    """One entered iteration and its half-open interval of trace instants."""
+
+    id: int
+    site: Site
+    enclosing: tuple[int, ...]
+    entry: int
+    exit: int
 
 
 @dataclass(frozen=True)
@@ -61,6 +90,9 @@ class Frame:
     events: tuple[Event, ...]
     entry: int
     exit: int
+    holdings: tuple[PrivateHolding, ...] = field(default=(), compare=False)
+    enclosing_iterations: tuple[int, ...] = field(default=(), compare=False)
+    loop_iterations: tuple[LoopIteration, ...] = field(default=(), compare=False)
 
     @property
     def argument(self) -> Value:
@@ -88,6 +120,7 @@ class Instant:
     paper: tuple[tuple[Cell, Value], ...]
     shared: int
     private: tuple[tuple[int, int], ...]
+    private_holdings: tuple[int, ...] = field(default=(), compare=False)
 
 
 @dataclass(frozen=True)
@@ -134,6 +167,27 @@ class _Active:
     stream: list[object]
     stream_start: int
     events: list[Event] = field(default_factory=list)
+    site: Site = ()
+    coordination: bool = False
+    iterations: tuple[int, ...] = ()
+    loop_boundaries: int = 0
+    calls: int = 0
+    paper_transfers: int = 0
+    holdings: list[PrivateHolding] = field(default_factory=list)
+    loop_iterations: list[LoopIteration] = field(default_factory=list)
+
+    @property
+    def boundaries(self) -> tuple[int, int, int]:
+        return self.loop_boundaries, self.calls, self.paper_transfers
+
+
+@dataclass
+class _LiveHolding:
+    id: int
+    site: Site
+    values: list[Value]
+    iterations: tuple[int, ...]
+    boundaries: tuple[int, int, int]
 
 
 class _Stop(Exception):
@@ -162,6 +216,8 @@ class _Run:
         }
         self.instants: list[Instant] = []
         self.next_id = 0
+        self.next_iteration = 0
+        self.private_holdings: dict[Cell, _LiveHolding] = {}
         self.snapshot("initial")
 
     def choose(self, options: tuple[Option, ...]) -> Option:
@@ -175,7 +231,7 @@ class _Run:
         return options[choice]
 
     def snapshot(self, kind: str) -> None:
-        internal, paper = [], []
+        internal, paper, holdings = [], [], []
         shared = 0
         private = {frame.id: 0 for frame in self.stack}
         for cell, item in self.items.items():
@@ -187,15 +243,60 @@ class _Run:
                 if owner is None:
                     raise SpecificationError("Private cell has no owner")
                 private[owner] += 1
+                if cell in self.private_holdings:
+                    holdings.append(self.private_holdings[cell].id)
             else:
                 shared += 1
         self.instants.append(Instant(
             kind, tuple(private), tuple(internal), tuple(paper), shared, tuple(private.items()),
+            tuple(holdings),
         ))
 
     def event(self, event: Event) -> None:
-        self.stack[-1].events.append(event)
+        active = self.stack[-1]
+        active.events.append(replace(
+            event, site=active.site, coordination=active.coordination, iterations=active.iterations,
+        ))
         self.snapshot(event.kind)
+
+    @contextmanager
+    def at(self, *path: int | str, coordination: bool = False) -> Iterator[None]:
+        active = self.stack[-1]
+        site, header = active.site, active.coordination
+        active.site = (*site, *path)
+        active.coordination = header or coordination
+        try:
+            yield
+        finally:
+            active.site, active.coordination = site, header
+
+    @contextmanager
+    def iteration(self) -> Iterator[None]:
+        active = self.stack[-1]
+        enclosing = active.iterations
+        identifier = self.next_iteration
+        site, entry = active.site, len(self.instants)
+        active.iterations = (*enclosing, identifier)
+        self.next_iteration += 1
+        active.loop_boundaries += 1
+        try:
+            yield
+        finally:
+            active.loop_iterations.append(LoopIteration(identifier, site, enclosing, entry, len(self.instants)))
+            active.iterations = enclosing
+            active.loop_boundaries += 1
+
+    def end_holding(self, cell: Cell, site: Site | None) -> None:
+        holding = self.private_holdings.pop(cell, None)
+        if holding is not None:
+            active = self.stack[-1]
+            loop, call, paper = (
+                start != end for start, end in zip(holding.boundaries, active.boundaries)
+            )
+            active.holdings.append(PrivateHolding(
+                holding.id, cell[1], holding.site, site, tuple(holding.values), holding.iterations,
+                loop, call, paper,
+            ))
 
     def invoke(
         self, candidate: Candidate, argument: Value, stream: list[object] | None = None,
@@ -210,7 +311,12 @@ class _Run:
         ), tuple(self.history) if candidate.reads_history else ())
         prior_items = self.items.copy()
         stream = [] if stream is None else stream
-        active = _Active(self.next_id, candidate, stream, len(stream))
+        enclosing = self.stack[-1].iterations if self.stack else ()
+        coordination = bool(self.stack and self.stack[-1].coordination)
+        active = _Active(
+            self.next_id, candidate, stream, len(stream),
+            coordination=coordination, iterations=enclosing,
+        )
         self.next_id += 1
         prior_stream = len(active.stream)
         self.snapshot("suspend")
@@ -257,6 +363,7 @@ class _Run:
         if outcome == "exhausted":
             for cell in tuple(self.items):
                 if cell[0] == active.id:
+                    self.end_holding(cell, None)
                     del self.items[cell]
                     self.snapshot("abandon local item")
         self.stack.pop()
@@ -264,7 +371,8 @@ class _Run:
         self.history.append((candidate, argument, outcome, answer))
         return Frame(
             active.id, candidate, context, outcome, answer, goal, tuple(active.events),
-            entry, len(self.instants) - 1,
+            entry, len(self.instants) - 1, tuple(active.holdings), enclosing,
+            tuple(sorted(active.loop_iterations, key=lambda iteration: iteration.id)),
         )
 
     @staticmethod
@@ -300,7 +408,7 @@ class _Run:
         raise SpecificationError(f"Unbound variable {name!r}")
 
     def natural(self, expr: Expr, scopes: list[dict[str, object]]) -> int:
-        value = self.syntax(self.expression(expr, scopes))
+        value = self.syntax(self.expression(expr, scopes, "cap", coordination=True))
         if type(value) is not int or value < 0:
             raise SpecificationError(f"Expected a nonnegative cap, got {value!r}")
         return value
@@ -322,7 +430,7 @@ class _Run:
 
     def cell(self, address: Address, scopes: list[dict[str, object]]) -> Cell:
         storage = address.storage
-        index = self.syntax(self.expression(address.index, scopes))
+        index = self.syntax(self.expression(address.index, scopes, "address", "index"))
         return (None if storage.workspace else self.stack[-1].id), storage, index
 
     def transfer(self, cell: Cell, to_paper: bool) -> None:
@@ -331,6 +439,7 @@ class _Run:
         item = self.items.get(cell)
         if item is None or item.paper == to_paper:
             raise SpecificationError(f"Undefined paper transfer at {cell[1].name}[{cell[2]!r}]")
+        self.stack[-1].paper_transfers += 1
         self.event(Event("W" if to_paper else "R", cell, item.value))
         self.items[cell] = Item(item.value, to_paper, item.inherited if to_paper else False)
         self.snapshot("after transfer")
@@ -340,6 +449,7 @@ class _Run:
         if item is None or item.paper:
             raise SpecificationError(f"Release requires an internal item at {cell[1].name}")
         self.event(Event("release", cell, item.value))
+        self.end_holding(cell, self.stack[-1].site)
         del self.items[cell]
         self.snapshot("after release")
 
@@ -352,6 +462,7 @@ class _Run:
             if not choices:
                 break
             candidate = self.choose(choices)
+            caller.calls += 1
             child = self.invoke(candidate, argument, caller.stream if stream else None)
             self.event(Event("request", argument, child.answer, operation, child))
             if child.outcome == "exhausted":
@@ -360,7 +471,14 @@ class _Run:
                 return child.answer
         return None
 
-    def expression(self, expr: Expr, scopes: list[dict[str, object]]) -> object:
+    def expression(
+        self, expr: Expr, scopes: list[dict[str, object]], *path: int | str,
+        coordination: bool = False,
+    ) -> object:
+        with self.at(*path, coordination=coordination):
+            return self.evaluate(expr, scopes)
+
+    def evaluate(self, expr: Expr, scopes: list[dict[str, object]]) -> object:
         match expr:
             case Ref(name):
                 return self.binding(name, scopes)[name]
@@ -373,16 +491,16 @@ class _Run:
             case History():
                 return tuple(self.history)
             case Pack(items):
-                return tuple(self.expression(item, scopes) for item in items)
+                return tuple(self.expression(item, scopes, "fields", i) for i, item in enumerate(items))
             case Get(source, index):
-                value = self.expression(source, scopes)
+                value = self.expression(source, scopes, "source")
                 if isinstance(value, Value) and value.format.fields is not None:
                     return value.format.fields[index].represent(value.syntax[index])
                 return self.syntax(value)[index]
             case Apply(primitive, argument):
-                return self.apply(primitive, self.expression(argument, scopes))
+                return self.apply(primitive, self.expression(argument, scopes, "argument"))
             case Call(operation, argument, cap, stream):
-                value = self.represent(operation.input, self.expression(argument, scopes))
+                value = self.represent(operation.input, self.expression(argument, scopes, "argument"))
                 answer = self.lower(operation, value, cap, stream)
                 if answer is not None:
                     return answer
@@ -410,80 +528,99 @@ class _Run:
                 raise SpecificationError(f"Unknown expression {expr!r}")
 
     def select_sequence(self, expr: Expr, scopes: list[dict[str, object]]) -> tuple:
-        value = self.syntax(self.expression(expr, scopes))
+        value = self.syntax(self.expression(expr, scopes, "traversal", coordination=True))
         if not isinstance(value, (tuple, list, str, range)):
             raise SpecificationError("Traversal requires a finite represented sequence")
         return tuple(value)
 
-    def block(self, body: Block, scopes: list[dict[str, object]]) -> None:
-        for statement in body:
-            active = self.stack[-1]
-            output = active.candidate.operation.output
-            match statement:
-                case Bind(name, expr):
-                    scopes[-1][name] = self.expression(expr, scopes)
-                case Set(name, expr):
-                    self.binding(name, scopes)[name] = self.expression(expr, scopes)
-                case Return(expr) | Advance(expr, _):
-                    answer = self.represent(output, self.expression(expr, scopes))
-                    goal = statement.goal if isinstance(statement, Advance) else None
-                    raise _Stop("success", answer, goal)
-                case Finish(formatter):
-                    answer = self.apply(formatter, tuple(active.stream[active.stream_start:]))
-                    raise _Stop("success", answer)
-                case Emit(expr):
-                    value = self.syntax(self.expression(expr, scopes))
-                    active.stream.append(value)
-                    self.event(Event("emit", value))
-                case Miss():
-                    raise _Stop("miss")
-                case If(test, then, otherwise):
-                    branch = then if self.syntax(self.expression(test, scopes)) else otherwise
-                    self.block(branch, [*scopes, {}])
-                case Match(guard, argument, then, otherwise):
-                    value = self.syntax(self.expression(argument, scopes))
-                    self.block(then if guard.applies(value) else otherwise, [*scopes, {}])
-                case For(item, traversal, cap, inner, measured):
-                    limit = self.natural(cap, scopes)
-                    values = self.select_sequence(traversal, scopes)
-                    for index, value in enumerate(values):
-                        if index >= limit:
-                            raise SpecificationError("For exceeded its entry cap")
+    def block(self, body: Block, scopes: list[dict[str, object]], arm: str = "body") -> None:
+        for index, statement in enumerate(body):
+            with self.at(arm, index):
+                self.statement(statement, scopes)
+
+    def statement(self, statement: Statement, scopes: list[dict[str, object]]) -> None:
+        active = self.stack[-1]
+        output = active.candidate.operation.output
+        match statement:
+            case Bind(name, expr):
+                scopes[-1][name] = self.expression(expr, scopes, "value")
+            case Set(name, expr):
+                self.binding(name, scopes)[name] = self.expression(expr, scopes, "value")
+            case Return(expr) | Advance(expr, _):
+                answer = self.represent(output, self.expression(expr, scopes, "value"))
+                goal = statement.goal if isinstance(statement, Advance) else None
+                raise _Stop("success", answer, goal)
+            case Finish(formatter):
+                answer = self.apply(formatter, tuple(active.stream[active.stream_start:]))
+                raise _Stop("success", answer)
+            case Emit(expr):
+                value = self.syntax(self.expression(expr, scopes, "value"))
+                active.stream.append(value)
+                self.event(Event("emit", value))
+            case Miss():
+                raise _Stop("miss")
+            case If(test, then, otherwise):
+                passed = self.syntax(self.expression(test, scopes, "test"))
+                self.block(then if passed else otherwise, [*scopes, {}], "then" if passed else "otherwise")
+            case Match(guard, argument, then, otherwise):
+                value = self.syntax(self.expression(argument, scopes, "argument"))
+                passed = guard.applies(value)
+                self.block(then if passed else otherwise, [*scopes, {}], "then" if passed else "otherwise")
+            case For(item, traversal, cap, inner, measured):
+                active.loop_boundaries += 1
+                limit = self.natural(cap, scopes)
+                values = self.select_sequence(traversal, scopes)
+                for index, value in enumerate(values):
+                    if index >= limit:
+                        raise SpecificationError("For exceeded its entry cap")
+                    with self.iteration():
                         if measured:
                             self.event(Event("I", index, value))
                         self.block(inner, [*scopes, {item: value}])
-                case While(test, cap, inner):
-                    limit = self.natural(cap, scopes)
-                    index = 0
-                    while self.syntax(self.expression(test, scopes)):
-                        if index >= limit:
-                            raise SpecificationError("While exceeded its entry cap")
+                active.loop_boundaries += 1
+            case While(test, cap, inner):
+                active.loop_boundaries += 1
+                limit = self.natural(cap, scopes)
+                index = 0
+                while self.syntax(self.expression(test, scopes, "test", coordination=True)):
+                    if index >= limit:
+                        raise SpecificationError("While exceeded its entry cap")
+                    with self.iteration():
                         self.event(Event("I", index, index))
                         self.block(inner, [*scopes, {}])
-                        index += 1
-                case Acquire(address, expr) | Update(address, expr):
-                    cell = self.cell(address, scopes)
-                    fmt = address.storage.format
-                    value = self.represent(fmt, self.expression(expr, scopes))
-                    previous = self.items.get(cell)
-                    update = isinstance(statement, Update)
-                    if (update and (previous is None or previous.paper)) or (not update and previous is not None):
-                        raise SpecificationError(f"Invalid storage lifetime at {address.storage.name}")
-                    if value.format is not fmt or not fmt.valid(value.syntax) or not fmt.normal(value.syntax):
-                        raise SpecificationError(f"Invalid item at {address.storage.name}")
-                    value.decode()
-                    action = "update" if update else "acquire"
-                    self.event(Event(action, cell, value))
-                    self.items[cell] = Item(value)
-                    self.snapshot(f"after {action}")
-                    if address.storage.buffered and self.tool is Tool.PAPER:
-                        self.transfer(cell, to_paper=True)
-                case Release(address):
-                    self.release(self.cell(address, scopes))
-                case PaperWrite(address) | PaperRead(address):
-                    self.transfer(self.cell(address, scopes), isinstance(statement, PaperWrite))
-                case _:
-                    raise SpecificationError(f"Unknown statement {statement!r}")
+                    index += 1
+                active.loop_boundaries += 1
+            case Acquire(address, expr) | Update(address, expr):
+                cell = self.cell(address, scopes)
+                fmt = address.storage.format
+                value = self.represent(fmt, self.expression(expr, scopes, "value"))
+                previous = self.items.get(cell)
+                update = isinstance(statement, Update)
+                if (update and (previous is None or previous.paper)) or (not update and previous is not None):
+                    raise SpecificationError(f"Invalid storage lifetime at {address.storage.name}")
+                if value.format is not fmt or not fmt.valid(value.syntax) or not fmt.normal(value.syntax):
+                    raise SpecificationError(f"Invalid item at {address.storage.name}")
+                value.decode()
+                action = "update" if update else "acquire"
+                self.event(Event(action, cell, value))
+                if address.storage.private:
+                    holding = self.private_holdings.get(cell)
+                    if holding is None:
+                        self.private_holdings[cell] = _LiveHolding(
+                            len(self.instants), active.site, [value], active.iterations, active.boundaries,
+                        )
+                    else:
+                        holding.values.append(value)
+                self.items[cell] = Item(value)
+                self.snapshot(f"after {action}")
+                if address.storage.buffered and self.tool is Tool.PAPER:
+                    self.transfer(cell, to_paper=True)
+            case Release(address):
+                self.release(self.cell(address, scopes))
+            case PaperWrite(address) | PaperRead(address):
+                self.transfer(self.cell(address, scopes), isinstance(statement, PaperWrite))
+            case _:
+                raise SpecificationError(f"Unknown statement {statement!r}")
 
 
 def _explore(

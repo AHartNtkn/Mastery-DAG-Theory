@@ -7,7 +7,7 @@ from fractions import Fraction
 from itertools import combinations, product
 from math import inf
 from types import MappingProxyType
-from typing import Iterable, Iterator, Mapping, TypeAlias
+from typing import Callable, Generic, Iterable, Iterator, Mapping, Protocol, Sequence, TypeAlias, TypeVar
 
 from .candidates import Candidate
 from .dag import Budgets, MasteryDAG, Rational, ValidationReport, validate_dag
@@ -15,6 +15,8 @@ from .effort import Accounting, Cost, DEFAULT_PARAMS, EffortParams, learn, solve
 from .spec import Request
 from .trace import Observations
 
+Graph = TypeVar("Graph")
+Report = TypeVar("Report")
 Mask: TypeAlias = int
 IndexEdge: TypeAlias = tuple[int, int]
 OrderKey: TypeAlias = tuple[int, Fraction, tuple[IndexEdge, ...]]
@@ -110,10 +112,10 @@ class InfeasibilityCertificate:
 
 
 @dataclass(frozen=True)
-class OptimalResult:
+class OptimalResult(Generic[Graph, Report]):
     feasible: bool
-    dag: MasteryDAG | None = None
-    report: ValidationReport | None = None
+    dag: Graph | None = None
+    report: Report | None = None
     objective: Fraction | None = None
     n: int | None = None
     e: int | None = None
@@ -229,6 +231,24 @@ class _Costs:
         return self.task_cache[key]
 
 
+class _SearchCosts(Protocol):
+    @property
+    def candidates(self) -> Sequence[object]: ...
+
+    @property
+    def requests(self) -> tuple[Request, ...]: ...
+
+    @property
+    def helpers(self) -> tuple[Mask, ...]: ...
+
+    @property
+    def supports(self) -> tuple[Mask, ...]: ...
+
+    def learning(self, skill: int, preparation: Mask) -> Fraction: ...
+
+    def task(self, q: int, vertices: Mask) -> tuple[Cost, Cost]: ...
+
+
 def _forced_masks(rows: Iterable[Mask], required: Mask, allowed: Mask, support: Mask) -> tuple[Mask, Mask]:
     intersection, union = support, 0
     for mask in rows:
@@ -309,7 +329,7 @@ def _tree_orientations(vertices: tuple[int, ...]) -> Iterator[tuple[IndexEdge, .
 
 
 def _reconstruct(
-    block: Mask, costs: _Costs, budget: Fraction, learning_priced: bool,
+    block: Mask, costs: _SearchCosts, budget: Fraction, learning_priced: bool,
 ) -> OrderKey:
     vertices = tuple(_indices(block))
     limits = {s: costs.learning(s, block) if learning_priced else budget for s in vertices}
@@ -360,7 +380,7 @@ def _reconstruct(
         if best is None or key < best:
             best = key
     if best is None:
-        raise RuntimeError("An affordable component must admit a rank chain")
+        raise RuntimeError("An affordable component must admit a chain in increasing helper order")
     return best
 
 
@@ -374,7 +394,7 @@ def _merge_orders(orders: Iterable[OrderKey]) -> OrderKey:
 
 
 def _partition_component(
-    component: Mask, vertices: Mask, links: list[Mask], costs: _Costs,
+    component: Mask, vertices: Mask, links: list[Mask], costs: _SearchCosts,
     budget: Fraction, weights: ObjectiveWeights,
 ) -> OrderKey:
     forced = [0] * len(links)
@@ -433,7 +453,7 @@ def _partition_component(
 
 
 def _fixed_key(
-    vertices: Mask, costs: _Costs, budget: Fraction, weights: ObjectiveWeights, D: Fraction,
+    vertices: Mask, costs: _SearchCosts, budget: Fraction, weights: ObjectiveWeights, D: Fraction,
 ) -> CanonicalKey:
     links = [0] * len(costs.candidates)
     for s in _indices(vertices):
@@ -501,6 +521,17 @@ def construct_optimal_dag(
     bounds = budgets.bounds_for(observed)
     alphas = weights.weights_for(observed)
     costs = _Costs(observed, params)
+    return _search(
+        costs, budgets.learn_budget, weights, bounds, alphas,
+        lambda key: _validated_result(observed, budgets, params, alphas, key),
+    )
+
+
+def _search(
+    costs: _SearchCosts, budget: Fraction, weights: ObjectiveWeights,
+    bounds: Mapping[Request, Fraction], alphas: Mapping[Request, Fraction],
+    validate: Callable[[CanonicalKey], OptimalResult[Graph, Report]],
+) -> OptimalResult[Graph, Report]:
     required, allowed = 0, (1 << len(costs.candidates)) - 1
     projections = []
     tables: dict[int, list[tuple[Mask, Fraction]]] = {}
@@ -532,7 +563,7 @@ def construct_optimal_dag(
         step_sum = Fraction()
         for s in _indices(required):
             price = costs.learning(s, allowed)
-            if price > budgets.learn_budget:
+            if price > budget:
                 if best is None:
                     decisions[state] = _StepClosed(s, price)
                 break
@@ -554,7 +585,7 @@ def construct_optimal_dag(
                 if best is not None and lower > best[0]:
                     continue
                 if required == allowed:
-                    key = _fixed_key(required, costs, budgets.learn_budget, weights, D)
+                    key = _fixed_key(required, costs, budget, weights, D)
                     if best is None or key < best:
                         best = key
                         decisions.clear()
@@ -567,7 +598,7 @@ def construct_optimal_dag(
                 pending.append((required, allowed ^ bit))
 
     if best is not None:
-        return _validated_result(observed, budgets, params, alphas, best)
+        return validate(best)
     # The depth-first visitation put each parent before its children. Build
     # the immutable certificate from the closed leaves back to the root.
     closed: dict[tuple[Mask, Mask], _Decision] = {}
@@ -586,20 +617,34 @@ def verify_infeasibility_certificate(
     params: EffortParams = DEFAULT_PARAMS,
 ) -> bool:
     """Replay projections and both children of every decision using native M1 queries."""
-    if not isinstance(certificate, InfeasibilityCertificate):
-        return False
-    bounds = budgets.bounds_for(observed)
-    requests = observed.space.specification.requests
     candidates = observed.candidates
-    supports = _task_supports(observed)
 
     def selected(mask: Mask) -> frozenset[Candidate]:
         return frozenset(candidates[i] for i in _indices(mask))
 
+    def step(skill: int, mask: Mask) -> Fraction:
+        return learn(observed, candidates[skill], selected(mask & ~(1 << skill)), params)
+
+    def passing(task: int, mask: Mask) -> bool:
+        request = observed.space.specification.requests[task]
+        return solve(observed, request, selected(mask), params).worst <= bounds[request]
+
+    bounds = budgets.bounds_for(observed)
+    return _verify_certificate(
+        certificate, len(candidates), _task_supports(observed), budgets.learn_budget, step, passing,
+    )
+
+
+def _verify_certificate(
+    certificate: InfeasibilityCertificate, count: int, supports: tuple[Mask, ...], budget: Fraction,
+    step: Callable[[int, Mask], Fraction], passing: Callable[[int, Mask], bool],
+) -> bool:
+    if not isinstance(certificate, InfeasibilityCertificate):
+        return False
     order = _task_order(supports)
     if len(certificate.propagations) > len(order):
         return False
-    required, allowed = 0, (1 << len(candidates)) - 1
+    required, allowed = 0, (1 << count) - 1
     tables: dict[int, list[Mask]] = {}
     for index, projection in enumerate(certificate.propagations):
         q = order[index]
@@ -608,7 +653,7 @@ def verify_infeasibility_certificate(
             return False
         rows = [
             mask for mask in _subsets(projection.required, projection.allowed)
-            if solve(observed, requests[q], selected(mask), params).worst <= bounds[requests[q]]
+            if passing(q, mask)
         ]
         if not rows:
             return index + 1 == len(certificate.propagations) and certificate.root == _TaskClosed(q)
@@ -624,11 +669,10 @@ def verify_infeasibility_certificate(
             if not required & ~allowed:
                 return False
         elif isinstance(node, _StepClosed):
-            if type(node.skill) is not int or not 0 <= node.skill < len(candidates) or not required & (1 << node.skill):
+            if type(node.skill) is not int or not 0 <= node.skill < count or not required & (1 << node.skill):
                 return False
-            bit = 1 << node.skill
-            price = learn(observed, candidates[node.skill], selected(allowed & ~bit), params)
-            if price != node.cost or price <= budgets.learn_budget:
+            price = step(node.skill, allowed)
+            if price != node.cost or price <= budget:
                 return False
         elif isinstance(node, _TaskClosed):
             if node.task not in tables:

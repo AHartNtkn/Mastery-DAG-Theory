@@ -8,7 +8,10 @@ from .spec import (
     Request, Return, Set, Sort, Specification, SpecificationError, Storage, Symbol, Theory,
     Tool, ToolIs, Update, Value, While, product,
 )
-from .trace import Context, Event, Frame, Instant, Observations, Trace, derive, observe, replay
+from .trace import (
+    Context, Event, Frame, Instant, LoopIteration, Observations, PrivateHolding, Site, Trace,
+    derive, observe, replay,
+)
 from .effort import (
     Accounting, DEFAULT_PARAMS, EffortParams, InputSolution, Minimum, Price, Solution,
     direct_effort, learn, learn_strictly_drops, price_trace, solve,
@@ -20,4 +23,9 @@ from .dag import (
 from .optimize import (
     InfeasibilityCertificate, ObjectiveWeights, OptimalResult, construct_optimal_dag,
     description_bits, solve_fixed_repertoire, verify_infeasibility_certificate,
+)
+from .progressive import (
+    ActionKey, HoldingKey, Scope, ScopeDictionary, ScopedDAG, ScopedEffort, ScopedLearningSpace,
+    ScopedOptimalResult, ScopedSkill, ScopedValidationReport, construct_optimal_scoped_dag, root_transfer_keys,
+    scoped_learning_space, validate_scoped_dag, verify_scoped_infeasibility_certificate,
 )

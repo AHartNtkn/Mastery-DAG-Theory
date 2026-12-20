@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections import deque
+from collections import Counter, deque
 from dataclasses import dataclass
 from fractions import Fraction
 from math import gcd, isfinite, lcm
@@ -42,16 +42,27 @@ class UnifiedMIPResult:
     redundant_arc_cuts: int
     spurious_ancestry_cuts: int
     marginal_cuts: int
+    hinge_count: int
 
 
 def _scaled_expression(terms):
     """Use the coarsest exact integer unit for a nonnegative rational sum."""
-    terms = [(var, weight) for var, weight in terms if weight]
+    weights = Counter()
+    variables = {}
+    for var, weight in terms:
+        if weight:
+            index = var.Index()
+            variables[index] = var
+            weights[index] += weight
+    terms = [(variables[index], weight) for index, weight in weights.items() if weight]
     denominator = lcm(*(weight.denominator for _, weight in terms))
     scaled = [exact_integer(weight * denominator) for _, weight in terms]
     divisor = gcd(*scaled) or 1
     coefficients = [checked_units(value // divisor) for value in scaled]
-    checked_units(sum(coef * var.Proto().domain[-1] for (var, _), coef in zip(terms, coefficients)))
+    bounds = [sorted(checked_units(coef * end) for end in (var.Proto().domain[0], var.Proto().domain[-1]))
+              for (var, _), coef in zip(terms, coefficients)]
+    for ends in zip(*bounds):
+        checked_units(sum(ends))
     return (sum(coef * var for (var, _), coef in zip(terms, coefficients)),
             Fraction(divisor, denominator))
 
@@ -76,7 +87,7 @@ def _table(model, bits, rows, name):
     return []
 
 
-def _projected_prices(model, effort, budgets, weights, selected, covers, ancestry, support):
+def _projected_prices(model, effort, budgets, weights, selected, covers, ancestry, support, required):
     learning, tasks = [], []
     task_offset = Fraction()
 
@@ -87,14 +98,14 @@ def _projected_prices(model, effort, budgets, weights, selected, covers, ancestr
         for u, eligible in zip(bits, supported):
             model.Add(covers[u, s] <= eligible)
         rows = [((0,) * (1 + 2 * len(bits)), Fraction())]
-        for active in _subsets(0, mask):
+        for active in _subsets(required[s], mask):
             price = effort.learning(s, active)
             if price > budgets.learn_budget:
                 continue
             pattern = tuple(int(bool(active & (1 << u))) for u in bits)
             eligible = tuple(int(bool(active & (1 << u)) and
                                  effort.learning(s, active ^ (1 << u)) > price) for u in bits)
-            rows.append(((1, *pattern, *eligible), price))
+            rows.append(((1, *pattern, *eligible), effort.charge(s, price)))
         learning.extend(_table(model, [selected[s], *ancestor_bits, *supported], rows, f"learn_{s}"))
 
     bounds = budgets.bounds_for(effort.observed)
@@ -256,6 +267,7 @@ def _passing_step(effort, s, mask, budget, entries):
 
 def _tighten_steps(model, effort, budgets, selected, covers, ancestry, support, allowed):
     t = budgets.learn_budget
+    required = [0] * len(support)
     for s in _indices(allowed):
         if effort.learning(s, 0) <= t:
             continue
@@ -267,6 +279,8 @@ def _tighten_steps(model, effort, budgets, selected, covers, ancestry, support, 
         for u in _indices(support[s]):
             if not _passing_step(effort, s, support[s] ^ (1 << u), t, entries):
                 model.Add(ancestry[u, s] == selected[s])
+                required[s] |= 1 << u
+    return required
 
 
 def _validated_key(effort, budgets, weights, dag):
@@ -278,8 +292,8 @@ def _validated_key(effort, budgets, weights, dag):
     ids = effort.dictionary.index
     vertices = tuple(sorted(map(ids.__getitem__, dag.vertices)))
     edges = tuple(sorted((ids[u], ids[s]) for u, s in dag.edges))
-    n, r, L = len(vertices), len(dag.transitive_closure), report.total_learn_effort
-    return (_objective(weights, n, r, L, D), n, r, L, D, len(edges), vertices, edges), report
+    n, r, phi = len(vertices), len(dag.transitive_closure), report.Phi
+    return (_objective(weights, n, r, phi, D), n, r, phi, D, len(edges), vertices, edges), report
 
 
 def solve_unified_mip(
@@ -330,6 +344,9 @@ def solve_unified_mip(
 
     skills = effort.candidates
     count = len(skills)
+    # Materialize the complete-observation references before pruning labels.
+    for skill in skills:
+        effort.reference_load(skill)
     culmination = _culmination_ids(effort.dictionary)
     order = sorted(range(count), key=lambda i: (skills[i].rho, i))
     allowed = _attainable(effort, budgets.learn_budget, order, culmination)
@@ -359,6 +376,7 @@ def solve_unified_mip(
         for q in effort.requests for traces in effort.observed.target_runs[q]
     )
     covers, ancestry = {}, {}
+    hinge_count = 0
     L, D = [], []
     L_offset = D_offset = Fraction()
     if no_route:
@@ -380,12 +398,14 @@ def solve_unified_mip(
             _positions(model, covers, reach)
         if not lazy:
             _closure_equations(model, covers, ancestry, support)
-        _tighten_steps(model, effort, budgets, selected, covers, ancestry, support, allowed)
+        required = _tighten_steps(model, effort, budgets, selected, covers, ancestry, support, allowed)
         if direct:
-            L, D = TracePrices(model, effort, budgets, weights, selected, allowed).compile(ancestry, support)
+            prices = TracePrices(model, effort, budgets, weights, selected, allowed)
+            L, D = prices.compile(ancestry, support)
+            hinge_count = prices.hinge_count
         else:
             L, D, L_offset, D_offset = _projected_prices(
-                model, effort, budgets, weights, selected, covers, ancestry, support,
+                model, effort, budgets, weights, selected, covers, ancestry, support, required,
             )
 
     terms = [(v, weights.w_V) for v in selected] + [(v, weights.w_R) for v in ancestry.values()]
@@ -418,6 +438,7 @@ def solve_unified_mip(
     completed = 0
     infeasible = False
     missing = redundant = spurious = marginals = 0
+    validated = incumbent
     for coordinate, (expr, intercept, scale) in enumerate(coordinates):
         model.Minimize(expr)
         while True:
@@ -478,11 +499,16 @@ def solve_unified_mip(
                 if cuts:
                     validation_seconds += perf_counter() - started
                     continue
-            dag = ScopedDAG(
-                effort.dictionary, (s for s, v in zip(skills, selected) if solver.BooleanValue(v)),
-                ((skills[u], skills[s]) for u, s in sorted(chosen_covers)),
-            )
-            key, report = _validated_key(effort, budgets, weights, dag)
+            vertices = tuple(i for i, var in enumerate(selected) if solver.BooleanValue(var))
+            edges = tuple(sorted(chosen_covers))
+            # Consecutive tie solves often produce the same design. Its
+            # independent report still applies under the fixed input and budget.
+            if validated is None or validated[0][6:] != (vertices, edges):
+                dag = ScopedDAG(effort.dictionary, (skills[i] for i in vertices),
+                                ((skills[u], skills[s]) for u, s in edges))
+                key, report = _validated_key(effort, budgets, weights, dag)
+                validated = key, dag, report
+            key, dag, report = validated
             if {(effort.dictionary.index[u], effort.dictionary.index[s])
                 for u, s in dag.transitive_closure} != chosen_ancestry:
                 raise RuntimeError("CP-SAT ancestry disagrees with independent closure")
@@ -523,5 +549,5 @@ def solve_unified_mip(
         key is not None, primary_proof, full_proof, status, objective, None if infeasible else bound,
         gap, dag, report, key, incumbent_source, build_seconds, search_seconds, validation_seconds, perf_counter() - start,
         deterministic_time, len(model.Proto().variables), len(model.Proto().constraints),
-        missing, redundant, spurious, marginals,
+        missing, redundant, spurious, marginals, hinge_count,
     )

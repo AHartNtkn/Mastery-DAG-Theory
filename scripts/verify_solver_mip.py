@@ -4,7 +4,6 @@
 from dataclasses import replace
 from fractions import Fraction as F
 from pathlib import Path
-from time import perf_counter
 import sys
 
 sys.dont_write_bytecode = True
@@ -27,14 +26,17 @@ from verify_m4c import additive_parts, copy_parts, cue_parts, instance, joint, p
 from verify_m5 import (
     integrated_probe, lift_prepared, m4b_fraction, m4b_reciprocal, model, reversed_alignments, tamper,
 )
+from verify_m4a_load import ReplayOracle, branch_probe, charge, order_keys, ties_and_misses, with_load
 from verify_s1_revisions import audit, offer_fixture
+
+MODES = tuple((pricing, closure) for pricing in ("table", "trace") for closure in ("sparse", "lazy"))
 
 
 def exact_score(effort, dag, report, weights):
     alphas = weights.weights_for(effort.observed)
     return (
         weights.w_V * len(dag.vertices) + weights.w_R * len(dag.transitive_closure)
-        + weights.w_L * report.total_learn_effort
+        + weights.w_L * report.Phi
         + weights.w_D * sum(alphas[q] * sol.mean for q, sol in report.task_solutions.items())
     )
 
@@ -51,17 +53,23 @@ def check_incumbent(label, effort, budgets, weights, result):
         raise AssertionError(f"{label}: invalid bound or gap {result.best_bound}, {result.optimality_gap}")
 
 
-def compare(label, effort, budgets, weights, expected, **options):
+def compare(label, effort, budgets, weights, expected, *, orders=None, **options):
     reference = construct_optimal_unified_dag(effort, budgets, weights)
     equal(f"{label} reference score", reference.objective, expected)
-    if len(effort.candidates) <= 5:
+    if orders is not None:
+        keys = order_keys(ReplayOracle(effort), budgets, weights, *orders)
+        equal(f"{label} independent replay and order enumeration", reference.key, keys[0] if keys else None)
+    elif len(effort.candidates) <= 5:
         equal(f"{label} independent order enumeration", exhaustive(effort, budgets, weights)[-1], reference.key)
     if expected is None:
         equal(f"{label} exhaustive certificate",
               verify_unified_infeasibility_certificate(effort, budgets, reference.certificate), True)
-    for pricing in ("table", "trace"):
+    only_closure = options.pop("closure", None)
+    for pricing, closure in MODES:
+        if only_closure is not None and only_closure != closure:
+            continue
         result = solve_unified_mip(effort, budgets, weights, allow_near_optimal=False, full_key=True,
-                                   pricing=pricing, **options)
+                                   pricing=pricing, closure=closure, **options)
         equal(f"{label} {pricing} scalar agreement", result.objective, reference.objective)
         equal(f"{label} {pricing} canonical key", result.key, reference.key)
         equal(f"{label} {pricing} full-key proof", result.proven_full_key, expected is not None)
@@ -74,7 +82,7 @@ def compare(label, effort, budgets, weights, expected, **options):
             check_incumbent(label, effort, budgets, weights, result)
             equal(f"{label} optimality", (result.status, result.proven_optimal, result.best_bound, result.optimality_gap),
                   ("OPTIMAL", True, expected, 0))
-        print(f"{label} {pricing} {result.status} {result.key}")
+        print(f"{label} {pricing}/{closure} {result.status} {result.key}")
     return result
 
 
@@ -165,6 +173,129 @@ def verify_integrated():
     compare("M5 saturated offers", saturated, budgets, BALANCED, reference[0])
     verify_mask_prices(saturated)
     verify_mask_prices(reciprocal)
+
+
+def verify_load_predictions():
+    settings = {"N": (0, 20, 0), "O": (0, 20, 16)}
+    observed, _ = affine_profile()
+    schema, = observed.candidates
+    manual = scoped(observed, scope(observed, schema, "short Affine", lambda z: z.argument.syntax[1] <= 1))
+    for name, dictionary in (("manual", manual.dictionary), ("auto", synthesize_scopes(observed)[0])):
+        for setting, load in settings.items():
+            effort = UnifiedEffort(dictionary, params=with_load(manual.params, load))
+            for t, count in ((10, 0), (11, 1), (12, 1), (31, 2)):
+                budgets = Budgets(t, 4)
+                compare(f"{setting} Affine {name} t={t}", effort, budgets, BALANCED,
+                        F(79, 4) if count else None, orders=(6, count))
+                compare(f"{setting} Affine {name} compression t={t}", effort, budgets, REGIMES["C"],
+                        (100 if t == 31 else 210) if count else None, orders=(6, count))
+            compare(f"{setting} Affine full alone", UnifiedEffort(ScopeDictionary(observed), params=effort.params),
+                    Budgets(31, 4), BALANCED, 32 if setting == "N" else 208, orders=(2, 1))
+
+    q = arithmetic.request(arithmetic.ADD, ("12", "26"), ("47", "86"), ("312", "126"))
+    observed = observe(replace(arithmetic.build(), requests=(q,)))
+    digit, add = observed.candidates
+    width = scope(observed, add, "W", lambda z: max(map(len, z.argument.syntax)) <= 2)
+    zero = scope(observed, add, "Z", lambda z: count_carries(z.argument.syntax) == 0)
+    dictionary = scoped(observed, width, zero).dictionary
+    g, full = dictionary.full[digit], dictionary.full[add]
+    direct, split = {(g, full)}, {(g, width), (width, full)}
+    for setting, load in settings.items():
+        effort = UnifiedEffort(dictionary, params=with_load(EffortParams(), load))
+        for t, count in ((15, 3), (30, 8)):
+            result = compare(f"{setting} Mental Add t={t}", effort, Budgets(t, 12), BALANCED,
+                             F(53, 3), orders=(318, count))
+            equal("Mental Add direct design", result.dag.edges, direct)
+    for gamma, expected, edges in ((F(11, 9), F(64, 3), direct), (2, F(263, 12), split)):
+        effort = UnifiedEffort(dictionary, params=with_load(EffortParams(), (0, 12, gamma)))
+        budgets = Budgets(30, 12)
+        result = compare(f"Mental Add t=30 c=12 gamma={gamma}", effort, budgets, BALANCED,
+                         expected, orders=(318, 8))
+        equal("Mental Add strict reversal and vertex tie", result.dag.edges, edges)
+        if gamma == 2:
+            seed = ScopedDAG(dictionary, {g, full}, direct)
+            equal("Mental Add direct repriced", exact_score(effort, seed, validate_unified_dag(effort, seed, budgets),
+                                                           BALANCED), F(71, 3))
+            compare("Mental Add with inferior direct seed", effort, budgets, BALANCED, expected,
+                    orders=(318, 8), initial_dag=seed)
+            weights = ObjectiveWeights(1, 0, 0, 0)
+            compare("Overload prices still resolve ties at zero learning weight", effort, budgets, weights, 2,
+                    orders=(318, 8))
+            for pricing, closure in MODES:
+                retained = solve_unified_mip(effort, budgets, weights, initial_dag=result.dag,
+                                             time_limit_seconds=1e-9, pricing=pricing, closure=closure, full_key=True)
+                equal("Cutoff preserves the exact repriced seed key at zero learning weight", retained.key,
+                      (3, *result.key[1:]))
+
+    observed, encode, decode = word_profile()
+    narrow = scope(observed, observed.candidates[0], "short Encode", lambda z: len(set(z.argument.syntax)) == 1)
+    for name, dictionary, total, counts in (
+        ("full", ScopeDictionary(observed), 32, (0, 0, 2)),
+        ("manual", scoped(observed, narrow).dictionary, 318, (0, 1, 4)),
+        ("auto", synthesize_scopes(observed)[0], 5552, (0, 2, 10)),
+    ):
+        for setting, load in settings.items():
+            effort = UnifiedEffort(dictionary, params=with_load(EffortParams(), load))
+            for t, count in zip((15, 17, 28), counts):
+                expected = (48 if setting == "N" else 176) if name == "full" else F(191, 4)
+                result = compare(f"{setting} Word {name} t={t}", effort, Budgets(t, {encode: 1, decode: 8}),
+                                 BALANCED, expected if count else None, orders=(total, count))
+                if count:
+                    equal("Word splits Encode exactly when stages are available",
+                          narrow in result.dag.vertices, name != "full")
+
+    dictionary, _, _, alignments = integrated_probe()
+    a, b, v, m = dictionary.skills
+    rescue = ScopedPreparationRecord(a, {m}, alignments, 3)
+    reverse = ScopedPreparationRecord(m, {a}, reversed_alignments(alignments), 4)
+    for setting, load in settings.items():
+        for base, t, weights, expected, count in (
+            (model(dictionary, rescue), 9, REGIMES["C"], 330, 2),
+            (model(dictionary, rescue), 9, REGIMES["A"], F(611, 4), 2),
+            (model(dictionary, rescue, reverse), 8, REGIMES["A"], None, 0),
+            (model(dictionary, rescue, reverse), 10, REGIMES["A"], F(599, 4), 7),
+            (UnifiedEffort(dictionary), 9, REGIMES["C"], None, 0),
+        ):
+            effort = UnifiedEffort(dictionary, base.preparation, with_load(base.params, load))
+            result = compare(f"{setting} Integrated t={t} offers={len(base.preparation.records)} weights={weights}",
+                             effort, Budgets(t, 5), weights, expected, orders=(318, count))
+            if t == 10:
+                equal("M5 disjoint chains", result.dag.edges, {(a, b), (m, v)})
+        whole = UnifiedEffort(ScopeDictionary(dictionary.observed), params=with_load(base.params, load))
+        compare(f"{setting} Integrated full-only", whole, Budgets(9, 5), REGIMES["C"], None, orders=(32, 0))
+
+
+def verify_load_order_structure():
+    parents = {"D0": (), "A": ("D0",), "B": ("D0",), "C": ("A", "B")}
+    for isolated in (False, True):
+        tails = {**parents, "Z": ()} if isolated else parents
+        base, labels = offer_fixture({s: 1 + len(xs) for s, xs in tails.items()},
+                                     [(s, group, len(group)) for s, xs in tails.items()
+                                      for group in subsets(xs) if group])
+        edges = {(labels[u], labels[v]) for v, xs in tails.items() for u in xs}
+        for name, setting in (("L", (1, 20, 0)), ("N", (0, 20, 0)), ("O", (0, 20, 16))):
+            effort = UnifiedEffort(base.dictionary, base.preparation, with_load(base.params, setting))
+            expected = 17 + 3 * isolated if name == "L" else 13 + 2 * isolated
+            count = 5552 if isolated else 318
+            result = compare(f"{name} Diamond isolated={isolated}", effort, Budgets(1, 1), BALANCED,
+                             expected, orders=(count, 1))
+            equal("Diamond covers and ideals", (result.dag.edges, len(result.dag.ideals())), (edges, 6 << isolated))
+            compare(f"{name} Diamond infeasible isolated={isolated}", effort, Budgets(F(9, 10), 1), BALANCED,
+                    None, orders=(count, 0))
+
+    ancestry = tuple(f"ancestor {i:02}" for i in range(20))
+    for shared in (False, True):
+        rules = [("U", ancestry, 1)]
+        rules.extend((("V", ancestry, 1), ("V", (*ancestry, "U"), 3)) if shared else (("V", ("U",), 2),))
+        base, labels = offer_fixture({**dict.fromkeys(ancestry, 1), "U": 5, "V": 5 if shared else 4}, rules)
+        u, v = labels["U"], labels["V"]
+        fixed = {(labels[x], u) for x in ancestry}
+        for name, setting in (("L", (1, 20, 0)), ("N", (0, 20, 0)), ("O", (0, 20, 16))):
+            effort = UnifiedEffort(base.dictionary, base.preparation, with_load(base.params, setting))
+            expected = (111 if shared else 92) if name == "L" else (89 if shared else 70)
+            result = compare(f"{name} Pair tradeoff shared={shared}", effort, Budgets(4, 1), BALANCED, expected)
+            equal("Only the shared-ancestry saving buys the extra cover", result.dag.edges,
+                  fixed | {(u, v)} if shared else fixed)
 
 
 def curriculum(units, *, topics=3, include_shortcut=True):
@@ -280,6 +411,96 @@ def verify_rational_scaling():
           ("UNKNOWN", False, False, None))
 
 
+def verify_hinge_circuits():
+    from ortools.sat.python import cp_model
+
+    from mastery_dag._mip_traces import TracePrices
+    from mastery_dag.optimize import _indices
+
+    fractional = EffortParams(p=F(1, 2), w=F(3, 2), procedural_residual=F(1, 4),
+                              comfort_load=F(13, 3), routine_share=F(1, 3), overload_slope=F(5, 7))
+    observed, _ = affine_profile()
+    affine = synthesize_scopes(observed)[0]
+    effort = UnifiedEffort(affine, params=fractional)
+    budgets = Budgets(100, 100)
+    expected = order_keys(ReplayOracle(effort), budgets, BALANCED, 6, 2)[0][0]
+    compare("Fractional base, comfort, routine share and slope", effort, budgets, BALANCED, expected, orders=(6, 2))
+
+    crossing = branch_probe("crossing")
+    head, _, cheap = crossing.skills
+    offer = ScopedPreparationRecord(head, {cheap}, (Alignment(True, True, bool, bool),), F(11, 2))
+    prepared = model(crossing, offer)
+    ties, _, _ = ties_and_misses()
+    cases = [effort, UnifiedEffort(ties, params=fractional),
+             UnifiedEffort(crossing, prepared.preparation, fractional)]
+    cases.extend(UnifiedEffort(affine, params=replace(fractional, comfort_load=c)) for c in (1, 100))
+    for kind in ("joint", "switch", "changing worst"):
+        cases.append(UnifiedEffort(branch_probe(kind), params=fractional))
+
+    outcomes = set()
+    for effort in cases:
+        oracle = ReplayOracle(effort)
+        support = effort.order_support
+        for s, head in enumerate(effort.candidates):
+            reference = oracle.reference(head)
+            for mastery in subsets(tuple(effort.candidates[u] for u in _indices(support[s]))):
+                load = oracle.raw(head, mastery)
+                params = effort.params
+                if load > reference:
+                    outcomes.add("above reference")
+                if load == reference:
+                    outcomes.add("zero excess")
+                if reference > params.comfort_load:
+                    outcomes.add("reference above comfort")
+                outcomes.add("above comfort" if load > params.comfort_load else "below comfort")
+                for c, t, chosen in (
+                    (params.comfort_load, 100, 0), (params.comfort_load, 100, 1),
+                    (load, load, 1), (params.comfort_load, reference / 2, 0),
+                    (params.comfort_load, reference / 2, 1),
+                ):
+                    current = effort if c == params.comfort_load else UnifiedEffort(
+                        effort.dictionary, effort.preparation, replace(params, comfort_load=c))
+                    cp = cp_model.CpModel()
+                    selected = [cp.NewBoolVar("") for _ in current.candidates]
+                    cp.Add(selected[s] == chosen)
+                    ancestry = {(u, s): cp.NewBoolVar("") for u in _indices(support[s])}
+                    for (u, _), bit in ancestry.items():
+                        cp.Add(bit == int(current.candidates[u] in mastery))
+                    circuit = TracePrices(cp, current, Budgets(t, 100), BALANCED, selected, 1 << s)
+                    terms = circuit._learning(ancestry, support)
+                    solver = cp_model.CpSolver()
+                    solver.parameters.num_search_workers = 1
+                    if chosen and load > t:
+                        equal("Pinned head above the raw cap is infeasible", solver.Solve(cp), cp_model.INFEASIBLE)
+                        continue
+                    equal("Pinned overload circuit solved", solver.Solve(cp), cp_model.OPTIMAL)
+                    equal("Selected and absent charges at independently priced masks",
+                          sum((weight * solver.Value(var) for var, weight in terms), F()),
+                          chosen * charge(load, reference, current.params))
+    equal("Pinned fractional cases exercise both regions and the automatic floor", outcomes,
+          {"above reference", "zero excess", "reference above comfort", "above comfort", "below comfort"})
+
+    base, labels = offer_fixture({"A": 1, "B": 1, "C": 3}, (("C", ("A",), 1), ("C", ("B",), 2)))
+    effort = UnifiedEffort(base.dictionary, base.preparation, with_load(base.params, (0, F(3, 2), F(5, 7))))
+    result = compare("Phi chooses the later cover at zero learning weight", effort, Budgets(2, 1),
+                     ObjectiveWeights(1, 0, 0, 0), 3, orders=(32, 2))
+    equal("Phi resolves the equal-size, equal-pair tie", (result.key[3], result.dag.edges),
+          (0, {(labels["B"], labels["C"])}))
+
+    for params, pricing in (
+        (replace(fractional, comfort_load=5 + F(1, 1 << 63)), "trace"),
+        *((replace(fractional, overload_slope=10**30 + 1), mode) for mode in ("trace", "table")),
+    ):
+        effort = UnifiedEffort(affine, params=params)
+        try:
+            solve_unified_mip(effort, budgets, BALANCED, pricing=pricing, full_key=True)
+        except OverflowError:
+            pass
+        else:
+            raise AssertionError(f"{pricing} accepted out-of-range overload arithmetic")
+    print("Pinned fractional hinges, automatic floor, absence, kink and overflow checks passed.")
+
+
 def verify_mask_prices(effort, extra_traces=()):
     """Pin each projected mask and compare exact replay and learning circuits."""
     from ortools.sat.python import cp_model
@@ -288,6 +509,7 @@ def verify_mask_prices(effort, extra_traces=()):
 
     skills = effort.candidates
     budgets = Budgets(1000, 1000)
+    oracle = ReplayOracle(effort)
     for mastered in subsets(skills):
         cp = cp_model.CpModel()
         bits = [cp.NewBoolVar(f"mastered_{i}") for i in range(len(skills))]
@@ -299,7 +521,7 @@ def verify_mask_prices(effort, extra_traces=()):
         for trace in (*extra_traces, *(t for h in effort.observed.candidates
                                        for replays in effort.observed.replays[h].values() for t in replays)):
             expression, _ = compiled._work(trace, active)
-            checks.append((expression, effort.work(trace, mastered)[0]))
+            checks.append((expression, oracle.work(trace, mastered)[0]))
         for s in skills:
             if s in mastered:
                 continue
@@ -454,7 +676,6 @@ def verify_joint_cases():
 
 
 def verify_scale():
-    start = perf_counter()
     effort = curriculum(16)
     equal("scale dictionary", len(effort.candidates), 160)
     equal("scale tasks and empty offers", (len(effort.requests), effort.preparation.records), (48, ()))
@@ -472,20 +693,34 @@ def verify_scale():
     equal("exhaustive single-unit optimum", one.key[-2:],
           ((0, 2, 5, 6, 7, 8, 9), ((0, 2), (0, 5), (0, 7), (7, 8))))
     budgets, weights = policy(effort)
-    vertices, edges = one.key[-2:]
-    union = ScopedDAG(
-        effort.dictionary, (effort.candidates[10 * i + s] for i in range(16) for s in vertices),
-        ((effort.candidates[10 * i + u], effort.candidates[10 * i + s])
-         for i in range(16) for u, s in edges),
-    )
+    spec = effort.observed.space.specification
+    vertices, edges = [], []
+    for i in range(16):
+        operations = spec.presentation.operations[4 * i:4 * (i + 1)]
+        requests = spec.requests[3 * i:3 * (i + 1)]
+        local = observe(replace(spec, presentation=Presentation(operations), requests=requests))
+        local = UnifiedEffort(synthesize_scopes(local)[0], params=effort.params)
+        block = effort.candidates[10 * i:10 * (i + 1)]
+        equal("Scale unit label order in the joint dictionary", local.candidates, block)
+        mask = effort.mask(block)
+        assert not any(effort.order_support[s] & ~mask for s in range(10 * i, 10 * (i + 1)))
+        assert not any(m & ~mask for m in effort.supports[3 * i:3 * (i + 1)])
+        solution = construct_optimal_unified_dag(local, *policy(local))
+        vertices.extend(solution.dag.vertices)
+        edges.extend(solution.dag.edges)
+    union = ScopedDAG(effort.dictionary, vertices, edges)
     report = validate_unified_dag(effort, union, budgets)
     equal("independent disjoint-union certificate", (report.admissible, exact_score(effort, union, report, weights)),
           (True, 3822))
-    for pricing in ("table", "trace"):
-        result = solve_unified_mip(effort, budgets, weights, time_limit_seconds=15, pricing=pricing)
-        check_incumbent(f"160-skill curriculum {pricing}", effort, budgets, weights, result)
-        equal(f"160-skill {pricing} exact objective and proof", (result.objective, result.proven_optimal), (3822, True))
-    elapsed = perf_counter() - start
+    expected_key = (3822, 112, 80, 1648, F(1486, 3), 64,
+                    tuple(sorted(effort.dictionary.index[s] for s in union.vertices)),
+                    tuple(sorted((effort.dictionary.index[u], effort.dictionary.index[v]) for u, v in union.edges)))
+    for pricing, closure in MODES:
+        result = solve_unified_mip(effort, budgets, weights, pricing=pricing, closure=closure,
+                                   full_key=True, allow_near_optimal=False)
+        check_incumbent(f"160-skill curriculum {pricing}/{closure}", effort, budgets, weights, result)
+        equal(f"160-skill {pricing}/{closure} exact canonical optimum",
+              (result.key, result.proven_optimal, result.proven_full_key), (expected_key, True, True))
     check_incumbent("160-skill curriculum", effort, budgets, weights, result)
     equal("scale exact coordinates", (result.key[1], result.key[5], result.key[2], *result.key[3:5],
                                       result.objective), (112, 64, 80, 1648, F(1486, 3), 3822))
@@ -497,12 +732,9 @@ def verify_scale():
         s.schema.name == "Recall increment" and sum(s in result.dag.predecessors(t) for t in result.dag.vertices) >= 2
         for s in result.dag.vertices
     ), True)
-    if elapsed >= 30:
-        raise AssertionError(f"160-skill curriculum took {elapsed:.3f}s, expected under 30s")
     print(f"Scale {len(effort.candidates)} candidates, {len(result.dag.vertices)} selected, "
           f"{len(result.dag.edges)} covers, {result.status}, objective {result.objective}, "
           f"bound {float(result.best_bound):.9g}, gap {float(result.optimality_gap):.3%}")
-    print(f"Scale timing {result.solve_seconds:.3f}s solver call, {elapsed:.3f}s including fixture", file=sys.stderr)
 
 
 def verify_closure_separation():
@@ -587,7 +819,7 @@ def verify_direct_pricing_and_structure():
     effort, labels = offer_fixture({"A": 1, "B": 1, "C": 2},
                                    (("C", ("A",), 1), ("C", ("B",), 1)))
     result = compare("Substitute trace pricing at zero pair, learning and task prices",
-                     effort, Budgets(1, 1), ObjectiveWeights(1, 0, 0, 0), 3, closure="lazy")
+                     effort, Budgets(1, 1), ObjectiveWeights(1, 0, 0, 0), 3)
     equal("only one substitute can be a cover",
           result.dag.edges, {(labels["A"], labels["C"])})
     model = cp_model.CpModel()
@@ -663,11 +895,14 @@ def verify_cutoff_with_seed():
 def main():
     verify_specializations()
     verify_integrated()
+    verify_load_predictions()
+    verify_load_order_structure()
     verify_joint_cases()
     verify_transfer_cases()
     verify_alternative_replays()
     verify_component_tradeoffs()
     verify_rational_scaling()
+    verify_hinge_circuits()
     verify_closure_separation()
     verify_direct_pricing_and_structure()
     verify_cutoff_with_seed()

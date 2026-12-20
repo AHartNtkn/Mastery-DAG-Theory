@@ -2,16 +2,19 @@
 """Validate and rerun the revised Grade 4 feasibility and realism gate."""
 
 from collections import Counter
+from contextlib import redirect_stdout
 from dataclasses import replace
 from argparse import ArgumentParser
 from fractions import Fraction as F
+from functools import partial
 from hashlib import sha256
-from itertools import combinations
 from math import gcd, lcm
 import json
+from multiprocessing import get_context
 from pathlib import Path
 import platform
 import sys
+from tempfile import TemporaryDirectory
 from time import perf_counter
 
 import ortools
@@ -26,7 +29,8 @@ from mastery_dag import (
 )
 from mastery_dag.effort import Accounting
 from mastery_dag.optimize import _indices
-from mastery_dag.progressive import root_transfer_keys
+from mastery_dag.progressive import _culmination_ids, root_transfer_keys
+from mastery_dag.solver_mip import _attainable
 from verify_m4a import action_occurrences
 from verify_m4a_transfer import add_columns, subtract_columns
 from mastery_dag.probes import grade4_full
@@ -104,6 +108,7 @@ TARGET_BOUNDS = {
     "Whole-number product (paper)": "36"
 }
 BALANCED = (1, 1, 1, 1)
+SETTINGS = {"L": (1, 20, 0), "N": (0, 20, 0), "O": (0, 20, 16)}
 REGIMES = {
     "full_only_82": (False, 82, BALANCED, False),
     "auto_82": (True, 82, BALANCED, False),
@@ -288,6 +293,25 @@ def reprice_columns(effort):
     return rows
 
 
+def charge(params, load, reference):
+    assert reference <= load
+    return (params.routine_share * reference + load - reference
+            + params.overload_slope * (max(0, load - params.comfort_load)
+                                       - max(0, reference - params.comfort_load)))
+
+
+def score(effort, dag, report, weights):
+    assert report.admissible and report.covers == dag.edges
+    for skill, load in report.step_costs.items():
+        reference = report.reference_loads[skill]
+        assert report.excess_loads[skill] == load - reference
+        assert report.learning_charges[skill] == charge(effort.params, load, reference)
+    D = sum((sol.mean for sol in report.task_solutions.values()), F())
+    J = (weights.w_V * len(dag.vertices) + weights.w_R * len(dag.transitive_closure)
+         + weights.w_L * report.Phi + weights.w_D * D)
+    return D, J
+
+
 def graph_metrics(effort, dag, budgets, units):
     report = validate_unified_dag(effort, dag, budgets)
     assert report.admissible and report.covers == dag.edges
@@ -347,7 +371,10 @@ def graph_metrics(effort, dag, budgets, units):
         without = effort.learn(head, dag.predecessors(head) - {source})
         saving = without - report.step_costs[head]
         assert saving > 0
-        row = {"edge": [u, v], "saving": str(saving), "budget_necessary": without > budgets.learn_budget}
+        charge_saving = charge(effort.params, without, report.reference_loads[head]) - report.learning_charges[head]
+        assert charge_saving > 0
+        row = {"edge": [u, v], "raw_saving": str(saving), "charge_saving": str(charge_saving),
+               "budget_necessary": without > budgets.learn_budget}
         edge_rows.append(row)
         if units[source.schema.operation] != units[head.schema.operation]:
             assert effort.order_support[v] & (1 << u)
@@ -372,6 +399,8 @@ def graph_metrics(effort, dag, budgets, units):
         "unit": units[s.schema.operation], "contexts": len(s.contexts),
         "scope": "full" if s == effort.dictionary.full[s.schema] else "proper",
         "learning_effort": str(report.step_costs[s]),
+        "reference_load": str(report.reference_loads[s]), "excess_load": str(report.excess_loads[s]),
+        "learning_charge": str(report.learning_charges[s]),
         "target_necessary": report.roles[s].target_necessary,
         "learning_necessary_in_order": report.roles[s].learning_necessary_in_order,
         "non_blocking_augmentation": report.roles[s].non_blocking_augmentation,
@@ -379,15 +408,17 @@ def graph_metrics(effort, dag, budgets, units):
     nonsinks = sum(bool(targets) for targets in outgoing.values())
     return report, {
         "n": len(labels), "e": len(edges), "r": len(dag.transitive_closure),
-        "L": str(report.total_learn_effort), "depth_edges": depth, "weak_components": len(component_sizes),
+        "sum_l": str(report.total_learn_effort), "sum_R": str(report.total_reference_load),
+        "sum_N": str(report.total_excess_load), "Phi": str(report.Phi),
+        "depth_edges": depth, "weak_components": len(component_sizes), "component_sizes": component_sizes,
         "largest_component": max(component_sizes, default=0),
-        "in_degree_histogram": dict(sorted(Counter(map(len, incoming.values())).items())),
-        "out_degree_histogram": dict(sorted(Counter(map(len, outgoing.values())).items())),
+        "in_degree_histogram": {str(k): v for k, v in sorted(Counter(map(len, incoming.values())).items())},
+        "out_degree_histogram": {str(k): v for k, v in sorted(Counter(map(len, outgoing.values())).items())},
         "max_in_degree": max_in, "max_out_degree": max_out,
         "fork_count": sum(len(xs) >= 2 for xs in outgoing.values()),
         "join_count": sum(len(xs) >= 2 for xs in incoming.values()),
         "mean_outdegree_nonsinks": str(F(len(edges), nonsinks) if nonsinks else F()),
-        "unsupported_covers": 0, "missing_culminations": 0,
+        "unsupported_covers": 0, "missing_culminations": 0, "non_preceding_stages": 0,
         "cross_unit_covers": cross, "covers": edge_rows, "proper_stages": stages,
         "positive_saving_stages": sum(row["positive_saving"] for row in stages),
         "budget_necessary_stages": sum(row["budget_necessary"] for row in stages),
@@ -413,13 +444,15 @@ UNIT_AUDIT = (
 
 
 def diagnostics(name, row, syllabus_counts):
-    keys = ("n", "e", "r", "L", "D", "J", "depth_edges", "weak_components", "largest_component",
+    keys = ("n", "e", "r", "sum_l", "sum_R", "sum_N", "Phi", "D", "J", "depth_edges",
+            "weak_components", "largest_component", "component_sizes",
             "in_degree_histogram", "out_degree_histogram", "max_in_degree", "max_out_degree", "fork_count",
             "join_count", "mean_outdegree_nonsinks", "positive_saving_stages", "budget_necessary_stages",
-            "unsupported_covers", "missing_culminations")
+            "unsupported_covers", "missing_culminations", "non_preceding_stages")
     print(f"{name} {row['status']} J={row['J']} bound={row['best_bound']} gap={row['optimality_gap']} "
+          f"source={row['incumbent_source']} seed={row['seed_objective']} outcome={row['seed_outcome']} "
           f"proofs={row['proven_optimal']}/{row['proven_full_key']} det={row['deterministic_time']:.9f} "
-          f"size={row['variable_count']}/{row['constraint_count']} cuts={row['cuts']}", flush=True)
+          f"size={row['variable_count']}/{row['constraint_count']} hinges={row['hinge_count']} cuts={row['cuts']}", flush=True)
     if not row["feasible"]:
         print(f"  {name} has no incumbent", flush=True)
         return
@@ -430,7 +463,8 @@ def diagnostics(name, row, syllabus_counts):
 
     print("  " + " ".join(f"{key}={row[key]}" for key in keys))
     for cover in row["cross_unit_covers"]:
-        print(f"  Crossing {path(cover['edge'])} units={cover['units']} Δ={cover['saving']} "
+        print(f"  Crossing {path(cover['edge'])} units={cover['units']} "
+              f"raw saving={cover['raw_saving']} charge saving={cover['charge_saving']} "
               f"necessary={cover['budget_necessary']} ({cover['assessment']})")
     for stage in row["proper_stages"]:
         for chain in stage["paths"]:
@@ -464,6 +498,8 @@ def insertions(effort, dag, budgets, weights, stage):
     selected = effort.mask(dag.vertices)
     ancestors = {ids[s]: effort.mask(dag.predecessors(s)) for s in dag.vertices}
     prior = {i: effort.learning(i, mask) for i, mask in ancestors.items()}
+    references = tuple(effort.reference_load(s) for s in effort.candidates)
+    prior_charges = {i: charge(effort.params, load, references[i]) for i, load in prior.items()}
     bit = 1 << sid
     successors = tuple(i for i in _indices(selected)
                        if effort.order_support[i] & bit and effort.learning(i, ancestors[i] | bit) < prior[i])
@@ -490,44 +526,50 @@ def insertions(effort, dag, budgets, weights, stage):
     for heads, common in antichains(successors):
         # Every maximal predecessor must support the new lesson, and must
         # already precede each minimal successor to preserve the old order.
-        groups = tuple(_indices(common & support))
         new = {i for i in ancestors if i in heads or any(ancestors[i] & (1 << h) for h in heads)}
         revised = {i: effort.learning(i, ancestors[i] | bit) for i in new}
-        delta_learning = sum(revised[i] - prior[i] for i in revised)
-        seen = set()
-        for size in range(len(groups) + 1):
-            for parents in combinations(groups, size):
-                before = 0
-                for i in parents:
-                    before |= ancestors[i] | (1 << i)
-                if before in seen:
-                    continue
-                seen.add(before)
-                price = effort.learning(sid, before)
-                if price > budgets.learn_budget or any(
-                    effort.learning(sid, before ^ (1 << i)) <= price for i in _indices(maximal(before))
-                ):
-                    continue
-                # In the extended order the stage replaces precisely the old
-                # maximal predecessors below it, for each of its successors.
-                valid = True
-                for i in new:
-                    old_covers = maximal(ancestors[i]) & ~before
-                    if i in heads:
-                        covers = old_covers
-                    else:
-                        covers = maximal(ancestors[i])
-                    if any(effort.learning(i, (ancestors[i] | bit) ^ (1 << u)) <= revised[i]
-                           for u in _indices(covers)):
-                        valid = False
-                        break
-                if not valid:
-                    continue
-                delta_r = before.bit_count() + len(new)
-                delta = weights.w_V + weights.w_R * delta_r + weights.w_L * (price + delta_learning)
-                choice = delta, tuple(_indices(maximal(before))), heads
-                if best is None or choice < best:
-                    best = choice
+        delta_learning = sum(charge(effort.params, revised[i], references[i]) - prior_charges[i] for i in revised)
+        lost = {i: sum(1 << u for u in _indices(maximal(ancestors[i]))
+                       if effort.learning(i, (ancestors[i] | bit) ^ (1 << u)) <= revised[i]) for i in new}
+        # A cover can disappear only at an immediate successor, and only
+        # if its source is already below the inserted stage.
+        if any(lost[i] for i in new.difference(heads)):
+            continue
+        required = 0
+        for i in heads:
+            required |= lost[i]
+        parents = sorted(_indices(common & support), key=lambda i: (-ancestors[i].bit_count(), i))
+        ideals = [ancestors[i] | (1 << i) for i in parents]
+        remaining = [0] * (len(parents) + 1)
+        for j in reversed(range(len(parents))):
+            remaining[j] = remaining[j + 1] | ideals[j]
+        fixed_score = weights.w_V + weights.w_R * len(new) + weights.w_L * delta_learning
+
+        def search(j, before):
+            nonlocal best
+            possible = before | remaining[j]
+            if required & ~possible:
+                return
+            optimistic = effort.learning(sid, possible)
+            if optimistic > budgets.learn_budget:
+                return
+            lower = (fixed_score + weights.w_R * (before | required).bit_count()
+                     + weights.w_L * charge(effort.params, optimistic, references[sid]))
+            if best is not None and lower > best[0]:
+                return
+            if j < len(parents):
+                search(j + 1, before)
+                if not before & (1 << parents[j]):
+                    search(j + 1, before | ideals[j])
+                return
+            incoming = tuple(_indices(maximal(before)))
+            if any(effort.learning(sid, before ^ (1 << i)) <= optimistic for i in incoming):
+                return
+            choice = lower, incoming, heads
+            if best is None or choice < best:
+                best = choice
+
+        search(0, 0)
     if best is None:
         return {"feasible": False, "reason": "No one-label order extension satisfies the step bound and every cover"}
     delta, parents, heads = best
@@ -539,13 +581,15 @@ def insertions(effort, dag, budgets, weights, stage):
     assert report.admissible and proposal.restrict(dag.vertices) == dag
     D_change = sum((sol.mean - effort.solve(q, dag.vertices).mean for q, sol in report.task_solutions.items()), F())
     assert D_change == 0
-    assert delta == (weights.w_V + weights.w_R * (len(proposal.transitive_closure) - len(dag.transitive_closure))
-                     + weights.w_L * (report.total_learn_effort - sum(prior.values())))
+    _, J = score(effort, proposal, report, weights)
+    assert delta == J - (weights.w_V * len(dag.vertices) + weights.w_R * len(dag.transitive_closure)
+                         + weights.w_L * sum(prior_charges.values()) + weights.w_D * sum(
+                             effort.solve(q, dag.vertices).mean for q in effort.requests))
     return {"feasible": True, "delta_J": str(delta), "parents": parents, "successors": heads,
-            "price": str(report.step_costs[stage])}
+            "raw_load": str(report.step_costs[stage]), "charge": str(report.learning_charges[stage])}
 
 
-def audit_progression(effort, dag, row, budgets, weights, auto, provenance):
+def audit_progression(effort, dag, row, budgets, weights, auto, provenance, units):
     automatic = effort.dictionary is auto.dictionary
     if not automatic:
         dag = ScopedDAG(auto.dictionary, dag.vertices, dag.edges)
@@ -553,23 +597,28 @@ def audit_progression(effort, dag, row, budgets, weights, auto, provenance):
     paths = {s["id"]: s for s in row["proper_stages"]}
     groups = []
     for full in auto.dictionary.full.values():
-        if full.schema.name not in AUDITED and full.schema.operation not in COLUMNS:
+        unit = units[full.schema.operation]
+        if (full.schema.name not in AUDITED and full.schema.operation not in COLUMNS
+                and (unit not in (3, 4, 5) or len(auto.dictionary.by_schema[full.schema]) == 1)):
             continue
         group = {"schema": full.schema.name, "operation": full.schema.operation.name,
-                 "full_selected": full in dag.vertices, "stages": [],
-                 "insertion_dictionary": "automatic"}
+                 "unit": unit, "full_selected": full in dag.vertices, "stages": [],
+                 "insertion_dictionary": "automatic", "full_scope": scope_row(auto, provenance, full)}
         if full in dag.vertices:
-            group["full_price"] = str(auto.learn(full, dag.predecessors(full)))
+            load = auto.learn(full, dag.predecessors(full))
+            group.update(full_load=str(load), full_charge=str(charge(auto.params, load, auto.reference_load(full))))
         print(f"  Progression {full.schema.name} ({full.schema.operation.name}) "
-              f"full price={group.get('full_price')} insertion dictionary=automatic")
+              f"full load={group.get('full_load')} full charge={group.get('full_charge')} insertion dictionary=automatic")
         for stage in auto.dictionary.by_schema[full.schema]:
             if stage == full:
                 continue
             item = scope_row(auto, provenance, stage)
             i = item["id"]
             if stage in dag.vertices:
-                item.update(paths[i], price=selected[i]["learning_effort"], selected=True,
-                            cover_marginals=[e for e in row["covers"] if i in e["edge"]])
+                path_edges = {(u, v) for path in paths[i]["paths"] for u, v in zip(path, path[1:])}
+                item.update(paths[i], raw_load=selected[i]["learning_effort"], charge=selected[i]["learning_charge"],
+                            selected=True,
+                            cover_marginals=[e for e in row["covers"] if i in e["edge"] or tuple(e["edge"]) in path_edges])
             else:
                 item.update(selected=False, insertion_admissible_in_regime=automatic,
                             insertion=insertions(auto, dag, budgets, weights, stage))
@@ -582,7 +631,8 @@ def audit_progression(effort, dag, row, budgets, weights, auto, provenance):
 
 def price_lattice(params):
     eta = params.procedural_residual
-    base = [value for key, value in vars(params).items() if key != "procedural_residual"]
+    base = [value for key, value in vars(params).items()
+            if key not in {"procedural_residual", "routine_share", "comfort_load", "overload_slope"}]
     prices = [*base, *(a * share for a in (params.f, params.p, params.r, params.i, params.w)
                       for share in (eta, 1 - eta))]
     denominator = lcm(*(price.denominator for price in prices))
@@ -603,7 +653,51 @@ def comparison(name, primary, extended):
     return {**row, **timing}
 
 
-def main(results_path=RESULTS):
+def width_stage(effort, operation, width):
+    full, = (s for s in effort.dictionary.full.values() if s.schema.operation is operation)
+    decode = subtract_columns if operation is grade4_full.SUB else add_columns
+    contexts = {z for z in full.contexts if len(tuple(decode(z))) <= width}
+    stage, = (s for s in effort.dictionary.by_schema[full.schema] if s.contexts == contexts)
+    return stage
+
+
+def run_batches(batches, parallel):
+    if not parallel:
+        return {name: run() for name, run in batches.items()}
+    # The frozen observations contain local functions. Fork shares them with
+    # each independent batch without serializing or rebuilding the grammar.
+    with TemporaryDirectory(prefix="s1_grade4_batches_") as directory:
+        paths = {name: Path(directory) / name for name in batches}
+
+        def execute(name, run):
+            with paths[name].with_suffix(".log").open("w", buffering=1) as stream, redirect_stdout(stream):
+                result = run()
+            paths[name].with_suffix(".json").write_text(json.dumps(result))
+
+        processes = []
+        try:
+            for name, run in batches.items():
+                process = get_context("fork").Process(target=execute, args=(name, run), name=name)
+                process.start()
+                processes.append(process)
+            results = {}
+            for process in processes:
+                process.join()
+                path = paths[process.name]
+                sys.stdout.write(path.with_suffix(".log").read_text())
+                sys.stdout.flush()
+                if process.exitcode:
+                    raise RuntimeError(f"S1 batch {process.name} exited with code {process.exitcode}")
+                results[process.name] = json.loads(path.with_suffix(".json").read_text())
+            return results
+        finally:
+            for process in processes:
+                if process.is_alive():
+                    process.terminate()
+                process.join()
+
+
+def main(results_path=RESULTS, *, parallel=False):
     start = perf_counter()
     syllabus = ROOT / "docs/research/responses/E3-grade4-math-academy-syllabus.md"
     grade4_full.validate_partition(syllabus.read_text())
@@ -622,13 +716,16 @@ def main(results_path=RESULTS):
     assert sum(syllabus_counts) == 101
     assert platform.python_version_tuple()[:2] == ("3", "10") and ortools.__version__ == "9.8.3296"
     print(f"Python {platform.python_version()}, OR-Tools {ortools.__version__}, "
-          f"one worker, solver seed 0, deterministic budgets {SEARCH_LIMIT} and {EXTENDED_LIMIT}")
+          f"one worker per solve, solver seed 0, deterministic budgets {SEARCH_LIMIT} and {EXTENDED_LIMIT}, "
+          f"batch execution={'concurrent' if parallel else 'sequential'}")
     print(f"Frozen target bounds SHA-256 {BOUNDS_SHA256}; E3 symbolic topics {sum(syllabus_counts)}", flush=True)
     catalog = [scope_row(auto, provenance, s) for s in auto.candidates]
     for row, support in zip(catalog, auto.order_support):
         row["order_support"] = list(_indices(support))
+    support_bits = sum(m.bit_count() for m in auto.order_support)
+    assert (len(catalog), support_bits) == (315, 7073)
     lattice = price_lattice(params)
-    print(f"Automatic dictionary {len(catalog)} labels, {sum(m.bit_count() for m in auto.order_support)} "
+    print(f"Automatic dictionary {len(catalog)} labels, {support_bits} "
           f"projected learning support bits, price unit={lattice}", flush=True)
     certificate, stages, q79 = certify_lower_bounds(full, auto, bounds)
     full_seed, sharp_seed = witness(full), witness(auto, stages)
@@ -643,7 +740,7 @@ def main(results_path=RESULTS):
         assert D == F(89714, 105)
         row["D"] = str(D)
         witnesses[name] = row
-        print(f"Independent witness {name} n={count} e={row['e']} r={row['r']} L={row['L']} D={D}", flush=True)
+        print(f"Independent witness {name} n={count} e={row['e']} r={row['r']} raw={row['sum_l']} D={D}", flush=True)
     for stage in stages:
         target = dictionary.full[stage.schema]
         assert stage in sharp_seed.predecessors(target)
@@ -651,14 +748,43 @@ def main(results_path=RESULTS):
     auto_full_seed = ScopedDAG(dictionary, full_seed.vertices, full_seed.edges)
     column_prices = reprice_columns(auto)
 
-    def run(name, effort, t, coefficients, expected, seed, cap, audit=False):
+    efforts = {setting: tuple(UnifiedEffort(effort.dictionary, params=replace(
+        params, routine_share=rho, comfort_load=c, overload_slope=gamma,
+    )) for effort in (full, auto)) for setting, (rho, c, gamma) in SETTINGS.items() if setting != "L"}
+    efforts["L"] = full, auto
+    overload = efforts["O"][1]
+    order = sorted(range(len(dictionary.skills)), key=lambda i: (dictionary.skills[i].rho, i))
+    culmination = _culmination_ids(dictionary)
+    hinge_checks = {}
+    for t, expected_allowed in ((95, 305), (105, 305), (110, 307), (120, 307)):
+        allowed = _attainable(overload, F(t), order, culmination)
+        hinges = sum(overload.reference_load(dictionary.skills[i]) < 20 < min(t, overload.learning(i, 0))
+                     for i in _indices(allowed))
+        assert (allowed.bit_count(), hinges) == (expected_allowed, 118)
+        hinge_checks[t] = {"allowed": allowed.bit_count(), "hinges": hinges}
+        print(f"O t={t} attainable heads={allowed.bit_count()} hinge heads={hinges}", flush=True)
+
+    q35, b113 = stages
+    a4, s2, s4 = (width_stage(auto, op, width) for op, width in
+                  ((grade4_full.ADD, 4), (grade4_full.SUB, 2), (grade4_full.SUB, 4)))
+    fourth = witness(auto, (a4, s2, s4, q35))
+    fifth = witness(auto, (a4, s2, s4, q35, b113))
+    for name, seed, t, expected in (("fourth", fourth, 105, (93, 115, 464, 2739, 97)),
+                                    ("fifth", fifth, 95, (94, 116, 473, F(11415, 4), 95))):
+        report, graph = graph_metrics(overload, seed, Budgets(t, bounds), units)
+        assert (graph["n"], graph["e"], graph["r"], report.Phi, max(report.step_costs.values())) == expected
+        assert score(overload, seed, report, ObjectiveWeights(*BALANCED))[0] == F(89714, 105)
+        witnesses[f"O_{name}"] = graph
+
+    def run(name, effort, t, coefficients, expected, seed, cap, audit_auto=None, hinges=None, *,
+            audit_provenance=provenance):
         budgets, weights = Budgets(t, bounds), ObjectiveWeights(*coefficients)
         result = solve_unified_mip(effort, budgets, weights, deterministic_time_limit=cap, full_key=True,
                                    num_workers=1, random_seed=0, initial_dag=seed)
         row = {key: getattr(result, key) for key in (
             "status", "feasible", "proven_optimal", "proven_full_key", "build_seconds", "search_seconds",
             "validation_seconds", "solve_seconds", "deterministic_time", "variable_count", "constraint_count",
-            "incumbent_source",
+            "incumbent_source", "hinge_count",
         )}
         row.update({
             "J": str(result.objective) if result.objective is not None else None,
@@ -666,17 +792,24 @@ def main(results_path=RESULTS):
             "optimality_gap": str(result.optimality_gap) if result.optimality_gap is not None else None,
             "cuts": {key: getattr(result, f"{key}_cuts")
                      for key in ("missing_path", "redundant_arc", "spurious_ancestry", "marginal")},
-            "learn_budget": str(t), "weights": list(coefficients), "seed_objective": None,
+            "learn_budget": str(t), "weights": list(coefficients), "seed_objective": None, "seed_outcome": None,
             "deterministic_time_limit": cap, "eta": str(effort.params.procedural_residual),
         })
         assert result.deterministic_time <= cap + 1e-9, (name, result.deterministic_time)
-        assert result.status == "UNKNOWN" or result.feasible == expected, f"Contradictory feasibility in {name}"
+        assert ((result.feasible or result.status == "UNKNOWN") if expected else not result.feasible), (
+            f"Contradictory feasibility in {name}: {result.status}"
+        )
+        if hinges is not None:
+            assert result.hinge_count == hinges, (name, result.hinge_count)
         if result.feasible:
             report, graph = graph_metrics(effort, result.dag, budgets, units)
             assert report == result.report
-            D = sum((sol.mean for sol in report.task_solutions.values()), F())
-            exact = weights.w_V * graph["n"] + weights.w_R * graph["r"] + weights.w_L * F(graph["L"]) + weights.w_D * D
+            D, exact = score(effort, result.dag, report, weights)
             assert result.objective == exact
+            ids = effort.dictionary.index
+            assert result.key == (exact, graph["n"], graph["r"], report.Phi, D, graph["e"],
+                                  tuple(sorted(ids[s] for s in result.dag.vertices)),
+                                  tuple(sorted((ids[u], ids[v]) for u, v in result.dag.edges)))
             assert result.optimality_gap == (exact - result.best_bound) / max(1, abs(exact))
             row.update(graph, D=str(D), unit_counts=[
                 sum(s["unit"] == unit for s in graph["selected_skills"]) for unit in range(1, 8)
@@ -685,60 +818,108 @@ def main(results_path=RESULTS):
                             for q, sol in report.task_solutions.items()}
             if seed is not None:
                 validated = validate_unified_dag(effort, seed, budgets)
-                assert validated.admissible
-                row["seed_objective"] = str(weights.w_V * len(seed.vertices) +
-                                            weights.w_R * len(seed.transitive_closure) +
-                                            weights.w_L * validated.total_learn_effort +
-                                            weights.w_D * sum(sol.mean for sol in validated.task_solutions.values()))
-            if audit and t == 95:
-                assert all(any(s.schema.name == schema and s != dictionary.full[s.schema]
+                projection = seed.vertices & set(effort.dictionary.full.values())
+                assert all(effort.solve(q, projection) == sol for q, sol in validated.task_solutions.items())
+                seed_D, seed_score = score(effort, seed, validated, weights)
+                assert exact <= seed_score
+                row["seed_objective"] = str(seed_score)
+                row["seed"] = {
+                    "n": len(seed.vertices), "e": len(seed.edges), "r": len(seed.transitive_closure),
+                    "sum_l": str(validated.total_learn_effort), "sum_R": str(validated.total_reference_load),
+                    "sum_N": str(validated.total_excess_load), "Phi": str(validated.Phi), "D": str(seed_D),
+                    "J": str(seed_score), "proper_stages": sorted(ids[s] for s in seed.vertices if
+                                                                   s != effort.dictionary.full[s.schema]),
+                }
+                if result.incumbent_source == "validated seed":
+                    assert seed == result.dag and exact == seed_score
+                    row["seed_outcome"] = "retained"
+                else:
+                    assert result.incumbent_source == "solver"
+                    row["seed_outcome"] = "score improved" if exact < seed_score else "key improved at equal score"
+            if audit_auto is not None and t == 95:
+                assert all(any(s.schema.name == schema and s != effort.dictionary.full[s.schema]
                                for s in result.dag.vertices) for schema in (QUOTIENT, BRING))
+        assert seed is None or result.feasible, name
         diagnostics(name, row, syllabus_counts)
-        if audit and result.feasible:
-            row["progression_audit"] = audit_progression(effort, result.dag, row, budgets, weights, auto, provenance)
+        if audit_auto is not None and result.feasible:
+            row["progression_audit"] = audit_progression(effort, result.dag, row, budgets, weights, audit_auto,
+                                                         audit_provenance, units)
         print(f"Timing {name} build={result.build_seconds:.4f} search={result.search_seconds:.4f} "
               f"validation={result.validation_seconds:.4f} total={result.solve_seconds:.4f}", flush=True)
+        digest = sha256(json.dumps(row, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        print(f"Result SHA-256 {name} {digest}", flush=True)
         return row
 
-    runs, extended, comparisons = {}, {}, {}
-    for name, (uses_auto, t, coefficients, expected) in REGIMES.items():
-        effort = auto if uses_auto else full
-        seed = None if not expected else (
-            sharp_seed if t < 110 else auto_full_seed if uses_auto else full_seed
-        )
-        runs[name] = run(name, effort, t, coefficients, expected, seed, SEARCH_LIMIT, audit=t in (95, 105, 110, 120))
-        if expected and uses_auto:
-            extended[name] = run(f"{name} extended", effort, t, coefficients, expected, seed, EXTENDED_LIMIT,
-                                 audit=True)
-            comparisons[name] = comparison(name, runs[name], extended[name])
+    def paired_setting(setting):
+        current_full, current_auto = efforts[setting]
+        runs, extended, comparisons = {}, {}, {}
+        for name, (uses_auto, t, coefficients, expected) in REGIMES.items():
+            effort = current_auto if uses_auto else current_full
+            seed = None if not expected else (
+                sharp_seed if t < 110 else auto_full_seed if uses_auto else full_seed
+            )
+            hinges = 118 if (setting == "O" and expected and uses_auto) else None
+            tag = f"{setting} {name}"
+            runs[name] = run(tag, effort, t, coefficients, expected, seed, SEARCH_LIMIT, current_auto, hinges)
+            if expected and uses_auto:
+                extended[name] = run(f"{tag} extended", effort, t, coefficients, expected, seed, EXTENDED_LIMIT,
+                                     current_auto, hinges)
+                comparisons[name] = comparison(tag, runs[name], extended[name])
+        return {"regimes": runs, "extended_regimes": extended, "budget_comparisons": comparisons}
 
-    sensitivity = {}
-    for eta, threshold in ((F(1, 2), 100), (F(3, 4), 105), (F(1), 110)):
-        current = replace(params, procedural_residual=eta)
-        d, _ = synthesize_scopes(observed, current)
-        assert d.skills == dictionary.skills
-        effort = UnifiedEffort(d, params=current)
-        assert threshold == 90 + 20 * eta
-        proper = tuple(s for s in stages if effort.learn(d.full[s.schema], {
-            k for k in d.full.values() if k.schema.rank < s.schema.rank
-        }) > effort.learn(d.full[s.schema], {s} | {
-            k for k in d.full.values() if k.schema.rank < s.schema.rank
-        }))
-        seed = witness(effort, proper)
-        report = validate_unified_dag(effort, seed, Budgets(threshold, bounds))
-        assert report.admissible and max(report.step_costs.values()) == threshold
-        below = sweep_certificate(effort, threshold - price_lattice(current), bounds)
-        assert below["failed_bounds"]
-        columns = reprice_columns(effort)
-        print(f"Sensitivity eta={eta} threshold={threshold} column prices={columns}", flush=True)
-        row = sensitivity[str(eta)] = {"threshold": threshold, "below_threshold": below,
-                                       "columns": columns, "regimes": {}}
-        for t in (95, 105, 120):
-            relax = sweep_certificate(effort, t, bounds)
-            available = not relax["failed_bounds"]
-            assert available == (t >= threshold)
-            chosen = (ScopedDAG(d, full_seed.vertices, full_seed.edges) if t >= 110 else seed) if available else None
-            row["regimes"][str(t)] = run(f"eta={eta} auto_{t}", effort, t, BALANCED, available, chosen, SEARCH_LIMIT)
+    def seeded_overload():
+        return {str(t): {name: run(f"O witness t={t} {name}", overload, t, BALANCED, True,
+                                  fifth if t == 95 else fourth, cap, overload, 118)
+                         for name, cap in (("0.8", SEARCH_LIMIT), ("8.0", EXTENDED_LIMIT))}
+                for t in (95, 105, 110, 120)}
+
+    def sensitivity_checks():
+        sensitivity = {}
+        for eta, threshold in ((F(1, 2), 100), (F(3, 4), 105), (F(1), 110)):
+            current = replace(params, procedural_residual=eta)
+            d, current_provenance = synthesize_scopes(observed, current)
+            assert d.skills == dictionary.skills
+            effort = UnifiedEffort(d, params=current)
+            assert threshold == 90 + 20 * eta
+            proper = tuple(s for s in stages if effort.learn(d.full[s.schema], {
+                k for k in d.full.values() if k.schema.rank < s.schema.rank
+            }) > effort.learn(d.full[s.schema], {s} | {
+                k for k in d.full.values() if k.schema.rank < s.schema.rank
+            }))
+            seed = witness(effort, proper)
+            report = validate_unified_dag(effort, seed, Budgets(threshold, bounds))
+            assert report.admissible and max(report.step_costs.values()) == threshold
+            below = sweep_certificate(effort, threshold - price_lattice(current), bounds)
+            assert below["failed_bounds"]
+            columns = reprice_columns(effort)
+            print(f"Sensitivity eta={eta} threshold={threshold} column prices={columns}", flush=True)
+            row = sensitivity[str(eta)] = {"threshold": threshold, "below_threshold": below,
+                                           "columns": columns, "regimes": {}}
+            for t in (95, 105, 120):
+                relax = sweep_certificate(effort, t, bounds)
+                available = not relax["failed_bounds"]
+                assert available == (t >= threshold)
+                chosen = (ScopedDAG(d, full_seed.vertices, full_seed.edges) if t >= 110 else seed) if available else None
+                row["regimes"][str(t)] = run(f"eta={eta} auto_{t}", effort, t, BALANCED, available, chosen,
+                                             SEARCH_LIMIT, effort, audit_provenance=current_provenance)
+        return sensitivity
+
+    batches = {setting: partial(paired_setting, setting) for setting in SETTINGS}
+    batches.update(overload_witness=seeded_overload, sensitivity=sensitivity_checks)
+    outcomes = run_batches(batches, parallel)
+    paired = {setting: outcomes[setting] for setting in SETTINGS}
+    special, sensitivity = outcomes["overload_witness"], outcomes["sensitivity"]
+
+    across_settings = {}
+    fields = ("status", "n", "e", "r", "sum_l", "sum_R", "sum_N", "Phi", "D", "J", "best_bound",
+              "optimality_gap", "incumbent_source", "proven_optimal", "proven_full_key")
+    for group in ("regimes", "extended_regimes"):
+        across_settings[group] = {}
+        for name in paired["L"][group]:
+            row = {setting: {field: paired[setting][group][name].get(field) for field in fields}
+                   for setting in SETTINGS}
+            across_settings[group][name] = row
+            print(f"Paired {group} {name} {row}", flush=True)
 
     summary = {
         "python_version": platform.python_version(), "ortools_version": ortools.__version__,
@@ -748,16 +929,19 @@ def main(results_path=RESULTS):
         "terminal_supports": {q.name: list(_indices(mask)) for q, mask in zip(auto.requests, auto.supports)},
         "effort_params": {key: str(value) for key, value in vars(params).items()}, "price_lattice": str(lattice),
         "solver": {"workers": 1, "random_seed": 0, "deterministic_time_limit": SEARCH_LIMIT,
-                   "extended_deterministic_time_limit": EXTENDED_LIMIT},
+                   "extended_deterministic_time_limit": EXTENDED_LIMIT, "concurrent_batches": parallel},
         "e3_symbolic_unit_counts": syllabus_counts,
         "unit_audit": [{"unit": i, "assessment": classification, "reason": reason}
                        for i, (classification, reason) in enumerate(UNIT_AUDIT, 1)],
-        "certificate": certificate, "witnesses": witnesses, "regimes": runs,
-        "extended_regimes": extended, "budget_comparisons": comparisons, "sensitivity": sensitivity,
+        "certificate": certificate, "witnesses": witnesses, "load_settings": SETTINGS,
+        "hinge_checks": hinge_checks, "support_bits": support_bits, "paired_runs": paired,
+        "paired_comparisons": across_settings, "overload_witness_runs": special, "sensitivity": sensitivity,
         "column_prices": column_prices, "realism_gate": "open", "total_seconds": perf_counter() - start,
     }
     results_path.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")
-    unresolved = [name for name, row in (*runs.items(), *extended.items(),
+    unresolved = [name for name, row in (*((f"{setting} {name} {group}", row)
+                  for setting, groups in paired.items() for group in ("regimes", "extended_regimes")
+                  for name, row in groups[group].items()),
                   *((f"eta={eta} auto_{t}", run) for eta, row in sensitivity.items()
                     for t, run in row["regimes"].items())) if row["status"] == "UNKNOWN"]
     print(f"Validated S1 structural diagnostics; unresolved solver feasibility={unresolved}", flush=True)
@@ -766,4 +950,6 @@ def main(results_path=RESULTS):
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--results", type=Path, default=RESULTS)
-    main(parser.parse_args().results)
+    parser.add_argument("--parallel", action="store_true", help="Run independent experiment batches concurrently")
+    args = parser.parse_args()
+    main(args.results, parallel=args.parallel)

@@ -28,6 +28,7 @@ class TracePrices:
         self.weights = weights
         self.selected = selected
         self.allowed = allowed
+        self.hinge_count = 0
         self.eta = effort.params.procedural_residual
         params = effort.params
         base = (params.f, params.p, params.r, params.i, params.w, params.d_W,
@@ -105,6 +106,10 @@ class TracePrices:
         return units, discounts
 
     def _affine(self, constant, discounts):
+        checked_units(constant)
+        checked_units(constant - sum(coef for _, coef in discounts))
+        for _, coef in discounts:
+            checked_units(coef)
         return constant - sum(coef * self.model.GetBoolVarFromProtoIndex(i) for i, coef in discounts)
 
     def _extreme(self, values, upper, *, maximum):
@@ -184,9 +189,20 @@ class TracePrices:
 
     def _learning(self, ancestry, support):
         limit = floor(self.budgets.learn_budget * self.scale)
+        params = self.effort.params
+        routine, slope = params.routine_share, params.overload_slope
+        comfort = self.scale * params.comfort_load
+        m, d = comfort.numerator, comfort.denominator
         terms = []
         for s in _indices(self.allowed):
             skill = self.effort.candidates[s]
+            reference = self.effort.reference_load(skill)
+            r = self._units(reference)
+            cap = min(limit, self._units(self.effort.learning(s, 0)))
+            selected = self.selected[s]
+            if cap < r:
+                self.model.Add(selected == 0)
+                continue
             active = {u: ancestry[u, s] for u in _indices(support[s])}
             focal = {u: v for u, v in active.items() if (
                 self.effort.candidates[u].schema == skill.schema and self.effort.candidates[u].contexts < skill.contexts
@@ -212,10 +228,40 @@ class TracePrices:
                 entries.append(self._extreme(prices, entry_upper, maximum=False))
                 upper = max(upper, entry_upper)
             prepared = self._extreme(entries, upper, maximum=True)
-            cost = self.model.NewIntVar(0, min(limit, upper), f"learn_{s}")
-            self.model.Add(cost == prepared).OnlyEnforceIf(self.selected[s])
-            self.model.Add(cost == 0).OnlyEnforceIf(self.selected[s].Not())
-            terms.append((cost, 1 / self.scale))
+            upper = min(cap, upper)
+            if upper < r:
+                self.model.Add(selected == 0)
+                continue
+            if routine == 1 and not slope:
+                cost = self.model.NewIntVar(0, upper, f"learn_{s}")
+                self.model.Add(cost == prepared).OnlyEnforceIf(selected)
+                self.model.Add(cost == 0).OnlyEnforceIf(selected.Not())
+                terms.append((cost, 1 / self.scale))
+                continue
+
+            excess_cap = upper - r
+            if routine:
+                terms.append((selected, routine * reference))
+            if not excess_cap:
+                self.model.Add(prepared == r).OnlyEnforceIf(selected)
+                continue
+            excess = self.model.NewIntVar(0, excess_cap, f"learn_{s}")
+            self.model.Add(excess + r == prepared).OnlyEnforceIf(selected)
+            self.model.Add(excess == 0).OnlyEnforceIf(selected.Not())
+            terms.append((excess, 1 / self.scale))
+            if not slope or upper <= comfort:
+                continue
+            b = max(0, m - d * r)
+            if b == 0:
+                terms.append((excess, slope / self.scale))
+                continue
+            checked_units(d)
+            checked_units(b)
+            product = checked_units(d * excess_cap)
+            hinge = self.model.NewIntVar(0, product - b, f"overload_{s}")
+            self.model.AddMaxEquality(hinge, [0, d * excess - b])
+            self.hinge_count += 1
+            terms.append((hinge, slope / (self.scale * d)))
         return terms
 
     def _fan(self, trace, active):

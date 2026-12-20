@@ -1,6 +1,6 @@
 # F1. Automatic generation of visual and diagrammatic representations from a domain
 
-**Deferred follow-up (after S1, S2, and S3).** Do **not** start this before the core symbolic mastery DAG theory passes the gated stress-tests [S1](S1-scale-and-realism-grade4.md), [S2](S2-adversarial-domain-boundaries.md), and [S3](S3-approximability-and-realistic-tractability.md).
+**Deferred follow-up.** Start after [R0](R0-non-cheating-theory-input.md) through [R3](R3-backend-audit-and-reintegration.md) close, the theory-derived [S1](S1-scale-and-realism-grade4.md) and [S2](S2-adversarial-domain-boundaries.md) testbeds pass, and [S3](S3-approximability-and-realistic-tractability.md) closes.
 
 ## Objective
 
@@ -8,7 +8,7 @@ Extend the settled [M4b–M5 diagrammatic framework](../results/progressive-and-
 
 ## Inputs (once unlocked)
 
-- Completed, stress-tested core symbolic mastery DAG framework (M1–M5 + `M4a-auto` + S1–S3).
+- The reintegrated, stress-tested core symbolic mastery DAG framework (R0–R3 and S1–S3).
 - [E2-progressive-difficulty-and-diagrammatic-context.md](../responses/E2-progressive-difficulty-and-diagrammatic-context.md) and the project lead's `DiagramaticMaximaliism` repository.
 
 ## Required deliverables

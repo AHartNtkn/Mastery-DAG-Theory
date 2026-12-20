@@ -1,6 +1,6 @@
 # S3. Approximability and realistic-instance tractability
 
-**Gated investigation.** *Deferred until [S1](S1-scale-and-realism-grade4.md) and [S2](S2-adversarial-domain-boundaries.md) pass.*
+**Gated investigation.** Deferred until [R0](R0-non-cheating-theory-input.md) through [R3](R3-backend-audit-and-reintegration.md) close and the theory-derived [S1](S1-scale-and-realism-grade4.md) and [S2](S2-adversarial-domain-boundaries.md) testbeds pass.
 
 ## Objective
 

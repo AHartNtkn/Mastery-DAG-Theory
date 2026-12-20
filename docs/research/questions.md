@@ -24,6 +24,12 @@ With the unified construction proved on the finite effective input class, curren
 - [S2. Adversarial domain boundaries: Non-arithmetic and incompatible subjects](open/S2-adversarial-domain-boundaries.md) — *(deferred until S1 passes)*
 - [S3. Approximability and realistic-instance tractability](open/S3-approximability-and-realistic-tractability.md) — *(deferred until S1–S2 pass)*
 
+## Post-stress-test follow-ups
+
+Once the core symbolic DAG theory clears the S1–S3 gates, [F1](open/F1-automatic-visual-representation-generation.md) will investigate automatically generating candidate visual and diagrammatic representations—and principled cross-representation preparation structures—directly from a formal mathematical domain, so multi-view visual skills do not have to be hand-authored on new subjects.
+
+- [F1. Automatic generation of visual and diagrammatic representations from a domain](open/F1-automatic-visual-representation-generation.md) — *(deferred until after S1–S3)*
+
 ## Settled results and prior work
 
 Reusable theorems and established modeling boundaries from the completed M1–M5 work and earlier A1–A2, B1, and relational investigations are consolidated in `docs/research/results/`:

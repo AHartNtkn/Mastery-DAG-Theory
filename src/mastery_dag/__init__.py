@@ -29,3 +29,9 @@ from .progressive import (
     ScopedOptimalResult, ScopedSkill, ScopedValidationReport, construct_optimal_scoped_dag, root_transfer_keys,
     scoped_learning_space, validate_scoped_dag, verify_scoped_infeasibility_certificate,
 )
+from .cross_rep import (
+    Alignment, FibreConflict, FibreSoundness, PreparationModel, PreparationRecord, PreparedDeadlock,
+    PreparedEffort, PreparedInfeasibilityCertificate, PreparedOptimalResult, SubsetDPResult,
+    check_fibre_soundness, construct_optimal_prepared_dag, prepared_learning_space, subset_dp,
+    validate_prepared_dag, verify_prepared_infeasibility_certificate,
+)

@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from fractions import Fraction
 from itertools import combinations
-from math import floor, lcm
+from math import ceil, lcm
 from time import perf_counter
 from typing import Iterable, Mapping
 
@@ -343,7 +343,7 @@ def solve_mastery_dag(
         return SolveResult(name, None, None, solve_seconds, compile_seconds)
     if status == cp_model.MODEL_INVALID:
         raise RuntimeError("CP-SAT rejected the validated C5 model")
-    bound = Fraction(floor(solver.BestObjectiveBound()), scale)
+    bound = Fraction(ceil(solver.BestObjectiveBound() - 1e-9), scale)
     if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         return SolveResult(name, None, bound, solve_seconds, compile_seconds)
     rehearsals, deployments = (

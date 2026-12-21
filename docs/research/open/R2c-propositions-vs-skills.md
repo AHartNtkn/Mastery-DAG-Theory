@@ -1,6 +1,6 @@
 # R2c. Propositions, tasks, and skills
 
-**Gated on [R0](R0-non-cheating-theory-input.md) and [R1](R1-deriving-skills-from-theory.md) · Layer 1.**
+**Tentative baseline · Layer 1, Step 3.** Working [R2c solution](../responses/R2c-propositions-vs-skills.md) is in place (unapproved; audited by orchestrator, ready for R3 integration).
 
 ## Inputs
 

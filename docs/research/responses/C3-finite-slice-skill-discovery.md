@@ -1,4 +1,4 @@
-**Draft Revision 1 — pending orchestrator adversarial audit · Baseline ecf72e9**
+**Tentative Stage-1 baseline (C3a: direct relational quotient discovery; audited by orchestrator) · Baseline ecf72e9**
 
 # C3. Discovering skills by factoring finite relations
 

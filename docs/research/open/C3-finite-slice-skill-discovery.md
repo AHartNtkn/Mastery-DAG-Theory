@@ -1,6 +1,6 @@
 # C3. Skill discovery and library compression on finite size-bounded slices
 
-**Open · Truth-vs-Cognition Track, Step 3.** Gated on [C1](C1-semantic-relational-input.md) and [C2](C2-bounded-cognitive-machine-and-skills.md).
+**Stage-1 tentative baseline (C3a) · Truth-vs-Cognition Track, Step 3.** [C3a direct relational quotient discovery](../responses/C3-finite-slice-skill-discovery.md) is audited as Stage 1 (passing the 2-digit → 3-digit `Add` generalization falsifier and `Prime ≤ 100` budget shift, hitting an explicit horizon at $N=101$); non-regular compositional discovery is split into [C3b](C3b-compositional-skill-discovery.md). Gated on [C1](C1-semantic-relational-input.md) and [C2](C2-bounded-cognitive-machine-and-skills.md).
 
 ## Inputs
 

@@ -1,4 +1,4 @@
-**Draft Revision 6 — orchestrator-audited; pending Sol production implementation and verification · Baseline 2d025ea**
+**Draft Revision 7 — orchestrator-audited; pending Sol production update · Baseline c9993d7**
 
 # R1b. Cold-start discovery with one proof-producing chase
 
@@ -98,9 +98,13 @@ Priority 1 selects **one event** per turn, either one primitive existential row 
 **Focus events.** A support is the unordered set of literal occurrence handles and name tokens in an object. Use handle public types and name sorts, preserving kind. Let $G$ be the input field roots mentioned in the goal.
 From initialization onward publish one event per newly obtained resource (singleton), first read or follow result (include handles and any read name), new literal atom and new interned term including subterms.
 Include givens, transports, calls and rebuild proofs, even equations within one class. For event support $S\ne\varnothing$ enqueue $S$ and, if $S\cap G\ne\varnothing$, $S\cup G$. Never expand a class or enumerate subsets.
+Skip a union if either set already exceeds the largest bucket arity. Record the unique parent $P(h)$ of each nonroot prompt handle $h$ from the published follow that obtains it.
+Also propose chains when Wake obtains a prompt handle $h$, first reads it, first follows each child index from it or publishes a new defining equation at $h$.
+For each distinct handle-only bucket arity $k>1$ in $L$, enqueue $\{h,P(h),\ldots,P^{k-1}(h)\}$ if all $k$ handles exist.
 Enqueue the empty focus once after inputs and thereafter on a new term, atom or merge. Duplicate literals and private trials generate no events.
 Index by the multiset of resource port types. Coalesce equal foci separately for each tier represented in the bucket (zero binders or positive binder count). Proposal never inspects guards.
-Each event proposes at most two nonempty sets regardless of population. Skip a union if either set already exceeds the largest bucket arity. Dense evidence can still cost quadratic work.
+For fixed $k$, each triggering event takes at most $k-1$ parent steps and proposes at most one chain. On $N$ obtained prompt handles there are at most $N$ distinct chains per $k$.
+Different hole arguments can trigger retries. Dense evidence can still cost quadratic work.
 
 **Retrieval.** Against the current published prefix debit $24+\sum_{s\in M}(p_s+g_s)$ **before** consulting imports, binding slots or probing. $M$ contains **every** skill with this resource type multiset, across all tiers.
 Try every skill, type-preserving bijection and literal import match, respecting identity partitions, receipt multiplicities, term agreement and exact supports. Guard reads and follows are private per trial.
@@ -201,14 +205,15 @@ Higher priorities can starve later batches. Local supports can miss bindings and
 
 ## 6. Trace checks for Sol
 
-In-memory adaptations of Wake used production Sleep and fresh R0 replay. At hash seeds 42 and 17 each held-out run and the separate nested check succeeded at the stated cap and exhausted one tick below.
+In memory we applied R1a Revision 5's prompt provenance test before Sleep bucketing and §4's chain proposals in Wake. Hash seeds 42 and 17 agreed. Each held-out run and the separate nested check passed fresh R0 replay at the stated cap and exhausted one tick below.
 
 **Words.** Read and follow $p:x\to q:X\to t$ with $X=x^{-1}$, obtaining $[p]=x[q]$ and $[q]=X[t]$. Both `aA` and `aAb` share the literal prefix labels.
 On `aA` the empty read gives $[t]=e$. Then $a^{-1}e=a^{-1}$ and $aa^{-1}=e$ suffice for a formed empty answer.
 On `aAb` and `bBa` take $(x,y)=(a,b),(b,a)$ respectively. Read $y$ at $t$, follow to $r$ and read empty. Then $[t]=y[r]=ye=y$ and $x(Xy)=(xX)y=ey$.
 For the common left-identity proof put $Y=y^{-1},z=Y^{-1}$. Both $y,Y$ occur in $R$, so matching $e$ against $Yz=e$ needs just one new proper application $z$.
 Use symmetry, congruence, associativity and transitivity to obtain $y=ye=y(Yz)=(yY)z=ez$ and $ey=e(ez)=(ee)z=ez=y$. Read back the formed answer and check adjacency.
-On `aAaAb` both runs returned `b` in memory. Both three-action calls survived replay. The 31 attempts cost $837+10$ ticks, leaving 8,553 learned versus 7,802 primitive despite six fewer raw actions.
+On `aAaAb` both runs returned `b`. The definition at $h_5$ (vertex 16) requeues $\{h_2,h_3,h_4,h_5\}$. Receipts 8, 11, 14 and 16 bind $(x,y)=(a,b)$ and the cancellation replays at vertices 17–67.
+Both six-action readers and all 51 cancellation actions survive in the 96-action checked slice. Wake made no primitive proposals. Raw actions, chart rows, singleton attempts, chain attempts and passing skills cost $38\cdot16+11+11\cdot29+8\cdot34+5=1{,}215$ ticks versus 7,802 primitive.
 
 **Place value.** For $n=2,3$ read $F_n\to D_9\to\epsilon$ and $F_1\to\epsilon$, following each arrow.
 The first three definitions give $[p]=[q](n)$, $[q](n)=[r](10n+9)$ and $[r](10n+9)=10n+9$. The second field gives $1$ by two definitions.
@@ -219,7 +224,7 @@ For `199 + 1` the input path is $F_1\to D_9\to D_9\to\epsilon$. Put $P=10\cdot1+
 That application admits the same joins at $n=1$, giving $P+1=10\cdot2+0$. The chart can now build $\epsilon,D_0,D_0,F_2$ and certify `200`.
 
 **Carry regression.** With field roots $p,s$ and inner 9 handle $r$, transitivity yields $[p]=[r](P)$ in the first priority 0 batch (baseline vertex 60). Even without a merge, $\{p,r\}\cup G=\{p,r,s\}$ queues the full focus. Coalesce repeats within that batch.
-The 29-action skill binds $X=P$ via that import. Three handles, one slot, one import and six probes cost $24+4+7+1=36$ ticks on success. In memory 27/29 actions survived. Six attempts gave $347\cdot16+333+257+210+1=6{,}353$ ticks versus 135,161 primitive.
+The 29-action skill binds $X=P$ via that import. Its bucket needs two word roots and a tail, so no single chain matches. Three handles, one slot, one import and six probes cost $24+4+7+1=36$ ticks on success. In memory 27/29 actions survived. Six attempts gave $347\cdot16+333+257+210+1=6{,}353$ ticks versus 135,161 primitive.
 
 **Geometry.** From $D(A,B)$ derive $0<a$ for $a=d(A,B)$. The missing increment argument can bind the compound premise argument $a$, giving $a<a+a$.
 Distance symmetry merges $a$ with $b=d(B,A)$. Substitute at the rightmost summand and separately at the left argument to supply $a<a+b$ and $b<a+a$.

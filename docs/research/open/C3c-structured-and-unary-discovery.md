@@ -1,6 +1,6 @@
 # C3c. Generalized k-state transducers and structured multi-field/tree composition
 
-**Open · Truth-vs-Cognition Track, Step 3c.** Driven by the [S1 Grade 4 probe](../responses/S1-c123-grade4-probe.md), which showed 14 of 22 blocked Grade 4 families fail strictly because [C3a](../responses/C3-finite-slice-skill-discovery.md) is restricted to 2-word, 2-state, word-only transducers and has no multi-field or tree composition over discovered `C2` skills.
+**Tentative baseline · Truth-vs-Cognition Track, Step 3c.** Working [tentative C3c baseline](../responses/C3c-structured-and-unary-discovery.md) (Revision 1, audited by orchestrator) is in place. Driven by the [S1 Grade 4 probe](../responses/S1-c123-grade4-probe.md), which showed 14 of 22 blocked Grade 4 families fail strictly because [C3a](../responses/C3-finite-slice-skill-discovery.md) is restricted to 2-word, 2-state, word-only transducers and has no multi-field or tree composition over discovered `C2` skills.
 
 ## Inputs
 

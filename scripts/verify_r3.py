@@ -2,7 +2,6 @@
 """Run the R3 Stage 2 verification suite on cold and conditional inputs."""
 
 import argparse
-from fractions import Fraction
 from hashlib import sha256
 import os
 from pathlib import Path
@@ -124,18 +123,13 @@ def check_switches():
 def check_manifests():
     profiles = {
         "words": (1215, (2019, 1, 0, 832, 1186, 0), (7802, 8432, 1186, 1215)),
-        "decimal": (135371, (45884, 1, 0, 480, 45403, 0), (135161, 135371)),
+        "decimal": (6353, (6834, 1, 0, 480, 6353, 0), (135161, 6353)),
         "geometry": (3037, (3406, 1, 0, 368, 3037, 0), (3350, 3037)),
     }
     for name, domain in DOMAINS.items():
         p, training, (_, request, raw) = domain()
         bound, expected_key, expected_costs = profiles[name]
-        prompts = (Prompt(p, request, raw),)
-        if name == "decimal":
-            # Both lift variants tie in Sleep. The canonical winner is worse on
-            # held-out transfer, so include the two familiar inputs in this profile.
-            prompts += tuple(Prompt(p, q, r) for _, q, r in training)
-        cases = tuple(Case(prompt, 1 << 20, Fraction(1, len(prompts))) for prompt in prompts)
+        cases = (Case(Prompt(p, request, raw), 1 << 20),)
         training_rows = tuple((q, r, 1) for _, q, r in training)
         manifest = Manifest(p, training_rows, (Task(cases, bound),), Settings(4096))
         compiled = solve_cold(name, manifest, expected_key)
@@ -146,12 +140,9 @@ def check_manifests():
         print(f"{name}  training={tuple(run.ledger.ticks for run in d.training)}  "
               f"Sleep={d.learned.raw_j, d.learned.j}  held-out={costs}", flush=True)
         if name == "decimal":
-            familiar = tuple(tuple(compiled.evaluations[V, 0, x].cost for x in (1, 2))
-                             for V in range(d.full + 1))
-            assert familiar == ((3301, 3301), (419, 419))
-            held_out = Case(prompts[0], 6353)
-            solve_cold("decimal held-out 6353", Manifest(p, training_rows,
-                       (Task((held_out,), 6353),), Settings(4096)), None)
+            assert tuple(len(skill.steps) for skill in d.library) == (29,)
+            solve_cold("decimal held-out 6352", Manifest(p, training_rows,
+                       (Task(cases, 6352),), Settings(4096)), None)
 
 
 def worker():

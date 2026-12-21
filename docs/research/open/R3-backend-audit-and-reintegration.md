@@ -1,6 +1,6 @@
 # R3. Back-end audit and reintegration
 
-**Gated on [R0](R0-non-cheating-theory-input.md), [R1](R1-deriving-skills-from-theory.md), [R2a](R2a-peer-reversible-moves.md), [R2b](R2b-mastery-dependent-search.md), and [R2c](R2c-propositions-vs-skills.md) · Layer 2.**
+**Tentative baseline · Layer 2.** Working [R3 audit and reintegration](../responses/R3-backend-audit-and-reintegration.md), [reintegrated prototype](../../../src/mastery_dag/r01/reintegrated.py), and [verification audit](../responses/R3-verification-audit.md) are in place (unapproved; ready to re-open S1–S3).
 
 ## Inputs
 

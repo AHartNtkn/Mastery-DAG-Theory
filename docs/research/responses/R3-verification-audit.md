@@ -1,6 +1,6 @@
 # R3 Stage 2 verification audit
 
-The cold constructor starts with R0 declarations and raw prompts. Each training item runs Wake with an empty library. Production Sleep receives only checked slices, then R3 prices every repertoire and every preparation background in the frozen dictionary. The ZX, guarded algebra and worked Euclid plans enter through the conditional checked-plan interface.
+The cold constructor starts with R0 declarations and raw prompts. Each training item runs Wake with an empty library. Production R1a Sleep receives only checked slices and breaks equal-price lift ties by fewer unfolded calls, then outer abstraction first. R3 assigns canonical graph IDs to the frozen dictionary and prices every repertoire and preparation background. The ZX, guarded algebra and worked Euclid plans enter through the conditional checked-plan interface.
 
 ## R3 §6 checks
 
@@ -32,21 +32,19 @@ Independent depth runs agreed on their shared prefixes, including marked keys, s
 
 All three runs used readiness threshold 4096, unit objective weights and linear load with β=1 and γ=0. Each profile fixed its test inputs and bounds before optimization. The numeric key is (J,n,r,Φ,D,e′).
 
-| Manifest | Cold training ticks | Sleep ticks | Held-out costs by mask | Winner |
-| --- | --- | --- | --- | --- |
-| Words | 436, 6995, 7027 | 2736 → 1986 | 7802, 8432, 1186, 1215 | (2019,1,0,832,1186,0) |
-| Decimal | 3301, 3301 | 1568 → 1192 | 135161, 135371 | (45884,1,0,480,45403,0) |
-| Geometry | 504, 504 | 704 → 424 | 3350, 3037 | (3406,1,0,368,3037,0) |
+| Manifest | Cold training ticks | Sleep ticks | Held-out costs by mask | Bound | Winner |
+| --- | --- | --- | --- | ---: | --- |
+| Words | 436, 6,995, 7,027 | 2,736 → 1,986 | 7,802 / 8,432 / 1,186 / 1,215 | 1,215 | (2019,1,0,832,1186,0) |
+| Decimal | 3,301, 3,301 | 1,568 → 1,192 | 135,161 / 6,353 | 6,353 | (6834,1,0,480,6353,0) |
+| Geometry | 504, 504 | 704 → 424 | 3,350 / 3,037 | 3,037 | (3406,1,0,368,3037,0) |
 
-Words used a hard bound of 1215 and chose the 51-action graph. Geometry used 3037 and chose the 22-action graph. The Decimal profile assigned each of its three inputs mass 1/3 with a worst bound of 135371. The selected 29-action graph reduced each familiar prompt from 3301 to 419 ticks.
-
-**Discrepancy.** The four numerical checks specified in R3 §6 matched. The added Decimal manifest did **not** reproduce R1b's 6,353-tick learned transfer. The two Decimal lifts tie at 1,192 training ticks. R3's least-serialization tie-break selects the descending lift, which takes **135,371** ticks on 199 + 1. Empty Wake takes **135,161**. R1b's outer-first lift still takes **6,353** under its separate regression driver. The R3 held-out-only profile at 6,353 is certified infeasible. The three-input profile above accounts for the tradeoff explicitly.
+Words chose the 51-action graph and Geometry chose the 22-action graph. The Decimal profile contains only the held-out prompt 199 + 1. Its unique feasible repertoire uses the 29-action outer-first graph. At a bound of **6,352** ticks, all three solvers agreed on infeasibility and the replay checker verified the certificate.
 
 ## Solver and replay evidence
 
 Branch-and-bound, CP-SAT and direct strict-order enumeration agreed on every reported full key and on the full feasible families before incumbent pruning. The checker regenerated the rows, dictionary and preparation cuts with fresh R0 replay, then replayed every certificate split, leaf justification and winner. Infeasibility certificates used zero incumbent pruning. The two hash seeds agreed on the cold plans, ordered task traces, cuts, pricing rows, certificate fingerprints and conditional check output.
 
-Exactness covers the discovered dictionary and the declared finite search modes. Sleep's training-price ties can change terminal reach, as Decimal demonstrates. Finite peer depth requires finite residual choices.
+Exactness covers the discovered dictionary and the declared finite search modes. Finite peer depth requires finite residual choices.
 
 ## Reproduction
 

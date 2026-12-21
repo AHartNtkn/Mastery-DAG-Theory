@@ -1,4 +1,4 @@
-**Draft Revision 1 — orchestrator-audited; pending Sol Stage 2 executable prototype and verification · Baseline d2dcc80**
+**Tentative solution (unapproved working baseline; Revision 1 audited by orchestrator and verified in production by Sol) · Baseline d2dcc80**
 
 # R3. Back-end audit and reintegration
 

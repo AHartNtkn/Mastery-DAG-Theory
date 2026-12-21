@@ -158,7 +158,7 @@ def conditional_plan(corpus, *, learned=None, sleep_seconds=None):
     """Evaluate a witnessed R2 plan conditionally."""
     corpus = tuple(corpus)
     if learned is None:
-        learned = sleep(corpus, seconds=sleep_seconds, canonical_ties=True)
+        learned = sleep(corpus, seconds=sleep_seconds)
     else:
         require(tuple(row[:3] for row in corpus)
                 == tuple((s.presentation, s.request, s.raw) for s in learned.aligned),
@@ -182,7 +182,7 @@ def discover(presentation, training, *, cap=CAP, sleep_seconds=None):
             runs.append(run)
             if run.certificate is not None:
                 corpus.append((presentation, request, raw, run.certificate))
-    learned = sleep(corpus, seconds=sleep_seconds, canonical_ties=True)
+    learned = sleep(corpus, seconds=sleep_seconds)
     require(learned.completed, "Sleep did not finish")
     return replace(checked_plan(learned.aligned, learned.plan), source="cold",
                    training=tuple(runs), learned=learned)

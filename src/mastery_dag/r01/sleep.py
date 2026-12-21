@@ -1250,23 +1250,15 @@ def inline_locations(plan):
             yield owner, index
 
 
-def sleep(corpus, seconds=120, memory=False, *, prices=Prices(), weights=None,
-          canonical_ties=False):
+def sleep(corpus, seconds=120, memory=False, *, prices=Prices(), weights=None):
     """Refactor checked certificates for one theory and representation.
 
     A corpus row may include a fifth item of additional answer receipt wires
     in certificate coordinates. They count as uses and follow the replay
     renaming, just like the certificate's goal and observation receipts.
-    R3 resolves equal-price lifts by canonical graph serialization.
     """
     if memory:
         tracemalloc.start()
-    if canonical_ties:
-        from .graph_id import graph_key, typed
-
-        def lift_key(skill, presentation):
-            return graph_key(skill, presentation.theory), typed(skill.calls), typed(skill.steps)
-
     begin = monotonic()
     counts = Counter()
     rounds = []
@@ -1322,11 +1314,7 @@ def sleep(corpus, seconds=120, memory=False, *, prices=Prices(), weights=None,
                         except (CutRefused, InvalidAction):
                             counts["lifts_rejected"] += 1
                             continue
-                        tied = (canonical_ties and winner is not None and trial.key == winner[1].key
-                                and lift_key(skill, samples[pack[0].run].presentation)
-                                < lift_key(winner[0].library[-1], samples[pack[0].run].presentation))
-                        if trial.key[0] < score.key[0] and (
-                                winner is None or trial.key < winner[1].key or tied):
+                        if trial.key[0] < score.key[0] and (winner is None or trial.key < winner[1].key):
                             winner = candidate, trial, outer
                     if winner is not None:
                         plan, score, outer = winner

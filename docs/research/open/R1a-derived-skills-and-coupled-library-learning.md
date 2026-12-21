@@ -1,10 +1,10 @@
 # R1a. Derived skills and coupled library learning
 
-**Tentative baseline · Layer 0, Step 2a.** Working [tentative R1a solution](../responses/R1a-derived-skills-and-coupled-library-learning.md) and [verification audit](../responses/R1a-verification-audit.md) are in place to build [R1b](R1b-cold-start-discovery-and-complete-subdomains.md) on (subject to revision if R1b–R3 expose defects).
+**Tentative baseline · Layer 0, Step 2a.** Working [tentative R1a solution](../responses/R1a-derived-skills-and-coupled-library-learning.md) and [verification audit](../responses/R1a-verification-audit.md) are in place to build [R1b](R1b-cold-start-discovery.md) on (subject to revision if R1b–R3 expose defects).
 
 ## Inputs
 
-- The [tentative R0 specification](../responses/R0-non-cheating-theory-input.md) and a finite corpus of valid [R0 §2](../responses/R0-non-cheating-theory-input.md#2-the-generated-one-step-interface) derivations of instances of $Q$. The corpus is a constructor intermediate. [R1b](R1b-cold-start-discovery-and-complete-subdomains.md) owns seed discovery.
+- The [tentative R0 specification](../responses/R0-non-cheating-theory-input.md) and a finite corpus of valid [R0 §2](../responses/R0-non-cheating-theory-input.md#2-the-generated-one-step-interface) derivations of instances of $Q$. The corpus is a constructor intermediate. [R1b](R1b-cold-start-discovery.md) owns seed discovery.
 - The [E6 literature dossier](../responses/E6-deriving-skills-from-theories-and-tasks.md), [research charter](../charter.md), [derived candidates and generators](../results/derived-candidates-and-generators.md), and [modeling boundaries](../results/modeling-boundaries.md).
 
 ## Core question and constraints
@@ -24,7 +24,7 @@ Give minimal formal definitions, a coupled extraction and compression objective 
 
 ## What the next milestones consume
 
-[R1b](R1b-cold-start-discovery-and-complete-subdomains.md) consumes the corpus interface and learned-library procedure. [R2a](R2a-peer-reversible-moves.md), [R2b](R2b-mastery-dependent-search.md), [R2c](R2c-propositions-vs-skills.md), and [R3](R3-backend-audit-and-reintegration.md) consume the skill interface, coupled objective, and proved scope.
+[R1b](R1b-cold-start-discovery.md) consumes the corpus interface and learned-library procedure. [R1c](R1c-identifiable-complete-subdomains.md) uses the skill interface and coupled objective to characterize sampling-free synthesis and scope any claims of exact optimality. [R2a](R2a-peer-reversible-moves.md), [R2b](R2b-mastery-dependent-search.md), [R2c](R2c-propositions-vs-skills.md), and [R3](R3-backend-audit-and-reintegration.md) consume the skill interface, coupled objective, and proved scope.
 
 ## Pass / fail gate
 

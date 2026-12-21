@@ -1,6 +1,6 @@
 # R1. Deriving skills from theory
 
-**Layer 0, Step 2 · Index for R1a and R1b.**
+**Layer 0, Step 2 · Index for R1a–R1c.**
 
 ## Why start from target problems?
 
@@ -11,15 +11,19 @@ target or which shared work earlier mastery makes routine. R1 works backward
 from $Q$ using the tentative [R0 input $(T,R,Q)$](../responses/R0-non-cheating-theory-input.md)
 and the methods assessed in the [E6 dossier](../responses/E6-deriving-skills-from-theories-and-tasks.md).
 
-## Gates
+## Milestones
 
 1. [R1a. Derived skills and coupled library learning](R1a-derived-skills-and-coupled-library-learning.md)
-   is the active gate. From a finite corpus of checked target derivations, define
-   reusable partial moves and jointly derive a skill library and its mastery DAG.
-2. [R1b. Cold-start discovery and complete subdomains](R1b-cold-start-discovery-and-complete-subdomains.md)
-   is gated on R1a. Discover seed derivations from R0 alone, use the learned
-   library on harder targets, and identify subdomains with exact synthesis.
+   is the tentative baseline. From a finite corpus of checked target derivations,
+   define reusable partial moves and jointly derive a skill library and its mastery DAG.
+2. [R1b. Cold-start derivation discovery and wake–sleep bootstrapping](R1b-cold-start-discovery.md)
+   is the active gate. Discover seed derivations from R0 alone and use the learned
+   library to expand search reach under the same budget.
+3. [R1c. Identifiable complete subdomains and sampling-free synthesis](R1c-identifiable-complete-subdomains.md)
+   is an exploratory characterization gated on R1a. Identify fragments that
+   admit sampling-free synthesis and establish the scope of the exact guarantees.
 
 [R2a](R2a-peer-reversible-moves.md), [R2b](R2b-mastery-dependent-search.md),
 [R2c](R2c-propositions-vs-skills.md), and [R3](R3-backend-audit-and-reintegration.md)
-consume the checked skill interface, synthesis procedures, and scope guarantees.
+consume the checked skill interface and discovery procedure. R3 can also use
+R1c's exact synthesis guarantees on recognized fragments.

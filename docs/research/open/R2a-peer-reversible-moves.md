@@ -1,6 +1,6 @@
 # R2a. Peer-level reversible moves
 
-**Gated on [R0](R0-non-cheating-theory-input.md) and [R1](R1-deriving-skills-from-theory.md) · Layer 1.**
+**Tentative baseline · Layer 1, Step 1.** Working [R2a solution](../responses/R2a-peer-reversible-moves.md) is in place (unapproved; audited by orchestrator, ready for R3 integration).
 
 ## Inputs
 

@@ -1,4 +1,4 @@
-**Tentative solution (unapproved working baseline for R1b; audited by orchestrator and Sol) · Baseline bb37303**
+**Draft Revision 4 — orchestrator-audited; pending Sol production implementation and verification · Baseline 43df45b**
 
 # R1a. Learning a library by factoring checked derivations
 
@@ -33,26 +33,71 @@ Consequently wiring two checked pieces with the second guard discharged preserve
 
 ## 2. Where the open graphs come from
 
-Use the following finite search space. These are adaptations of the [dependency mining, explanation and equivalence ideas in E6](E6-deriving-skills-from-theories-and-tasks.md).
+**Two scopes.** Fix the checked slices after the deterministic alignment below. The §3 benchmark allows any partition into raw actions and calls with an acyclic quotient, recursively in definitions too.
+A definition must expand to a nonempty region of a slice up to instantiation. Expose exactly the crossing inputs and keep all results. Permit renaming and sorted subtree holes in explicit terms with consistent sharing, subject to §1. Every slot occurs in the expanded data. Keep action and law identities, syntax labels, ordered operands, rewrite paths, citations and binding structure rigid.
+The [E6-inspired](E6-deriving-skills-from-theories-and-tasks.md) constructor below generates only recurrent proposals and accepts them by strict descent in the same $J$.
 
-1. **Equivalence before alignment.** In a run take disjoint contractible blocks of inference with no fresh binders. Contractible means the simultaneous quotient is acyclic. Hold fixed the boundary resources and every result cited outside. Include the original and all replayable replacements using at most the block action count and only explicit terms and subterms of that run in scope at the block, including its boundary terms.
-   Work backward from the exits. Require each replacement vertex to feed an exit. Use §2 rules, including read definitions only with their receipts. Keep the concrete justification of each alternative.
-   Thus one may group equal terms in a local equivalence class and align through different representatives, paying for every transport to a literal consumer. For instance, two substitutions at disjoint positions can occur in either order if both intermediate terms occur in the vocabulary.
-   For a shorter alignment, given $a=b$ and $b=c$, deriving $b=a$ and substituting on the left of $b=c$ can align with one transitivity step if only $a=c$ exits.
-   Relational atoms can be transported by substitution too. No merging of handles, observations or witness events is allowed. Retain just variants replaying the whole run. This finite family of representatives suffices without assuming saturation terminates.
-2. **Cuts.** In each variant take all nonempty contractible vertex sets. Expose the incoming wires, retaining citations, and the results, retaining binders. This includes interleaved work and singleton actions. Mark the occurrences by their positions in the solution. No term-size exploration of $T$ supplies candidates.
-3. **Lift the explanation.** Align one or more cuts with the same action and wiring skeleton, renaming bound tokens by their producers. Keep rule identities, constructor labels, branches of term positions used by rules, and ordered arguments rigid.
-   In explicit term data descend through common symbols or abstract a whole sorted subtree to an input slot. At disagreements abstraction is required. Allow consistent reuse of a slot for equal vectors of aligned subterms. Abstract external names and handles by typed slots, preserving occurrence paths. Never abstract a local result to an entry parameter.
-   Propagate the same choices throughout citations and conclusions. Keep exactly patterns passing §1 and reproducing their occurrences by substitution. In particular, a digit read cannot vary while its defining equation stays fixed.
-   Freeze one global catalogue before selecting variants. Include all singleton lifts and simultaneous anti-unifications across all runs and variants, even for mutually exclusive cuts.
+### 2.1. Align equality chains once
 
-Alignment, coverage, open factorization and §3 trials all preserve §1 partitions and exact supports. A term argument must be explicit at the site, available or written there with in-scope resources. Under substitution take the union of constituent supports.
-An instance reproduces the graph including its cited sources. In an open definition substitute into the child and compare its vertices and wires literally with the parent region, keeping parent parameters rigid.
-This **factorization** grants no additional action in R0. Test the enclosing guard on the expanded graph. A child probe on a parent-built handle stays local to the replay, and a parent-produced premise becomes available to the child only after production.
+Number vertices in checked order. Store action, ordered results, input wires (producer ID, output index) in kernel first-use order and reverse uses including answer sinks. Count citations with multiplicity even when the dependency list deduplicates wires.
+Flatten each maximal binary tree of transitivity, descending only through transitivity receipts with one use. Its ordered leaves prove $t_0=t_1,\ldots,t_{k-1}=t_k$.
+Split into maximal adjacent runs of equal support (union of name and handle tokens on both sides of each leaf). Left-fold transitivity within runs, then left-fold their results.
+Assign the tree's sorted old IDs to the new joins in postorder. Recompute literals and wires, retaining its root ID. Topologically sort by least ready old ID (Kahn), renumber and check the slice from fresh sources.
+Only private joins change. The leaves precede the root, its literal and clients persist, and each join still matches literally. Trees partition the joins, so this costs one pass plus sorting and replay. It aligns bracketings even when decoding and calculation were combined early. It neither commutes factors nor saturates equations.
+
+### 2.2. Mine the current run DAGs
+
+Store a call as a definition ID, actual arguments and a map of boundary wires to expanded ports. Keep the original primitive IDs under each current node. Contracted inputs are the distinct crossing wires in first-use order in the chosen expansion. Keep internal orders fixed.
+After contraction use Kahn with ties by least underlying aligned ID. Index runs in corpus order and current vertices in this order. Use lexicographic integer tuples throughout.
+
+For each vertex $v$ compute its inclusive ancestor bitset $C_v$ by topological union. Propose
+$C_v$, $C_v\setminus C_u$ for each strict ancestor $u$, and the cone walking back from $v$ through laws and equality rules only (stop before definitions of spellings, syntax actions and calls, including at the root).
+The difference opens an entire premise at once. The last walk isolates inference even with many spelling premises. Also propose each whole prefix for multiple exits such as a fact and emitted leaf.
+Serialize cones by depth-first postorder from $v$ following stored input order within the set, visiting once. Use current order for prefixes. Deduplicate identical ordered sites (run, tuple of indices). Require at least two current instructions. Check acyclicity on contraction, including for the inference walk which can cross a gap.
+
+Bucket by ordered colors (opcode, law or constructor ID, read kind and constructor for both reads and their defining equations, follow index, congruence indices or substitution path where applicable, callee ID for calls). Treat read names by type. The bucket is only a filter.
+Within each bucket scan ascending sites, keeping a site iff disjoint from those kept and the simultaneous quotient stays acyclic. Offer this pack and every individually feasible pair from the bucket, deduplicating and requiring $q\ge2$ sites.
+Order packs by decreasing $(q-1)(m-1)$ for $m$ **expanded** actions per site, then more distinct runs, larger $m$, then ascending tuple of sites. The priority estimates repeated primitive work beyond one copy and one instruction per use. Scoring uses §3.
+
+### 2.3. Lift one pack simultaneously
+
+Zip its ordered instructions. Number external handles, names and receipt classes separately by first occurrence scanning actions then outputs, tuples left to right, visiting imported literals at first citation. Identify internal outputs by instruction and port. Require the same typed partitions, internal wires and rigid data. Reject a failed check anywhere.
+For terms use the following constrained anti-unification. Start with sorted unknowns for explicit term fields (including arguments of imported atoms), shared at repeated wires. Equate symbolic outputs and premises with their R0 rule instances, using the same variables for repeated law arguments. For a call use its open expansion with fresh formal arguments equated to the call data.
+Force each constructor inspected by congruence or along a substitution path to the common observed head with fresh argument variables. Equate the selected subtree to the cited left side and rebuild with the right side. Compute a most general first-order unifier with occurs check, keeping resource tokens rigid. Reject clashes.
+Read each remaining variable's vector of concrete values by matching the unified fields to each site. Keep a vector literal when all entries agree after renaming. Otherwise take one slot keyed by the entire vector if sort and exact external support agree and no local result occurs inside. Where impossible, recurse under a common head or reject.
+Also try descending through common heads first, abstracting only at disagreements. Share equal vectors in each policy. Check both by §1 rigid replay and literal re-expansion at every site. This prevents abstracting inside a law at one occurrence while treating its consequence as opaque at another.
+
+In a definition compare a child after substitution literally against the parent region with parent parameters rigid. Take unions of supports under composition. Test the parent guard on expansion. A probe on a parent-built handle stays local, and a premise produced inside the parent becomes available only after production.
+
+### 2.4. Refactor and reprice
+
+```text
+P ← aligned raw runs
+repeat
+    for pack in the order above
+        for each valid lift, starting from a fresh copy of P
+            make one definition containing the aligned instructions in site order
+            replace all packed sites by calls, wiring every client to its former output
+            check quotient, expansion, actual guards and replay, then score the entire plan
+        take the best trial for this pack if it strictly improves J and restart
+    if no pack improved J, break
+while one written call can be inlined improving (J, unfolded call count)
+    take the best such inlining, retaining primitive order and trimming unreachable definitions
+return P and the direct definition edges
+```
+
+Break trial ties by fewer unfolded calls then outer abstraction first. This avoids freezing shared syntax where replay imposes none. For inlining tie by owner (runs then definitions in creation order) and instruction index. Use exact rationals.
+A new definition can call earlier ones. Mining only run quotients can hide opportunities inside a body. To avoid graph isomorphism search, skip a lift matching an existing definition in all three invariants (expanded primitive color multiset, $(p,g)$, resource bucket). This can miss distinct skills.
+Recompute §3 prefixes, competing successes and maxima across unfoldings, even outside the pack. A verified chosen wiring supplies one success immediately. Stop testing each other compatible skill at its first success. Never charge from isolated savings.
+
+**Cost.** Let $n$ count primitives, $B$ bound the combined size of the input and one expanded trial including terms, wires, theory and price data. Use shared term DAGs with structural interning. This size is polynomial in the input since each site expands into recorded fields, with at most $n$ levels of annotations. Each accepted pack reduces the run instruction count. Strict size bounds the unfolded call count by $n^2$ (charge each call to its first primitive and depth), so cleanup terminates too.
+There are $O(n^2)$ sites and $O(n^4)$ packs per round, at most $n$ rounds and $O(n^4)$ cleanup trials. Generation including explicit traversals takes $O(n^2 B)$ before packing. Sort pack keys by site ranks.
+For fixed maximum focus size $f$ and import count $a$ among competing guards, a conservative total bound is $O(n^5(B^3+n^3 f! B^{a+2}))$ operations on interned IDs and polynomial-bit rationals. This allows cubic structural checks per pack and $n$ competitors at each unfolded call.
+Try at most $f!$ bijections and $B^a$ receipt tuples. Unbound slots already have writable witnesses transported from a training match by renaming the focus. Unrestricted guard search can be exponential. The graph search needs no cut-size bound. It promises neither all profitable moves nor a global approximation ratio.
 
 ## 3. One minimum over libraries, factorizations and solution covers
 
-Select one variant per run, a set $L$ of lifted graphs, and a partition of each run and selected definition into raw vertices and disjoint instances of selected graphs.
+Select a set $L$ of lifted graphs, and a partition of each run and selected definition into raw vertices and disjoint instances of selected graphs.
 Require exact expansion, acyclic quotients, and reachability of each definition from a run. References in a definition must have strictly smaller expanded vertex count. Each records the substitution and port wiring.
 Choose a topological order of each quotient. Recursively expand those orders with fresh binders to obtain the primitive replay.
 
@@ -97,14 +142,18 @@ Each exposed child site inherits a subset of its former occurrences. Thus reserv
 Inlining that reference $\ell$ makes the entire $D_s$ unnecessary. The exposed instructions cost at most $D_s-h$ in a definition. In a run their cost is $\le cN_s+\sum_{k\in I_s}R_k=D_s-h-(\lambda-c)N_s\le D_s-h$.
 Hence the saving is at least $h+R_\ell>0$. This applies even to a skill with prepared children. It excludes single-use memorization in every minimum, without promising generalization from repeated identical examples.
 
+**Co-occurrence theorem (unit weights).** Let $W$ call $A$ directly. If their unfolded counts agree, inlining $A$ strictly improves $J$.
+Indeed, with $k_{vA}$ written calls in owner $v$ and $m_v$ unfolded copies ($1$ for a run), $m_A=\sum_v m_vk_{vA}$. Here $m_A=m_W$ and $k_{WA}\ge1$. Reachability forces $k_{WA}=1$ and all other summands zero. The lemma forces inlining if retaining that body and those placements. For a fixed nested path, counts are nondecreasing down the path, so equality at the ends gives the same conclusion at its last edge.
+Thus a minimum cannot retain a separately learned child used only once per copy of this one wrapper. Two slots in one definition, or one slot and an independent call, escape the argument. Even two distinct contexts need not pay for a definition.
+
+**Corpus co-presence alone is insufficient.** Repeat the checked 49-step decimal slice for `29+1` twice. Take §4 prices except $b=100$. A wrapper including the initial read needs a handle, so even one invocation exceeds the all-raw 98. Yet the closed eight-step calculation in §5, specialized literally, saves $16-9-2(25/16)>0$. Pairing in every run cannot force selection of the wrapper. Even at fixed prices a minimizer can choose raw work or a different cover.
+
 **Prerequisites.** Draw $s\to t$ exactly for references to $s$ in selected $t$. Each satisfies $R_\ell<D_s-h$, since otherwise inlining would weakly lower $J$ and strictly reduce the tie count.
 Indeed the reference must cost strictly less even than preparing its expansion on just this site's contexts, by the same argument. This credits only the residual work saved with the children of $s$ already available.
 Strict size gives a DAG of [selected preparations](../results/modeling-boundaries.md#3-compulsory-prerequisite-dags-cannot-represent-disjunctive-preparations-directly). Another route may use different prerequisites.
 
-**Finite optimum theorem.** Joint enumeration returns a minimum reproducing valid corpus answers.
-There are finitely many block choices, bounded-length proof graphs on finite terms, cuts, alignments, subtree choices and slot partitions up to renaming. Each exact cover correspondence fixes its substitutions. Orders, covers, libraries and guard tests are finite. The all-raw cover exists.
-Enumerate these choices together and minimize over admissible plans. Expansion terminates by size. The replay lemma handles each open piece. Block replacements preserve their clients and add only consequences for fixed names, leaving every legal witness choice and answer root valid.
-Exactness is relative to §2 and the [effort parameters](../results/modeling-boundaries.md#2-correctness-and-symmetry-do-not-determine-automaticity-or-transfer). No efficiency or all-instances guarantee follows.
+**Exact scope.** A benchmark optimum exists. The raw cover is feasible. Each reachable definition has a concrete occurrence, so its graph, explicit subtree holes, sharing, factorizations, wirings and orders come from finite data up to renaming. Strict size bounds nesting, and §3 trials terminate. The replay lemma and alignment proof preserve the checked answers.
+§2 returns a feasible upper bound at the declared [effort prices](../results/modeling-boundaries.md#2-correctness-and-symmetry-do-not-determine-automaticity-or-transfer). Final cleanup gives the same single-use and direct-edge inequalities by local comparison. It does not establish optimality over the benchmark.
 
 ## 4. Three unit-weight corpora
 
@@ -185,74 +234,46 @@ Distance symmetry and transitivity give $d(C,B)=a$. Substitute the two reversed 
 Apply converse separation twice. With $D(A,C),D(C,B)$ instantiate the ray law at $(A,C,B)$ to introduce one $E$ with $\mathrm{Bet}(A,C,E)$ and $O(E,c(C,B))$.
 Radius gives $d(C,E)=d(C,B)$. Emit $E$ and return both leaves. Thus $|R|=2+4+2+3=11$, $|T|=23$. Each transfer uses its own single $C$ throughout, whichever joint witness was chosen.
 
-## 5. Exact reuse thresholds
+## 5. Discovery checks and limits
 
-Fix the displayed traces and compare all subsets and partial covers of the indicated occurrences, holding other work raw. These are small exact comparisons within §2. The all-cuts test below has a larger comparison class.
-Rigid whole problems occurring once always lose by §3. For example, storing only the literal proof for `47+58`, `36+85` or `999+1` costs its raw count plus $1+3/2+(2+10+1)/16$ each.
-The corresponding surcharge for `baA` is $1+3/2+(1+7+1)/16$. Even factoring such a definition cannot save its sole reference.
+### Worked traces
 
-**One factor.** With $q$ disjoint occurrences of size $m$ on unit-weight runs at common invocation price $s_0$, strict improvement over raw is equivalent to $q(cm-s_0)>h+\lambda m$. Every profitable use saves the same amount before setup.
-In words $s_0=3/2+(1+4+1)/16=30/16$. Two uses suffice. All three select $S$ at top level for $35+3(30/16)=325/8$ against $102$ raw. No prerequisite is needed.
+Use §4 in written order with the two $S$ occurrences inside the aligned sums placed before the independent twelve steps. Make fresh law applications except for the indicated shared citations. For $x+k$ start with reversed associativity, then use law, symmetry and substitution down the left branch. Start $7+8$ by reflexivity and substitution of reversed $3+5=8$, and $6+5$ by reversed associativity. Start $(3+8)+1$ at reflexivity and use fresh reversed identities for the final $9+1$. Join input, calculation and output chains by transitivity.
+No skill boundaries enter the search. The following $J$ comparisons charge only the affected work through the indicated acceptance, keeping other actions raw.
 
-**Two factors.** Let $x>0$ occurrences of $S$ stand alone and $y>0$ occurrences of $T$ each comprise $S$ and $R$ of sizes $m,n$. Allow either part raw or learned separately, including inside $T$, or invoke $T$ for the pair.
-Fix the primitive order with each pair contiguous, $S$ then $R$, and independent placements. Let the solo prices of $S,R,T$ be constants $s_0,r_0,t_0$ respectively, with $s_0<cm$ and $r_0<cn$.
-For $X\in U\subseteq\{S,R\}$ write $E_X$ for all its sites and $r_i(U)$ for the invocation price at site $i$ with library $U$.
-With just $S,T$ learned assume constant prices $s,t$ across all placements, including price $s$ inside $T$, and require $s<cm$.
-Assume even the largest $T$ price is below $s_0+r_0$. With $[z]_+=\max(0,z)$ define savings relative to $c(xm+y(m+n))$ by
+| Trace | First pack $(q,m)$ | Next enclosing pack $(q,m)$ | Raw | After first | After enclosing |
+| --- | --- | --- | ---: | ---: | ---: |
+| Decimal | $(4,11)$ | $(2,24)$ | 70 | $91/2$ | $601/16$ |
+| Words | $(3,34)$ | — | 102 | $325/8$ | — |
+| Geometry | $(3,12)$ | $(2,23)$ | 58 | $161/4$ | 33 |
 
-$$
-\begin{aligned}
-F_0&=\max_{U\subseteq\{S,R\}}\sum_{X\in U}\left(\sum_{i\in E_X}[c|X|-r_i(U)]_+-h-\lambda|X|\right),\\
-F_T&=y(c(m+n)-t_0)-h-\lambda(m+n),\\
-F_{ST}&=x(cm-s)+y(c(m+n)-t)-2h-\lambda(2m+n),\\
-H&=F_{ST}+\lambda m-s.
-\end{aligned}
-$$
+* **Decimal.** At each last regrouping substitution, subtract the cone of the cited low sum. The four ordered remainders agree. Free vectors for $X,u,v,f$ are $(4+5,3+8,P,9),(7,6,9,9),(8,5,1,1),(5,1,0,0)$. Abstracting $X$ at its free root matters since even $9$ starts with $+$. Priority 30 beats the repeated law/symmetry pair at 29.
+  After contraction, that pair at priority 25 cannot pay even at 26 uses. With $S$ in the empty-focus bucket and at least one varying operand, the price is at least $31/16$ per invocation, saving at most $26/16$ before setup of 3. Next the final join minus the low cone gives priority 23, ahead of numeral prefixes at most 21. It contains one call and thirteen raw instructions. Literal factorization forces $X=A+B$. Both concrete expansions and the rigid $S\to T$ substitution check.
+  $S$ alone has $(p,g)=(4,1)$ and costs $30/16$. Together with $T$ at $(5,1)$ both guards succeed on the low citation, charging $37/16$ each. Thus $12+14+5(37/16)=601/16$, including one reserve inside $T$. For comparison, flat $S,R$ cost $26+(3\cdot36+3\cdot37)/16=635/16$ since the imported $S$ conclusion matches at both $R$ entries and the second standalone carry.
+  Further numeral compression is possible. The two $S$ calls on $999$ share their low predecessor, so extensions through it overlap. Neither is consumed by $T$. The two $T$ calls have different low-proof branches and different input decodings. The next substitutions also differ in position. The edge survives further factoring and inlining.
+* **Words.** The full cone at $[p]=[t]$ in the two direct runs recurs in `baA` after subtracting the cone producing $p$. The same four probes determine the two definitions and $y$ stays opaque. Priority 66 selects all three ahead of the next pack at 64. With $(p,g)=(1,4)$ the cost is $35+3(30/16)$. There is no repeated wrapper.
+* **Geometry.** The three length-12 prefixes and two whole transfers tie at priority 22. Three runs win. Contracting I.1 leaves two matching whole prefixes of twelve instructions including its call. Both skills have $(p,g)=(2,1)$. Each finds $D(A,B)$ by a bijection on the unordered pair. The first price is $28/16$, then $32/16$ for each, giving $13+12+4(32/16)=33$. The I.1 call passes the very same $C$ to the ray derivation.
 
-**Threshold theorem.** On unit-weight runs the $S\to T$ library strictly beats raw and every flat library in this family exactly when $H>\max(F_0,F_T,F_{ST})$.
-Without $T$, fixed prefixes make the positive savings independently attainable for each $U$. An unused skill cannot maximize this expression since trimming saves its setup and never raises any site price. The empty set gives zero.
-Given any plan using $T$, compare directly with invoking $T$ on every pair, writing $R$ raw inside $T$ and keeping $S$ only if still used. Each split cost at least $s_0+r_0$, strictly more than the new invocation.
-Writing $R$ raw adds at most $\lambda n$ if previously referenced inside $T$, covered by its setup $h+\lambda n$. Each surviving reference costs at most its former price, since even the enlarged set of contexts for $S$ inside $T$ now has constant price $s$, no greater than any previous price with additional competitors.
-Hence the flat possibilities to compare are $T$ alone or both $S,T$ with $S$ used on every standalone occurrence. These give $F_T,F_{ST}$.
-Factoring the one $S$ in the written $T$ saves $\lambda m-s$ more, giving $H$. This exhausts the choices.
+### Checked Wake 1 slices at `43df45b`
 
-| Corpus | $(x,y)$ | $(p,g)$ for $S,R,T$ | $16(s_0,r_0,t_0)$ | $16(s,t)$ | Raw | Best flat | $S\to T$ |
-| --- | --- | --- | --- | --- | ---: | ---: | ---: |
-| Decimal | $(2,2)$ | $(4,1),(5,1),(5,1)$ | $(30,31,31)$ | $(37,37)$ | 70 | $635/16$ | $601/16$ |
-| Geometry | $(1,2)$ | $(2,1),(3,3),(2,1)$ | $(28,31,28)$ | $(32,32)$ | 58 | $273/8$ | 33 |
+[Sol's report](R1b-empirical-report.md) counts 646,951,435 cuts per decimal slice and 12,499,711,928,800 per long word. The following in-memory checks regenerated the seven training slices. Counts use zero-based aligned indices, ordered acyclic sites of at least two instructions before recurrence filtering, and deduplicated packs in successive rounds. Costs are ticks ($16J$).
 
-Even counting every compatible guard as successful gives $T$ at most $44/16$ and $32/16$ respectively. Both flat minima use $S,R$. Common raw work is omitted.
-All three decimal skills share the empty focus. The low sum admits $S,T$ throughout, giving $(24+9+2+2)/16$ together. With $S,R$, the price is $36/16$ plus $1/16$ wherever $R$ finds an $S$ conclusion with $X=A+B$.
-This happens at both $R$ entries and at the second standalone $S$, since the first used $P=10\cdot9+9$. Thus flat costs $26+(3\cdot36+3\cdot37)/16=635/16$ and nested costs $12+14+5\cdot37/16=601/16$.
-In geometry both $(A,B)$ and $(B,A)$ let each guard find $D(A,B)$ by the corresponding bijection. All four written $S,T$ references retain $32/16$, giving $13+12+4\cdot32/16=33$ under either ordering. The putative $131/4$ would require charging only one success per reference.
+| Corpus | Slice sizes | Initial sites | Packs by round | Accepted $(q,m,p,g)$ | Cost trajectory |
+| --- | --- | ---: | --- | --- | --- |
+| Words | 21,75,75 | 1,811 | 483 → 87 → 47 | $(2,57,8,6),(4,3,1,2)$ | 2736 → 1918 → 1902 |
+| Decimal | 49,49 | 916 | 158 → 30 → 17 | $(2,29,4,7),(2,6,6,4)$ | 1568 → 1192 → 1182 |
+| Geometry | 22,22 | 402 | 311 → 0 | $(2,22,2,1)$ | 704 → 424 |
 
-**A certificate over all geometry cuts.** Fix the three displayed proofs, including transitivity in each I.1 and two separate reversals per transfer. Allow every §2 cut and lift on these traces.
-Color vertices by law or action, distinguishing substitution positions by one-based argument paths from the relation symbol. The rigid rules and paths of §2 preserve colors in every instance. Their counts are
+Alignment and fresh replay of all seven took 27–31 ms per batch. Separate Python checks of mining and the selected plans took about 0.36, 0.20 and 0.019 s respectively, excluding Wake and alignment. These are component measurements with adapted in-memory routines, structural lifts, separate term-vector checks and hand scoring of competing wrappers. They do not time a production implementation of every §2 trial.
+All selected expansions passed joint fresh-store replay and site checks. Selected buckets in each final library are distinct, hence each call costs $25+p+g$. These seven training slices yield no edges. The geometry training pair contains only I.1.
 
-| Count | Colors |
-| ---: | --- |
-| 2 | ray |
-| 3 | separation, increment, substitutions at $<.2.2$ and $<.1$, crossing, joint incidence |
-| 4 | substitution at $<.2$, converse separation |
-| 5 | distance symmetry, transitivity, emit |
-| 7 | equality symmetry |
-| 8 | radius |
+* At word root 74 the ordinary inference cone takes 11–56 and 64–74, crossing the output work. It imports six equations on six handles with two term slots. The second pack shares a read, follow and definition at 0–2 in `aA` and `aAb`, and 6–8 and 59–61 in `bBa`. Priority 6 beats a six-action pair at 5, although that pair saves 20 ticks against 16. Taking the pair instead gives 1898, a concrete gap.
+* Both geometry prefixes include all 22 actions, including the joint binder and both incidence facts.
+* Decimal transitivity leaves with old IDs 17,19,21,25,36 group as $(17),(19),(21,25,36)$. The cone at aligned 36 takes 13,21–25,35,36. It proves
+  $(10X+9)+1=10X+10=10X+10\cdot1=10(X+1)$
+  by associativity, multiplicative identity reversed under congruence, distribution reversed and two joins. The vector $(2,3)$ abstracts to $X$, with $(p,g)=(1,0)$. Both instantiations replay. The zero enters later by congruence and reversed additive identity on the input sum. At 1508 ticks this pure plan loses to the 29-action pack on 3–25,35–38,41–42. The next pack takes 43–48. There the descending lift uses one slot and costs less than abstracting several whole terms.
 
-In a best flat library let $M$ be the set of distinct invocation counts per skill. Then $M\subseteq\{2,\ldots,8\}$ by the single-use lemma and color preservation.
-A raw vertex accounts for one occurrence of its color, a definition vertex for $m\in M$. The least number of such vertices to supply $k$ occurrences satisfies $D(0)=0$ and $D(k)=1+\min_{j\in\{1\}\cup M,\ j\le k}D(k-j)$.
-Each invocation costs at least $13/8$ since every nonempty cut needs a parameter or import (there are no point constants) and the chosen guard succeeds.
-Counting only one header and one group of invocations per distinct multiplicity gives the lower bound $|M|+(13/8)\sum_{m\in M}m+\sum_{\text{colors }a}D(k_a)$.
-For $|M|=0,1,2,3$ minimizing this recurrence over the subsets gives respectively $58,271/8,265/8,293/8$, attained at $\varnothing,\{3\},\{2,3\},\{2,3,4\}$.
-For four or more the bound is at least $14+4+13\cdot14/8$. Thus $33$ beats every flat cover. Every optimum on these fixed traces has an edge, without identifying which edge.
+**Co-occurrence in this cover.** The 29-action region contains the eight actions once. Factoring them only there gives two unfoldings but one written call. Inlining saves $16+26=42$ ticks. An inner carry outside this wrapper could supply a second written use. Cones exclude unrelated interleavings and exact imports exclude unused receipts, but probes feeding genuine premises remain causal. Banning mixed pieces would change the problem.
 
-**All cuts and variants.** Repeat a unit corpus $q\ge1$ times. A fixed plan repeated with shared definitions costs $F+qB$ for setup $F$ and one corpus replay $B$, since duplicate contexts leave reserves unchanged.
-Freeze the global catalogue of lifts of cuts across **all** variants, including singleton lifts, before selecting one variant per run. Duplicate cuts impose no new alignment constraints. Enumerate every one-copy flat plan $P$, including raw, with costs $F_P,B_P$.
-For any flat solution on $q$ copies, repeat its cheapest covered copy priced under the full library, even if other copies chose different variants. Flat definitions have no internal reserves and trimming unused skills only helps. Conversely each $P$ repeats, giving exact flat minimum $\min_P(F_P+qB_P)$.
-The proposed plan strictly beats it exactly for integers $q$ satisfying every bound
-
-$$
-q>\frac{F-F_P}{B_P-B}\ (B_P>B),\qquad
-q<\frac{F_P-F}{B-B_P}\ (B_P<B),\qquad F<F_P\ (B_P=B).
-$$
-
-This interval can be empty. Reuse amortizes learning, while competition can make a library more expensive on each further replay.
+**Held-out ablation.** The 49 failures on `199+1` do not establish a two-digit limit. The outer 9 fails the empty-child test. For the inner 9, transitivity at Wake vertex 60 composes $[p]=[q](1)$ and $[q](1)=[r](10\cdot1+9)$. A literal import $[p]=[r](X)$ accepts that receipt regardless of producer. Descending into the left sums $(2,3)$ instead fixes $X=Y+1$, which cannot match $10\cdot1+9$ syntactically.
+Both lifts cost the same in training. Vary only the carry slot, holding the six-action skill fixed where present. With unmodified Wake and fresh certificate checks, $Y+1$ gave 0/49 passes and 136,876 ticks for both Sol's 25-action interval alone and the 29+6 library. Abstracting $X$ gave respectively 2/43 and 2/41 passes, one dispatch each, 7,649 and 7,579 ticks. The latter proof retains 27 of 29 actions. Here lifting alone suffices for transfer. Neither corpus diversity nor this tie rule guarantees it in general.

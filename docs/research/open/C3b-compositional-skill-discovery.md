@@ -1,6 +1,6 @@
 # C3b. Compositional and iterative skill discovery on finite slices
 
-**Open · Truth-vs-Cognition Track, Step 3b.** Extends [C3a](../responses/C3-finite-slice-skill-discovery.md) (direct relational quotient discovery) to non-regular, multi-level skills over [C1](C1-semantic-relational-input.md) and [C2](C2-bounded-cognitive-machine-and-skills.md).
+**Tentative baseline · Truth-vs-Cognition Track, Step 3b.** Working [tentative C3b baseline](../responses/C3b-compositional-skill-discovery.md) (Revision 1, audited by orchestrator; pending Sol production verification) is in place. Extends [C3a](../responses/C3-finite-slice-skill-discovery.md) (direct relational quotient discovery) to non-regular, multi-level skills over [C1](C1-semantic-relational-input.md) and [C2](C2-bounded-cognitive-machine-and-skills.md).
 
 ## Inputs
 

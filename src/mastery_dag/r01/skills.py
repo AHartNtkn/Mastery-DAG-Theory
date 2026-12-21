@@ -1,10 +1,11 @@
 """R1a open literal graphs, private guards and R1b anchored dispatch."""
 
-from collections import Counter, defaultdict
+from collections import defaultdict
 from dataclasses import dataclass
-from itertools import combinations, permutations, product
+from functools import cache
+from itertools import permutations, product
 
-from .model import Atom, Term, resources, subterms, var
+from .model import Atom, Term, definition, resources, subterms, var
 from .primitive import Action, Edge, Handle, InvalidAction, ProbeCache, Read, Wire, require
 
 
@@ -349,93 +350,173 @@ def novelty(wake, new):
     return False
 
 
-def offer(wake, after_inputs):
-    g = wake.graph
-    resources_ = sorted((*wake.obtained.values(), *wake.names), key=object_key)
-    by_kind = defaultdict(list)
-    for obj in resources_:
-        by_kind[kind(obj)].append(obj)
-    buckets = defaultdict(list)
-    for i, s in enumerate(wake.library):
-        buckets[s.bucket].append((i, s))
-    eligible = set()
-    for bucket in sorted(buckets):
-        if not bucket and not after_inputs:
-            continue
-        for groups in product(*(combinations(by_kind[k], count)
-                                for k, count in sorted(Counter(bucket).items()))):
-            wake.checkpoint()
-            focus = tuple(obj for group in groups for obj in group)
-            stamp = focus_stamp(wake, focus)
-            if focus not in wake.foci or wake.foci[focus] < stamp:
-                eligible.add(focus)
-    changed = False
-    prefix = None
-    for focus in sorted(eligible, key=lambda f: tuple(map(object_key, f))):
+def existential_effect(kernel, vertices):
+    """Translate the public conclusions into a comparison pattern at entry."""
+    constructions, copies = {}, {}
+    names = tuple(obj for vertex in vertices for obj in vertex.outputs
+                  if isinstance(obj, Term) and obj.kind == "name")
+    variables = {name: var(i, name.sort) for i, name in enumerate(names)}
+
+    def original(handle):
+        while handle in copies:
+            handle = copies[handle]
+        return handle
+
+    for vertex in vertices:
+        action = vertex.action
+        if action.op in ("form", "emit"):
+            constructions[vertex.outputs[0]] = action
+        elif action.op == "follow":
+            edge = vertex.outputs[0]
+            origin = constructions.get(original(edge.parent))
+            if origin is not None and origin.op == "form":
+                copies[edge.child] = origin.args[1][edge.index]
+
+    @cache
+    def comparison(term):
+        if term.kind == "name":
+            return variables.get(term, term)
+        args = tuple(comparison(t) for t in term.args)
+        if term.kind != "ptr":
+            return Term(term.kind, term.symbol, term.sort, args)
+        handle = original(kernel.handles[term.symbol])
+        action = constructions.get(handle)
+        if action is None:
+            return Term("ptr", handle.id, term.sort, args)
+        if action.op == "emit":
+            return comparison(action.args[0])
+        label, children = action.args
+        representation = kernel.representation
+        body = definition(representation.constructors[label].body,
+                          tuple((h.id, representation.types[h.type].value) for h in children),
+                          args[0] if args else None)
+        return comparison(body)
+
+    conclusions = {}
+    for vertex in vertices:
+        binder = any(obj in variables for obj in vertex.outputs if isinstance(obj, Term))
+        for obj in vertex.outputs:
+            if isinstance(obj, Atom):
+                args = tuple(comparison(t) for t in obj.args)
+                if binder or any(t.kind == "var" for a in args for t in subterms(a)):
+                    conclusions[Atom(obj.predicate, args)] = None
+    return tuple(conclusions), tuple(variables.values())
+
+
+@dataclass(slots=True)
+class Candidate:
+    rank: tuple
+    key: tuple
+    imports: tuple
+    private: object
+    attempt: int
+    hits: set
+
+
+class Dispatch:
+    def __init__(self, wake):
+        self.wake = wake
+        self.buckets = defaultdict(list)
+        self.tiers = {}
+        for i, skill in enumerate(wake.library):
+            tier = int(any(action.op == "law" and wake.presentation.theory.laws[action.args[0]].witnesses
+                           for action, _ in skill.steps))
+            self.buckets[skill.bucket].append((i, skill, tier))
+            self.tiers.setdefault(skill.bucket, set()).add(tier)
+        self.max_arity = max(map(len, self.buckets), default=0)
+        self.pending = ({}, {})
+        self.prefix = None
+        self.prefix_size = -1
+
+    def enqueue(self, focus, source):
+        bucket = tuple(map(kind, focus))
+        for tier in self.tiers.get(bucket, ()):
+            self.pending[tier].setdefault(focus, source)
+
+    def compatible(self, focus, tier):
+        return tier in self.tiers.get(tuple(map(kind, focus)), ())
+
+    def scan(self, tier):
+        return sorted(self.pending[tier], key=lambda focus: tuple(map(object_key, focus)))
+
+    def select(self, focus, tier, required_hits=None, source=None):
+        wake = self.wake
         wake.checkpoint()
-        wake.foci[focus] = focus_stamp(wake, focus)
-        compatible = buckets[tuple(sorted(map(kind, focus)))]
-        first_price = 24 + sum(s.p + s.g for _, s in compatible)
-        wake.ledger.debit("focus", first_price, focus)
-        if prefix is None:
-            prefix = receipts(wake.kernel)
-        passed = [(i, skill, tuple(trials(skill, wake.kernel, focus, prefix, wake.checkpoint)))
-                  for i, skill in compatible]
-        a = sum(bool(ts) for _, _, ts in passed)
-        token = len(wake.attempts)
-        wake.attempts.append((focus, len(compatible), a, None))
-        wake.ledger.debit("guards", a, focus)
-        candidates = {}
+        pending_source = self.pending[tier].pop(focus, None)
+        source = (source, pending_source) if source is not None else pending_source
+        compatible = self.buckets[tuple(map(kind, focus))]
+        wake.ledger.debit("focus", 24 + sum(s.p + s.g for _, s, _ in compatible),
+                          (tier, focus, source))
         first = len(wake.kernel.vertices)
-        for i, skill, matches in passed:
+        if self.prefix_size != first:
+            self.prefix = receipts(wake.kernel)
+            self.prefix_size = first
+        passed = [(i, skill, skill_tier, tuple(trials(skill, wake.kernel, focus, self.prefix,
+                                                     wake.checkpoint)))
+                  for i, skill, skill_tier in compatible]
+        passing_ids = tuple(i for i, _, _, matches in passed if matches)
+        wake.ledger.debit("guards", len(passing_ids), (tier, focus))
+        token = len(wake.attempts)
+        wake.attempts.append((tier, focus, source, tuple(i for i, _, _ in compatible),
+                              passing_ids, None))
+        eligible = set()
+        best = None
+        for i, skill, skill_tier, matches in passed:
+            if skill_tier != tier:
+                continue
             for trial in matches:
-                for terms in dispatch_bindings(skill, g, trial):
+                for terms in dispatch_bindings(skill, wake.graph, trial):
                     wake.checkpoint()
                     binding = tuple(v for _, v in trial.ports), tuple(sorted(terms.items()))
                     call_key = i, binding
-                    if call_key in wake.executed or call_key in candidates:
+                    if call_key in wake.executed or call_key in eligible:
                         continue
                     private, _ = expansion(skill, wake.kernel, trial, terms)
                     new = private.vertices[first:]
-                    if any(v.depth > 2 for v in new):
+                    depths = tuple(v.depth for v in new if v.action.op == "law"
+                                   and private.theory.laws[v.action.args[0]].witnesses)
+                    if any(depth > 2 for depth in depths):
+                        wake.depth_skip(tier, call_key, trial.imports, depths)
                         continue
-                    if len(trial.slots) == len(skill.slots) and not novelty(wake, new):
+                    hits = set()
+                    if tier == 1:
+                        conclusions, witnesses = existential_effect(private, new)
+                        if wake.graph.covers(conclusions, witnesses, wake.names):
+                            continue
+                        hits = wake.paid_chart.goal_hits(conclusions, witnesses)
+                        if required_hits is not None and not hits.intersection(required_hits):
+                            continue
+                    elif len(trial.slots) == len(skill.slots) and not novelty(wake, new):
                         continue
-                    rank = (-score(skill, trial.mapping(terms), g), -len(new), i,
-                            tuple(map(object_key, binding[0])), binding[1], trial.imports)
-                    candidates[call_key] = rank, private
-        if not candidates:
-            continue
-        selected, (_, private) = min(candidates.items(), key=lambda pair: pair[1][0])
-        wake.executed.add(selected)
-        wake.attempts[token] = (focus, len(compatible), a, selected)
+                    rank = (not hits, -score(skill, trial.mapping(terms), wake.graph), -len(new), i,
+                            tuple(map(object_key, binding[0])), binding[1])
+                    eligible.add(call_key)
+                    if best is None or rank < best.rank:
+                        best = Candidate(rank, call_key, trial.imports, private, token, hits)
+        return best
+
+    def replay(self, candidate):
+        wake = self.wake
+        wake.executed.add(candidate.key)
+        attempt = wake.attempts[candidate.attempt]
+        wake.attempts[candidate.attempt] = (*attempt[:-1], (candidate.key, candidate.imports))
+        private = candidate.private
         private.clear_probe_cache()
+        indices = tuple(range(len(wake.kernel.vertices), len(private.vertices)))
         wake.kernel = private
-        prefix = None
-        indices = tuple(range(first, len(private.vertices)))
-        wake.calls.append((selected, indices))
+        wake.calls.append((candidate.key, indices))
         for idx in indices:
             vertex = private.vertices[idx]
             wake.expanded[vertex.action.op] += 1
             wake.index_vertex(idx, vertex)
-        g.rebuild()
+        wake.graph.rebuild()
         for idx in indices:
             action = private.vertices[idx].action
             if action.op == "law":
                 law, terms, _ = action.args
                 declared = wake.presentation.theory.laws[law]
                 order, directions = wake.law_orders[law]
-                env = {v.symbol: g.class_of(t) for v, t in zip(declared.universals, terms)}
+                env = {v.symbol: wake.graph.class_of(t) for v, t in zip(declared.universals, terms)}
                 for direction in directions or (None,):
                     wake.fire_key(law, direction, tuple(env[v] for v in order))
-        changed = True
-    return changed
-
-
-def focus_stamp(wake, focus):
-    if not focus:
-        return wake.graph.empty_stamp
-    types = wake.presentation.representation.types
-    return max(wake.graph.stamps.get(
-        ("ptr", obj.id, types[obj.type].value) if isinstance(obj, Handle)
-        else ("name", obj.symbol, obj.sort), 0) for obj in focus)
+        wake.refresh_fired()

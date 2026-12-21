@@ -4,7 +4,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from itertools import product
 
-from .model import Tree
+from .model import Tree, subterms
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,19 +90,81 @@ def chart(graph, representation, fmt, names, debit, checkpoint):
     return valid
 
 
-def answer(graph, representation, request, names, name_env, debit, checkpoint):
-    per_format = {}
-    for _, fmt in request.outputs:
-        if fmt not in per_format:
-            per_format[fmt] = chart(graph, representation, fmt, names, debit, checkpoint)
-    matches = []
-    for choices in product(*(per_format[fmt] for _, fmt in request.outputs)):
-        env = {**name_env, **{key: c for (key, _), (c, _) in zip(request.outputs, choices)}}
-        if next(graph.join(request.goals, env), None) is not None:
-            recipes = tuple(r for _, r in choices)
-            key = (sum(r.size for r in recipes), tuple(r.key() for r in recipes),
-                   tuple(sorted(env.items())))
-            matches.append((key, recipes))
-    if matches:
-        return min(matches, key=lambda p: p[0])[1]
-    return None
+class PaidChart:
+    def __init__(self, graph, representation, request, names, name_env, debit, checkpoint):
+        self.graph = graph
+        self.representation = representation
+        self.request = request
+        self.name_env = name_env
+        self.checkpoint = checkpoint
+        per_format = {}
+        for _, fmt in request.outputs:
+            if fmt not in per_format:
+                per_format[fmt] = chart(graph, representation, fmt, names, debit, checkpoint)
+        self.roots = tuple(per_format[fmt] for _, fmt in request.outputs)
+        self.open_goals = None
+
+    def answer(self):
+        matches = []
+        for choices in product(*self.roots):
+            self.checkpoint()
+            env = {**self.name_env, **{key: c for (key, _), (c, _) in
+                                       zip(self.request.outputs, choices)}}
+            if next(self.graph.join(self.request.goals, env), None) is not None:
+                recipes = tuple(r for _, r in choices)
+                key = (sum(r.size for r in recipes), tuple(r.key() for r in recipes),
+                       tuple(sorted(env.items())))
+                matches.append((key, recipes))
+        return min(matches, key=lambda match: match[0])[1] if matches else None
+
+    def openings(self):
+        for output, (key, fmt) in enumerate(self.request.outputs):
+            type_ = self.representation.types[fmt.type]
+            if type_.hole is not None or type_.value != fmt.type or not fmt.permits(Tree("name", 0), True):
+                continue
+            dependent, independent = [], []
+            for i, atom in enumerate(self.request.goals):
+                if any(t.kind == "var" and t.symbol == key for arg in atom.args
+                       for t in subterms(arg)):
+                    dependent.append((i, atom))
+                else:
+                    independent.append(atom)
+            if not dependent:
+                continue
+            others = self.request.outputs[:output] + self.request.outputs[output + 1:]
+            rows = self.roots[:output] + self.roots[output + 1:]
+            for classes in product(*(sorted({c for c, _ in roots}) for roots in rows)):
+                self.checkpoint()
+                env = {**self.name_env, **dict(zip((k for k, _ in others), classes))}
+                if next(self.graph.join(independent, env), None) is not None:
+                    for i, atom in dependent:
+                        yield (output, i, classes), atom, key, fmt.type, env
+
+    def goal_hits(self, conclusions, witnesses):
+        if self.open_goals is None:
+            self.open_goals = tuple(self.openings())
+        hits = set()
+        for hit, goal, output, name_type, env in self.open_goals:
+            self.checkpoint()
+
+            def matches(pattern, term, witness):
+                if pattern.kind == "var" and pattern.symbol == output:
+                    return term == witness
+                left = self.graph.lookup(pattern, env)
+                right = self.graph.lookup(term, {})
+                if pattern.kind == "var" or (left is not None and right is not None):
+                    return left is not None and left == right
+                return (pattern.kind == term.kind and pattern.symbol == term.symbol
+                        and pattern.sort == term.sort and len(pattern.args) == len(term.args)
+                        and all(matches(a, b, witness) for a, b in zip(pattern.args, term.args)))
+
+            for atom in conclusions:
+                if atom.predicate != goal.predicate:
+                    continue
+                orders = (atom.args, atom.args[::-1]) if atom.predicate == "=" else (atom.args,)
+                if any(len(goal.args) == len(args) and
+                       all(matches(p, t, w) for p, t in zip(goal.args, args))
+                       for w in witnesses if w.sort == name_type for args in orders):
+                    hits.add(hit)
+                    break
+        return hits

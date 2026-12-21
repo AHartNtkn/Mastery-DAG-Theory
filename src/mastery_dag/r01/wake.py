@@ -5,11 +5,12 @@ from dataclasses import dataclass, field
 from itertools import product
 from time import monotonic
 
-from .chart import answer
+from .chart import PaidChart
 from .egraph import Graph
 from .model import Term, Tree, instantiate, replace, resources, subterms, var
 from .primitive import Action, Edge, Handle, Read, Wire
 from .replay import slice_run, start, verify
+from .skills import Dispatch, object_key
 
 
 CAP = 2**20
@@ -48,6 +49,7 @@ class Run:
     verification_seconds: float
     answers: tuple
     depths: Counter
+    skips: tuple
 
 
 class Wake:
@@ -58,12 +60,12 @@ class Wake:
         self.request = request
         if (request.requirements or request.goal_witnesses
                 or any(fmt.consequences for _, fmt in request.inputs + request.outputs)):
-            raise ValueError("Revision 4 requires structural formats and unquantified goals")
+            raise ValueError("Revision 6 requires structural formats and unquantified goals")
         self.raw_prompt = raw
         self.library = library
         self.ledger = Ledger(cap)
         self.kernel = start(presentation, request, raw)
-        self.graph = Graph(self.act)
+        self.graph = Graph(self.act, self.focus_event)
         self.raw = Counter()
         self.expanded = Counter()
         self.reads, self.edges, self.definitions = {}, {}, {}
@@ -74,16 +76,22 @@ class Wake:
         self.inputs = {v.symbol: n for v, n in zip(request.names, self.names)}
         self.inputs.update((symbol, self.kernel.ptr(h))
                            for (symbol, _), h in zip(request.inputs, self.kernel.roots))
+        goal_variables = {t.symbol for atom in request.goals for arg in atom.args
+                          for t in subterms(arg) if t.kind == "var"}
+        self.goal_roots = frozenset(h for (symbol, _), h in zip(request.inputs, self.kernel.roots)
+                                    if symbol in goal_variables)
         self.fired = set()
         self.keyed_fired = set()
         self.fired_version = -1
         self.laws = []
         self.r_terms = set()
         self.format_sinks = []
-        self.foci = {}
         self.attempts = []
         self.calls = []
         self.executed = set()
+        self.skips = []
+        self.inputs_complete = False
+        self.dispatch = Dispatch(self)
 
     def checkpoint(self):
         if self.deadline is not None and monotonic() >= self.deadline:
@@ -93,9 +101,12 @@ class Wake:
         g, p = self.graph, self.presentation
         for obj in self.kernel.sources:
             if isinstance(obj, Term):
+                self.focus_event(("resource", obj), resources(obj))
                 g.intern(obj)
             elif isinstance(obj, Handle):
-                g.intern(self.kernel.ptr(obj))
+                term = self.kernel.ptr(obj)
+                self.focus_event(("resource", obj), resources(term))
+                g.intern(term)
         for i, obj in enumerate(self.kernel.sources):
             if not isinstance(obj, (Term, Handle)):
                 g.insert(obj, Wire(-1, i))
@@ -130,9 +141,29 @@ class Wake:
         self.law_orders = {i: (order, directions) for _, i, order, _, directions in self.laws}
         g.rebuild()
 
+    def focus(self, support):
+        return tuple(sorted((self.kernel.handles[id_] if kind == "ptr" else Term(kind, id_, sort)
+                             for kind, id_, sort in support), key=object_key))
+
+    def focus_event(self, source, support=(), *, empty=False):
+        agenda = self.dispatch
+        if support and len(support) <= agenda.max_arity:
+            focus = self.focus(support)
+            agenda.enqueue(focus, source)
+            resources_ = frozenset(focus)
+            if resources_ & self.goal_roots and len(self.goal_roots) <= agenda.max_arity:
+                combined = resources_ | self.goal_roots
+                if combined != resources_ and len(combined) <= agenda.max_arity:
+                    agenda.enqueue(tuple(sorted(combined, key=object_key)), source)
+        if empty and self.inputs_complete:
+            agenda.enqueue((), source)
+
     def index_vertex(self, index, vertex):
         g = self.graph
         action = vertex.action
+        if action.op == "law":
+            for term in action.args[1]:
+                g.intern(term)
         if action.op == "form":
             label, children = action.args
             if all(h in self.formed_trees for h in children):
@@ -147,23 +178,23 @@ class Wake:
             wire = Wire(index, i)
             if isinstance(obj, Read):
                 if obj.handle not in self.reads:
-                    support = [("ptr", obj.handle.id,
-                                self.presentation.representation.types[obj.handle.type].value)]
+                    support = resources(self.kernel.ptr(obj.handle))
                     if obj.kind == "name":
-                        support.append(("name", obj.label, obj.handle.type))
-                    g.stamp(support)
+                        support |= resources(Term("name", obj.label, obj.handle.type))
+                    self.focus_event(("read", wire), support)
                 self.reads.setdefault(obj.handle, wire)
             elif isinstance(obj, Edge):
                 key = obj.parent, obj.index
                 if key not in self.edges:
-                    g.stamp(tuple(("ptr", h.id, self.presentation.representation.types[h.type].value)
-                                  for h in (obj.parent, obj.child)))
+                    self.focus_event(("follow", wire), resources(self.kernel.ptr(obj.parent))
+                                     | resources(self.kernel.ptr(obj.child)))
                 self.edges.setdefault(key, wire)
             elif isinstance(obj, Handle):
                 if obj.id not in self.obtained:
-                    g.stamp((("ptr", obj.id, self.presentation.representation.types[obj.type].value),))
+                    self.focus_event(("resource", obj), resources(self.kernel.ptr(obj)))
                 self.obtained[obj.id] = obj
             elif isinstance(obj, Term):
+                self.focus_event(("resource", obj), resources(obj))
                 self.names.append(obj)
                 g.intern(obj)
             else:
@@ -182,7 +213,7 @@ class Wake:
 
     def _read(self, h, interleave):
         if h not in self.reads and interleave:
-            self.offer(False)
+            self.try_zero()
         if h not in self.reads:
             self.act(Action("read", (h,)))
             self.graph.rebuild()
@@ -192,7 +223,7 @@ class Wake:
     def _follow(self, h, read, index, interleave):
         key = h, index
         if key not in self.edges and interleave:
-            self.offer(False)
+            self.try_zero()
         if key not in self.edges:
             self.act(Action("follow", (read, index)))
             self.graph.rebuild()
@@ -256,7 +287,7 @@ class Wake:
                 ctor = self.presentation.representation.constructors[rd.label]
                 edges = tuple(self._follow(h, w, i, interleave)[0] for i in range(len(ctor.children)))
             if literal not in self.definitions and interleave:
-                self.offer(False)
+                self.try_zero()
             if literal not in self.definitions:
                 self.act(Action("define", (w, edges, arg)))
                 self.graph.rebuild()
@@ -265,11 +296,24 @@ class Wake:
             if t.kind == "ptr":
                 self.demand(t, interleave)
 
-    def offer(self, after_inputs):
-        if not self.library:
-            return False
-        from .skills import offer
-        return offer(self, after_inputs)
+    def try_zero(self):
+        for focus in self.dispatch.scan(0):
+            call = self.dispatch.select(focus, 0)
+            if call is not None:
+                self.dispatch.replay(call)
+                return True
+        return False
+
+    def scan_one(self):
+        fallback = None
+        for focus in self.dispatch.scan(1):
+            call = self.dispatch.select(focus, 1)
+            if call is not None:
+                if call.hits:
+                    return call
+                if fallback is None:
+                    fallback = call
+        return fallback
 
     def _trigger_key(self, index, direction, columns):
         return index, direction, tuple(self.graph.root(c) for c in columns)
@@ -339,10 +383,29 @@ class Wake:
                         else:
                             priority = 1 if law.witnesses else 0
                         batches[priority].add((law_key, rank, columns, index, direction))
-        for batch in batches:
-            if batch:
-                return sorted(batch)
-        return ()
+        return tuple(sorted(batch) for batch in batches)
+
+    def existential_rows(self, rows):
+        for row in rows:
+            self.checkpoint()
+            _, _, columns, index, _ = row
+            law = self.presentation.theory.laws[index]
+            order, _ = self.law_orders[index]
+            terms = {k: self.graph.representative(c) for k, c in zip(order, columns)}
+            conclusions = tuple(instantiate(a, terms) for a in law.head)
+            if not self.graph.covers(conclusions, law.witnesses, self.names):
+                yield row, terms, conclusions, law.witnesses
+
+    def first_primitive_hit(self, rows):
+        for row, terms, conclusions, witnesses in rows:
+            hits = self.paid_chart.goal_hits(conclusions, witnesses)
+            if hits:
+                return row, terms, hits
+        return None
+
+    def depth_skip(self, tier, key, imports, depths):
+        self.graph.work["depth_skips"] += 1
+        self.skips.append((tier, key, imports, depths))
 
     def fire(self, row):
         _, _, columns, index, direction = row
@@ -370,16 +433,22 @@ class Wake:
                 for kind, id_, sort in resources(t):
                     obj = self.obtained[id_] if kind == "ptr" else Term("name", id_, sort)
                     deps.append(self.kernel.producer[obj])
-            if max((self.kernel.depth(w) for w in deps), default=0) >= 2:
-                self.graph.work["depth_skips"] += 1
+            depth = max((self.kernel.depth(w) for w in deps), default=0) + 1
+            if depth > 2:
+                self.depth_skip("primitive", key, wires, (depth,))
                 return
         self.act(Action("law", (index, terms, wires)))
         g.rebuild()
 
-    def find_answer(self):
+    def build_chart(self):
         env = {k: self.graph.class_of(t) for k, t in self.inputs.items() if t in self.graph.ids}
-        return answer(self.graph, self.presentation.representation, self.request,
-                      self.names, env, self.ledger.debit, self.checkpoint)
+        return PaidChart(self.graph, self.presentation.representation, self.request,
+                         self.names, env, self.ledger.debit, self.checkpoint)
+
+    def run_batch(self, rows):
+        for row in rows:
+            self.checkpoint()
+            self.fire(row)
 
     def finish(self, recipes):
         def form(tree):
@@ -416,13 +485,13 @@ class Wake:
                 self.inspect_format(h, fmt, True)
             for h in self.kernel.roots:
                 self.demand(self.kernel.ptr(h), True)
+            self.inputs_complete = True
+            self.dispatch.enqueue((), ("inputs complete",))
+            at_entry = True
             while True:
                 self.checkpoint()
-                recipes = self.find_answer()
-                if recipes is None:
-                    changed = self.offer(True)
-                    if changed:
-                        recipes = self.find_answer()
+                self.paid_chart = self.build_chart()
+                recipes = self.paid_chart.answer()
                 if recipes is not None:
                     certificate = self.finish(recipes)
                     verify_start = monotonic()
@@ -434,19 +503,45 @@ class Wake:
                     trees = tuple(recipe.tree for recipe in recipes)
                     stop = "checked"
                     break
-                rows = self.rows()
-                if not rows and not changed:
+                if self.try_zero():
+                    continue
+                b0, b1, b2 = self.rows()
+                b1 = tuple(self.existential_rows(b1))
+                if b0 and not at_entry:
+                    self.run_batch(b0)
+                    continue
+                at_entry = False
+                hit = self.first_primitive_hit(b1)
+                if hit is not None:
+                    row, terms, hits = hit
+                    focus = self.focus(frozenset().union(*(resources(t) for t in terms.values())))
+                    call = None
+                    if self.dispatch.compatible(focus, 1):
+                        source = "primitive", row[3:], row[2], tuple(sorted(hits))
+                        call = self.dispatch.select(focus, 1, hits, source)
+                    if call is not None:
+                        self.dispatch.replay(call)
+                    else:
+                        self.fire(row)
+                    continue
+                call = self.scan_one()
+                if call is not None:
+                    self.dispatch.replay(call)
+                elif b0:
+                    self.run_batch(b0)
+                elif b1:
+                    self.fire(b1[0][0])
+                elif b2:
+                    self.run_batch(b2)
+                else:
                     stop = "stalled"
                     break
-                for row in rows:
-                    self.checkpoint()
-                    self.fire(row)
         except StopWake as exc:
             stop = str(exc)
         depths = Counter(v.depth for v in self.kernel.vertices if v.action.op == "law")
         return Run(stop, self.ledger, self.raw, self.expanded, dict(self.graph.work),
                    tuple(self.attempts), tuple(self.calls), checked, certificate, self.kernel,
-                   monotonic() - self.started, verify_seconds, trees, depths)
+                   monotonic() - self.started, verify_seconds, trees, depths, tuple(self.skips))
 
 
 def wake(presentation, request, raw, library=(), cap=CAP, seconds=None):

@@ -7,13 +7,13 @@ from .primitive import Action, Wire
 
 
 class Graph:
-    def __init__(self, publish):
+    def __init__(self, publish, focus_event):
         self.publish = publish
+        self.focus_event = focus_event
         self.terms = []
         self.ids = {}
         self.parent = []
         self.members = {}
-        self.supports = {}
         self.forest = defaultdict(list)
         self.atoms = defaultdict(list)
         self.relations = defaultdict(list)
@@ -26,18 +26,8 @@ class Graph:
         self.collisions = []
         self.pending_rekeys = set()
         self.relation_rows = []
-        self.event = 0
-        self.stamps = {}
-        self.empty_stamp = 0
         self.work = defaultdict(int)
         self._rep_keys = []
-
-    def stamp(self, support=(), empty=False):
-        self.event += 1
-        if empty:
-            self.empty_stamp = self.event
-        for key in support:
-            self.stamps[key] = self.event
 
     def root(self, i):
         parent = self.parent
@@ -56,10 +46,8 @@ class Graph:
         self.terms.append(t)
         self.parent.append(i)
         self.members[i] = {i}
-        support = resources(t)
-        self.supports[i] = support
         self._rep_keys.append((t.pointers, t.size, t))
-        self.stamp(support, empty=True)
+        self.focus_event(("term", t), resources(t), empty=True)
         self.app_keys.append(None)
         self._index(i, t)
         return i
@@ -119,8 +107,8 @@ class Graph:
         first_literal = atom not in self.atoms
         self.atoms[atom].append(wire)
         if first_literal:
-            self.stamp(frozenset().union(*(resources(t) for t in atom.args)),
-                       empty=atom.predicate != "=")
+            self.focus_event(("atom", atom), frozenset().union(*(resources(t) for t in atom.args)),
+                             empty=True)
         if atom.predicate != "=":
             self.relation_rows.append((atom, wire))
             if not self.dirty:
@@ -131,9 +119,7 @@ class Graph:
             self.forest[ids[0]].append((ids[1], wire, False))
             self.forest[ids[1]].append((ids[0], wire, True))
             a, b = sorted((a, b))
-            support = self.supports[a] | self.supports.pop(b)
-            self.supports[a] = support
-            self.stamp(support, empty=True)
+            self.focus_event(("merge", atom), empty=True)
             self.parent[b] = a
             self.members[a].update(self.members.pop(b))
             self.pending_rekeys.update(self.app_users.pop(b, ()))
@@ -329,3 +315,14 @@ class Graph:
         if atom.predicate == "=":
             return args[0] == args[1]
         return (atom.predicate, args) in self.relations
+
+    def covers(self, conclusions, witnesses, names):
+        """Test the whole head using live name classes in this graph."""
+        live = defaultdict(set)
+        for name in names:
+            live[name.sort].add(self.class_of(name))
+        if any(not live[w.sort] for w in witnesses):
+            return False
+        return any(all(w.symbol not in row or row[w.symbol] in live[w.sort]
+                       for w in witnesses)
+                   for row in self.join(conclusions, {}))

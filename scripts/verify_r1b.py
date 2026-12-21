@@ -21,6 +21,7 @@ from mastery_dag.r01.replay import start, verify
 from mastery_dag.r01.sleep import serial, sleep
 from mastery_dag.r01.trace_io import dumps, loads
 from mastery_dag.r01.wake import CAP, wake
+from verify_r1a import verify_plan
 
 
 def encode(obj):
@@ -121,6 +122,8 @@ def experiment(name, args, directory):
     def run_one(label, request, raw, library):
         run = wake(presentation, request, raw, library, seconds=args.wake_seconds)
         observations(run.kernel, request, presentation, raw)
+        if run.certificate:
+            verify(presentation, request, raw, run.certificate)
         summary = record(run)
         (directory / f"{name}-{label}.trace.json").write_text(encode(trace_data(run)) + "\n")
         print(json.dumps({"domain": name, "prompt": label, **summary}, sort_keys=True), flush=True)
@@ -132,11 +135,14 @@ def experiment(name, args, directory):
         if run.certificate:
             corpus.append((presentation, request, raw, run.certificate))
     learned = sleep(corpus, seconds=args.sleep_seconds, memory=args.trace_memory)
+    if learned.completed:
+        assert verify_plan(corpus, learned.plan, learned.certificates, learned.aligned) == (
+            learned.price.setup, learned.price.replay, learned.price.occurrences, learned.price.reserves)
     training_result = {
         "domain": name,
         "sleep": {
             "counts": learned.counts,
-            "certified_family_minimum": learned.exact,
+            "completed_local_search": learned.completed,
             "raw_j_ticks": learned.raw_j,
             "j_ticks": learned.j,
             "setup_ticks": learned.setup,
@@ -145,11 +151,14 @@ def experiment(name, args, directory):
             "peak_traced_bytes": learned.peak_bytes,
             "sites": serial(learned.sites),
             "prerequisites": learned.edges,
+            "rounds": [{"uses": len(pack), "actions": m, "p": p, "g": g,
+                        "outer_first": outer, "j_ticks": int(16 * j)}
+                       for pack, m, p, g, outer, j in learned.rounds],
             "skills": [{"actions": len(s.steps), "p": s.p, "g": s.g,
                         "ports": s.ports, "slots": s.slots, "probes": s.probes,
                         "ops": [a.op if a.op != "law" else presentation.theory.laws[a.args[0]].label
                                 for a, _ in s.steps]} for s in learned.library],
-            "fingerprint": digest((learned.library, learned.sites, learned.raw_j, learned.j)),
+            "fingerprint": digest((learned.plan, learned.certificates, learned.raw_j, learned.j)),
         },
     }
     if args.count_cuts:
@@ -170,6 +179,7 @@ def experiment(name, args, directory):
                           seconds=args.wake_seconds)
                 assert below.stop == "exhausted"
                 assert digest(trace_data(run)) == digest(trace_data(at))
+                verify(presentation, request, raw, at.certificate)
     coverage = ranges(primitive, trained)
     print(json.dumps({"domain": name, "cap_ranges": coverage,
                       "zero_verdict_channels": True, "cap_boundaries_rerun": args.check_caps}), flush=True)
@@ -215,6 +225,7 @@ def main():
         if previous:
             before = previous[name]
             assert result["sleep"]["fingerprint"] == before["sleep"]["fingerprint"], name
+            assert result["sleep"]["rounds"] == before["sleep"]["rounds"], name
             assert {k: v["fingerprint"] for k, v in result["wake"].items()} == {
                 k: v["fingerprint"] for k, v in before["wake"].items()}, name
             assert result["cap_ranges"] == before["cap_ranges"], name
@@ -223,7 +234,7 @@ def main():
         summary[name] = result
     (directory / "summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")
     print(f"Trace data and summary: {directory}", flush=True)
-    return int(any(not v["sleep"]["certified_family_minimum"]
+    return int(any(not v["sleep"]["completed_local_search"]
                    or any(r["stop"] == "wall limit" for r in v["wake"].values())
                    for v in summary.values()))
 

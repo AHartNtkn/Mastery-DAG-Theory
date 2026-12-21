@@ -15,7 +15,13 @@ class Skill:
     steps: tuple[tuple[Action, tuple], ...]
     probes: tuple[int, ...]
     slots: tuple[tuple[str, tuple], ...] = ()
-    prerequisites: tuple = ()
+    # (expanded offset, callee ID, actual ports, import wires, term arguments).
+    # Expanded steps are the checked execution order consumed by Wake.
+    calls: tuple = ()
+
+    @property
+    def prerequisites(self):
+        return tuple(sorted({callee for _, callee, _, _, _ in self.calls}))
 
     @property
     def p(self):
@@ -41,6 +47,11 @@ class Substitution:
         self.names = {i.symbol: v for i, v in ports if isinstance(i, Term)}
         self.wires = {}
         self.slots = {} if slots is None else slots.copy()
+        self._terms = {}
+
+    def set_slots(self, slots):
+        self.slots = slots
+        self._terms.clear()
 
     def map(self, value):
         if isinstance(value, Term):
@@ -48,8 +59,10 @@ class Substitution:
                 return self.slots[value.symbol]
             if value.kind == "name":
                 return self.names[value.symbol]
-            symbol = self.handles[value.symbol].id if value.kind == "ptr" else value.symbol
-            return Term(value.kind, symbol, value.sort, self.map(value.args))
+            if value not in self._terms:
+                symbol = self.handles[value.symbol].id if value.kind == "ptr" else value.symbol
+                self._terms[value] = Term(value.kind, symbol, value.sort, self.map(value.args))
+            return self._terms[value]
         if isinstance(value, Handle):
             return self.handles[value.id]
         if isinstance(value, Atom):
@@ -194,7 +207,7 @@ def trials(skill, kernel, focus, prefix, checkpoint=lambda: None):
             yield selected, slots
             return
         literal = skill.imports[index]
-        mapping.slots = slots
+        mapping.set_slots(slots)
         try:
             key = mapping.map(literal)
         except KeyError:

@@ -1,6 +1,6 @@
 # C1. Non-cheating semantic relational input and size-bounded tasks
 
-**Open · Truth-vs-Cognition Track, Step 1.** Builds on the [relational cognition reconnaissance](../responses/R0-relational-cognition-recon.md) and supersedes the positive-logic framing of [R0](R0-non-cheating-theory-input.md).
+**Tentative baseline · Truth-vs-Cognition Track, Step 1.** Working [tentative C1 baseline](../responses/C1-semantic-relational-input.md) (Revision 2, audited by orchestrator) is in place to build [C2](C2-bounded-cognitive-machine-and-skills.md) on. Builds on the [relational cognition reconnaissance](../responses/R0-relational-cognition-recon.md) and supersedes the positive-logic framing of [R0](R0-non-cheating-theory-input.md).
 
 ## Inputs
 

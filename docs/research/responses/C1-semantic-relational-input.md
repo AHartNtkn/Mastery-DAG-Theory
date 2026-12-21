@@ -1,4 +1,4 @@
-**Draft Revision 1 — pending orchestrator adversarial audit · Baseline 52d11dd**
+**Tentative baseline for C2 (audited by orchestrator · Revision 2) · Baseline 4466efe**
 
 # C1. Semantic relational input
 
@@ -74,12 +74,14 @@ is defined and meets the indicated condition.
 | Witness | $v\in X_w(p)$ |
 | Exhaustive list | $v$ is a finite sequence without repetitions and its range equals $X_w(p)$ |
 | Decision | $v$ is Boolean and $(v=\mathrm{yes}\iff X_w(p)\ne\varnothing)$ |
-| Refutation | $v=\mathrm{no}$ and $X_w(p)=\varnothing$ |
-| Simplification | Witness for equality of the given and requested objects, subject to the stated representation goal in $F$ |
 
-For a refutation the proof obligation is $\neg\exists w\in W_p\;(X_w(p)\ne\varnothing)$.
-Failure to establish existence is insufficient. A negative conclusion carries no evidence of how it was obtained.
-If a written justification is itself requested, its inscription and mathematical validity must be part of the requested output.
+Equivalence-preserving simplification uses Unique on equality ($X_w(p)=\{g_w(p)\}$) with the representation goal in $F$.
+Test refutation by Decision on a slice with both yes and no instances, or by Witness on a domain-specific relation of valid refutations.
+
+The literal no requires $X_w(p)=\varnothing$ in every realization. A one-bit constant covers any singleton or constant-answer
+slice of bare yes/no questions, so such a slice cannot test proof reasoning. Mixed answers defeat both constants but establish no proof method.
+To require justification, request a public certificate as the witness and check its semantic validity offline in every $w\in W_p$.
+C1 imposes no common proof calculus.
 
 Require $\forall p\in B_q\;\exists a\;\forall w\in W_p$ with the conditions above.
 The same symbolic spelling may denote different objects across realizations. Separate choices of spelling after seeing $w$ do not suffice.
@@ -136,46 +138,39 @@ No intrinsic test of $I$ alone establishes origin. In particular, neither equiva
 
 In the following instances the displayed templates specify $S$. Givens and promises default to true, with no names unless indicated.
 Words expose their written symbols in order. Decision literals yes and no denote true and false in every realization.
-For I.27 the sole refutation literal “no” answers whether an intersection exists.
 
 ### Decimal arithmetic
 
-Take the intended naturals including zero and operation tags $+,\times$. Use one relation
-$R(o,x,y,z)\iff (o=+\land x+y=z)\lor(o=\times\land xy=z)$.
+On the naturals including zero take $\mathrm{Add}(x,y,z)\iff x+y=z$ and $\mathrm{Mul}(x,y,z)\iff xy=z$.
 A nonempty digit word $d_m\ldots d_0$ denotes $\sum_i d_i10^i$. Canonical words have no leading zero except the word `0`.
 Expression trees with these leaves and binary $+,\times$ denote the corresponding operations applied to child meanings.
 Thus the tree `47+58` denotes $105$ while its visible nodes contain no result field.
 
-Use canonical inputs and a canonical unique answer. For each $b\in\{2,3\}$ bound the maximum given numeral width by $b$.
-The operation tag is given by the template. The following rows specify all prompts of each form.
+Use Unique with canonical inputs and output. For each $b\in\{2,3\}$ bound the maximum given numeral width by $b$.
 
-| Prompt | $G$ | $U$ | Promise | Instance at $b=3$ |
-| --- | --- | --- | --- | --- |
-| $x+y={?}$ | $o,x,y$ | $z$ | true | `47+58=?` gives $105$ |
-| $x+{?}=z$ | $o,x,z$ | $y$ | $x\le z$ | `47+?=105` gives $58$ |
-| $z-y={?}$ | $o,y,z$ with $o=+$ | $x$ | $y\le z$ | `42-18=?` gives $24$ |
-| $x\times y={?}$ | $o,x,y$ | $z$ | true | `12×13=?` gives $156$ |
+| Prompt | Relation | $G$ | $U$ | Promise | Instance at $b=3$ |
+| --- | --- | --- | --- | --- | --- |
+| $x+y={?}$ | $\mathrm{Add}$ | $x,y$ | $z$ | true | `47+58=?` gives $105$ |
+| $x+{?}=z$ | $\mathrm{Add}$ | $x,z$ | $y$ | $x\le z$ | `47+?=105` gives $58$ |
+| $z-y={?}$ | $\mathrm{Add}$ | $y,z$ | $x$ | $y\le z$ | `42-18=?` gives $24$ |
+| $x\times y={?}$ | $\mathrm{Mul}$ | $x,y$ | $z$ | true | `12×13=?` gives $156$ |
 
 Existence and uniqueness follow from natural operations and additive cancellation under the promises.
 Output width is unrestricted, so two-digit inputs include $99\times99=9801$.
-For canonicalization use equality with one given digit word of length at most three and one open numeral.
-Simplification with canonical output accepts `007` to `7`. Every natural has exactly one canonical word.
+For canonicalization use Unique on equality with any digit word of length one to three and canonical output, e.g. `007` to `7`.
 
 ### Primes and positive divisors
 
-In the same intended arithmetic let $\mathrm{Div}(n,d)\iff d>0\land\exists t\in\mathbb N\;(dt=n)$ and
-
-$$
-\mathrm{Prime}(h,n)\iff 2\le n\le h\land\neg\exists d\;(1<d<n\land\mathrm{Div}(n,d)).
-$$
+In the same arithmetic let $\mathrm{Div}(n,d)\iff d>0\land\exists t\in\mathbb N\;(dt=n)$,
+$\mathrm{Prime}(n)\iff n\ge2\land\neg\exists d\;(1<d<n\land\mathrm{Div}(n,d))$ and
+$\mathrm{PrimeUpTo}(h,n)\iff n\le h\land\mathrm{Prime}(n)$.
 
 Use canonical numerals and bracketed comma-separated lists of them, allowing the empty list.
-Bound the maximum displayed argument by $100$. The bound $h=100$ in the prime questions is a fixed public parameter.
 
 | Question | Relation | $G$ | $U$ | Kind and slice |
 | --- | --- | --- | --- | --- |
-| All primes through $h$ | $\mathrm{Prime}$ | $h$ | $n$ | Exhaustive list, one batch |
-| Is $n$ prime through $h$? | $\mathrm{Prime}$ | $h,n$ | $\varnothing$ | Decision for each $0\le n\le100$ |
+| All primes through $h$ | $\mathrm{PrimeUpTo}$ | $h$ | $n$ | Exhaustive list, one batch at $h=100$ |
+| Is $n$ prime? | $\mathrm{Prime}$ | $n$ | $\varnothing$ | Decision for each $0\le n\le100$ |
 | All positive divisors of $n$ | $\mathrm{Div}$ | $n$ | $d$ | Exhaustive list for each $1\le n\le100$ |
 
 Both list fibers lie in $[1,100]$ since a positive divisor of a positive integer is at most that integer.
@@ -200,20 +195,27 @@ The term is undefined if any requirement or uniqueness fails.
 For circles centered at $A,B$ through $B,A$ respectively, write $d=B-A$ and $J(x,y)=(-y,x)$.
 The two intersections are $A+d/2\pm\sqrt3\,Jd/2$. Indeed, equal distances fix the projection along $d$ at $d/2$,
 and the squared radius fixes the perpendicular coefficient squared at $3/4$.
-Both signs work uniformly, with opposite nonzero determinants. Neither choice is a given.
+Both signs work uniformly, with opposite nonzero determinants. A learner can memorize the construction term
+$I_+(c(A,B),c(B,A))$ for this singleton schema. Testing transfer requires a multi-task geometry slice.
 
 **I.27.** Give $A,B,X,Y$ with transversal $\ell(A,B)$, lines $\ell(A,X),\ell(B,Y)$ and bound four.
 Display only symbolic givens $A\ne B$, $A\ne X$, $B\ne Y$, $X,Y$ on opposite sides of $\ell(A,B)$ and $\angle XAB=\angle ABY$.
 For their offline interpretation put $e=(B-A)/\|B-A\|$, $u=(X-A)/\|X-A\|$, $v=(Y-B)/\|Y-B\|$.
 Opposite sides means $\det(e,u)\det(e,v)<0$ and equal alternate angles means $e\cdot u=-e\cdot v$.
 These givens hold e.g. at $(0,0),(1,0),(0,1),(1,-1)$ respectively.
-Refute $R(A,B,X,Y,Z)\iff Z\in\ell(A,X)\cap\ell(B,Y)$ with $Z$ the sole open port.
-Set $R$ false when $A=X$ or $B=Y$.
 
-Suppose $Z=A+su=B+tv$. In the orthonormal basis $e,Je$ the first components of $u,v$ are opposite.
-Their second components have equal square by unit length and opposite sign by the side condition. Thus $v=-u$.
-Now $B-A=(s+t)u$ contradicts $\det(e,u)\ne0$ since $B-A$ is nonzero and parallel to $e$.
-This discharges the hypothetical intersection in every realization. The proof here certifies the conclusion offline.
+Request a Witness refuting intersection by separating projections. The sole open port of $\mathrm{Sep}(A,B,X,Y,C)$
+is a finite list $C$ of region–vector pairs $(H,n)$. Region labels denote the plane or $H_\pm=\{Z:\pm\det(B-A,Z-A)\ge0\}$.
+Vector terms use differences of named points, addition and quarter-turn $J$. Require offline in every $w\in W_p$
+that the regions cover $K^2$ and each pair satisfies $n\cdot(Q-P)\ne0$ for all $P\in\ell(A,X)\cap H$
+and $Q\in\ell(B,Y)\cap H$. These conditions define $\mathrm{Sep}$, taken false for degenerate lines.
+Each test includes $P=A,Q=B$. Any common point lies in some region, where taking $P=Q$ contradicts separation.
+The literal `no` fails the format and any argument covering only one side fails coverage.
+
+For example, use $n=J(X-A)$ on each closed half-plane. In the orthonormal basis $e,Je$ the first components of $u,v$ are opposite.
+Their second components have equal squares by unit length and opposite signs by the side condition, so $v=-u$.
+Thus $Q-P$ differs from $B-A$ by a multiple of $u$, giving $n\cdot(Q-P)=\det(X-A,B-A)\ne0$ on both sides.
+This certificate also admits memorization on the singleton schema.
 
 ### ZX diagrams
 
@@ -234,7 +236,7 @@ A wire identifies basis indices. Multiply vertex entries and sum over internal i
 Bound each given graph by $12$ vertices. Bounded arities and finite labels give finitely many graphs up to occurrence renaming.
 
 - Decision gives both diagrams, $U=\varnothing$, over every bounded pair.
-- Simplification gives the first diagram and requests the second in the same format with strictly fewer vertices.
+- Unique gives the first diagram and requests an equal diagram in the same format with strictly fewer vertices.
   The promise is existence of a smaller equal diagram. It is an offline restriction on the slice, with no displayed reduction or oracle.
 
 Two successive unary green spiders of phases $\pi/2,3\pi/2$ give $\operatorname{diag}(1,i)\operatorname{diag}(1,-i)=I$.

@@ -1,4 +1,4 @@
-**Draft Revision 4 — pending orchestrator adversarial audit · Baseline a2e3b65**
+**Draft Revision 6 — orchestrator-audited; pending Sol production implementation and verification · Baseline 2d025ea**
 
 # R1b. Cold-start discovery with one proof-producing chase
 
@@ -70,7 +70,7 @@ A constructor constant in a pattern grants no definition receipt for any occurre
 3. For unbound universals use classes of live names, closed theory subterms of $R$ and immediate arguments of matched premises whose classes contain a positive-arity application (count the two sides for equality). Bare-variable equation sides range over all present classes.
    Use one trigger per (law, direction if applicable, tuple of universal classes), rekeying fired tuples after merges. Suppress a witness-free relational head when its class tuple is present.
    Suppress $s=t$ as redundant only when **both** sides already exist by recursive application-index lookup and return the same class. A missing side still needs its node.
-   Claim an existential key on attempt, materialize its premises and skip the binder if too deep. Record law vertices inside a call as fired in all applicable directions, without suppressing any vertex of its checked expansion.
+   Use §4 for existential attempts. Record law vertices inside a call as fired in all applicable directions, without suppressing any vertex of its checked expansion.
 
 **Spelling joins.** At a rebuilt snapshot compute a least finite chart. Rows are $V(F,C,s)$ for a value of public type $F$ in class $C$, or $U(F,A,C,s)$ for a context at argument class $A$ with result $C$.
 Here $s$ is the labelled tree prefix through the greatest constraint path length (default zero), including variable flags and missing edges. Compute separately for each requested format.
@@ -90,59 +90,77 @@ A missing proof here is an implementation error. There is no call to an admissio
 
 ## 4. Wake with a library
 
-**Dirty foci.** A focus is an unordered subset of obtained handles and in-scope name tokens with a type multiset occurring in $L$. Admit the empty focus after input demands finish.
-On publication, including rebuild, stamp each resource mentioned in a new observation, literal fact or term, and every resource in either class of a merge, with the event number.
-Stamp the empty focus on any new term, relation row or merge in the indices. Private trials and duplicate receipts change no stamps.
-A nonempty focus takes its members' maximum stamp (initially zero). Attempt only new foci or those whose stamp advanced since their last attempt. Save the current stamp **before** replay.
+**One agenda.** Count binder vertices in the full expansion, including nested calls. A joint tuple counts once.
+Priority 0 includes binder-free calls, witness-free conditional and relational rules and premise-free witness-free equations with zero missing proper subapplications on the proposed side.
+Count distinct missing keys bottom up, stopping at variable bindings and sharing symbolic keys for repeated gaps. One gap gives priority 2. Reject directions with more gaps. Exclude the proposed root from the count.
+Priority 1 selects **one event** per turn, either one primitive existential row or one entire call with one or more binders. Both arms check the chart and propagate priority 0 before another event.
 
-**Retrieval.** On every attempt pay [R1a §3](R1a-derived-skills-and-coupled-library-learning.md#3-one-minimum-over-libraries-factorizations-and-solution-covers) for the entire compatible bucket $M$ against the published prefix.
+**Focus events.** A support is the unordered set of literal occurrence handles and name tokens in an object. Use handle public types and name sorts, preserving kind. Let $G$ be the input field roots mentioned in the goal.
+From initialization onward publish one event per newly obtained resource (singleton), first read or follow result (include handles and any read name), new literal atom and new interned term including subterms.
+Include givens, transports, calls and rebuild proofs, even equations within one class. For event support $S\ne\varnothing$ enqueue $S$ and, if $S\cap G\ne\varnothing$, $S\cup G$. Never expand a class or enumerate subsets.
+Enqueue the empty focus once after inputs and thereafter on a new term, atom or merge. Duplicate literals and private trials generate no events.
+Index by the multiset of resource port types. Coalesce equal foci separately for each tier represented in the bucket (zero binders or positive binder count). Proposal never inspects guards.
+Each event proposes at most two nonempty sets regardless of population. Skip a union if either set already exceeds the largest bucket arity. Dense evidence can still cost quadratic work.
+
+**Retrieval.** Against the current published prefix debit $24+\sum_{s\in M}(p_s+g_s)$ **before** consulting imports, binding slots or probing. $M$ contains **every** skill with this resource type multiset, across all tiers.
 Try every skill, type-preserving bijection and literal import match, respecting identity partitions, receipt multiplicities, term agreement and exact supports. Guard reads and follows are private per trial.
 For unbound slots test writability by the least finite (sort, support) closure. Start with constants (empty support) and focused names (singleton supports).
 Close under theory operations by unioning argument supports. A focused pointer meaning adds its own handle to the support of its required argument, or has singleton support when nullary.
-Count each skill with any passing trial once in $a$. Complete both ledger charges before dispatch, even if no call will run.
+Debit $a$ counting each skill with any passing trial once, including ineligible, redundant and over-depth successes. Only then filter for dispatch. Every retry pays both [R1a §3](R1a-derived-skills-and-coupled-library-learning.md#3-one-minimum-over-libraries-factorizations-and-solution-covers) charges anew.
 
 **Dispatch.** For each passing trial with unbound term slots, e-match the expanded skill's nonvariable equation sides and premise arguments containing such slots and no local results against the current application index (§3).
 Seed a row from each matched application. Extend only by matches agreeing on a shared initially unbound slot and binding another. Keep only rows covering all unbound slots. Never cross independent tables.
 Preserve bound literals. For each newly bound slot use the least §2 representative of its matched class restricted to exact sort and support, rejecting rows missing one. Repeated uses take the same literal.
-For a trial with no unbound slots require some new observation, fact, merge or fresh witness. Compare instantiated effects with the prefix using §3 redundancy tests and exact read, follow and definition records.
-Keep one earliest injection per literal binding. Exclude previously executed (skill, resource assignment, term assignment) and calls exceeding the depth cap, computed by propagating depths through the expanded wires.
-Rank by decreasing number of instantiated equation sides already present in the application index (lookup recursively, ignoring sides containing local results), then decreasing expanded vertex count, then skill and binding keys.
-Take at most one call per retrieval. Even an unsuccessful retrieval consumes budget. A successful guard says nothing about later usefulness.
+At priority 0 require zero binders and, for fully guard-bound trials, a new observation, definition, fact or merge by exact access records and §3 redundancy.
+At priority 1 consider every witness-producing call on its own guard and effect. Premises established inside its expansion need no entry match.
+Reject previously executed (skill, resource assignment, term assignment) triples. Check depths on all wires in private replay and reject any binder above depth two. Keep the earliest eligible receipt injection per binding.
+Within a focus prefer priority 1 calls hitting an open goal as below. Rank ties and priority 0 calls by decreasing number of instantiated equation sides already present (recursive lookup excluding sides with local results), then decreasing expanded vertex count, then skill and binding keys.
 
-Replay the chosen open DAG in Sleep's expanded order with fresh IDs. Publish cached probes once at their vertices. Discard every other trial's observations.
-Use exactly its citations, import wiring and literal actions. Buffer graph indexing until the end of the call, then publish to the same indices in primitive order and rebuild.
-A learned proof can thus merge classes, add a join row or introduce a witness usable by the next primitive trigger. No learned conclusion is asserted on trust.
+Replay at most one chosen open DAG in Sleep's expanded order with fresh IDs. Publish cached probes once at their vertices. Discard every other trial's observations.
+Use its exact wiring and actions. Buffer indexing until call completion, then publish in primitive order, rebuild and rekey fired rows.
 
-**Agenda.** For a premise-free, witness-free equation count the distinct missing proper subapplications of the proposed side by bottom-up lookup, identifying repeated missing keys symbolically. Stop lookup at variable bindings.
-Allow at most one. Give priority 0 to zero missing and to witness-free conditional or relational steps, 1 to existential steps and 2 to one missing.
-The proposed root can be added directly at the matched class. Thus $x=x\cdot1$ can add a self-loop. Matching consults its finite key and never unfolds the infinite tree of representatives.
-Freeze each batch. Transport its saved substitutions through intervening unions. Skip fired or redundant rows on recheck and defer newly enabled rows to the next batch.
+**Common existential test.** Fix the entry bindings. For comparison only, expand local constructions by their known constructor bodies on the supplied children and replace an emitted leaf's meaning by its name. Leave opaque inputs opaque.
+Use the primitive row's whole head or all exported facts and equations mentioning fresh names after this substitution, including the whole head of every binder in the expanded call.
+Use one variable per fresh name throughout. Drop the candidate as covered iff the §3 join in the **entry** graph satisfies this conjunction with one consistent tuple of live name classes of the required sorts. Classes may repeat. No private conclusion enters the index.
+For a goal hit leave one output open, bind all others to valid roots of the paid chart and require every goal atom independent of the open output to join.
+Replace that output by a witness variable of matching public name type permitted as a leaf. Match a goal atom mentioning it to a conclusion, comparing existing ground parts by class, remaining structure literally and equations either way.
+
+**Selection.** Give learned calls a turn on the input prefix before the first primitive batch. Between existential events propagate priority 0 to quiescence, checking the chart between batches.
+If an uncovered primitive row hits a goal, take the least such row $r$. Try only $\mathrm{focus}(r)$, the union of supports of its universal representatives, if its bucket includes tier 1. A replacement must share a hit with $r$ on the same open atom, output and chart classes up to witness renaming.
+If no primitive row hits, scan pending tier 1 foci even when $B_1$ is empty. Stop at the first goal hit. If none hits, use the first eligible call cached during this scan at the unchanged prefix.
+Each scan calls Select in focus order. TryZero scans tier 0 to the first eligible call, replaying it and returning true, or returns false at exhaustion.
+Order rows by (law, direction, class tuple). Freeze priority 0 and 2 batches, transport through unions, debit even stale proposals, recheck fired and redundant keys, fire if needed and rebuild.
+For a raw priority 1 attempt debit one proposal and claim the key. Materialize all premises and citations, fire the whole head if maximum incoming depth is below two, then rebuild.
 
 ```text
 Wake(prompt, L, cap):
     initialize sources, indices and input demands, rebuild
     while a next missing input action d exists (format checks then values, §3):
-        Offer(L)                                  # hold d fixed across replay
+        TryZero()                                 # hold d fixed
         if d still missing: perform just d and rebuild
         consume satisfied demands, expanding children even for cached reads and definitions
         evaluate ready constraints, stopping on violation
+    enqueue empty focus by bucket and set at_entry = true
     loop:
         if chart joins goal: return FinishAndSlice()
-        changed = Offer(L)
-        if changed and chart joins goal: return FinishAndSlice()
-        rows = distinct eligible primitive triggers at this snapshot
-        if rows empty:
-            if changed: continue
-            return stalled
-        batch = rows of minimum priority, sorted by (law, direction, class tuple)
-        for row in batch:
-            debit proposal, recheck, realize and fire if still needed, rebuild
+        if TryZero(): continue
+        B0, B1, B2 = distinct eligible primitive rows, excluding covered rows in B1
+        if B0 and not at_entry: run frozen B0 and continue
+        at_entry = false
+        if B1 has a goal hit:
+            r = least row with a hit
+            if compatible and Select(focus(r), 1, hits(r)) yields a call: replay it
+            else: attempt r
+            continue
+        if pending tier 1 scan yields a hit or fallback: replay winner and continue
+        if B0: run frozen B0 and continue
+        if B1: attempt least row and continue
+        if B2: run frozen B2 and continue
+        return stalled
 
-Offer(L):
-    freeze sorted list of eligible dirty foci at entry
-    for focus in list:
-        save stamp, retrieve on current prefix, dispatch if possible, rebuild
-    return whether any call ran
+Select(F, i, required_hits = unrestricted):
+    consume F from pending[i] if present, retrieve on current prefix and pay both charges
+    return best eligible trial in tier i sharing a required hit if restricted, or none
 ```
 
 **One ledger.** Use $(c,\lambda,h,\rho,b,e,d)=(1,1,1,3/2,1/16,1/16,1/16)$ everywhere. One unit is 16 ticks.
@@ -150,7 +168,7 @@ Give each Wake prompt $2^{20}$ ticks. Record the first checked success at its cu
 
 | Event | Debit in ticks |
 | --- | ---: |
-| Primitive proposal in a batch, including a stale one | 1 |
+| Each frozen primitive proposal (even stale) or raw priority 1 attempt (even on a depth skip) | 1 |
 | Chart row inserted or strictly improved, once per winning row per round of each chart build | 1 |
 | Any raw R0 action outside a call, including all access, failed search work, transports and finalization | 16 |
 | Attempt a focus with compatible set $M$ | $24+\sum_{s\in M}(p_s+g_s)$ before probing |
@@ -159,7 +177,7 @@ Give each Wake prompt $2^{20}$ ticks. Record the first checked success at its cu
 Here $p$ counts handle, name and term slots, $g$ counts import classes and external probe vertices.
 Debit before committing each event. On insufficient balance stop immediately with exhaustion, publishing no pending trial. No refunds or restarts.
 R1a charges a mastered call its full retrieval price. Replay every internal primitive and count it in the expansion log. Internal instructions and nested references incur no second execution debit. Extra proofs during post-call rebuild cost 16 per action. Any further retrieval pays afresh.
-Index scans, failed partial joins, binding enumeration, copying, slicing and independent verification are outside these abstract prices. Report actual work and elapsed time separately. No budget-dependent ranking is allowed.
+Structural focus generation, index scans, coverage and goal joins, binding enumeration, copying, slicing and independent verification are outside these abstract prices. Report actual work and elapsed time separately. No budget-dependent ranking is allowed.
 
 ## 5. Extraction, Sleep and guarantees
 
@@ -169,11 +187,8 @@ Follow all producer wires including term supports, formation children, reads lic
 Keep an entire binder and head even for one used projection. Retain original order, with the three identity partitions of R1a §1. Inline calls completely.
 Replay the slice on the raw prompt with a fresh occurrence store, checking each literal action, the structural evidence and all terminal citations. Only checked slices enter the multiset. The Wake ledger retains work outside the slice.
 
-Sleep runs [R1a §§2–3](R1a-derived-skills-and-coupled-library-learning.md#2-where-the-open-graphs-come-from) on the accumulated multiset at unit weights.
-Freeze the catalogue over all permitted block variants, contractible cuts and replayable lifts. Jointly minimize over variants, libraries, exact covers, factorizations and quotient orders.
-Price each unfolding against its own preceding primitive prefix with private probes. Reserve the maximum retrieval price per written reference across its unfoldings.
-Minimize $J$ (headers, residual definition vertices, reserves and weighted run costs), then unfolded reference count, then serialization. Keep the winning definitions with orders and port maps.
-Report setup and corpus replay separately from Wake spend. Empty corpus gives the empty library. Exact Sleep can be prohibitive. An interrupted optimization has no certified Sleep result.
+Run production [R1a §§2–3](R1a-derived-skills-and-coupled-library-learning.md#2-where-the-open-graphs-come-from) unchanged at unit weights on the checked multiset. Keep the returned definitions, orders and port maps.
+Report setup and corpus replay separately from Wake spend. Empty corpus gives the empty library. The score is a feasible upper bound. Flag interrupted searches.
 
 **Soundness.** Initially the only facts are givens. Each new forest edge has an earlier proof or a checked law or definition instance. Rekeying changes lookup only.
 Literal transport justifies every join used for inference. R0 extends every realization through each fresh tuple. The R1a Replay Lemma gives the same property for a call with its actual guard.
@@ -182,42 +197,44 @@ The chart argument and final replay therefore certify the returned spelling and 
 **Termination.** Every snapshot has finitely many classes, tuples, finite neighborhood profiles and foci. At fixed recipe size the spelling and join choices are finite, so strict chart improvements terminate.
 Rebuild merges finitely many classes. Its proof intermediates lie at existing application keys. Read recursion descends finite spellings. Trials use finite prefix matches and finite support closure.
 Each input iteration pays for a retrieval or one raw action. Each continuing search iteration pays for at least one proposal or retrieval. The ledger bounds growth even when new applications or names enable more rules.
-Higher priorities can starve later batches. Missing bindings, deeper witnesses and expansions outside the filters can prevent success. R1a gives finite Sleep termination without an efficiency or transfer guarantee.
+Higher priorities can starve later batches. Local supports can miss bindings and a guard can pass without an eligible dispatch. There is no completeness or speedup guarantee.
 
 ## 6. Trace checks for Sol
 
-These are reachable joins and their primitive justifications, not measured runs or assertions about the winning cuts. A forest can connect the same endpoints in a different order.
-The manifest supplies no outputs. The following spellings, bindings and proof paths belong only to the checks.
+In-memory adaptations of Wake used production Sleep and fresh R0 replay. At hash seeds 42 and 17 each held-out run and the separate nested check succeeded at the stated cap and exhausted one tick below.
 
 **Words.** Read and follow $p:x\to q:X\to t$ with $X=x^{-1}$, obtaining $[p]=x[q]$ and $[q]=X[t]$. Both `aA` and `aAb` share the literal prefix labels.
 On `aA` the empty read gives $[t]=e$. Then $a^{-1}e=a^{-1}$ and $aa^{-1}=e$ suffice for a formed empty answer.
 On `aAb` and `bBa` take $(x,y)=(a,b),(b,a)$ respectively. Read $y$ at $t$, follow to $r$ and read empty. Then $[t]=y[r]=ye=y$ and $x(Xy)=(xX)y=ey$.
-Both traces can now use the same left-identity derivation. Put $Y=y^{-1},z=Y^{-1}$. Both $y,Y$ occur in $R$, so matching $e$ against $Yz=e$ needs just one new proper application $z$.
-$$
-y=ye=y(Yz)=(yY)z=ez,\qquad ey=e(ez)=(ee)z=ez=y.
-$$
-Transport $Yz=e$ backwards in $ye$ by symmetry and congruence, reverse associativity and compose. The chart uses $ye$ to prepend $y$ to empty. Form both, read back, follow, check adjacency and cite both definitions.
-On `aAaAb` a learned `aA` prefix at $p_0$ can expose $p_2$. Offer its new focus before reading $p_2$ raw. A second call there can expose $p_4$, leaving `b` for the remaining demands.
-The two calls need distinct read receipts. The inner and outer products can share the cancellation proof at $y=b$.
+For the common left-identity proof put $Y=y^{-1},z=Y^{-1}$. Both $y,Y$ occur in $R$, so matching $e$ against $Yz=e$ needs just one new proper application $z$.
+Use symmetry, congruence, associativity and transitivity to obtain $y=ye=y(Yz)=(yY)z=ez$ and $ey=e(ez)=(ee)z=ez=y$. Read back the formed answer and check adjacency.
+On `aAaAb` both runs returned `b` in memory. Both three-action calls survived replay. The 31 attempts cost $837+10$ ticks, leaving 8,553 learned versus 7,802 primitive despite six fewer raw actions.
 
-**Place value.** Use R0's left sums for positive numerals and constant zero. For $n=2,3$ read $F_n\to D_9\to\epsilon$ and $F_1\to\epsilon$, following each arrow.
-The first three definition receipts are $[p]=[q](n)$, $[q](n)=[r](10n+9)$ and $[r](10n+9)=10n+9$. The second field gives $1$ by two definitions.
+**Place value.** For $n=2,3$ read $F_n\to D_9\to\epsilon$ and $F_1\to\epsilon$, following each arrow.
+The first three definitions give $[p]=[q](n)$, $[q](n)=[r](10n+9)$ and $[r](10n+9)=10n+9$. The second field gives $1$ by two definitions.
 Associativity on the input sum creates $10n+(9+1)$. The term $9+1$ is literally the $10$ in $R$. The bare-side identity match supplies $10\cdot1=10$.
 The join for reversed distribution now sees $10n+10\cdot1$ and supplies $10(n+1)$. Right identity exposes $10(n+1)+0$. Both $n+1$ terms already occur in $R$.
-The diagonal chart row for $\epsilon$ extends by $D_0$ at $n+1$ and by the matching first constructor. Form $\epsilon,D_0,F_3$ or $\epsilon,D_0,F_4$, then follow both edges during readback. The first label passes $W$.
+Extend the diagonal chart row for $\epsilon$ by $D_0$ at $n+1$, then $F_3$ or $F_4$. Follow both edges during readback.
 For `199 + 1` the input path is $F_1\to D_9\to D_9\to\epsilon$. Put $P=10\cdot1+9$. Factoring $10P+10\cdot1$ may need the one new proper application $P+1$.
 That application admits the same joins at $n=1$, giving $P+1=10\cdot2+0$. The chart can now build $\epsilon,D_0,D_0,F_2$ and certify `200`.
-A cut abstracting $n$ can match $(10n+9)+1$ at $n=P$ through the input definitions. At empty focus, writability of $0$ alone gives no such match. Record whether Sleep selects the cut and dispatch uses it.
+
+**Carry regression.** With field roots $p,s$ and inner 9 handle $r$, transitivity yields $[p]=[r](P)$ in the first priority 0 batch (baseline vertex 60). Even without a merge, $\{p,r\}\cup G=\{p,r,s\}$ queues the full focus. Coalesce repeats within that batch.
+The 29-action skill binds $X=P$ via that import. Three handles, one slot, one import and six probes cost $24+4+7+1=36$ ticks on success. In memory 27/29 actions survived. Six attempts gave $347\cdot16+333+257+210+1=6{,}353$ ticks versus 135,161 primitive.
 
 **Geometry.** From $D(A,B)$ derive $0<a$ for $a=d(A,B)$. The missing increment argument can bind the compound premise argument $a$, giving $a<a+a$.
 Distance symmetry merges $a$ with $b=d(B,A)$. Substitute at the rightmost summand and separately at the left argument to supply $a<a+b$ and $b<a+a$.
 Crossing at $(A,B,B,A)$ uses the former twice and the latter once. One depth-one firing on the resulting circles yields $O(C,c(A,B)),O(C,c(B,A))$ with the same fresh $C$.
 Radius gives $d(A,C)=a,d(B,C)=b$. Reverse $a=b$ and compose. Emit $C$, read its variable token and transport through the defining equation.
-On transfer, distance symmetry also gives $d(C,B)=a$. Transport $0<a$ to both $d(A,C)$ and $d(C,B)$ and apply converse separation twice.
-The ray join $(A,C,B)$ binds one depth-two $E$ with $\mathrm{Bet}(A,C,E)$ and $O(E,c(C,B))$. Radius gives $d(C,E)=d(C,B)$. The chart uses both names, with both variable definitions checked.
-For instance, a sole learned I.1 proof importing $D(A,B)$ with two name ports and no external probes would cost $24+2+1+1=28$ ticks at that focus. Its fresh tuple and facts enter the ordinary transfer joins.
 
-**Report.** Per prompt save the ordered debit log, stop reason, reads, follows, formations, emissions, law instances, transports, witness depths, focus attempts, competitor counts, chosen bindings, expanded vertices and checked slice.
-For Sleep record variant, cut and plan counts, winning scores and library, time and peak memory. Trace which call outputs actually feed each held-out proof.
+**Transfer in memory.** Primitive propagation and one intersection yield an apex $C$, $D(A,C),D(C,A)$ and $d(C,A)=d(C,B)$. The ray $(A,C,A)$ supplies $\mathrm{Bet}(A,C,E)$. Radius gives $d(C,E)=d(C,A)$. Total $205\cdot16+42+28=3{,}350$ ticks.
+The given $D(A,B)$ queues $\{A,B\}$ before any crossing premise or primitive existential row. The 22-action I.1 fires here. When $D(B,A)$ becomes available, the same $C$ covers both incidences and all reversed I.1 equations.
+After propagation try only the ray focus $\{A,C\}$. Both I.1 orientations pass. The equality $d(C,A)=d(C,B)$ permits a hit on $d(C,E)=d(C,B)$, but neither orientation supplies $\mathrm{Bet}(A,C,E)$. Fire the primitive ray.
+Both retrievals cost $24+2+1+1=28$ each. Total $183\cdot16+34+19+56=3{,}037$ ticks. Both slices have 53 actions, with 22/22 call actions retained in the learned arm.
+
+**Separate nested check.** The [R1a worked corpus](../../../scripts/verify_r1a.py) includes two transfers, so this checks dispatch outside the §1 comparison. On $D(A,B)$ both the 12-action I.1 and 23-action $T$ pass in one retrieval costing $24+3+3+2=32$ ticks.
+$T$ wins and replays I.1 then the dependent ray $(A,C,B)$ in one call. The next chart solves. One rebuild congruence, 24 raw finishing actions and six chart ticks bring the total to 438. Fresh replay retains 23/23 in 46 actions. All three Geometry runs have one binder at each depth and zero depth skips.
+
+**Report.** Regenerate both arms per §1. Compare with the [baseline](R1b-empirical-report.md). Save ordered debits, stop reason, actions, selected keys, depths and skips, focus sources, full buckets, passing counts, bindings and checked slices.
+For Sleep record sites, packs, lift trials, scores and library, time and peak memory. Trace which call outputs actually feed each held-out proof.
 At any common cap count a gain only for checked learned-arm success and primitive failure there. Credit skill reuse only with a call vertex in the checked slice. Report losses and ties too. A lower replay score alone establishes no reach gain.
-The empirical part of [R1b](../open/R1b-cold-start-discovery.md) stays open until these paired runs establish what the constructor discovers and at what cost.
+Keep [R1b](../open/R1b-cold-start-discovery.md) open pending production runs. Repeat across hash seeds and replay at the first checked cap and one tick below.

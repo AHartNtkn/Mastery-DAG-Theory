@@ -4,7 +4,7 @@ The interpreter takes a public incidence structure and a fixed image. Slice
 membership, acceptance and discovery belong to the offline caller.
 """
 
-from . import c1, c2, c3a, c3b, c3c, c3d, c4, c5
+from . import c1, c2, c3a, c3b, c3c, c3d, c3e, c4, c5
 from .c3b import (
     MUL_TAG,
     ColumnAction,
@@ -56,6 +56,22 @@ from .c3d import (
     division_prompt,
     link_c3d,
 )
+from .c3e import (
+    C3eDiscovery,
+    C3eProfile,
+    CompiledC3e,
+    LinkedC3e,
+    c3e_accepts,
+    c3e_catalogue,
+    c3e_prompt,
+    c3e_workload,
+    compile_c3e,
+    compile_list,
+    discover_c3e,
+    fit_list,
+    link_c3e,
+    profile_c3e,
+)
 from .c4 import (
     I1_TAG,
     SEP_TAG,
@@ -95,7 +111,7 @@ from .c5 import (
 )
 
 __all__ = [
-    "c1", "c2", "c3a", "c3b", "c3c", "c3d", "c4", "c5",
+    "c1", "c2", "c3a", "c3b", "c3c", "c3d", "c3e", "c4", "c5",
     "MUL_TAG", "ColumnAction", "ColumnFold", "DecisionAtom", "MulDiscovery",
     "MulVerifier", "PrimeDiscovery", "discover_mul", "discover_prime", "mul_slice",
     "prepare_add",
@@ -107,6 +123,9 @@ __all__ = [
     "DivisionRoute", "DivisionSearchStats", "LinkedC3d", "PairFit", "PrefixFit",
     "c3d_catalogue", "discover_division", "division_accepts", "division_benchmarks",
     "division_prompt", "link_c3d",
+    "C3eDiscovery", "C3eProfile", "CompiledC3e", "LinkedC3e", "c3e_accepts",
+    "c3e_catalogue", "c3e_prompt", "c3e_workload", "compile_c3e", "compile_list",
+    "discover_c3e", "fit_list", "link_c3e", "profile_c3e",
     "I1_TAG", "SEP_TAG", "ZX_TAG", "DecimalDiscovery", "DecimalSearch",
     "EuclidDiscovery", "ZXDiscovery", "accepts_separation", "c4_catalogue", "digit_fold",
     "discover_decimal", "discover_euclid", "discover_zx", "geometry_answer", "geometry_prompt",

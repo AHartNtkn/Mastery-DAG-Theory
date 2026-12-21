@@ -47,6 +47,10 @@ class Op(IntEnum):
 # Wire opcode 14 distinguishes the register form of Probe.
 _PROBE_REGISTER = 14
 _FINAL_CODE_SLOT = 1 << 31
+# Extended framing uses spare operand bits of a non-fallthrough instruction.
+_DESCRIPTOR_GAP = 1 << 26
+_GAP_COUNT_SHIFT = 10
+_EXITS = (Op.JUMP, Op.RETURN, Op.STOP, Op.FAIL)
 # Literal forms are separate dispatch entries after predecoding.
 (_COPY, _EQ, _NE, _JUMP, _CALL, _RET, _READ, _FOLLOW,
  _ALLOC, _RELABEL, _LINK, _PROBE, _STOP, _FAIL) = map(int, Op)
@@ -162,7 +166,7 @@ def _unpack_fields(word: int, *widths: int) -> tuple[int, ...]:
     return tuple(reversed(values))
 
 
-def _encode_instruction(instruction: Instruction, c: int, d: int) -> int:
+def _encode_instruction(instruction: Instruction, c: int, d: int, gap: int) -> int:
     op, args = instruction.op, instruction.args
     if not isinstance(op, Op):
         raise ValueError("expected a C2 opcode")
@@ -170,7 +174,7 @@ def _encode_instruction(instruction: Instruction, c: int, d: int) -> int:
     def target(value: int) -> int:
         if _uint(value, 10, "PC target") >= c:
             raise ValueError("PC target outside code")
-        return value
+        return value + (d if value >= gap else 0)
 
     if op in (Op.COPY, Op.ALLOC, Op.RELABEL):
         dest, source = args
@@ -200,7 +204,7 @@ def _encode_instruction(instruction: Instruction, c: int, d: int) -> int:
         descriptor, row, col, first, second = args
         if _uint(descriptor, 8, "table index") >= d:
             raise ValueError("probe target outside descriptors")
-        fields = ((c + descriptor, 8), (_reg(row), 4), (_reg(first), 4),
+        fields = ((gap + descriptor, 8), (_reg(row), 4), (_reg(first), 4),
                   (_reg(second), 4), (_operand(col, null=False) & 127, 7))
         if isinstance(col, Reg):
             op = _PROBE_REGISTER
@@ -210,7 +214,7 @@ def _encode_instruction(instruction: Instruction, c: int, d: int) -> int:
     return (int(op) << 27) | _pack_fields(*fields)
 
 
-def _decode_instruction(word: int, c: int) -> Instruction:
+def _decode_instruction(word: int, gap: int, d: int) -> Instruction:
     opcode = word >> 27
     data = word & ((1 << 27) - 1)
     op = Op.PROBE if opcode == _PROBE_REGISTER else Op(opcode)
@@ -240,15 +244,48 @@ def _decode_instruction(word: int, c: int) -> Instruction:
     elif op == Op.PROBE:
         descriptor, row, first, second, col = _unpack_fields(data, 8, 4, 4, 4, 7)
         cue = Reg(col) if opcode == _PROBE_REGISTER else Lit(col)
-        args = (descriptor - c, Reg(row), cue, Reg(first), Reg(second))
+        args = (descriptor - gap, Reg(row), cue, Reg(first), Reg(second))
     elif op == Op.FAIL:
         args = _unpack_fields(data)
+    if op in (Op.EQ, Op.NE, Op.JUMP, Op.CALL) and args[-1] >= gap:
+        if args[-1] < gap + d:
+            raise ValueError("PC target points into descriptors")
+        args = (*args[:-1], args[-1] - d)
     return Instruction(op, args)
+
+
+def _image_sections(data: bytes) -> tuple[int, int, int]:
+    """Recover logical code count, descriptor count and physical descriptor start."""
+    slot = 0
+    gap, d = 0, 0
+    slot_count = len(data) // 4
+    while slot < min(slot_count, 1024):
+        word, = unpack(">I", data[4 * slot:4 * slot + 4])
+        slot += 1
+        if word & _FINAL_CODE_SLOT:
+            c = slot - d
+            if gap:
+                return c, d, gap
+            if 4 * slot < len(data):
+                if slot >= slot_count:
+                    raise ValueError("truncated descriptor")
+                first, = unpack(">I", data[4 * slot:4 * slot + 4])
+                d = (first & 1023) - slot
+                if d < 1 or slot + d > min(256, slot_count):
+                    raise ValueError("invalid descriptor region")
+            return c, d, c
+        if word >> 27 in _EXITS and word & _DESCRIPTOR_GAP:
+            d = (word >> _GAP_COUNT_SHIFT) & 255
+            if gap or not d or slot + d > 256:
+                raise ValueError("invalid low-slot descriptor region")
+            gap = slot
+            slot += d
+    raise ValueError("image has no final-code flag")
 
 
 @dataclass(frozen=True, slots=True)
 class Image:
-    """Big-endian consecutive code, descriptors, padded indexes and payloads.
+    """Big-endian code and descriptors, followed by padded indexes and payloads.
 
     Instructions use five high mode/opcode bits and right-aligned operands.
     The highest mode bit marks the last code slot.
@@ -258,6 +295,9 @@ class Image:
     Payload pairs use two seven-bit symbols, first symbol in the higher bits.
     If descriptors are present, the first descriptor's index base is C+D.
     Together with the last-code flag, this frames the image within its bit charge.
+    When C+D exceeds 256 and D is nonzero, place descriptors after the first
+    unconditional exit. Its operand bit 26 signals the gap and bits 10–17
+    encode D. Wire PC targets skip the gap; decoded code uses consecutive PCs.
     """
 
     code: tuple[Instruction, ...]
@@ -274,10 +314,19 @@ class Image:
         c, d = len(code), len(tables)
         if c < 1:
             raise ValueError("C2 image requires at least one code slot")
-        if c + d > 256:
-            raise ImageCapacityError("C2 image requires C+D <= 256")
-        words = [_encode_instruction(entry, c, d) for entry in code]
+        if not d and c > 256:
+            raise ImageCapacityError("descriptorless images require C <= 256")
+        if c + d > 1024:
+            raise ImageCapacityError("code and descriptors exceed ten-bit addresses")
+        gap = c
+        if d and c + d > 256:
+            gap = next((i for i, entry in enumerate(code, 1) if entry.op in _EXITS), c)
+            if gap + d > 256:
+                raise ImageCapacityError("descriptors must fit in the first 256 slots")
+        words = [_encode_instruction(entry, c, d, gap) for entry in code]
         words[-1] |= _FINAL_CODE_SLOT
+        if gap != c:
+            words[gap - 1] |= _DESCRIPTOR_GAP | (d << _GAP_COUNT_SHIFT)
         descriptors = []
         indexes = []
         pool = {}
@@ -301,7 +350,7 @@ class Image:
             raise ImageCapacityError("library payload offset exceeds 16-bit address space")
         positions = [65535 if index is None else offset + index for index in indexes]
         payloads = [(first << 7) | second for first, second in pool]
-        code_and_descriptors = pack(f">{c + d}I", *words, *descriptors)
+        code_and_descriptors = pack(f">{c + d}I", *words[:gap], *descriptors, *words[gap:])
         data = pack(f">{len(positions) + len(payloads)}H", *positions, *payloads)
         object.__setattr__(self, "code", code)
         object.__setattr__(self, "tables", tables)
@@ -323,31 +372,20 @@ class Image:
         """Decode and validate a canonical image before it can be executed."""
         if len(data) < 4 or len(data) % 2:
             raise ValueError("truncated or misaligned image")
-        c = 0
-        for offset in range(0, min(len(data) - 3, 4 * 256), 4):
-            if data[offset] & 128:
-                c = offset // 4 + 1
-                break
-        if c == 0:
-            raise ValueError("image has no final-code flag")
-        d = 0
-        remainder = len(data) - 4 * c
-        if remainder:
-            if remainder < 4:
-                raise ValueError("truncated descriptor")
-            first, = unpack(">I", data[4 * c:4 * c + 4])
-            d = (first & 1023) - c
-            if d < 1 or c + d > 256 or d * 4 > remainder:
-                raise ValueError("invalid descriptor region")
+        c, d, gap = _image_sections(data)
         if ((code_slots is not None and code_slots != c)
                 or (descriptor_slots is not None and descriptor_slots != d)):
             raise ValueError("declared section sizes differ from image framing")
         slots = unpack(f">{c+d}I", data[:4 * (c + d)])
         halfwords = unpack(f">{len(data)//2}H", data)
-        code = tuple(_decode_instruction(word & ~_FINAL_CODE_SLOT, c) for word in slots[:c])
+        words = list(slots[:gap] + slots[gap + d:])
+        if gap != c:
+            words[gap - 1] &= ~(_DESCRIPTOR_GAP | (255 << _GAP_COUNT_SHIFT))
+        words[-1] &= ~_FINAL_CODE_SLOT
+        code = tuple(_decode_instruction(word, gap, d) for word in words)
         descriptions = []
         end = 2 * (c + d)
-        for word in slots[c:]:
+        for word in slots[gap:gap + d]:
             row, col, height, width, base = _unpack_fields(word, 7, 7, 4, 4, 10)
             height += 1
             width += 1

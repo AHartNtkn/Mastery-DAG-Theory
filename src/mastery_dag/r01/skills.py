@@ -198,7 +198,7 @@ def match_literal(expected, actual, mapping, skill, slots):
     return mapping.map(expected) == actual
 
 
-def trials(skill, kernel, focus, prefix, checkpoint=lambda: None):
+def trials(skill, kernel, focus, prefix, checkpoint=lambda: None, *, record=None):
     if tuple(sorted(map(kind, focus))) != skill.bucket:
         return
     available = None
@@ -213,7 +213,11 @@ def trials(skill, kernel, focus, prefix, checkpoint=lambda: None):
             key = mapping.map(literal)
         except KeyError:
             key = type(literal), getattr(literal, "predicate", None)
+        if record is not None:
+            record("receipt_lookup")
         for wire, obj in prefix.get(key, ()):
+            if record is not None:
+                record("receipt_trial")
             if wire in selected:
                 continue
             bound = slots.copy()
@@ -224,6 +228,8 @@ def trials(skill, kernel, focus, prefix, checkpoint=lambda: None):
         checkpoint()
         if tuple(map(kind, injection)) != skill.ports:
             continue
+        if record is not None:
+            record("bijection")
         ports = tuple((port_resource(i, skill.ports), obj) for i, obj in enumerate(injection))
         for imports, slots in imported(Substitution(ports), 0, (), {}):
             trial = Trial(ports, imports, slots, ProbeCache())
@@ -240,6 +246,8 @@ def trials(skill, kernel, focus, prefix, checkpoint=lambda: None):
             private = kernel.fork(trial.probe_cache)
             try:
                 for i in skill.probes:
+                    if record is not None:
+                        record("probe")
                     apply_step(private, mapping, i, skill.steps[i])
             except (InvalidAction, KeyError):
                 continue
@@ -464,7 +472,7 @@ class Dispatch:
         wake.attempts.append((tier, focus, source, tuple(i for i, _, _ in compatible),
                               passing_ids, None))
         eligible = set()
-        best = None
+        candidates = []
         for i, skill, skill_tier, matches in passed:
             if skill_tier != tier:
                 continue
@@ -495,9 +503,8 @@ class Dispatch:
                     rank = (not hits, -score(skill, trial.mapping(terms), wake.graph), -len(new), i,
                             tuple(map(object_key, binding[0])), binding[1])
                     eligible.add(call_key)
-                    if best is None or rank < best.rank:
-                        best = Candidate(rank, call_key, trial.imports, private, token, hits)
-        return best
+                    candidates.append(Candidate(rank, call_key, trial.imports, private, token, hits))
+        return wake.choose_dispatch(candidates) if candidates else None
 
     def replay(self, candidate):
         wake = self.wake

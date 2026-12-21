@@ -499,6 +499,12 @@ class Wake:
         receipts = tuple(self.graph.cite(a) for a in goals)
         return slice_run(self.kernel, roots, receipts, self.format_sinks)
 
+    def finish_phase(self, recipes):
+        return self.finish(recipes)
+
+    def choose_dispatch(self, candidates):
+        return min(candidates, key=lambda candidate: candidate.rank)
+
     def run(self):
         certificate, trees, checked, verify_seconds = None, (), (), 0.0
         try:
@@ -516,7 +522,9 @@ class Wake:
                 self.paid_chart = self.build_chart()
                 recipes = self.paid_chart.answer()
                 if recipes is not None:
-                    certificate = self.finish(recipes)
+                    certificate = self.finish_phase(recipes)
+                    if certificate is None:
+                        continue
                     verify_start = monotonic()
                     verify(self.presentation, self.request, self.raw_prompt, certificate)
                     verify_seconds = monotonic() - verify_start

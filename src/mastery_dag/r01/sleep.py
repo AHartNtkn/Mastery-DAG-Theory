@@ -1055,7 +1055,8 @@ def raw_body_size(skill, library):
     return len(skill.steps) - sum(len(library[child].steps) for _, child, _, _, _ in skill.calls)
 
 
-def reprice(samples, plan, prices=Prices(), weights=None, checkpoint=lambda: None, rigid=None):
+def reprice(samples, plan, prices=Prices(), weights=None, checkpoint=lambda: None, rigid=None,
+            *, observe=None):
     """Charge every unfolding at the concrete primitive prefix.
 
     Run owners are numbered -1, -2, etc. Definition references are keyed by
@@ -1082,7 +1083,7 @@ def reprice(samples, plan, prices=Prices(), weights=None, checkpoint=lambda: Non
         for index, node in enumerate(nodes):
             if node.callee is not None:
                 binding = rename.map(node.binding) if rename is not None else node.binding
-                entries[position].append(((-1 - run, index), node.callee, binding))
+                entries[position].append((((-1 - run, index),), node.callee, binding))
             position += len(node.vertices)
         if not entries:
             continue
@@ -1092,7 +1093,8 @@ def reprice(samples, plan, prices=Prices(), weights=None, checkpoint=lambda: Non
             if position in entries:
                 observed = None
                 pending = entries.pop(position)
-                for reference, callee, binding in pending:
+                for path, callee, binding in pending:
+                    reference = path[-1]
                     checkpoint()
                     skill = plan.library[callee]
                     cut = open_cut(kernel, tuple(range(position, position + len(skill.steps))))
@@ -1100,9 +1102,10 @@ def reprice(samples, plan, prices=Prices(), weights=None, checkpoint=lambda: Non
                     require(binding == inferred, "written call wiring differs")
                     trial = actual_trial(skill, inferred)
                     actual_guard(skill, prefix, trial)
-                    if callee == rigid:
+                    if callee == rigid or observe is not None:
                         rigid_replay(skill, prefix, trial)
                     price = prices.retrieval + prices.success
+                    passing = [callee]
                     for other, competitor in buckets[skill.bucket]:
                         price += prices.parameter * competitor.p + prices.guard * competitor.g
                         if other == callee:
@@ -1111,6 +1114,10 @@ def reprice(samples, plan, prices=Prices(), weights=None, checkpoint=lambda: Non
                             observed = receipts(prefix)
                         if next(trials(competitor, prefix, cut.ports, observed, checkpoint), None) is not None:
                             price += prices.success
+                            passing.append(other)
+                    if observe is not None:
+                        observe(run, position, path, callee,
+                                tuple(i for i, _ in buckets[skill.bucket]), tuple(sorted(passing)))
                     reserves[reference] = max(reserves.get(reference, price), price)
                     occurrences.append((run, position, reference, callee, price))
                     for probe in skill.probes:
@@ -1118,7 +1125,7 @@ def reprice(samples, plan, prices=Prices(), weights=None, checkpoint=lambda: Non
                     if skill.calls:
                         mapping = expanded_mapping(kernel, cut, trial)
                         for offset, child, ports, wires, terms in skill.calls:
-                            entry = ((callee, offset), child, mapping.map((ports, wires, terms)))
+                            entry = (path + ((callee, offset),), child, mapping.map((ports, wires, terms)))
                             (pending if offset == 0 else entries[position + offset]).append(entry)
             if position in staged_probes:
                 prefix = prefix.fork(staged_probes.pop(position))
@@ -1243,22 +1250,30 @@ def inline_locations(plan):
             yield owner, index
 
 
-def sleep(corpus, seconds=120, memory=False, *, prices=Prices(), weights=None):
+def sleep(corpus, seconds=120, memory=False, *, prices=Prices(), weights=None,
+          canonical_ties=False):
     """Refactor checked certificates for one theory and representation.
 
     A corpus row may include a fifth item of additional answer receipt wires
     in certificate coordinates. They count as uses and follow the replay
     renaming, just like the certificate's goal and observation receipts.
+    R3 resolves equal-price lifts by canonical graph serialization.
     """
     if memory:
         tracemalloc.start()
+    if canonical_ties:
+        from .graph_id import graph_key, typed
+
+        def lift_key(skill, presentation):
+            return graph_key(skill, presentation.theory), typed(skill.calls), typed(skill.steps)
+
     begin = monotonic()
     counts = Counter()
     rounds = []
     completed = False
 
     def checkpoint():
-        if monotonic() >= begin + seconds:
+        if seconds is not None and monotonic() >= begin + seconds:
             raise TimeoutError("R1a Sleep deadline reached")
 
     try:
@@ -1307,7 +1322,11 @@ def sleep(corpus, seconds=120, memory=False, *, prices=Prices(), weights=None):
                         except (CutRefused, InvalidAction):
                             counts["lifts_rejected"] += 1
                             continue
-                        if trial.key[0] < score.key[0] and (winner is None or trial.key < winner[1].key):
+                        tied = (canonical_ties and winner is not None and trial.key == winner[1].key
+                                and lift_key(skill, samples[pack[0].run].presentation)
+                                < lift_key(winner[0].library[-1], samples[pack[0].run].presentation))
+                        if trial.key[0] < score.key[0] and (
+                                winner is None or trial.key < winner[1].key or tied):
                             winner = candidate, trial, outer
                     if winner is not None:
                         plan, score, outer = winner

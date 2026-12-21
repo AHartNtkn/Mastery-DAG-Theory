@@ -1,153 +1,369 @@
-**Draft S1 Reality Check on Unified C1-C5 Stack · Baseline 3d99d77**
+**S1 Stress-Test on Unified C1-C5 Stack (C3a-C3e + C4 + C5) · Baseline 48fb204**
 
-**FAIL.** C1 can express all 102 symbolic E3 topic readings. The unmodified stack verifies 9 of 31 benchmark families and yields four skills, at most two prerequisite covers, and depth at most two. Units 2, 5, and 6 have no verified route. C5 also rejects the optimum certificate in one of the four budget regimes. The [S1 gate](../open/S1-scale-and-realism-grade4.md) requires structural realism across the symbolic curriculum.
+**PARTIAL.** The unmodified production stack supplies a correct zero-ALU C2 route for **31 of 31 declared benchmark families across all seven units** and C5 returns optimal 25-skill DAGs on the retained modular catalogue. This clears the sampled arithmetic integration test. The [S1 pass gate](../open/S1-scale-and-realism-grade4.md) requires full symbolic Grade 4 coverage, independently checked admissibility, and structural realism. The probe still omits substantial parts of that scope, declares rehearsal groupings and stage interfaces, and needs several executable images. A valid max-width expression also exceeds C2's per-skill clock. S1 stays open.
 
-## Expressibility across all 140 E3 topics
+## Discovery and replay
 
-The IDs below partition each unit of the [E3 inventory](E3-grade4-math-academy-syllabus.md). The three symbolic columns preserve the [prior S1 audit's](S1-theory-derived-probe.md#e3-coverage-and-expressibility) representative readings of former R0 Classes I, II, and III. A range with an abbreviated endpoint varies the last component within the stated subsection.
+The driver gives production fitters bounded solved rows from C1 and passes only raw inscriptions to the C2 interpreter. It selects compatible interfaces per family. C3a attempts two-word residual fitting on applicable numeric cuts and direct decision fitting on the prime cuts. C3b admits products and Boolean primes. C3c fits scans, format routing, expression bindings, and record composition. C3d fits stopping pairs, prefix traversal, and division result routing. C3e fits common-divisor reduction, composition, and ordered lists. The applicable C4 symbolic search is the affine decimal projection for Add and missing addend, including angle addition through Add. C4's Euclid and ZX inputs are outside the Grade 4 family signatures. The driver emits each family's stage admission and the C3a fit failures.
 
-| Unit | C1 symbolic, former I | C1 symbolic, former II | C1 symbolic, former III | Verbal/contextual, excluded | Visual, deferred to F1 | Symbolic / all |
-| --- | --- | --- | --- | --- | --- | ---: |
-| 1 | `1.1.1`, `1.2.1`, `1.2.4` | `1.1.2` | ∅ | `1.1.3–4`, `1.2.2–3`, `1.2.5` | ∅ | 4 / 9 |
-| 2 | `2.3.3–9`, `2.4.1–3` | `2.3.1–2`, `2.4.4–6` | ∅ | ∅ | ∅ | 15 / 15 |
-| 3 | `3.5.1–6`, `3.6.2` | `3.5.7`, `3.6.1`, `3.6.3–6` | ∅ | ∅ | ∅ | 13 / 13 |
-| 4 | `4.7.1`, `4.7.4`, `4.7.6`, `4.8.1–4`, `4.9.3–4`, `4.9.6` | `4.7.5`, `4.7.7`, `4.8.5–7` | `4.7.2–3` | ∅ | `4.9.1–2`, `4.9.5` | 17 / 20 |
-| 5 | `5.10.4`, `5.10.7` | `5.10.1`, `5.10.3`, `5.10.5`, `5.10.8–10`, `5.11.4–6` | ∅ | `5.10.6` | `5.10.2`, `5.11.1–3` | 11 / 16 |
-| 6 | `6.12.3–5`, `6.14.2`, `6.15.1–3`, `6.15.5`, `6.16.2`, `6.16.7`, `6.18.3`, `6.19.1`, `6.19.3–4`, `6.19.6`, `6.19.8` | `6.13.1`, `6.13.4–6`, `6.14.3–4`, `6.16.3`, `6.17.1–3`, `6.18.5`, `6.19.5`, `6.19.7` | ∅ | `6.16.4–5`, `6.17.4–5`, `6.18.4` | `6.12.1–2`, `6.13.2–3`, `6.14.1`, `6.15.4`, `6.16.1`, `6.16.6`, `6.18.1–2`, `6.19.2` | 29 / 45 |
-| 7 | `7.20.1–9`, `7.22.5–6`, `7.22.8` | `7.22.9` | ∅ | ∅ | `7.21.1–2`, `7.22.1–4`, `7.22.7`, `7.22.10–11` | 13 / 22 |
-| **Total** | **60** | **40** | **2** | **11** | **27** | **102 / 140** |
+Each returned image is decoded from its canonical bytes. Replay checks the stop, probe hits, and the submitted C1 answer. C3e list grading also checks strict ascending order. There are **278 seed and 80 designated held entries** across the 31 families, counting the 0–100 prime prefix in both prime families. Thirty families have a designated held split. `prime100` is exhaustive over its declared domain and has no designated held cases. The split names come from C1. Some designated held cases enter a production fit cut. In particular, the Hours scan's training cut includes 36, while 12 is unseen. Decimal multiplication and the column arithmetic use separate bounded rectangles that can overlap benchmark cases. This is sample-level certification with the corresponding production fit checks and full-domain checks where explicitly stated.
 
-The 11 exclusions comprise 10 verbal/contextual topics and `1.2.5`, pattern recognition from examples with no specified rule family. Pattern production `1.2.4` assumes a supplied symbolic rule. Number names use controlled notation. Angle problems `7.22.9` are counted for given symbolic angle relations, and units and scales require declared meanings. The four estimation topics count as symbolic given a declared rounding and acceptance policy. The public titles alone leave these choices open. A method title such as “place-value method” supplies evidence for the comparison with E3. The benchmark gives the mathematical task and leaves the method to discovery.
+### One verified controller per family
 
-All **40 former Class II** readings fit C1 as eligibility and acceptance relations on declared representations. These tasks needed guards, auxiliary witnesses, or format tests outside the previous executable front end. The following groups account for the entire column. [C1 scope and query modes](../open/C1-semantic-relational-input.md)
+Costs are exact split peaks in `(A, P, T, L)` order. `L` is the canonical image size in bits, including linked routines. The full ledger below includes every admitted variant.
 
-| Former Class II IDs | C1 contract |
-| --- | --- |
-| `1.1.2`, `5.10.1`, `5.10.8–9` | Read the public expression or fields and require a quotient satisfying the multiplication equation on eligible inputs. General division uses the remainder relation. |
-| `2.3.1–2`, `2.4.4–6` | Check positional digit value or proximity to the requested multiple with a declared tie rule. For one upward-rounding stratum, the digit at the rounding place is 9. |
-| `3.5.7`, `3.6.6`, `4.8.7`, `5.10.10` | Evaluate the stated estimation policy and check its answer relation. |
-| `3.6.1`, `3.6.3–5` | Require a natural difference via the inverse sum on ordered operands. |
-| `4.7.5`, `4.7.7`, `6.14.3–4` | Use divisibility and extremality for common multiples, factors, and denominators. Reduction checks equality of rational value and coprime output. |
-| `4.8.5–6`, `5.11.4–6` | For a requested symbolic representation, check repetition count, chain equalities, or a sum of partial multiples with the declared remainder condition. These are relations on submissions. |
-| `5.10.3`, `5.10.5` | Check `z = yq + r` and `0 ≤ r < y`, projecting onto the remainder for a remainder-only request. |
-| `6.13.1`, `6.13.4–6`, `6.19.5`, `6.19.7` | Check representation shape, proper fractional part where applicable, and equality of denotation. |
-| `6.16.3`, `6.17.1–3`, `6.18.5` | Check the arithmetic relation between rational values and any requested equivalent or simplified spelling. |
-| `7.22.9` | Check the solution against the supplied angle equations and degree bounds. |
+| Unit | Family | Seed / held replays | Controller | Seed APTL | Held APTL |
+| ---: | --- | ---: | --- | --- | --- |
+| 1 | `mixed_expression` | 2 / 1 | `C3c/arithmetic` | (20, 14, 356, 15,072) | (20, 20, 572, 15,072) |
+| 1 | `multiplicative_comparison` | 3 / 2 | `C3d/prefix` | (20, 7, 327, 12,480) | (20, 14, 366, 12,480) |
+| 2 | `standard_to_expanded` | 2 / 2 | `C3c/Expand` | (20, 6, 38, 1,440) | (20, 6, 38, 1,440) |
+| 2 | `expanded_to_standard` | 2 / 2 | `C3c/Contract` | (20, 15, 242, 8,640) | (20, 15, 242, 8,640) |
+| 2 | `regroup` | 2 / 2 | `C3c/arithmetic` | (20, 14, 171, 15,072) | (20, 14, 173, 15,072) |
+| 2 | `compare` | 5 / 3 | `C3c/Order` | (20, 5, 70, 6,528) | (20, 15, 198, 6,528) |
+| 2 | `round10` | 4 / 3 | `C3c/Round` | (20, 5, 72, 2,176) | (20, 15, 179, 2,176) |
+| 3 | `add` | 6 / 4 | `C3a/001` | (20, 7, 94, 8,704) | (20, 21, 245, 8,704) |
+| 3 | `missing_addend` | 3 / 2 | `C3a/001` | (20, 9, 127, 8,704) | (20, 16, 209, 8,704) |
+| 3 | `subtract` | 3 / 2 | `C3a/001` | (20, 7, 106, 8,704) | (20, 16, 209, 8,704) |
+| 4 | `times10` | 2 / 2 | `C3b/interned` | (20, 5, 89, 4,496) | (20, 9, 143, 4,496) |
+| 4 | `times100` | 2 / 2 | `C3b/interned` | (20, 6, 101, 4,496) | (20, 10, 155, 4,496) |
+| 4 | `multiply` | 5 / 4 | `C3b/interned` | (20, 5, 257, 4,496) | (20, 9, 692, 4,496) |
+| 4 | `prime100` | 101 / — | `C3a/prime100/0/RR` | (20, 1, 10, 2,144) | — |
+| 4 | `prime120` | 101 / 20 | `C3b/inverse` | (20, 1, 495, 8,576) | (20, 1, 597, 8,576) |
+| 4 | `primes_up_to` | 2 / 1 | `C3e/Filter` | (20, 27, 406, 3,744) | (20, 72, 1,229, 3,744) |
+| 4 | `divisors` | 3 / 2 | `C3e/divisors` | (20, 14, 1,371, 5,728) | (20, 25, 6,948, 5,728) |
+| 4 | `gcf` | 3 / 2 | `C3e/arithmetic` | (20, 24, 596, 14,144) | (20, 34, 796, 14,144) |
+| 4 | `lcm` | 3 / 2 | `C3e/arithmetic` | (20, 23, 904, 14,144) | (20, 42, 2,645, 14,144) |
+| 5 | `exact_divide` | 3 / 2 | `C3d/prefix` | (20, 7, 326, 12,480) | (20, 14, 550, 12,480) |
+| 5 | `divide_remainder` | 3 / 2 | `C3d/prefix` | (20, 8, 328, 12,480) | (20, 12, 395, 12,480) |
+| 6 | `fraction_add` | 2 / 1 | `C3c/arithmetic` | (20, 6, 90, 15,072) | (20, 7, 91, 15,072) |
+| 6 | `fraction_times_whole` | 2 / 2 | `C3c/arithmetic` | (20, 4, 120, 15,072) | (20, 5, 163, 15,072) |
+| 6 | `mixed_to_improper` | 1 / 1 | `C3c/arithmetic` | (20, 8, 237, 15,072) | (20, 11, 367, 15,072) |
+| 6 | `improper_to_mixed` | 1 / 2 | `C3d/prefix` | (20, 6, 126, 12,480) | (20, 9, 296, 12,480) |
+| 6 | `reduce_fraction` | 2 / 2 | `C3e/arithmetic` | (20, 42, 1,333, 14,144) | (20, 49, 1,409, 14,144) |
+| 6 | `fraction_to_decimal` | 2 / 2 | `C3c/ToDecimal` | (20, 3, 29, 1,824) | (20, 4, 34, 1,824) |
+| 6 | `decimal_to_fraction` | 2 / 2 | `C3c/ToFraction` | (20, 4, 31, 1,856) | (20, 6, 41, 1,856) |
+| 7 | `m_to_cm` | 2 / 2 | `C3c/Metres` | (20, 4, 37, 1,632) | (20, 8, 71, 1,632) |
+| 7 | `hr_to_min` | 2 / 2 | `C3c/Hours` | (20, 4, 50, 3,808) | (20, 6, 71, 3,808) |
+| 7 | `angle_add` | 2 / 2 | `C3a/001` | (20, 7, 95, 8,704) | (20, 10, 128, 8,704) |
 
-Both **former Class III** readings fit directly. At `4.7.3`, `Prime(n)` is a decision on the absence of a nontrivial divisor for `n ≥ 2`. Zero and one are non-prime in this interface. A separate bounded batch query requires the returned set to equal `{n ∈ [2,b] | Prime(n)}`. At `4.7.2`, the answer must equal `{d ∈ [1,n] | d divides n}` for a positive `n`. Exact set equality rejects omitted entries and extras. Canonical increasing order is a choice of public notation. These are offline acceptance rules, with the query number or bound as the public input.
+All six direct C3a decision layouts pass at 100. Each passes only 7 of the 20 extension cases at 120. Refitting C3a on the complete 120 slice fails because 10 and 101 have the same two-symbol prefix and different decision values. Both C3b variants pass all 20 extension cases from the frozen 100 fit. C3d Single and Prefix both pass the benchmark division splits. On the common supplemental DivRem input `99 ÷ 3`, Single takes 1,637 ticks, C3d Prefix 376 and C3e's prefix core 355. C3e Filter and Sieve both enumerate every bound from 0 through 100 correctly. The divisor controller passes every input from 1 through 100.
 
-## Benchmark and evidence standard
+For the valid C1 expression `9,999,999 × 9,999,999 + 9,999,999 × 9,999,999`, the 15,072-bit C3c controller times out at 10,000 ticks after allocating 67 cells. At the global clock of 20,000, it succeeds at **19,050 ticks and 116 cells**. The wide witness is separate from the sample catalogue.
 
-The [benchmark](../../../src/mastery_dag/c123/grade4_c1.py) declares the public inscriptions and offline answer relations. The [driver](../../../scripts/probe_s1_c123.py) calls the production discovery routines. C2 receives the public incidence and a compiled image. Arithmetic evaluation, divisibility tests, and the inspection of submitted answers occur offline. The benchmark offers no algorithm traces, digit-operation tables, carry rules, digit-place procedures, or labelled sieve grid.
+Two other boundary probes also sit outside the priced workload. On the valid `9,999,999 ÷ 1`, C3d Single times out at `(20, 17, 10000, 12352)`. C3d Prefix succeeds at `(20, 23, 4979, 12480)`, and C3e's prefix core succeeds at `(20, 23, 4566, 14144)`. Both C3b prime controllers incorrectly accept 121 as prime outside the N=120 slice. Inverse costs `(20, 1, 625, 8576)`, and Scan costs `(20, 1, 3908, 7584)`.
 
-The benchmark revisits the earlier probe's operation and representation families. It adds missing-addend, multiplicative comparison, rounding, primality, exhaustive outputs, and GCF/LCM. The earlier probe counted independently checked proofs on 61 individual prompts (38 checked, 7 refused, 16 timed out). Its only nonempty certified winner was a singleton for two-place conversion. This probe measures verified C2 controllers and catalogue-relative C5 designs, so those counts are different observables. An earlier proof on one conversion prompt and a C2 controller covering a bounded workload answer different questions. [Prior S1 experiment](S1-theory-derived-probe.md)
+<details>
+<summary>All 107 family and image replay records</summary>
 
-The production C3a word-chain interface requires two given words and one open word. It searches one- and two-state fits with dense projected transition cells and an answer horizon of one more than the widest given word. Its separate decision compiler takes one word and emits a Boolean using at most two prefix symbols. C3b exports fixed multiplication and single-query primality discovery. C4's decimal entry exports a fixed affine integer Add relation in two directions. The Euclidean and ZX entries have their own fixed symbolic domains. The probe uses these actual entry contracts to determine which stages can take each family. C2 supports linked paper graphs, so a missing compiler for a structured answer is a discovery/lowering limitation even when C1 can express the answer. [C3a](../../../src/mastery_dag/c123/c3a.py) · [C3b](../../../src/mastery_dag/c123/c3b.py) · [C4](../../../src/mastery_dag/c123/c4.py)
+A cell gives accepted/count and the exact APTL tuple. Extra workloads are the remaining full list domains and the common supplemental division case. The script also emits failure witnesses and total tick prices.
 
-## Discovery and C2 replay
-
-In independent spot checks of the serialized C2 images, C3a and C4 both returned `10,000,000` for `9,999,999 + 1` at `(20,16,195,8704)` and `(20,16,194,8576)`, respectively. For `1 + ? = 1,000,000` both returned `999,999` at `(20,16,209,8704)` and `(20,16,208,8576)`. The distinct subtraction prompt `1,000,000 − 1` passed on C3a at `(20,16,209,8704)` and stopped unresolved on C4 after four ticks. These are per-prompt charges, ordered as `(A,P,T,L)`.
-
-For primality, the prefix collision `10` versus `101` explains C3a's failure at the wider bound. Both C3b orbit variants accept `101` correctly and return “not prime” for `119` and `120`. Both misclassify `121` as prime, just outside the requested slice. The inverse/scan costs at `121` were `(20,1,625,8576)` and `(20,1,3908,7584)`. No table miss occurred on those inputs. The certified scope is the bounded slice covered by replay.
-
-### Every benchmark family
-
-Rows sharing a blocker are grouped. “No entry” means the family falls outside the production entry's signature. The driver records those admission outcomes and runs acquisition and fitting where the public prompt and answer fit. It checks the actual submission against C1 on every C2 replay.
-
-| Unit | Family | C3a | C3b | C4 |
+| Family | Image | Seed | Held | Extra |
 | --- | --- | --- | --- | --- |
-| 1 | Mixed expression | No reader for the nested public expression tree, including the three-operand `a + b*c` | No entry | No entry |
-| 1 | Multiplicative comparison | Inverse product acquired on 121 rows. The surviving codec needs 45 residual classes at one cut | No inverse Mul entry | No entry |
-| 2 | Standard → expanded | Unary input and structured expression output | No entry | No entry |
-| 2 | Expanded → standard | Unary expression-tree input and numeral output | No entry | No entry |
-| 2 | One-ten regroup | Counts in and counts out, both structured | No entry | No entry |
-| 2 | Comparison | The Boolean decision route is unary. With the three labels as one-symbol answers, the best lossless chain codec needs 9 residual classes on 404 rows | No entry | No entry |
-| 2 | Nearest ten | Unary numeral-to-numeral conversion | No entry | No entry |
-| 3 | Addition, missing-addend | Both certified by the `001` chain | Consumes the certified Add layout | Both lowered by symbolic decimal |
-| 3 | Subtraction | Certified by the `001` chain | No separate discovery entry | Fixed decimal dispatch rejects the subtraction tag |
-| 4 | Multiply by 10, multiply by 100 | Finite cuts require 10 and 20 residual classes respectively | Both replay through the generic Mul variants | No entry |
-| 4 | Multi-digit multiplication | One-digit rectangle needs 9 classes on the best lossless codec. The acquisition horizon also excludes `99 × 99 = 9801` | Three compiled variants | No entry |
-| 4 | Single Prime ≤100 | Six certified decision layouts | Two certified orbit variants | No entry |
-| 4 | Single Prime ≤120 | Prefix conflict on 10 versus 101 | Both frozen orbit variants pass the extension | No entry |
-| 4 | Batch PrimeUpTo(100), exhaustive divisors | Unary scalar input and list output. The Boolean decision route cannot build an enumeration | Single-query Prime emits a Boolean. No batch, divisor-list, or sieve discovery | No entry |
-| 4 | GCF, LCM | 100 cases each on operands 1–10. Best lossless codec needs 4 and 14 residual classes, respectively | No extremal-divisor or common-multiple discovery | No entry |
-| 5 | Exact division | Inverse product acquired on 121 rows. The surviving codec needs 45 residual classes at one cut | No inverse Mul entry | No entry |
-| 5 | Division with remainder | Two word inputs and a two-field output. No tuple lowering | No division entry | No entry |
-| 6 | Fraction sum, fraction times whole | Structured fraction operand(s) and fraction output. No composition over the fields | No entry | No entry |
-| 6 | Mixed → improper, improper → mixed, reduction | Multi-field input and output values. No fraction or mixed-number lowering | No entry | No entry |
-| 6 | Fraction → decimal, decimal → fraction | Unary conversion across a structured fraction and a fixed-point word | No entry | The decimal entry fits integer Add |
-| 7 | m → cm, hr → min | Unary numeral-to-numeral conversion with a declared scale | Generic Mul requires a printed second operand | No entry |
-| 7 | Angle addition | The public degree counts already form an Add input | No separate discovery entry | Reuses symbolic decimal Add |
+| `mixed_expression` | `C3c/arithmetic` | 2/2 (20, 14, 356, 15,072) | 1/1 (20, 20, 572, 15,072) | — |
+| `multiplicative_comparison` | `C3d/prefix` | 3/3 (20, 7, 327, 12,480) | 2/2 (20, 14, 366, 12,480) | — |
+| `multiplicative_comparison` | `C3d/single` | 3/3 (20, 6, 290, 12,352) | 2/2 (20, 13, 7,420, 12,352) | — |
+| `standard_to_expanded` | `C3c/Expand` | 2/2 (20, 6, 38, 1,440) | 2/2 (20, 6, 38, 1,440) | — |
+| `expanded_to_standard` | `C3c/Contract` | 2/2 (20, 15, 242, 8,640) | 2/2 (20, 15, 242, 8,640) | — |
+| `regroup` | `C3c/arithmetic` | 2/2 (20, 14, 171, 15,072) | 2/2 (20, 14, 173, 15,072) | — |
+| `compare` | `C3c/Order` | 5/5 (20, 5, 70, 6,528) | 3/3 (20, 15, 198, 6,528) | — |
+| `round10` | `C3c/Round` | 4/4 (20, 5, 72, 2,176) | 3/3 (20, 15, 179, 2,176) | — |
+| `add` | `C3a/001` | 6/6 (20, 7, 94, 8,704) | 4/4 (20, 21, 245, 8,704) | — |
+| `add` | `C3c/arithmetic` | 6/6 (20, 7, 103, 15,072) | 4/4 (20, 21, 258, 15,072) | — |
+| `add` | `C3d/prefix` | 6/6 (20, 7, 95, 12,480) | 4/4 (20, 20, 230, 12,480) | — |
+| `add` | `C3d/single` | 6/6 (20, 7, 95, 12,352) | 4/4 (20, 20, 230, 12,352) | — |
+| `add` | `C3e/arithmetic` | 6/6 (20, 7, 105, 14,144) | 4/4 (20, 20, 236, 14,144) | — |
+| `add` | `C3e/linked-Filter` | 6/6 (20, 7, 109, 19,872) | 4/4 (20, 20, 240, 19,872) | — |
+| `add` | `C3e/linked-Sieve` | 6/6 (20, 7, 109, 19,264) | 4/4 (20, 20, 240, 19,264) | — |
+| `add` | `C4/decimal` | 6/6 (20, 7, 93, 8,576) | 4/4 (20, 21, 244, 8,576) | — |
+| `missing_addend` | `C3a/001` | 3/3 (20, 9, 127, 8,704) | 2/2 (20, 16, 209, 8,704) | — |
+| `missing_addend` | `C4/decimal` | 3/3 (20, 9, 126, 8,576) | 2/2 (20, 16, 208, 8,576) | — |
+| `subtract` | `C3a/001` | 3/3 (20, 7, 106, 8,704) | 2/2 (20, 16, 209, 8,704) | — |
+| `subtract` | `C3c/arithmetic` | 3/3 (20, 7, 108, 15,072) | 2/2 (20, 16, 212, 15,072) | — |
+| `subtract` | `C3d/prefix` | 3/3 (20, 6, 88, 12,480) | 2/2 (20, 15, 203, 12,480) | — |
+| `subtract` | `C3d/single` | 3/3 (20, 6, 88, 12,352) | 2/2 (20, 15, 203, 12,352) | — |
+| `subtract` | `C3e/arithmetic` | 3/3 (20, 6, 95, 14,144) | 2/2 (20, 15, 195, 14,144) | — |
+| `subtract` | `C3e/linked-Filter` | 3/3 (20, 6, 99, 19,872) | 2/2 (20, 15, 199, 19,872) | — |
+| `subtract` | `C3e/linked-Sieve` | 3/3 (20, 6, 99, 19,264) | 2/2 (20, 15, 199, 19,264) | — |
+| `times10` | `C3b/interned` | 2/2 (20, 5, 89, 4,496) | 2/2 (20, 9, 143, 4,496) | — |
+| `times10` | `C3b/iterated` | 2/2 (20, 5, 111, 3,376) | 2/2 (20, 9, 291, 3,376) | — |
+| `times10` | `C3b/prepared` | 2/2 (20, 5, 89, 5,664) | 2/2 (20, 9, 143, 5,664) | — |
+| `times10` | `C3c/Shift10` | 2/2 (20, 5, 59, 1,792) | 2/2 (20, 9, 93, 1,792) | — |
+| `times10` | `C3c/arithmetic` | 2/2 (20, 5, 95, 15,072) | 2/2 (20, 9, 149, 15,072) | — |
+| `times10` | `C3e/arithmetic` | 2/2 (20, 5, 102, 14,144) | 2/2 (20, 9, 158, 14,144) | — |
+| `times10` | `C3e/linked-Filter` | 2/2 (20, 5, 106, 19,872) | 2/2 (20, 9, 162, 19,872) | — |
+| `times10` | `C3e/linked-Sieve` | 2/2 (20, 5, 106, 19,264) | 2/2 (20, 9, 162, 19,264) | — |
+| `times100` | `C3b/interned` | 2/2 (20, 6, 101, 4,496) | 2/2 (20, 10, 155, 4,496) | — |
+| `times100` | `C3b/iterated` | 2/2 (20, 6, 123, 3,376) | 2/2 (20, 10, 303, 3,376) | — |
+| `times100` | `C3b/prepared` | 2/2 (20, 6, 101, 5,664) | 2/2 (20, 10, 155, 5,664) | — |
+| `times100` | `C3c/Shift100` | 2/2 (20, 6, 65, 1,984) | 2/2 (20, 10, 99, 1,984) | — |
+| `times100` | `C3c/arithmetic` | 2/2 (20, 6, 107, 15,072) | 2/2 (20, 10, 161, 15,072) | — |
+| `times100` | `C3e/arithmetic` | 2/2 (20, 6, 114, 14,144) | 2/2 (20, 10, 170, 14,144) | — |
+| `times100` | `C3e/linked-Filter` | 2/2 (20, 6, 118, 19,872) | 2/2 (20, 10, 174, 19,872) | — |
+| `times100` | `C3e/linked-Sieve` | 2/2 (20, 6, 118, 19,264) | 2/2 (20, 10, 174, 19,264) | — |
+| `multiply` | `C3b/interned` | 5/5 (20, 5, 257, 4,496) | 4/4 (20, 9, 692, 4,496) | — |
+| `multiply` | `C3b/iterated` | 5/5 (20, 5, 454, 3,376) | 4/4 (20, 9, 2,160, 3,376) | — |
+| `multiply` | `C3b/prepared` | 5/5 (20, 5, 261, 5,664) | 4/4 (20, 9, 724, 5,664) | — |
+| `multiply` | `C3c/arithmetic` | 5/5 (20, 5, 267, 15,072) | 4/4 (20, 9, 730, 15,072) | — |
+| `multiply` | `C3e/arithmetic` | 5/5 (20, 5, 275, 14,144) | 4/4 (20, 9, 763, 14,144) | — |
+| `multiply` | `C3e/linked-Filter` | 5/5 (20, 5, 279, 19,872) | 4/4 (20, 9, 767, 19,872) | — |
+| `multiply` | `C3e/linked-Sieve` | 5/5 (20, 5, 279, 19,264) | 4/4 (20, 9, 767, 19,264) | — |
+| `prime100` | `C3a/prime100/0/RR` | 101/101 (20, 1, 10, 2,144) | — | — |
+| `prime100` | `C3a/prime100/1/RQ` | 101/101 (20, 1, 11, 1,744) | — | — |
+| `prime100` | `C3a/prime100/2/RE` | 101/101 (20, 1, 12, 1,616) | — | — |
+| `prime100` | `C3a/prime100/3/QR` | 101/101 (20, 1, 11, 1,984) | — | — |
+| `prime100` | `C3a/prime100/4/QQ` | 101/101 (20, 1, 12, 1,728) | — | — |
+| `prime100` | `C3a/prime100/5/QE` | 101/101 (20, 1, 13, 1,680) | — | — |
+| `prime100` | `C3b/inverse` | 101/101 (20, 1, 495, 8,576) | — | — |
+| `prime100` | `C3b/scan` | 101/101 (20, 1, 3,135, 7,584) | — | — |
+| `prime120` | `C3a/prime100/0/RR` | 101/101 (20, 1, 10, 2,144) | 7/20 (20, 1, 10, 2,144) | — |
+| `prime120` | `C3a/prime100/1/RQ` | 101/101 (20, 1, 11, 1,744) | 7/20 (20, 1, 11, 1,744) | — |
+| `prime120` | `C3a/prime100/2/RE` | 101/101 (20, 1, 12, 1,616) | 7/20 (20, 1, 12, 1,616) | — |
+| `prime120` | `C3a/prime100/3/QR` | 101/101 (20, 1, 11, 1,984) | 7/20 (20, 1, 11, 1,984) | — |
+| `prime120` | `C3a/prime100/4/QQ` | 101/101 (20, 1, 12, 1,728) | 7/20 (20, 1, 12, 1,728) | — |
+| `prime120` | `C3a/prime100/5/QE` | 101/101 (20, 1, 13, 1,680) | 7/20 (20, 1, 13, 1,680) | — |
+| `prime120` | `C3b/inverse` | 101/101 (20, 1, 495, 8,576) | 20/20 (20, 1, 597, 8,576) | — |
+| `prime120` | `C3b/scan` | 101/101 (20, 1, 3,135, 7,584) | 20/20 (20, 1, 3,839, 7,584) | — |
+| `primes_up_to` | `C3e/Filter` | 2/2 (20, 27, 406, 3,744) | 1/1 (20, 72, 1,229, 3,744) | 98/98 (20, 72, 1,210, 3,744) |
+| `primes_up_to` | `C3e/Sieve` | 2/2 (20, 59, 1,372, 3,136) | 1/1 (20, 174, 4,378, 3,136) | 98/98 (20, 173, 4,319, 3,136) |
+| `primes_up_to` | `C3e/linked-Filter` | 2/2 (20, 27, 409, 19,872) | 1/1 (20, 72, 1,232, 19,872) | 98/98 (20, 72, 1,213, 19,872) |
+| `primes_up_to` | `C3e/linked-Sieve` | 2/2 (20, 59, 1,375, 19,264) | 1/1 (20, 174, 4,381, 19,264) | 98/98 (20, 173, 4,322, 19,264) |
+| `divisors` | `C3e/divisors` | 3/3 (20, 14, 1,371, 5,728) | 2/2 (20, 25, 6,948, 5,728) | 95/95 (20, 31, 6,611, 5,728) |
+| `divisors` | `C3e/linked-Filter` | 3/3 (20, 14, 1,375, 19,872) | 2/2 (20, 25, 6,952, 19,872) | 95/95 (20, 31, 6,615, 19,872) |
+| `divisors` | `C3e/linked-Sieve` | 3/3 (20, 14, 1,375, 19,264) | 2/2 (20, 25, 6,952, 19,264) | 95/95 (20, 31, 6,615, 19,264) |
+| `gcf` | `C3e/arithmetic` | 3/3 (20, 24, 596, 14,144) | 2/2 (20, 34, 796, 14,144) | — |
+| `gcf` | `C3e/linked-Filter` | 3/3 (20, 24, 600, 19,872) | 2/2 (20, 34, 800, 19,872) | — |
+| `gcf` | `C3e/linked-Sieve` | 3/3 (20, 24, 600, 19,264) | 2/2 (20, 34, 800, 19,264) | — |
+| `lcm` | `C3e/arithmetic` | 3/3 (20, 23, 904, 14,144) | 2/2 (20, 42, 2,645, 14,144) | — |
+| `lcm` | `C3e/linked-Filter` | 3/3 (20, 23, 908, 19,872) | 2/2 (20, 42, 2,649, 19,872) | — |
+| `lcm` | `C3e/linked-Sieve` | 3/3 (20, 23, 908, 19,264) | 2/2 (20, 42, 2,649, 19,264) | — |
+| `exact_divide` | `C3d/prefix` | 3/3 (20, 7, 326, 12,480) | 2/2 (20, 14, 550, 12,480) | — |
+| `exact_divide` | `C3d/single` | 3/3 (20, 7, 668, 12,352) | 2/2 (20, 12, 1,053, 12,352) | — |
+| `exact_divide` | `C3e/arithmetic` | 3/3 (20, 7, 310, 14,144) | 2/2 (20, 14, 516, 14,144) | — |
+| `exact_divide` | `C3e/linked-Filter` | 3/3 (20, 7, 314, 19,872) | 2/2 (20, 14, 520, 19,872) | — |
+| `exact_divide` | `C3e/linked-Sieve` | 3/3 (20, 7, 314, 19,264) | 2/2 (20, 14, 520, 19,264) | — |
+| `divide_remainder` | `C3d/prefix` | 3/3 (20, 8, 328, 12,480) | 2/2 (20, 12, 395, 12,480) | 1/1 (20, 8, 376, 12,480) |
+| `divide_remainder` | `C3d/single` | 3/3 (20, 7, 291, 12,352) | 2/2 (20, 11, 877, 12,352) | 1/1 (20, 8, 1,637, 12,352) |
+| `divide_remainder` | `C3e/arithmetic` | 3/3 (20, 8, 312, 14,144) | 2/2 (20, 12, 375, 14,144) | 1/1 (20, 8, 355, 14,144) |
+| `divide_remainder` | `C3e/linked-Filter` | 3/3 (20, 8, 316, 19,872) | 2/2 (20, 12, 379, 19,872) | 1/1 (20, 8, 359, 19,872) |
+| `divide_remainder` | `C3e/linked-Sieve` | 3/3 (20, 8, 316, 19,264) | 2/2 (20, 12, 379, 19,264) | 1/1 (20, 8, 359, 19,264) |
+| `fraction_add` | `C3c/arithmetic` | 2/2 (20, 6, 90, 15,072) | 1/1 (20, 7, 91, 15,072) | — |
+| `fraction_times_whole` | `C3c/arithmetic` | 2/2 (20, 4, 120, 15,072) | 2/2 (20, 5, 163, 15,072) | — |
+| `mixed_to_improper` | `C3c/arithmetic` | 1/1 (20, 8, 237, 15,072) | 1/1 (20, 11, 367, 15,072) | — |
+| `improper_to_mixed` | `C3d/prefix` | 1/1 (20, 6, 126, 12,480) | 2/2 (20, 9, 296, 12,480) | — |
+| `improper_to_mixed` | `C3d/single` | 1/1 (20, 6, 125, 12,352) | 2/2 (20, 8, 259, 12,352) | — |
+| `reduce_fraction` | `C3e/arithmetic` | 2/2 (20, 42, 1,333, 14,144) | 2/2 (20, 49, 1,409, 14,144) | — |
+| `reduce_fraction` | `C3e/linked-Filter` | 2/2 (20, 42, 1,337, 19,872) | 2/2 (20, 49, 1,413, 19,872) | — |
+| `reduce_fraction` | `C3e/linked-Sieve` | 2/2 (20, 42, 1,337, 19,264) | 2/2 (20, 49, 1,413, 19,264) | — |
+| `fraction_to_decimal` | `C3c/ToDecimal` | 2/2 (20, 3, 29, 1,824) | 2/2 (20, 4, 34, 1,824) | — |
+| `decimal_to_fraction` | `C3c/ToFraction` | 2/2 (20, 4, 31, 1,856) | 2/2 (20, 6, 41, 1,856) | — |
+| `m_to_cm` | `C3c/Metres` | 2/2 (20, 4, 37, 1,632) | 2/2 (20, 8, 71, 1,632) | — |
+| `hr_to_min` | `C3c/Hours` | 2/2 (20, 4, 50, 3,808) | 2/2 (20, 6, 71, 3,808) | — |
+| `angle_add` | `C3a/001` | 2/2 (20, 7, 95, 8,704) | 2/2 (20, 10, 128, 8,704) | — |
+| `angle_add` | `C3c/arithmetic` | 2/2 (20, 7, 103, 15,072) | 2/2 (20, 10, 136, 15,072) | — |
+| `angle_add` | `C3d/prefix` | 2/2 (20, 6, 78, 12,480) | 2/2 (20, 9, 110, 12,480) | — |
+| `angle_add` | `C3d/single` | 2/2 (20, 6, 78, 12,352) | 2/2 (20, 9, 110, 12,352) | — |
+| `angle_add` | `C3e/arithmetic` | 2/2 (20, 6, 88, 14,144) | 2/2 (20, 9, 119, 14,144) | — |
+| `angle_add` | `C3e/linked-Filter` | 2/2 (20, 6, 92, 19,872) | 2/2 (20, 9, 123, 19,872) | — |
+| `angle_add` | `C3e/linked-Sieve` | 2/2 (20, 6, 92, 19,264) | 2/2 (20, 9, 123, 19,264) | — |
+| `angle_add` | `C4/decimal` | 2/2 (20, 7, 94, 8,576) | 2/2 (20, 10, 127, 8,576) | — |
 
-The residual counts are for the reported finite slices and lossless codecs in the production search. They exceed the two-state cap in those runs. Larger state capacity alone would leave the shape, horizon, dense-cell, and compositional limitations in place. The power-of-ten examples exercise generic multiplication with the factor printed on the prompt. The measurements supply no independent shift shortcut. The unit-conversion relation records the scale offline, so the run never inserts a second operand into either unary prompt.
+</details>
 
-### Exact standalone costs
+## Unified C5 curriculum catalogue
 
-Each cost is `(A, max P, max T, L)` over the indicated split. Attention is the 20-word C2 bank and storage is the canonical image size in bits. Seed/held denotes the declared sample split. The actual discovery cuts are the full width-two Add and Mul rectangles, the full 0–100 Prime slice, and C4's symbolic affine construction with zero solved rows. Consequently, an example inherited from the older holdout can lie inside the current discovery rectangle. For multiplication, `24 × 17` is such a cross-check. `103 × 9`, `419 × 27`, and `9,999 × 9` exercise wider inputs. Both `×100` sample splits use a factor beyond the Mul training width. These are exact replay observations for the sampled cases.
+The probe places candidates for all seven units in one C5 optimization per regime. The 27 candidate heads and 31 benchmark families share one implementation and resource ledger. A solve uses 30 terminal workloads, with a single declared Prime bound. Angle addition deploys Add, missing addend deploys the inverse arithmetic head Sub, and multiplicative comparison deploys ExactDiv. These groupings, the preparation library and the stage routing are modeling choices. Execution traces and production fit contracts supply the schedule support sets. C5 decides which candidate heads and implementations to retain and computes the strict order and its covers. Each accepted row pays the sum of its replay ticks. This includes the common supplemental division case and the full divisor and batch-prime domains. The objective adds selected head count, strict-pair count, and selected rehearsal and deployment prices with unit weights.
 
-| Family | Image | Seed correct and cost | Held correct and cost |
-| --- | --- | --- | --- |
-| Addition | C3a/001 | 6/6 · `(20,7,94,8704)` | 4/4 · `(20,21,245,8704)` |
-| Addition | C4/decimal | 6/6 · `(20,7,93,8576)` | 4/4 · `(20,21,244,8576)` |
-| Missing-addend | C3a/001 | 3/3 · `(20,9,127,8704)` | 2/2 · `(20,16,209,8704)` |
-| Missing-addend | C4/decimal | 3/3 · `(20,9,126,8576)` | 2/2 · `(20,16,208,8576)` |
-| Subtraction | C3a/001 | 3/3 · `(20,7,106,8704)` | 2/2 · `(20,16,209,8704)` |
-| Multiply by 10 | C3b/interned | 2/2 · `(20,5,89,4496)` | 2/2 · `(20,9,143,4496)` |
-| Multiply by 10 | C3b/iterated | 2/2 · `(20,5,111,3376)` | 2/2 · `(20,9,291,3376)` |
-| Multiply by 10 | C3b/prepared | 2/2 · `(20,5,89,5664)` | 2/2 · `(20,9,143,5664)` |
-| Multiply by 100 | C3b/interned | 2/2 · `(20,6,101,4496)` | 2/2 · `(20,10,155,4496)` |
-| Multiply by 100 | C3b/iterated | 2/2 · `(20,6,123,3376)` | 2/2 · `(20,10,303,3376)` |
-| Multiply by 100 | C3b/prepared | 2/2 · `(20,6,101,5664)` | 2/2 · `(20,10,155,5664)` |
-| Multi-digit multiply | C3b/interned | 5/5 · `(20,5,257,4496)` | 4/4 · `(20,9,692,4496)` |
-| Multi-digit multiply | C3b/iterated | 5/5 · `(20,5,454,3376)` | 4/4 · `(20,9,2160,3376)` |
-| Multi-digit multiply | C3b/prepared | 5/5 · `(20,5,261,5664)` | 4/4 · `(20,9,724,5664)` |
-| Prime ≤120 | C3a/QE | 101/101 · `(20,1,13,1680)` | 7/20 · `(20,1,13,1680)` |
-| Prime ≤120 | C3a/QQ | 101/101 · `(20,1,12,1728)` | 7/20 · `(20,1,12,1728)` |
-| Prime ≤120 | C3a/QR | 101/101 · `(20,1,11,1984)` | 7/20 · `(20,1,11,1984)` |
-| Prime ≤120 | C3a/RE | 101/101 · `(20,1,12,1616)` | 7/20 · `(20,1,12,1616)` |
-| Prime ≤120 | C3a/RQ | 101/101 · `(20,1,11,1744)` | 7/20 · `(20,1,11,1744)` |
-| Prime ≤120 | C3a/RR | 101/101 · `(20,1,10,2144)` | 7/20 · `(20,1,10,2144)` |
-| Prime ≤120 | C3b/inverse | 101/101 · `(20,1,495,8576)` | 20/20 · `(20,1,597,8576)` |
-| Prime ≤120 | C3b/scan | 101/101 · `(20,1,3135,7584)` | 20/20 · `(20,1,3839,7584)` |
-| Angle addition | C3a/001 | 2/2 · `(20,7,95,8704)` | 2/2 · `(20,10,128,8704)` |
-| Angle addition | C4/decimal | 2/2 · `(20,7,94,8576)` | 2/2 · `(20,10,127,8576)` |
+Within an executable module, helper calls reuse the same physical code. In the modular storage ledger, identical table shapes and contents share descriptor/index atoms and identical payload pairs share 16-bit atoms. Controller bodies are distinct. The C3d Single and Prefix variants also share their 34-instruction helper tail after normalizing internal branch addresses and checking the referenced tables. The charge for each standalone module reconciles with canonical C2 bytes. Cross-module sharing models a relocatable store. Loading the separately verified canonical images can replicate those bytes, and native C2 bank switching lies outside this storage model. The two C3e linked assemblies are also replayed. The catalogue uses their standalone components, which execute the same family routes with less dispatcher work.
 
-The Prime seed column is the complete ≤100 result for each of those same eight images. The held column is all 20 integers from 101 through 120. Only the two C3b variants pass that extension in full.
+The alternatives include the actual C3b Prepared, Interned and Iterated product controllers, the C3c shared-Add fold and printed shift controllers, both C3d division controllers and the C3e prefix core, all six C3a direct prime layouts, both C3b orbit implementations, and the C3e Filter and Paper-Marking Sieve. Neither printed shift becomes a vertex under these prices. Generic multiplication covers those terminals. At `P=72`, Filter fits and Sieve's 174-cell route is excluded. The N=120 storage cap of 63,000 selects Sieve and the C3c multiplication routine that shares its Add action with the linked arithmetic. At N=120 with the default budget, Filter and Interned win. C3a RR wins at N=100 and C3b Inverse wins at N=120, exposing the inverse-action prerequisite.
 
-## Unified C5 catalogue and actual DAGs
+Both C5 order modes run on each regime. The independent checks recompute reachability, the cover relation, strict help, terminal minimization, the tick objective and atom charge. Faithful checks also recompute which skills can be reached when each predecessor is withheld. On the actual Add, Sub and DivRem slice with the two linked C3d variants, the production exhaustive order oracle agrees with CP-SAT in both modes at 10,000 and 1,000 ticks. It returns C3d Prefix, `J=6421`, and exactly `Add -> DivRem` and `Sub -> DivRem`. The 1,000-tick filter rules out Single. With the full catalogue and the cap applied only to DivRem, C3e's prefix core still wins. With a global 1,000-tick cap, Div, Batch, LCM and Reduce have no deployment row. The global 32,768-bit library control is infeasible in both modes. These are C5 checks on C1–C5 evidence. The full R0/R3 admissibility gate in the S1 brief remains open.
 
-The catalogue groups the verified workloads into four skill heads. **Add** covers numeral and angle sums. **Add inverse** covers missing-addend and subtraction. **Multiply** covers generic products and the two written power-of-ten products. **Prime** covers the full single-query workload up to the regime's bound. The eight terminal workloads keep the example families distinct within those heads. Each terminal deployment requires its skill head. Prices use the sum of measured ticks over each included workload, with the production default weights for selected skills, order pairs, and terminals. The small arithmetic cuts and reused legacy examples are explicit benchmark choices.
+### Exact solver results
 
-For each of the three multiplication variants and eight prime variants, the driver tries the `001` additive controller alone and with C4's alternate dispatch for Add and missing-addend. The invoked production preparation entry exports one certified C3a additive route, `001`. The catalogue includes the additive routes exposed by that entry and C4 together with all returned prime and multiplication alternatives. A solution installs one compatible controller ensemble, with routes fixed by public tags. The storage charge includes every installed code word, dispatch instruction, distinct table index and its cells, and interned 16-bit payload. The union is checked against canonical C2 image bytes. The driver replays the linked images, including dispatch instructions, before pricing candidate rows. C3b prepared routes earn support from actual probes of the corresponding certified Add action. The production faithful mode also checks non-reachability when a proposed prerequisite is removed, relative to the retained schedules and installed atoms. [C5 solver and certificate decoder](../../../src/mastery_dag/c123/c5.py)
+Times are CP-SAT model compilation and solve seconds from one run. `r/d` counts rehearsal and deployment rows. Depth counts vertices on the longest path. Each optimum equals the reported CP-SAT lower bound.
 
-The linker produced 45 of 48 installations. Three exceeded C2's combined code/table-descriptor limit of 256 slots. Each successful solve returned the exact vertex set `{"Add", "Add inverse", "Multiply", "Prime"}`, with `|V| = 4`. The four heads are required by the terminal workloads. C5 chooses the implementation and cover edges within the enumerated installations. Each listed objective equals the returned bound. Timings give compulsory / faithful CP-SAT solve time. Model builds took 0.017–0.104 s on successful calls.
+| Regime | N | L/P/T caps | r/d | Mode | Status | Graph | Peak P / T | Total L | J | Compile / solve (s) |
+| --- | ---: | --- | ---: | --- | --- | --- | ---: | ---: | ---: | ---: |
+| default N100 | 100 | 100,000 / 192 / 10,000 | 53/73 | Compulsory | OPTIMAL | A | 72 / 6,948 | 72,272 | 825,451 | 0.018182 / 0.005491 |
+| default N100 | 100 | 100,000 / 192 / 10,000 | 53/73 | Faithful | OPTIMAL | A | 72 / 6,948 | 72,272 | 825,451 | 0.081558 / 0.013560 |
+| paper 72 | 100 | 100,000 / 72 / 10,000 | 52/72 | Compulsory | OPTIMAL | A | 72 / 6,948 | 72,272 | 825,451 | 0.028103 / 0.004793 |
+| paper 72 | 100 | 100,000 / 72 / 10,000 | 52/72 | Faithful | OPTIMAL | A | 72 / 6,948 | 72,272 | 825,451 | 0.079236 / 0.011416 |
+| storage N120 | 120 | 63,000 / 192 / 10,000 | 47/67 | Compulsory | OPTIMAL | B | 174 / 6,948 | 62,672 | 1,195,650 | 0.016140 / 0.009426 |
+| storage N120 | 120 | 63,000 / 192 / 10,000 | 47/67 | Faithful | OPTIMAL | B | 174 / 6,948 | 62,672 | 1,195,650 | 0.075749 / 0.015016 |
+| clock 1000 | 100 | 100,000 / 192 / 1,000 | 44/63 | Compulsory | INFEASIBLE | — | — | — | — | 0.014716 / 0.001211 |
+| clock 1000 | 100 | 100,000 / 192 / 1,000 | 44/63 | Faithful | INFEASIBLE | — | — | — | — | 0.066543 / 0.002989 |
+| native L | 100 | 32,768 / 192 / 10,000 | 53/73 | Compulsory | INFEASIBLE | — | — | — | — | 0.020467 / 0.002960 |
+| native L | 100 | 32,768 / 192 / 10,000 | 53/73 | Faithful | INFEASIBLE | — | — | — | — | 0.081284 / 0.006045 |
+| division clock 1000 | 100 | 100,000 / 192 / 10,000 (DivRem 1,000) | 52/72 | Compulsory | OPTIMAL | A | 72 / 6,948 | 72,272 | 825,451 | 0.016693 / 0.004817 |
+| division clock 1000 | 100 | 100,000 / 192 / 10,000 (DivRem 1,000) | 52/72 | Faithful | OPTIMAL | A | 72 / 6,948 | 72,272 | 825,451 | 0.079078 / 0.013340 |
+| default N120 | 120 | 100,000 / 192 / 10,000 | 47/67 | Compulsory | OPTIMAL | C | 72 / 6,948 | 73,552 | 875,352 | 0.016627 / 0.005186 |
+| default N120 | 120 | 100,000 / 192 / 10,000 | 47/67 | Faithful | OPTIMAL | C | 72 / 6,948 | 73,552 | 875,352 | 0.077414 / 0.010553 |
 
-| Prime bound | `L` cap (bits) | `T` cap | Rehearsal / terminal rows after caps | Status in both modes | Selected Mul / Prime | Exact cover edges `E` | Depth / components | Actual `L` (bits) | Objective | Solve seconds |
-| ---: | ---: | ---: | ---: | --- | --- | --- | --- | ---: | ---: | --- |
-| 100 | 13,000 | 2,500 | 24 / 48 | Certificate error | — | — | — | — | — | — |
-| 100 | 16,384 | 700 | 128 / 288 | Optimal | `C3b/interned` / `C3a/RR` | `∅` | 1 / 4 | 15,104 | 16,450 | 0.048026 / 0.051607 |
-| 120 | 13,000 | 2,500 | 19 / 43 | Optimal | `C3b/prepared` / `C3b/inverse` | `Add → Multiply`, `Add inverse → Prime` | 2 / 2 | 12,608 | 66,546 | 0.004244 / 0.004505 |
-| 120 | 16,384 | 6,000 | 127 / 287 | Optimal | `C3b/interned` / `C3b/inverse` | `Add inverse → Prime` | 2 / 3 | 14,704 | 66,431 | 0.048207 / 0.051780 |
+### Complete returned mastery DAGs
 
-All three returned installations use C3a `001` for Add. Joint dispatch charges two ticks for Prime and three for the other printed modes. The script reports exact linked per-family `(A,P,T,L)` and separate model and solve times. The alternate C4 route retains C3a for the subtraction tag. Each installed ensemble has one rehearsal implementation per skill, so the agreement between compulsory and faithful modes here does not test competing preparation paths inside one ensemble.
+The two modes return identical vertices and covers within each regime. Graph labels identify identical results in the table.
 
-At `(100, 13000, 2500)`, both order modes threw `decoded objective is inconsistent with the solver's certificate`. Isolated frame inspection observed CP-SAT status `OPTIMAL`, exact decoded objective `16747`, scale `1`, and both floating-point objective and best bound `16746.999999999996`. Production applied `floor` and required equality to the resulting bound `16746`. The calls failed after 0.246155 and 0.034240 seconds, respectively, and returned no DAG. The driver records the error and continues the sweep. [Production bound handling](../../../src/mastery_dag/c123/c5.py#L346)
+#### Graph A
 
-### E3 comparison and what the gap measures
+|V| = 25, |E| = 21, depth 4, 10 weak components, 33 strict pairs.
 
-| E3 unit | Symbolic topic slots | Replayed discovery | Structural gap |
-| --- | ---: | --- | --- |
-| 1. Operations & Algebraic Thinking | 4 | None | Expression evaluation needs composition over the public parse. Inverse multiplication and symbolic pattern families are absent from the verified catalogue. |
-| 2. The Number System | 15 | None | Place-value views, regrouping, order, and rounding need unary, structured, or non-Boolean output discovery. |
-| 3. Addition & Subtraction | 13 | Add and Add inverse | Correct carry/borrow transfer across sampled widths is defensible compression. E3 distinguishes width, three addends, and estimation. The run supplies neither independently discovered width-specific techniques nor a route for the latter two families. |
-| 4. Multiplication | 17 | Multiply and single Prime | The generic Mul controller can cover power-of-ten operands. E3 separately teaches place-value and zero-pattern strategies, factors, multiples, and common-divisor/multiple tasks. The probe also requires batch primes, for which a single decision bit is insufficient. |
-| 5. Division | 11 | None | Inverse multiplication, quotient–remainder answers, partial quotients, and the division progression have no verified route. |
-| 6. Fractions & Decimals | 29 | None | Public fraction and mixed-number fields need projection, composition, and reconstruction. Equal-denominator arithmetic, reduction, and fixed-point conversions all fail to reach C2 discovery. |
-| 7. Measurement & Data | 13 | Angle addition via Add | The observed reuse is defensible. Unary typed unit conversion and symbolic angle relations remain uncovered. Declared unit meanings are modeling conventions. |
+```text
+V = {Add, Batch, Contract, Div, DivRem, ExactDiv, Expand, GCF, Hours, Improper, ImproperToMixed, LCM, Metres, MixedExpr, Mul, Order, Prime, Reduce, Regroup, Round, Sub, Sum, Times, ToDecimal, ToFraction}
+E = {
+  Add -> Contract
+  Add -> DivRem
+  Add -> Improper
+  Add -> MixedExpr
+  Add -> Regroup
+  Add -> Sum
+  DivRem -> ExactDiv
+  DivRem -> GCF
+  DivRem -> ImproperToMixed
+  ExactDiv -> LCM
+  ExactDiv -> Reduce
+  GCF -> LCM
+  GCF -> Reduce
+  Mul -> Contract
+  Mul -> Improper
+  Mul -> LCM
+  Mul -> MixedExpr
+  Mul -> Times
+  Sub -> Div
+  Sub -> DivRem
+  Sub -> Regroup
+}
+Weak components = {
+  {Add, Contract, Div, DivRem, ExactDiv, GCF, Improper, ImproperToMixed, LCM, MixedExpr, Mul, Reduce, Regroup, Sub, Sum, Times}
+  {Batch}
+  {Expand}
+  {Hours}
+  {Metres}
+  {Order}
+  {Prime}
+  {Round}
+  {ToDecimal}
+  {ToFraction}
+}
+```
 
-Nine of the 31 benchmark families have a verified route, grouped into four skill heads. E3 has 102 symbolic topic slots and distinguishes 20 of them chiefly by progressive difficulty or input class. Some of that granularity can compress into shared operations. Three whole units yield no verified route, so granularity cannot account for the result. E3 publishes a sequence of topics and no exercise profiles or prerequisite edges. Its DAG depth and numerical edge agreement are unavailable. In the returned probe graphs, depth counts vertices on the longest path. The observed edges have direct implementation evidence. Prepared Multiply uses Add's action to accumulate a product, and inverse Prime uses an inverse additive action to traverse its learned orbits. The cover involving Multiply depends on the chosen storage/tick regime. The orbit-based Prime edge is an implementation consequence. E3's ordering of factor relationships before prime classification supplies no independent evidence for that inverse-Add prerequisite. [E3 source audit and topic inventory](E3-grade4-math-academy-syllabus.md)
+#### Graph B
 
-A curriculum-scale run needs discovery on unary transductions, expression syntax, and multi-field constructions, including decomposition into operations and reconstruction of typed results. It needs open-product inverses and bounded division, extremal divisibility and complete finite listing, and fraction representation and normalization. It also needs evidence for when separate width, difficulty, or efficiency regimes warrant different skills, with reusable preparations that carry across task relations. Expanding coverage of acceptance predicates, adding more cases to the same word-chain fitter, or speeding up C5 leaves those structural gaps. The small certified designs exercise the joint optimizer. They provide no measurement of its performance on a derived Grade 4 curriculum.
+|V| = 25, |E| = 20, depth 4, 9 weak components, 36 strict pairs.
+
+```text
+V = {Add, Batch, Contract, Div, DivRem, ExactDiv, Expand, GCF, Hours, Improper, ImproperToMixed, LCM, Metres, MixedExpr, Mul, Order, Prime, Reduce, Regroup, Round, Sub, Sum, Times, ToDecimal, ToFraction}
+E = {
+  Add -> DivRem
+  Add -> Mul
+  Add -> Regroup
+  Add -> Sum
+  DivRem -> ExactDiv
+  DivRem -> GCF
+  DivRem -> ImproperToMixed
+  ExactDiv -> LCM
+  ExactDiv -> Reduce
+  GCF -> LCM
+  GCF -> Reduce
+  Mul -> Contract
+  Mul -> Improper
+  Mul -> LCM
+  Mul -> MixedExpr
+  Mul -> Times
+  Sub -> Div
+  Sub -> DivRem
+  Sub -> Prime
+  Sub -> Regroup
+}
+Weak components = {
+  {Add, Contract, Div, DivRem, ExactDiv, GCF, Improper, ImproperToMixed, LCM, MixedExpr, Mul, Prime, Reduce, Regroup, Sub, Sum, Times}
+  {Batch}
+  {Expand}
+  {Hours}
+  {Metres}
+  {Order}
+  {Round}
+  {ToDecimal}
+  {ToFraction}
+}
+```
+
+#### Graph C
+
+|V| = 25, |E| = 22, depth 4, 9 weak components, 34 strict pairs.
+
+```text
+V = {Add, Batch, Contract, Div, DivRem, ExactDiv, Expand, GCF, Hours, Improper, ImproperToMixed, LCM, Metres, MixedExpr, Mul, Order, Prime, Reduce, Regroup, Round, Sub, Sum, Times, ToDecimal, ToFraction}
+E = {
+  Add -> Contract
+  Add -> DivRem
+  Add -> Improper
+  Add -> MixedExpr
+  Add -> Regroup
+  Add -> Sum
+  DivRem -> ExactDiv
+  DivRem -> GCF
+  DivRem -> ImproperToMixed
+  ExactDiv -> LCM
+  ExactDiv -> Reduce
+  GCF -> LCM
+  GCF -> Reduce
+  Mul -> Contract
+  Mul -> Improper
+  Mul -> LCM
+  Mul -> MixedExpr
+  Mul -> Times
+  Sub -> Div
+  Sub -> DivRem
+  Sub -> Prime
+  Sub -> Regroup
+}
+Weak components = {
+  {Add, Contract, Div, DivRem, ExactDiv, GCF, Improper, ImproperToMixed, LCM, MixedExpr, Mul, Prime, Reduce, Regroup, Sub, Sum, Times}
+  {Batch}
+  {Expand}
+  {Hours}
+  {Metres}
+  {Order}
+  {Round}
+  {ToDecimal}
+  {ToFraction}
+}
+```
+
+### Can these modules link into one image?
+
+The production packer rejects the concatenated controller bodies in every feasible regime with `code and descriptors exceed ten-bit addresses`. The tally below relocates branch addresses, merges identical tables and interns payloads. It excludes an entry dispatcher. The archive column also credits the common C3d helper tail where both variants are installed. Even with that credit and no dispatcher, the resulting bodies and descriptors exceed the 1,024-slot ceiling and the bit total exceeds 32,768. The “separate C2 bytes” column sums the canonical modules before cross-image sharing. This tests the selected production bodies within the measured catalogue. A newly optimized program could have a different footprint.
+
+| Regime | Modules | Instructions | Descriptors | Index halfwords | Payload halfwords | Code + descriptor slots | Merged bits before dispatch | Archive bits | Separate image bits |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| default N100 | 18 | 1,613 | 25 | 1,244 | 65 | 1,638 | 73,360 | 72,272 | 112,304 |
+| paper 72 | 18 | 1,613 | 25 | 1,244 | 65 | 1,638 | 73,360 | 72,272 | 112,304 |
+| storage N120 | 15 | 1,399 | 21 | 1,014 | 63 | 1,420 | 62,672 | 62,672 | 95,616 |
+| division clock 1000 | 18 | 1,613 | 25 | 1,244 | 65 | 1,638 | 73,360 | 72,272 | 112,304 |
+| default N120 | 18 | 1,653 | 25 | 1,244 | 65 | 1,678 | 74,640 | 73,552 | 118,736 |
+
+## E3 structural realism
+
+The denominators below partition the 102 symbolic readings of E3's 140 published titles. The other readings are 11 contextual, verbal or underspecified cases and 27 visual cases. Pattern production counts when the rule is supplied. Estimation counts when the policy is declared. Controlled number names count as a symbolic representation. The published order can be compared qualitatively. E3 gives no prerequisite edges, task distributions or exercise traces from which to infer edge agreement or compare depths. [E3 inventory](E3-grade4-math-academy-syllabus.md)
+
+| Unit | Bare families verified / encoded | E3 symbolic / all | Measured overlap and progression | Remaining symbolic gaps and limits |
+| --- | ---: | ---: | --- | --- |
+| 1. Operations & Algebraic Thinking | 2/2 | 4/9 | Mixed expression evaluation calls Add and Mul. Exact multiplicative comparison consumes a division implementation and deploys ExactDiv. The arithmetic dependencies cross the E3 unit boundary. | Mixed expressions involving division (`1.1.2`) and production of a pattern from a supplied rule (`1.2.4`). The comparison family returns an integer factor. Reading a multiplication equality as a comparison with named roles (`1.2.1`) is broader. |
+| 2. The Number System | 5/5 | 15/15 | Expand and Contract translate two-digit notation. The observed Regroup calls Add and Sub. Order handles mixed widths and equality. Round handles the nearest ten including carry across 9s. | Explicit digit/place-value queries through seven digits, controlled number-name translation both ways (`2.3.1–4`), expansion/contraction beyond two places, alternate and chained regrouping (`2.3.5–9`), positional comparison explanations (`2.4.1–3`), and rounding at variable places with stated tie policy (`2.4.4–6`). |
+| 3. Addition & Subtraction | 3/3 | 13/13 | Shared forward and inverse decimal transitions reuse carry/borrow across observed widths. One Add head also serves angle addition. Missing addend is a deployment of inverse arithmetic. Add and Sub feed both DivRem and Regroup. | Three-addend workloads, sum/difference estimation (`3.5.6–7`, `3.6.6`), and separately sampled width/difficulty profiles for the full two-addend and borrowing progression (`3.5.1–5`, `3.6.1–5`). |
+| 4. Multiplication | 9/9 | 17/20 | Generic multiplication and printed ×10/×100 alternatives replay. Div, Prime, Batch, GCF and LCM connect the number-relationship tasks to arithmetic. The N=120 inverse route adds Sub → Prime. The list skill Div uses Sub. LCM requires Mul, GCF and ExactDiv. | Factor–product and factor–multiple relation prompts and separate multiple enumeration (`4.7.1`, `4.7.4`, `4.7.6`), extension of factor/prime domains, ×1,000 as a separate shortcut, rewriting and multiplying trailing-zero numerals as distinct strategies (`4.8.1–4`), repeated-addition/subtraction witnesses (`4.8.5–6`), product estimation (`4.8.7`), and explicit place-value work products for the 2×1, multi×1 and 2×2 progressions (`4.9.3–4`, `4.9.6`). |
+| 5. Division | 2/2 | 11/16 | ExactDiv and DivRem cover quotient and remainder answers. DivRem uses Add and Sub and supplies ExactDiv and ImproperToMixed. Prefix traversal and single-step repeated subtraction are measured alternatives. | Remainder-only and division-role interpretation (`5.10.3–4`), division by powers of ten as a shortcut, multiplication-based and positional strategy witnesses, quotient estimation (`5.10.7–10`), and written partial-quotient work and its width/remainder progression (`5.11.4–6`). Final answers cover parts of `5.10.1` and `5.10.5`. |
+| 6. Fractions & Decimals | 7/7 | 29/45 | Sum uses Add, Times uses Mul, Improper uses both, and ImproperToMixed uses DivRem. Reduce consumes GCF and ExactDiv. Format routes handle tenths and hundredths conversions for values below one. | Unit/general fraction names and quotient readings (`6.12.3–5`), improper recognition and division-result readings as distinct tasks (`6.13.1`, `6.13.4`), arbitrary equivalent forms and smallest common denominators (`6.14.2–3`), fraction comparison including unit and half benchmarks and common denominators (`6.15.1–3`, `6.15.5`), same-denominator subtraction and decomposition (`6.16.3`, `6.16.7`), mixed-number sums and differences including the improper-fraction method (`6.17.1–3`), simplified fraction products (`6.18.5`), broader power-of-ten denominator work, decimal order, mixed-number conversions both ways, and decimal sums (`6.19.1`, `6.19.3`, `6.19.5`, `6.19.7–8`). Unlike-denominator arithmetic is also unencoded. E3's named addition/subtraction exercises here use common denominators. |
+| 7. Measurement & Data | 3/3 | 13/22 | Unary metre-to-centimetre and hour-to-minute scans work. Angle addition is an Add deployment. | Unit vocabularies and declared scales, remaining metric and customary length conversions, mass/volume conversions, other duration conversions (`7.20.1–9`), angle classification including zero/straight/full and acute/obtuse/reflex, and symbolic angle-relation problems (`7.22.5–6`, `7.22.9`). There is no Grade 4 symbolic geometry family for line/ray/segment distinctions, circle-angle relations, figure properties or parallel/perpendicular relations. |
+
+The longest returned chains have four vertices. In every feasible graph Add/Sub → DivRem → GCF/ExactDiv → LCM/Reduce comes from executable calls. DivRem → ImproperToMixed and Add/Sub → Regroup are covers. With the shared-Add multiplication route, Add → Mul → MixedExpr/Times/Improper/LCM is visible in the covers. With Interned Mul, the Mul head can be rehearsed independently and the expression and record controllers retain their own Add requirements where they call it. Sub → Div persists. Sub → Prime appears at N=120, where the inverse action used by the chosen orbit controller is the evidence for that edge. E3's order alone gives no evidence that a student must follow those same edges.
+
+Some compression is justified by reuse. Two-, three-, five- and seven-digit addition can run the same column transition law until paper or time becomes limiting. A two-digit versus a seven-digit topic boundary can still be useful pedagogically. Analogous reuse appears in borrowed subtraction, fixed operands for product, and additive angle measures. DivRem's Single and Prefix alternatives and Prime's RR and Inverse alternatives show that changing a resource threshold or input slice can change the selected strategy and strict order. In these solves the strategies remain alternatives under a head. Automatic progressive width tiers, a complete inventory of augmenting heuristics, and direct derivation of the curriculum partition from C1 remain unverified. The 25-to-102 ratio therefore mixes defensible reuse with missing tasks.
+
+The major gaps in the table are missing benchmark tasks or missing representations for method-specific work. They cannot be credited as compression. Explicit story and comparison-statement modeling, remainder interpretation in context, open-ended pattern identification without a rule hypothesis, and the five fraction story topics are outside the comparison. Area models, number lines, line plots, angle and circle diagrams, protractors, figure sorting, visually mediated line relations, and rectangle models are deferred to F1. Unit names, conversion meanings, rounding conventions and controlled-language grammar are explicit modeling choices. Numeric conversions with declared units and symbolic angle reasoning still belong in the S1 scope.
+
+Every feasible run returned 25 vertices against the brief’s roughly 100-topic structural target. That number is a diagnostic rather than an exact count requirement. The unresolved scope, strategy and calibration gaps prevent a full pass even though the tested catalogue compiles and solves in well under a second per mode.
 
 ## Reproduction
 
@@ -158,4 +374,4 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/tmp/mastery-dag-cpsat-deps:src \
   /usr/bin/python3 scripts/probe_s1_c123.py
 ```
 
-The JSONL output gives each family's stage admission or fit result, seed and held replay counts, exact peak costs and total ticks, then the linked catalogue and solver outcomes. The reference run took 3.91 seconds elapsed, including 3.718 seconds measured inside the script. An independent rerun took 4.11 seconds with the same results apart from timing. The production multiplication search accounted for 24,512,500 shortlex candidate comparisons across its 10,000 input rows. Eligibility and acceptance were also checked on all 358 declared cases using independent witnesses, including negative controls for malformed and incomplete list results, invalid natural-domain inputs, and unreduced zero fractions.
+The timed solver table is from a **6.94-second** run with OR-Tools 9.8.3296. The final probe, including the additional boundary witnesses, took **7.76 seconds elapsed** and reproduced the substantive solver results. JSON Lines include image hashes and sizes, stage fit diagnostics, split results and exact costs, all selected rehearsals and deployments, graph topology, C2 packing rejections, and independent solver checks.

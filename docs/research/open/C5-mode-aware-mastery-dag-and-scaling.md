@@ -1,6 +1,6 @@
 # C5. Mode-aware mastery DAG construction and scalable optimization
 
-**Open · Truth-vs-Cognition Track, Step 5.** Gated on [C2](C2-bounded-cognitive-machine-and-skills.md) and [C3](C3-finite-slice-skill-discovery.md) (extended to symbolic domains via [C4](C4-symbolic-factorization-and-schedules.md)).
+**Tentative baseline · Truth-vs-Cognition Track, Step 5.** Working [tentative C5 baseline](../responses/C5-mode-aware-mastery-dag-and-scaling.md) (Revision 1, audited by orchestrator) is in place. Gated on [C2](C2-bounded-cognitive-machine-and-skills.md) and [C3](C3-finite-slice-skill-discovery.md) (extended to symbolic domains via [C4](C4-symbolic-factorization-and-schedules.md)).
 
 ## Inputs
 

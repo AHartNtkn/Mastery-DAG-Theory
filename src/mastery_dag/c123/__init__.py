@@ -4,7 +4,7 @@ The interpreter takes a public incidence structure and a fixed image. Slice
 membership, acceptance and discovery belong to the offline caller.
 """
 
-from . import c1, c2, c3a, c3b, c3c, c4, c5
+from . import c1, c2, c3a, c3b, c3c, c3d, c4, c5
 from .c3b import (
     MUL_TAG,
     ColumnAction,
@@ -38,6 +38,23 @@ from .c3c import (
     fit_tree,
     link_c3c,
     prepare_arithmetic,
+)
+from .c3d import (
+    DIVISION_REQUESTS,
+    DivisionAction,
+    DivisionDiscovery,
+    DivisionInsertion,
+    DivisionRoute,
+    DivisionSearchStats,
+    LinkedC3d,
+    PairFit,
+    PrefixFit,
+    c3d_catalogue,
+    discover_division,
+    division_accepts,
+    division_benchmarks,
+    division_prompt,
+    link_c3d,
 )
 from .c4 import (
     I1_TAG,
@@ -78,7 +95,7 @@ from .c5 import (
 )
 
 __all__ = [
-    "c1", "c2", "c3a", "c3b", "c3c", "c4", "c5",
+    "c1", "c2", "c3a", "c3b", "c3c", "c3d", "c4", "c5",
     "MUL_TAG", "ColumnAction", "ColumnFold", "DecisionAtom", "MulDiscovery",
     "MulVerifier", "PrimeDiscovery", "discover_mul", "discover_prime", "mul_slice",
     "prepare_add",
@@ -86,6 +103,10 @@ __all__ = [
     "RoutingPlan", "Scan", "ShortBlockCodec", "Window", "c3c_catalogue",
     "compile_routing", "compile_scan", "fit_record", "fit_routing", "fit_scan",
     "fit_short_block", "fit_tree", "link_c3c", "prepare_arithmetic",
+    "DIVISION_REQUESTS", "DivisionAction", "DivisionDiscovery", "DivisionInsertion",
+    "DivisionRoute", "DivisionSearchStats", "LinkedC3d", "PairFit", "PrefixFit",
+    "c3d_catalogue", "discover_division", "division_accepts", "division_benchmarks",
+    "division_prompt", "link_c3d",
     "I1_TAG", "SEP_TAG", "ZX_TAG", "DecimalDiscovery", "DecimalSearch",
     "EuclidDiscovery", "ZXDiscovery", "accepts_separation", "c4_catalogue", "digit_fold",
     "discover_decimal", "discover_euclid", "discover_zx", "geometry_answer", "geometry_prompt",

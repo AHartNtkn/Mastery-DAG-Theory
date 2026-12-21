@@ -1,6 +1,6 @@
 # C4. Symbolic relational factorization and mode-schedule synthesis
 
-**Open · Truth-vs-Cognition Track, Step 4.** Gated on [C1](C1-semantic-relational-input.md) and [C2](C2-bounded-cognitive-machine-and-skills.md) (can run after or independently of [C3](C3-finite-slice-skill-discovery.md)).
+**Tentative baseline · Truth-vs-Cognition Track, Step 4.** Working [tentative C4 baseline](../responses/C4-symbolic-factorization-and-schedules.md) (Revision 1, audited by orchestrator) is in place. Gated on [C1](C1-semantic-relational-input.md) and [C2](C2-bounded-cognitive-machine-and-skills.md).
 
 ## Inputs
 

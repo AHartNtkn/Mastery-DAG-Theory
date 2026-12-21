@@ -1,6 +1,6 @@
 # C2. Bounded-resource cognitive machine (A, P, T, L) and admissible relational skills
 
-**Open · Truth-vs-Cognition Track, Step 2.** Gated on [C1](C1-semantic-relational-input.md).
+**Tentative baseline · Truth-vs-Cognition Track, Step 2.** Working [tentative C2 baseline](../responses/C2-bounded-cognitive-machine-and-skills.md) (Revision 2, audited by orchestrator) is in place to build [C3](C3-finite-slice-skill-discovery.md)–[C5](C5-mode-aware-mastery-dag-and-scaling.md) on. Gated on [C1](C1-semantic-relational-input.md).
 
 ## Inputs
 

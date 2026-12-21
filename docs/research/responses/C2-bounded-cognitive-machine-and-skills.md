@@ -1,21 +1,20 @@
-**Draft Revision 1 — pending orchestrator adversarial audit · Baseline cff7aa7**
+**Tentative baseline for C3–C5 (audited by orchestrator · Revision 2) · Baseline 9dc68b2**
 
 # C2. Bounded cognitive execution and relational skills
 
-[C1](C1-semantic-relational-input.md) fixes the question, medium and truth conditions. Fix separately a learner,
-including the price of a remembered association, the size of an attended item and the cost of moving one link.
-A skill is a repeatable **guarded program with a proved effect**. Knowing how to execute it leaves a choice of when to use it.
+[C1](C1-semantic-relational-input.md) fixes the question, medium and truth conditions. Calibrate the learner separately.
+A skill is a repeatable **guarded program with a proved effect**. Its use remains a choice.
 
 ## 1. Execution boundary
 
-Write $p$ for the immutable raw prompt and reserve $P$ for paper capacity. Freeze the following before comparing libraries.
-Use one deterministic interpreter, finite label and slot alphabets, word and instruction widths, entry convention,
-and limits $(A,P,T,L)$. Larger widths or a different public layout constitute a different calibration.
+Write $p$ for the immutable prompt. Before comparing libraries fix one deterministic interpreter, finite label and
+slot alphabets, word and instruction widths, public layout, entry convention and limits $(A,P,T,L)$.
 
 - **Attention.** A fixed bank of at most $A$ tagged words contains the entry handles, operands, program counter,
   instruction latch, temporary results, active branch state and all continuations. Empty registers still count.
-  A datum is a small unsigned token, null or one opaque occurrence handle. Only copying, identity comparison and
-  the local actions below use handles. No arithmetic, token conversion or synthesis of a handle is possible.
+  A data register holds one small symbol, an opaque occurrence handle (including null), or a sealed return PC.
+  Handles admit only copying, identity tests and local access. Return PCs admit only copying and return.
+  They cannot be forged, inspected or stored on paper. Each saved continuation occupies a register in $A$.
   For $e$ entries require room in the handle alphabet for $e+T$ distinct observations plus null.
   Each tick introduces at most one new identity. Thus every run prefix, even on oversized raw input, admits consistent
   bounded-width names. These names are a representation bound on the trace, never a searchable history.
@@ -25,31 +24,33 @@ and limits $(A,P,T,L)$. Larger widths or a different public layout constitute a 
   The answer is the inscription reachable from the submitted paper root. Any extra reachable marks must satisfy C1's format.
 - **Clock.** Each instruction below takes one tick, including fetch and ordinary program-counter advance.
   The external meter stops before tick $T+1$. No clock, trace, allocator directory or implicit stack is readable.
-  Overflow, illegal operands and insufficient space cost the attempted tick and stop unresolved. Timeout is unresolved too.
+  Invalid transfers, illegal operands and insufficient space cost the attempted tick and stop unresolved. Timeout is unresolved too.
 - **Library.** A single read-only bitstring of length at most $L$ fixes the entire learner, including initial dispatch,
   guards, constants, policies, code, tables and indexes. Start at the fixed first instruction with only the public entries
-  and blank data registers. Every prompt-dependent choice must arise from execution. No external hint or free scheduler.
+  and otherwise null registers. Every prompt-dependent choice must arise from execution. No external hint or free scheduler.
 
-| One instruction | Effect |
+| One tick | Effect |
 | --- | --- |
-| Copy or calculate | Copy one word or literal, or add or subtract two unsigned scalars without wraparound |
-| Test or transfer | Conditional jump on equality or unsigned order, jump, call saving the next PC in a register, or return through one |
-| Observe | Read one label or follow one named slot to its handle or null, on prompt or paper |
-| Inscribe | Allocate one labelled cell, replace one owned label or set one owned slot to a handle or null |
-| Probe | In one specified dense index, look up one bounded pair of scalar cues and return one token or miss |
-| Stop | Submit one root without feedback, or signal unresolved |
+| Copy | Copy one data register or small symbol literal into a register |
+| Test or transfer | Branch on equality or inequality of two symbols or two handles, jump, call saving the next PC in a register, or return through a register |
+| Observe | Read one label or follow one named slot to a handle or null, on prompt or paper (C1 §3) |
+| Inscribe | Allocate one labelled cell, replace one owned label or set one owned slot to an owned handle or null (C1 §3) |
+| Probe | Look up two small symbol cues in one declared dense table in $L$ and return one symbol, a calibrated pair or miss |
+| Stop | Submit one paper root without feedback or signal unresolved |
 
-Pay a descriptor per cue direction, one index slot per position (payload address or miss), and all stored payload bits.
-Out-of-bounds cues and holes cost the same tick as hits. Testing the result costs another tick.
-Payloads may be shared. A new direction still needs its own index or a paid computation.
-Require disjoint code, descriptors, directional indexes and payload storage, with typed references checked at load time.
-There is no other access to stored facts. Calls expose only the same register bank. Save a clobbered continuation
-explicitly or forgo that call. Restoring assumptions, backing up data, locating an operand, attempting a guard,
-and recomputing an erased value expand into these same actions.
+A unary index has second dimension one. Pay a descriptor per direction, an address or miss at **every** position
+and all payload bits. Holes and out-of-range cues take one tick too. Testing for miss costs another.
+Payloads may be shared. Require disjoint code, descriptors, indexes and payload storage with typed references checked at load.
+Calls share registers. Saving work, restoring assumptions, failed guards and recomputation pay the same instruction prices.
+
+**Symbolic boundary.** No instruction exposes symbol bits, numerical order or arithmetic. Outside probes, a symbol result
+can only come from an observation, a copy or a literal. Branches can select literals, so even a table-free case analysis
+pays for its code and tests. Digit succession $0\to1\to\cdots\to9$, $7<8$, $7+8=15$ and phase addition all require charged associations
+or composed symbolic work on registers and paper. Even if code packs 47 and 58 into symbols, no primitive adds them.
 
 **Firewall theorem.** For fixed calibration, image and raw prompt, C1 §3's Runtime No-Verdict-Channel Theorem
 holds for all prefixes, including cost, failures and termination. Pair initial handles by entry.
-Equal instructions on corresponding registers have identical control, scalar results and library responses.
+Equal instructions on corresponding registers have identical control, symbol results and library responses.
 C1 gives corresponding local observations and edits, extending the pairing on allocation. Occupancies and tick counts
 therefore agree, including every resource stop. Induct on ticks. No admission check precedes startup.
 Varying $W_p$, denotations or the offline evaluator changes none of this. C1's separate provenance audit remains necessary.
@@ -103,119 +104,121 @@ with at most $a$ attended words and $p_*$ allocated cells, with no semantic prim
 $n$-bit inputs and fixed Boolean output convention the number of total functions available under $L$ is at most
 $\sum_{j=0}^{L}2^j=2^{L+1}-1<2^{L+1}$, against $2^{2^n}$ truth tables. Hence some function is unavailable if $L+1\le 2^n$.
 Indeed inlining the actual trace counts each tick once, including every call, and the state bounds hold at every prefix.
-Each entire image determines at most one total function. Partial runs give no extra functions.
-A short algorithm for a large relation remains eligible if its execution fits. Counting gives no lower bound for any particular sum.
+Each image determines at most one total function. This permits compact algorithms and gives no lower bound for a particular sum.
 
 ## 4. Replay calibration
 
-Use $A=20$ words of 16 bits (15 opaque identity bits or a 12-bit token), $P=192$ cells with eight slots each,
-$T=20\,000$ and $L=32\,768$ bits. Reserve 16 addressable registers including returns, one PC, two instruction words
-and one probe temporary. Use the same space caps and $t=10\,000$, $\ell=16\,384$ per worked top-level skill.
-These are illustrative engineering limits, without a claim of human calibration.
+Use $A=20$ sixteen-bit words (16 data registers, PC, two instruction words and a probe latch), $P=192$ eight-slot cells,
+$T=20\,000$, $L=32\,768$ bits. Per top-level skill keep the space caps and set $t=10\,000$, $\ell=16\,384$.
+One tag bit separates 15-bit handles from tagged seven-bit symbols and ten-bit returns. Reserve one symbol for miss.
+Attending two digits in each of $m$ columns needs $2m$ registers and fails for $m>8$ under this calibration.
 
-A 32-bit instruction has a six-bit opcode, up to three four-bit registers and a 12-bit literal or descriptor address.
-A test instead fits a register, register or immediate operand and ten-bit target (operand mode in opcode).
-Slots, labels and scalar second operands may be literals. A 32-bit index descriptor fits two five-bit dimensions and a 12-bit word offset.
-Address a row-major index by base plus row times width plus column. Offsets count 16-bit words from the image start.
-Use 16 bits per index position and 16 per payload. Thus an image reserving $C$ instruction slots with $D$ descriptors,
-$K$ index positions and $V$ payloads costs exactly $32(C+D)+16(K+V)$ bits including unused code reservations.
-A literal two-digit sum table for $10,\ldots,99$ already needs $8100\cdot16=129\,600$ payload bits with one stored result
-per ordered pair. Even sharing equal results, a direct index alone exceeds $L$ and needs tiling.
-A simultaneous carry instruction taking two attended digits per column needs $2m$ data registers at width $m$ before control.
-It fails for $m>8$. Packing two arbitrary digit strings needs $\lceil 2m\log_2 10\rceil$ bits. A handle buys only local access.
+Use 32-bit instructions. A probe fits five opcode/mode bits, eight descriptor address bits, three four-bit registers
+(first cue and two destinations) and seven bits for a register selector or literal second cue. Read before writing. Pad unary cues
+and single results with a fixed symbol. Miss fills both destinations. Tests allow ten-bit targets and literal symbols or null.
+A 32-bit descriptor gives two seven-bit alphabet origins, two four-bit extents minus one and a ten-bit row-major index base.
+Addresses count 32-bit slots. Only the interpreter indexes. Labels may be literals. Each 16-bit position holds miss or
+a payload offset in 16-bit words. A payload stores two symbols in 16 bits. With $C$ reserved code slots, $D$ descriptors,
+$K$ positions and $V$ payloads charge $32(C+D)+16(K+V)$ bits. Examples store one payload per hit.
+Even tiled, a direct sum index on $10,\ldots,99$ needs $90^2\cdot16=129\,600$ bits before descriptors or results.
 
-Each example is a separate image for a task template. One entry points to the displayed question with slots for its fields.
-Fix the image before seeing an instance. Using multiple routines together requires one charged image with its own dispatch.
-Words run most significant first by successor. Names use one displayed token. All layout choices must pass C1 §3 independently.
-Charge $B=5$ ticks for call, tag read, comparison, return and submission, reserving six instructions including failure.
-The tag encodes only printed kind and roles. Reserve two registers for root and return, reusing a work register for the tag.
-All guards below operate on the stated C1 slices. Malformed raw inputs still run without an admission signal.
-Below, counts are conservative upper bounds. A block charged by its straight-line expansion uses at most that many code slots,
-counting a loop body once for storage and every iteration for time. All loops include a final test. Helpers inline unless called.
+Each image starts at a question root with slots for printed fields. Words run most significant first by successor.
+Names use one symbol. Layouts require C1 §3 audit. Fix each image before the instance and charge joint dispatch separately.
+Pay $B=5$ ticks for call, read and compare printed template tag, return and submit (six slots including unresolved).
+Reserve root and return throughout. Extra registers include reusable tag space. Rely only on stated C1 slice invariants.
+Inline blocks and charge loops once in code and every iteration in time. Counts below are for the specified schedules.
 
 ### 4.1. Decimal columns
 
-Store forward $(a,b)\mapsto a+b$ and product $(a,b)\mapsto ab$ as separate $10\times10$ tables.
-Inverse $(a,v)\mapsto v-a$ uses $10\times19$, occupied exactly for $0\le v-a\le9$.
-Their respective incremental sizes are $3232,3232,4672$ bits. Recall of $7+8=15$ or $15-7=8$ from already loaded
-cues costs one probe each plus one miss test. For example $(7,16)$ hits while $(7,17)$ misses in the inverse direction.
+Each total $10\times10$ table costs $32+100\cdot32=3232$ bits. Define $S,M$ by returning units then tens of
+$a+b,ab$ respectively, and $D(a,b)=((a-b)\bmod10,[a<b])$ for the inverse direction. These specify stored entries.
+Digit cues guarantee hits. Recalling $S(7,8)=(5,1)$ takes one tick. For $K=S$ or $D$ run three probes
+$(x,h)\gets K(x,y)$, $(x,y)\gets K(x,c)$, $(c,h)\gets S(h,y)$. A first carry leaves at most 8 and a first borrow at least 1.
+The flags cannot both be set. Thus $x=a,y=b$ and incoming $c$ give $s,c'$ with $a+b+c=s+10c'$ or $a-b-c=s-10c'$.
+Weighting cancels internal carries or borrows. Each low prefix restricts $\gamma$ modulo the next place value
+while retaining the true answer. For inverse use the displayed total first. The promise forces final borrow zero.
 
-- Reverse each operand into a paper stack. Follow its field and initialize the stack. Per digit test, read, push
-  (allocate, set successor, move head), follow and jump. Cost $3+7m$ and $m$ cells. Pop with zero extension costs
-  at most four (set zero, test, read and advance). Trim a result stack to canonical leading digit in at most six per cell
-  (read, test, follow, test tail, move and jump). To canonicalize `007`, copy in order (follow, then test, read, append, follow and jump per digit, exit test)
-  and trim to `7`. Zero coefficients contribute nothing. Handle the first digit separately by allocation and tail copy.
-  This takes at most $B+2+7\cdot3+6\cdot3=46$ ticks, three cells and $C=32$ ($1024$ bits).
-- Forward takes the recalled sum plus incoming $c$, sets $c'=0$, tests against ten and if necessary subtracts ten and sets $c'=1$.
-  Inverse with known addend $a$ and displayed digit $s$ sets $v=s+10-c$. If $v<a+10$ take $c'=1$,
-  otherwise subtract ten and take $c'=0$. Preset $c'=1$ before the test. Probe $(a,v)$. Both kernels cost at most nine ticks including the miss test.
-  Each enforces $a+b+c=s+10c'$. The inverse chooses the unique $v\in[a,a+9]$ congruent to $s-c$.
-  Weighting by powers of ten cancels internal carries. The inverse promise forces terminal carry zero.
-  After $j$ columns, $\gamma$ restricts answers modulo $10^j$ to the written low digits, retaining the true sum or difference.
-- Set output and carry to empty and zero. For $k$ columns until both stacks end pay
-  $S(k)=2+k(2+8+9+3+1)+2+3+6(k+1)$ for initialization, tests, pops, kernel, push, jump,
-  exit tests, leading carry push even for zero (forward only) and trim. Use two heads, output, two digits, carry and four temporaries.
-  Reserve $C=96$ (six wrapper, two reverse blocks of ten and at most $S(1)=42$ for the loop code).
+Reverse each field into a stack for $3+7m$ ticks (field follow, copy null, then test, read, push, follow, jump and final test).
+Push costs three (allocate, link, move head). Initialize output and carry in two ticks. If first head present enter the body,
+otherwise test second for exit. Each pop sets zero and tests, then reads and advances if present. Run the three probes,
+push and jump. After both exit tests push even a zero forward carry or test inverse borrow. Trim by reading and testing
+the leading digit, then following and testing the tail on zero, moving and jumping only if a tail exists.
+For lengths $m,n$, $k=\max(m,n)$, trim cost $J$ is six per skipped zero plus two on nonzero or four on a lone zero.
+Core cost is $4+12k+\max(0,n-m)+2(m+n)+f+J$ with $f=3$ forward or $1$ inverse.
+Use eight extra registers (two heads, output, $x,y,c,h$, blank null). Reuse $y$ for allocation.
+Reserve $C=64$ for wrapper, two nine-slot reversals and a 28-slot forward or 26-slot inverse core.
+Through width three, exhaustive maxima are 116 ticks and ten cells forward, 122 ticks and nine cells inverse.
 
-| Instance | Low to high $(\text{digit},c')$ | Answer | Cells at most | Ticks at most | Image bits |
+| Prompt | Low to high $(s,c')$ | Answer | Cells | Ticks | Bits |
 | --- | --- | --- | --- | --- | --- |
-| $47+58$ | $(5,1),(0,1)$ | $105$ | $4+3$ | $B+34+S(2)=110$ | $6304$ |
-| $47+?=105$ | $(8,1),(5,1),(0,0)$ | $58$ | $5+3$ | $B+41+S(3)=146$ | $7744$ |
-| $42-18$ | $(4,1),(2,0)$ solving $18+x=42$ | $24$ | $4+2$ | $B+34+S(2)=110$ | $7744$ |
+| $47+58$ | $(5,1),(0,1)$ | 105 | 7 | $B+34+41=80$ | 5280 |
+| $47+?=105$ | $(8,1),(5,1),(0,0)$ | 58 | 8 | $B+41+59=105$ | 8512 |
+| $42-18$ | $(4,1),(2,0)$ | 24 | 6 | $B+34+39=78$ | 8512 |
+| $999+999$ | $(8,1),(9,1),(9,1)$ | 1998 | 10 | $B+48+57=110$ | 5280 |
 
-For two-by-two multiplication reverse both words. Check length two on each stack by two follows and two null tests.
-Pop each multiplier digit, copy the multiplicand head and initialize row and carry. Start the second row with a shift zero.
-Per digit pop, probe and check, add carry, clear quotient, then repeat test, subtract ten, increment quotient and jump.
-Append the remainder **units first** and retain quotient. Append costs at most three including tail maintenance.
-Since $81+8=89$, eight iterations suffice. Unroll both rows and both digits, appending final carry only if positive.
-One row costs at most $R=4+3+3+2(4+2+2+4\cdot8+1+3)+4=102$ ticks.
-For $12\times13$, rows $36,120$ feed $[6,3],[0,2,1]$ to the adder. Inputs, rows and $0156$ before trim use $4+5+4=13$ cells.
-Time is at most $B+34+8+2R+S(3)=351$. Keep the original heads, first row and current tail in four extra registers during row work.
-Reserve $C=288$ since $6+20+8+2R+S(1)\le288$. With both forward and product tables this costs $15\,680$ bits.
-Distributivity justifies the shifts. Any two-by-two input uses at most $4+7+5=16$ cells and $351-S(3)+S(4)=380$ ticks.
+For `007` copy in order (field follow, read, allocate, copy tail, follow, then test, read, append, follow and jump
+per remaining digit, final test). Append allocates, links and moves tail. Trim to `7` for $B+5+14+1+14=39$ ticks,
+three cells and $C=32$ ($1024$ bits). Five extra registers hold cursor, digit, head, tail and new cell.
+
+**Two-by-two product.** Reverse both words and check each nonempty stack by two follows and two null tests.
+Unroll two rows. Read and advance multiplier, copy multiplicand head and clear carry. Start row two with a shift zero.
+Per digit read and advance, probe $M(a,b)=(v,h)$, $S(v,c)=(s,g)$ and $S(h,g)=(c,0)$, then append $s$.
+Since $81+8=89$, carry stays at most eight. Append final carry unconditionally. First allocation and tail copy cost two.
+Rows cost $4+7+8+3=22$ and $4+2+16+3=25$. Distributivity gives their shifted sum.
+For $12\times13$ feed $[6,3,0],[0,2,1,0]$ directly to the core, trimming $00156$ to $156$.
+Pay $B+34+8+47+84=178$ ticks and $4+7+5=16$ cells. Reserve $C=128$ covering $6+18+8+47+28=107$
+slots, hence $10\,560$ bits with $M,S$. Twelve extra registers cover original and row heads, tail, cursor,
+two digits, carry, two temporaries and blank. Reuse a temporary for allocation.
 
 ### 4.2. Through 100
 
-Read a numeral into $n$ by a field follow, zero initialization and per digit test, read, five additions
-($2n,4n,8n,10n,10n+d$), follow and jump, costing $N(m)=3+9m$. Build lists by allocating an opening bracket,
-copying its tail and finally appending a closing bracket. Append costs three (allocate, link, advance), so framing costs five.
-Call Emit on a copied number $1\ldots100$. Compare head to tail to decide comma. Handle 100 by three literal appends.
-Otherwise count tens by repeated subtraction, skip a zero tens digit and append units. Including copy, call and return pay
-$E=3+4+1+1+4\cdot9+1+1+6=53$ per number. Reserve 32 instructions for both paths including the call site.
-Keep list head, tail, number, quotient, new cell and return in six registers.
+Frame each list in five ticks (allocate opening bracket, copy tail, append closing bracket).
 
-**Batch sieve of Eratosthenes.** Store $(p,p^2)=(2,4),(3,9),(5,25),(7,49)$ as code literals in four unrolled passes.
-After reading 100, make a one-row grid with labels $2,\ldots,100$. First cell, head copy and counter cost three,
-then 98 iterations of test, append, increment and jump plus exit test cost $6\cdot98+1$.
-Each pass sets cursor, position and next strike. For each position test end and target, follow successor, increment and jump.
-On equality write zero even on repeats and add $p$ to target. Strike counts are $49+31+16+8=104$.
-Read every cell, emitting nonzero labels. The least prime factor of any composite through 100 is in the four and strikes
-from its square. Hence 74 distinct composites vanish from consideration and all 25 survivors are prime.
-Paper is $99+46$ digits/labels plus 26 punctuation cells, totaling 171. Time is bounded by
-$B+N(3)+4+6\cdot98+4(4+5\cdot99)+2\cdot104+5+2+5\cdot99+25E=4658$.
-Readout uses cursor setup, test, read, zero test, follow and jump. Reserve $C=160$ ($5120$ bits),
-covering wrapper 6, reader 12, grid 10, passes $4\cdot11$, framing 5, scan 7 and Emit 32.
-Use four scan registers beyond Emit. The stored bases work because 11 squared exceeds the bound.
+**Sieve of Eratosthenes.** Check printed 100 by field follow, three reads, comparisons and follows, then null test (11).
+A $10\times1$ successor table returns $(d+1)\bmod10$ and $[d=9]$ ($352$ bits). Copy tens zero and units two,
+allocate a shared tens header and units head, link header and copy tail. Probe units and test wrap. On wrap probe tens
+and test overflow, allocating a new header unless overflowing. Append units, link header and jump. On overflow append
+a terminal label for 100. Grid construction costs $6+98\cdot2+10\cdot2+9+97\cdot5+3=719$ ticks.
+Unroll four passes. Copy head, follow $p^2-2$ links, mark by self-link even on repeats, then unroll $p$ next-link
+follows each with a null exit test and jump back to mark after a full stride. For $p=2,3,5,7$ and respectively
+$m=49,31,16,8$ strikes pay $1+(p^2-2)+m+2(101-p^2)+(m-1)$ each, totaling $294+253+207+167=921$.
+Every composite has a least prime factor among these and lies at or beyond its square. Exactly 74 cells including 100
+are marked. Copy cursor and scan (test, follow mark, test, follow next, jump). For each survivor read units, follow
+and read tens, test head against tail and tens against zero, appending comma, tens when needed and units.
+Including framing and exit test pay $5+2+99\cdot5+25\cdot5+3(24+21+25)=837$ ticks.
+Total $B+11+719+921+837=2493$ ticks, $99+10+72=181$ cells. Seven extra registers hold head, tail, two digits,
+header, flag and fresh cell. Reserve $C=192$ for $6+11+19+\sum_p(p+1)^2+25=186$ slots ($6496$ bits with successor).
 
-**Single decision.** Divide by setting $(r,q)=(n,0)$ and while $r\ge d$ subtract $d$, increment $q$ and jump.
-Cost $D(n,d)=3+4\lfloor n/d\rfloor$. Reject $n<2$, skip bases $\ge n$, reject any exact division, otherwise accept.
-At 97 the four literal bases yield quotients $48,32,19,13$ and remainders $1,1,2,6$.
-One Boolean cell suffices and $T_{\rm run}\le B+N(2)+1+\sum_{d\in\{2,3,5,7\}}(2+D(97,d))+2=497$.
-Reserve $C=80$ ($2560$ bits) for wrapper, reader, four blocks of nine and both answer exits. Three arithmetic registers suffice.
+**Decimal trial division.** Start $d=(t,u)$ at $02$ for Prime or $01$ for Div (two copies). At each trial reread $n$
+into three digits $R$ (clear three, follow field, then test, shift by two copies, read, follow, jump and final test).
+Cost $5+6m$ at width $m$. Since $1\le d\le10$, its square has hundreds $t$ and lower digits from $M(u,u)$.
+Subtract the square from $R$ into scratch by §4.1, low first. Product probe, clear borrow, nine probes and borrow
+test cost 12. On borrow end the search. Otherwise clear three quotient digits $Q$ and subtract $(0,t,u)$ repeatedly
+in place (11 ticks including initialization of borrow and its test). After each success increment $Q$ by three ripple
+$S$ probes starting with literal one and jump. After underflow add back $d$ modulo 1000 (clear carry and nine probes).
+Thus $n=dQ+R$, $0\le R<d$ at cost $24+15Q$ after the square check. Test remainder digits from units until nonzero.
 
-**Divisors.** Set $d=s=1$, loop while $s\le n$, divide, and on zero remainder emit $d$ and also $q$ if unequal.
-Advance $s$ by $d$, increment $d$, add new $d$ to $s$ and jump, maintaining $s=d^2$.
-Every pair has exactly one smaller-or-equal representative. At 84 nine divisions give
-$(1,84),(2,42),(3,28),(4,21),(6,14),(7,12)$ as hits. Use $18+13=31$ cells and at most
-$B+N(2)+5+3+\sum_{d=1}^9(7+D(84,d))+12E=1704$ ticks for both tests, optional equality test and advance.
-Reserve $C=96$ ($3072$ bits) for wrapper, reader, framing, loop ($3+7+7$), Emit and second call site.
-Five registers hold $n,d,s,r,q$ across Emit. The reader needs cursor, digit, $n$ and doubling temporary.
-Through 100 both scans fit even allowing ten divisions of 403 ticks each, 20 emits and 81 output cells.
+- **Prime.** Exact division gives no. On a nonzero remainder advance by $(u,t)\gets S(u,1)$ and jump.
+  On square failure reject only 0 and 1 (test hundreds and tens for nonzero, then units for 0 and 1). Allocate one Boolean.
+  Any composite has a factor in the tested interval and 100 exits at two. At 97 the trials $2,\ldots,9$ give
+  quotients $48,32,24,19,16,13,12,10$ and remainders $1,1,1,2,1,6,1,7$. Ten fails the square test.
+  Pay $B+2+9\cdot29+8(24+1+2)+15\cdot174+2+1=3097$ ticks and one cell for yes.
+- **Div.** On exact division emit $d$ (test for comma and nonzero tens), then compare $Q$ to padded $d$ from hundreds.
+  On first mismatch append comma and canonical $Q$ (test hundreds, if present append and jump to tens emission,
+  otherwise test tens, always emit units). Before advancing as above exit if $t=1$. Every divisor pair occurs once
+  by its smaller member, with squares emitted once. At 84 the nine divisions give $(1,84),(2,42),(3,28),(4,21),(6,14),(7,12)$.
+  Quotients sum to 236. Remainder tests, first emissions, comparisons and second emissions cost $21,45,12,66$.
+  Pay $B+2+5+10\cdot29+9(24+3)+15\cdot236+21+45+12+66=4229$ ticks and $18+13=31$ cells.
+
+Both reserve $C=128$ and $S,D,M$ ($13\,792$ bits). Common code uses $6+2+10+12+3+11+4+10+3=61$ slots,
+plus nine for Prime or $5+11+3+15+3=37$ for Div. Allow 14 extra registers for $R,Q,t,u$, list head and tail,
+and four temporaries $v,h,g,c$. Route the three probe outputs to $(v,h),(R_i,g),(c,v)$, using $v$ in place of $R_i$
+when testing the square in $Q$. Reuse scratch for cursor and append. Exhaustive maxima through 100 are 3097 ticks
+and one cell for Prime, 5112 and 31 for Div. Arithmetic reuse in these traces leaves necessity open for C5.
 
 ### 4.3. Euclidean witnesses
 
-Use C1's symbolic templates. Follow and read each needed name for two ticks. The guard checks the template tag,
-with the displayed givens guaranteed on its C1 slice. No coordinates, intersection test or theorem oracle is available.
+Check the template tag and rely on C1's givens. Follow and read each needed name in two ticks.
 
 **I.1.** Allocate four name leaves, two circles and the positive intersection, linking six child slots for
 $I_+(c(A,B),c(B,A))$. Thus $P_{\rm run}=7$, $T_{\rm run}=B+4+7+6=22$, $C=32$ ($1024$ bits).
@@ -230,8 +233,8 @@ follow to the parent and check identity, then construct a pair $(H_\pm,J(X-A))$ 
 region and pair (six cells, five links). Mark the child closed and restore the active parent by following its link.
 Check both closed marks before discharging meet. Link the two pairs by successor to form the list.
 Use three frame handles, one cursor, two names, six construction handles and one retained pair beyond wrapper state.
-With explicit cursor selection per child and parent relabel at discharge, $P_{\rm run}=3+12=15$,
-$T_{\rm run}\le B+4+5+2(1+4+11+2)+4+1+1=56$, $C=64$ ($2048$ bits).
+Unroll both children and retain the first pair in place. With cursor selection and parent relabelling, $P_{\rm run}=3+12=15$,
+$T_{\rm run}=B+4+5+2(1+4+11+2)+4+1+1=56$, $C=64$ ($2048$ bits).
 
 The closing rule is justified offline. In C1's basis $e,Je$ the unit directions $u,v$ have opposite first components,
 hence second components of equal magnitude and, by opposite sides, opposite signs. Thus $v=-u$ and every tested
@@ -246,26 +249,28 @@ output port lists. Each internal port links to owner, successor if any and recip
 For the two chain traces follow root links and vertex successor, read both labels, follow four port heads,
 test all four port successors empty and check the three forward mate links by identity.
 Including six presence tests for vertices and ports, list-end check and label comparisons pay $6+4+2+4+8+6+2+2=34$ ticks.
-Require listed order along the wire for this guard. C1 well-formedness gives reciprocal links.
+Match listed wire order and exact labels $(G_1,G_3)$ or $(H,H)$ in separate images. C1 well-formedness gives reciprocal links.
 Build the matched chain on paper for nine allocations and 18 links (three root, one list, four heads, four owners, six mates).
 Reuse registers after inspection. Root, two boundaries, two vertices, four ports and three temporaries suffice.
 
 On the copy, fuse the first two listed green spiders when the first's sole output feeds the second's sole input.
 This excludes any alternate path between them, preserving acyclicity and both external arity bounds.
-Given both vertices and inner heads present, follow first and next, read and check both green labels, follow inner heads, check both singleton tails,
-check mate identity and follow both exterior heads ($2+4+2+4+2+2=16$).
-Phase labels $0,\ldots,3$ add modulo four in at most three ticks. Allocate a fresh spider, set both heads,
-copy the second successor by follow and link, and install at root (six ticks).
+Given both vertices and inner heads present, follow first and next, read both labels, follow inner heads, check both singleton tails,
+check mate identity and follow both exterior heads ($2+2+2+4+2+2=14$).
+Probe a $4\times4$ phase table on green labels $G_i,G_j$ with 16 entries $G_{(i+j)\bmod 4}$ (units of $\pi/2$).
+Probe and miss test cost two ticks and check both colours. The table costs $32+16\cdot32=544$ bits.
+Allocate the resulting spider, set both heads, copy the second successor by follow and link, and install at root (six ticks).
 For each exterior list, test, inspect mate and reciprocal by two follows and a comparison, relink owner,
 follow successor and jump. With $d$ exterior ports pay $7d+2$ ticks, including $d$ wire endpoint reattachments via owner slots.
 Reserve the same twelve working registers, reusing inner handles for the fresh vertex and cursor.
 Contraction identifies the two basis indices, multiplying their phase factors. Thus the new spider has exactly the same tensor,
 including scalar factors. In the trace $\pi/2+3\pi/2$ gives phase zero with $d=2$.
-The unary zero spider is identity. For the other chain $H^2=\tfrac12\left(\begin{smallmatrix}2&0\\0&2\end{smallmatrix}\right)=I$ by exact cancellation.
+Test against $G_0$ in one tick. The unary zero spider is identity.
+For the other chain $H^2=\tfrac12\left(\begin{smallmatrix}2&0\\0&2\end{smallmatrix}\right)=I$ by exact cancellation.
 In each matched chain set the boundary mates to each other and clear the root list (three ticks).
 The bare wire preserves the whole map and strictly reduces vertex count. No other components are permitted by this chain guard.
-Green uses ten cells and at most $B+34+27+16+3+6+16+3=110$ ticks. Hadamards use nine cells and $B+34+27+3=69$ ticks.
-Reserve $C=128$ per image ($4096$ bits). The port loop exhibits linear work in degree even though C1 caps arities.
+Green uses ten cells and $B+34+27+14+2+6+16+1+3=108$ ticks. Hadamards use nine cells and $B+34+27+3=69$ ticks.
+Reserve $C=128$ per image ($4640$ bits green, $4096$ Hadamard). Port work is linear in degree even with C1's arity cap.
 These local successes establish neither full simplifier coverage nor a decision procedure.
 
 ## 5. Charged replay interface

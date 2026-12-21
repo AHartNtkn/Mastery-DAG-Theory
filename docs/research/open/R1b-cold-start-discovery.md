@@ -1,6 +1,6 @@
 # R1b. Cold-start derivation discovery and wake–sleep bootstrapping
 
-**Active gate · Layer 0, Step 2b**
+**Tentative baseline · Layer 0, Step 2b.** Working [tentative R1b solution](../responses/R1b-cold-start-discovery.md), [production prototype](../../../src/mastery_dag/r01/), and [empirical report](../responses/R1b-empirical-report.md) are in place (unapproved; subject to revision if downstream gates expose defects).
 
 ## Inputs
 

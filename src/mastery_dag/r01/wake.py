@@ -72,6 +72,7 @@ class Wake:
         self.formations = {}
         self.formed_trees = {}
         self.obtained = {h.id: h for h in self.kernel.roots}
+        self.prompt_parents = dict.fromkeys(self.kernel.roots)
         self.names = list(self.kernel.names)
         self.inputs = {v.symbol: n for v, n in zip(request.names, self.names)}
         self.inputs.update((symbol, self.kernel.ptr(h))
@@ -158,6 +159,16 @@ class Wake:
         if empty and self.inputs_complete:
             agenda.enqueue((), source)
 
+    def chain_focus(self, handle, source):
+        chain = [handle]
+        for arity in self.dispatch.handle_arities:
+            while len(chain) < arity:
+                parent = self.prompt_parents.get(chain[-1])
+                if parent is None:
+                    return
+                chain.append(parent)
+            self.dispatch.enqueue(tuple(sorted(chain, key=object_key)), ("chain", source, handle))
+
     def index_vertex(self, index, vertex):
         g = self.graph
         action = vertex.action
@@ -181,26 +192,38 @@ class Wake:
                     support = resources(self.kernel.ptr(obj.handle))
                     if obj.kind == "name":
                         support |= resources(Term("name", obj.label, obj.handle.type))
-                    self.focus_event(("read", wire), support)
+                    source = "read", wire
+                    self.focus_event(source, support)
+                    self.chain_focus(obj.handle, source)
                 self.reads.setdefault(obj.handle, wire)
             elif isinstance(obj, Edge):
                 key = obj.parent, obj.index
                 if key not in self.edges:
-                    self.focus_event(("follow", wire), resources(self.kernel.ptr(obj.parent))
+                    if obj.parent in self.prompt_parents:
+                        self.prompt_parents[obj.child] = obj.parent
+                    source = "follow", wire
+                    self.focus_event(source, resources(self.kernel.ptr(obj.parent))
                                      | resources(self.kernel.ptr(obj.child)))
+                    self.chain_focus(obj.parent, source)
                 self.edges.setdefault(key, wire)
             elif isinstance(obj, Handle):
                 if obj.id not in self.obtained:
-                    self.focus_event(("resource", obj), resources(self.kernel.ptr(obj)))
+                    source = "resource", obj
+                    self.focus_event(source, resources(self.kernel.ptr(obj)))
+                    self.chain_focus(obj, source)
                 self.obtained[obj.id] = obj
             elif isinstance(obj, Term):
                 self.focus_event(("resource", obj), resources(obj))
                 self.names.append(obj)
                 g.intern(obj)
             else:
+                new_definition = action.op == "define" and obj not in g.atoms
                 g.insert(obj, wire)
                 if action.op == "define":
-                    self.definitions.setdefault(obj.args[0], wire)
+                    literal = obj.args[0]
+                    self.definitions.setdefault(literal, wire)
+                    if new_definition:
+                        self.chain_focus(self.obtained[literal.symbol], ("define", wire))
 
     def act(self, action):
         self.checkpoint()

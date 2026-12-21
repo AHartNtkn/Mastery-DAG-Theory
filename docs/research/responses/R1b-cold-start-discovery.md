@@ -1,4 +1,4 @@
-**Draft Revision 7 — orchestrator-audited; pending Sol production update · Baseline c9993d7**
+**Tentative solution (unapproved working baseline; Revision 7 audited by orchestrator and verified in production by Sol) · Baseline c9993d7**
 
 # R1b. Cold-start discovery with one proof-producing chase
 

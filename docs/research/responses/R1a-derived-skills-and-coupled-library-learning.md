@@ -1,4 +1,4 @@
-**Draft Revision 5 — orchestrator-audited; pending Sol production update · Baseline 3a772a3**
+**Tentative solution (unapproved working baseline; Revision 5 audited by orchestrator and verified in production by Sol) · Baseline 3a772a3**
 
 # R1a. Learning a library by factoring checked derivations
 

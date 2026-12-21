@@ -1,4 +1,4 @@
-"""R1a Revision 4. Align, mine, lift and reprice checked R0 derivations."""
+"""R1a Revision 5. Align, mine, lift and reprice checked R0 derivations."""
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass, fields, is_dataclass, replace
@@ -495,6 +495,7 @@ class Graph:
     instructions: tuple[Instruction, ...]
     inputs: tuple
     colors: tuple
+    local_handle_sources: tuple[frozenset[int], ...]
 
     def acyclic_pack(self, sites):
         if len(sites) == 1:
@@ -542,20 +543,59 @@ class Graph:
             yield from propose(tuple(range(v + 1)))
 
 
-def graph_for(sample, instructions, deps):
+def local_handle_sources(kernel):
+    """Find producers of nonprompt handles mentioned by each primitive step."""
+    prompt = set(kernel.roots)
+    for vertex in kernel.vertices:
+        if vertex.action.op == "follow":
+            edge = vertex.outputs[0]
+            if edge.parent in prompt:
+                prompt.add(edge.child)
+    local = {h: wire.event for h, wire in kernel.producer.items()
+             if isinstance(h, Handle) and h not in prompt}
+
+    def handles(value):
+        if isinstance(value, Handle):
+            yield value
+        elif isinstance(value, Term):
+            yield from (kernel.handles[i] for kind, i, _ in resources(value) if kind == "ptr")
+        elif isinstance(value, Atom):
+            yield from handles(value.args)
+        elif isinstance(value, Read):
+            yield value.handle
+        elif isinstance(value, Edge):
+            yield value.parent
+            yield value.child
+        elif isinstance(value, Wire):
+            yield from handles(kernel.literal(value))
+        elif isinstance(value, tuple):
+            for item in value:
+                yield from handles(item)
+
+    return tuple(frozenset(local[h] for h in handles((v.action.args, v.outputs)) if h in local)
+                 for v in kernel.vertices)
+
+
+def graph_for(sample, instructions, deps, local_sources):
     owner = {v: i for i, instruction in enumerate(instructions) for v in instruction.vertices}
     inputs = tuple(tuple(dict.fromkeys(owner[w.event] for w in crossing(deps, node.vertices)
                                       if w.event >= 0)) for node in instructions)
     colors = tuple(("call", node.callee) if node.callee is not None
                    else color(sample.kernel, sample.kernel.vertices[node.vertices[0]])
                    for node in instructions)
-    return Graph(instructions, inputs, colors)
+    # Each current instruction owns its entire primitive expansion, including calls.
+    local_owners = tuple(frozenset(owner[w] for v in node.vertices for w in local_sources[v])
+                         for node in instructions)
+    return Graph(instructions, inputs, colors, local_owners)
 
 
 def mine(graphs, checkpoint, counts):
     buckets = defaultdict(list)
     for run, graph in enumerate(graphs):
         for site in graph.sites(run):
+            selected = set(site.indices)
+            if any(not graph.local_handle_sources[i] <= selected for i in site.indices):
+                continue
             buckets[tuple(graph.colors[i] for i in site.indices)].append(site)
             counts["sites"] += 1
 
@@ -1232,13 +1272,15 @@ def sleep(corpus, seconds=120, memory=False, *, prices=Prices(), weights=None):
                 or prices.preparation < prices.execution):
             raise ValueError("R1a requires positive prices/weights and preparation >= execution")
         deps = tuple(dependencies(s.kernel, s.kernel.vertices) for s in samples)
+        local_sources = tuple(local_handle_sources(s.kernel) for s in samples)
         plan = Plan((), tuple(tuple(Instruction((i,)) for i in range(len(s.kernel.vertices)))
                               for s in samples))
         score = reprice(samples, plan, prices, weights)
         raw = score.key[0]
         try:
             while True:
-                graphs = tuple(graph_for(s, r, d) for s, r, d in zip(samples, plan.runs, deps))
+                graphs = tuple(graph_for(s, r, d, local)
+                               for s, r, d, local in zip(samples, plan.runs, deps, local_sources))
                 known = {definition_invariants(s) for s in plan.library}
                 cache = {}
                 for pack in mine(graphs, checkpoint, counts):

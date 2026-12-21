@@ -424,6 +424,10 @@ class Dispatch:
             self.buckets[skill.bucket].append((i, skill, tier))
             self.tiers.setdefault(skill.bucket, set()).add(tier)
         self.max_arity = max(map(len, self.buckets), default=0)
+        self.handle_arities = tuple(sorted({
+            len(bucket) for bucket in self.buckets
+            if len(bucket) > 1 and all(kind_ == "ptr" for kind_, _ in bucket)
+        }))
         self.pending = ({}, {})
         self.prefix = None
         self.prefix_size = -1

@@ -1,6 +1,6 @@
 # R1c. Identifiable complete subdomains and sampling-free synthesis
 
-*Gated on R1a; exploratory characterization · Layer 0, Step 2c*
+**Tentative characterization · Layer 0, Step 2c.** Working [R1c characterization](../responses/R1c-identifiable-complete-subdomains.md) and [reconnaissance brief](../responses/R1c-recon.md) are in place (unapproved; exploratory boundary for R3).
 
 ## Inputs
 

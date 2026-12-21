@@ -1,4 +1,4 @@
-**Draft Revision 1 — pending orchestrator adversarial audit · Baseline a326694**
+**Tentative exploratory characterization (unapproved; Revision 2 audited by orchestrator) · Baseline a13e1d0**
 
 # R1c. Identifiable complete subdomains and sampling-free synthesis
 
@@ -88,12 +88,30 @@ Even orienting $xy=yx$ unconditionally on binary trees cycles by swapping the su
 
 ## 2. Place value and the direction of carry
 
-**Radix theorem.** Both orientations admit finite sampling-free addition libraries. They differ in the locality of the proof and the direction in which irrevocable output can be decided.
-Match the R0 commutative semiring laws and the request for a canonical sum of two arbitrary nonempty words, up to sorted renaming and equation reversal.
-Read the radix $b\ge2$ from the multiplier numeral and check the full digit range $0,\ldots,b-1$, the constructor equations below and the structural ban on leading zeros except singleton zero.
-For MSD first check $[\mathrm{first}_j(t)]=[t](j)$, $[\mathrm{digit}_j(t)](x)=[t](bx+j)$ and $[\epsilon](x)=x$. For LSD first use constants $j$ and $D_j(t)$ meaning $b[t]+j$, forbidding a zero constant immediately under any $D_j$ on output.
-These are separate declarations. [Bergstra and Ponse, Table 11 and Theorem 4.4](https://lmcs.episciences.org/7192/pdf#page=14) prove ground completeness with decimal append, which exposes the LSD at the root.
+Consider the canonical sum of two arbitrary nonempty base-$b$ words ($b\ge2$) over the R0 commutative semiring. The two orientations use separate declarations.
+MSD first puts the most significant digit at the root, with $[\mathrm{first}_j(t)]=[t](j)$, $[\mathrm{digit}_j(t)](x)=[t](bx+j)$ and $[\epsilon](x)=x$.
+LSD first exposes the least significant digit there, with constants $j$ and $[D_j(t)]=b[t]+j$. [Bergstra and Ponse, Table 11 and Theorem 4.4](https://lmcs.episciences.org/7192/pdf#page=14) prove ground completeness with decimal append in this orientation.
 
+### (a) Two MSD-first obstructions
+
+**Streaming.** No fixed lookahead suffices for irrevocable MSD output, even on equal-width columns.
+In decimal pair $19^k8$ (a $1$, then $k$ nines, then $8$) with padded $0$ or $2$. The inputs agree up to the last column but the sums begin with $1$ and $2$ respectively.
+Taking $k$ arbitrarily large proves the bound impossible. Even a deterministic one-way subsequential transducer must delay all output to that last transition and its final emission, whose combined length is bounded.
+The same argument uses the digits $1,(b-1)^k,b-2$ and addends $0,2$ in radix $b>2$. In binary compare a string of ones plus $0$ or $1$. Their common output prefix has length only one.
+
+**Opaque suffixes.** A bounded pair replacement retaining independently opaque suffixes $u,v$ cannot redistribute prefix values $P,Q$ to $P',Q'$ by a uniform equality alone.
+Indeed soundness in $\mathbb N$ for all substitutions forces
+
+$$
+b^{|u|}(P-P')+b^{|v|}(Q-Q')=0.
+$$
+
+Varying one length by one forces both differences zero. Any bounded further reads can be included in the prefixes.
+This excludes such a rigid move without imports relating the suffixes. Aligned lengths matter even when every changed digit is visible.
+
+### (b) Constructive existence of finite addition libraries
+
+**Radix theorem.** For each radix, finite R1a skills with R0 §2 replay suffice for one pass of LSD-first carry decisions or repeated local sweeps over two aligned MSD-first rows.
 Generate finite tables by expanding each one- or two-column block by its meanings and grouping digit sums by quotient and remainder modulo $b$.
 For every claimed polynomial identity distribute to sums of products, sort factors and summands by adjacent swaps with rebracketing, simplify units and zeros, and join identical lists.
 Expansion recurses on finite terms, with finite Cartesian products at multiplication. Log every swap, distribution and simplification by the indicated semiring law and edge congruences.
@@ -110,21 +128,6 @@ Recurse on the higher parts $X,Y$ with carry $q$.
 Wrap the recursive result $t$ by $D_r$, except that a read identifying singleton zero gives constant $r$ by $b\cdot0+r=r$.
 The sum of remaining lengths decreases. Induction using the table, the recursive equality and the read constructor definitions proves value and canonical spelling.
 Thus digit decisions before high-zero trimming need one carry bit. Public formation still needs children first.
-
-**MSD first.** No fixed lookahead suffices for irrevocable MSD output, even on equal-width columns.
-In decimal pair $19^k8$ (a $1$, then $k$ nines, then $8$) with padded $0$ or $2$. The inputs agree up to the last column but the sums begin with $1$ and $2$ respectively.
-Taking $k$ arbitrarily large proves the bound impossible. Even a deterministic one-way subsequential transducer must delay all output to that last transition and its final emission, whose combined length is bounded.
-The same argument uses the digits $1,(b-1)^k,b-2$ and addends $0,2$ in radix $b>2$. In binary compare a string of ones plus $0$ or $1$. Their common output prefix has length only one.
-
-There is also a proof obstruction distinct from streaming. A bounded pair replacement retaining independently opaque suffixes $u,v$ cannot redistribute prefix values $P,Q$ to $P',Q'$ by a uniform equality alone.
-Indeed soundness in $\mathbb N$ for all substitutions forces
-
-$$
-b^{|u|}(P-P')+b^{|v|}(Q-Q')=0.
-$$
-
-Varying one length by one forces both differences zero. Any bounded further reads can be included in the prefixes.
-This excludes such a rigid move without imports relating the suffixes. Aligned lengths matter even when every changed digit is visible.
 
 **Two ordinary rows suffice.** Read both lengths by traversal. Pad on the left to width $n+1$ for $n$ the larger length, using the inverse leading-zero equality of §1.
 Keep exactly two raw words. Write $(a,d)$ for a column with upper digit $a$ and lower digit $d>0$, and put $s=a+d$. Generate the moves
@@ -155,6 +158,13 @@ All prefix terms are closed. Each polynomial table and transport skill has empty
 Chain the decoded equalities to the original handles. Finally read and prove the all-zero row zero column by column, use additive identity and strip leading zeros on the upper row.
 This proves synchronization by finite traversals per instance, with no length primitive or test of answerhood.
 
+### (c) Recognizer boundary
+
+This is a dedicated schema recognizer for base-$b$ positional semiring addition. Match the laws, constructor equations and sum request above up to sorted renaming and equation reversal.
+Read $b$ from the multiplier numeral. Check the full digit range $0,\ldots,b-1$, unrestricted nonempty inputs and canonical output excluding leading zeros except singleton zero (for LSD first, forbid a zero constant immediately under any $D_j$).
+The compiler hardcodes both carry policies and instantiates the matching one. The general searches in §§1 and 3 range over unary rewrites and finite-family proofs respectively. In particular, §1 cannot synthesize these binary carry systems from bare $(T,R,Q)$.
+Outside matched schemas, R1b searches for successful derivations within its scope. Even a matched policy leaves R1a to select reusable skills by factoring checked runs under $J$.
+
 ## 3. Finite chase and contextual answers
 
 **Finite prompts, potentially infinite closure.** Allow all R0 laws, no requirements, finite structural input languages over prompt names and unrestricted variable leaves as answers. Goals may be existential conjunctions.
@@ -163,24 +173,22 @@ Require a term of each sort writable from constants and prompt names, checked by
 
 ### A finite positive test and its exact limit
 
-Fix an integer $h\ge1$. Use it both for function depth (names and constants have depth zero) and for the number of rounds introducing witnesses.
-Before checking any goals, generate the following library from declarations.
-
-* For each input shape, probe every node and follow every edge, checking variable tokens. Expand by defining equations at the actual hole arguments and transport givens by substitution.
-* Generate one-step skills for law instances and equality rules. For output, emit a variable leaf, read it and cite its defining equation. Enumerate depth-bounded term shapes, indicated positions and all consistent partitions of external names and premise receipts.
-  This is finite even with arbitrarily many possible fresh tokens because each action has bounded arity and the depth bound limits its leaves. Keep the exact support of every slot.
-  Guards cite literal premises. Each law exports one fresh tuple and all its simultaneous facts. Each effect thus replays rigidly by construction.
-
-For each symbolic input require expanded givens to fit. Seed them and the prompt names. For $i=0,\ldots,h$ do the following.
+**Chase first.** Fix an integer $h\ge1$ bounding both function depth (names and constants have depth zero) and witness rounds.
+For each enumerated input, seed the prompt names and expanded givens, requiring the latter to fit. Log producers and operands of receipts and fresh names in fixed declaration and term orders. For $i=0,\ldots,h$ do the following.
 
 1. Form the pool of all sorted terms of depth at most $h$ on names now available. Saturate under equality and laws without witnesses, keeping one receipt per literal atom. Throughout, use only whole instances fitting the pool, counting fresh names as leaves.
 2. If $i<h$, fire every enabled existential law once per previously unused literal tuple of universal arguments in the pool.
    Make the resulting names and heads available in the next round.
 
 Accept if for **every** input, some tuple of available names and some pool terms for goal quantifiers yield literal receipts for all expanded goal atoms within the pool.
-Use fixed declaration and term orders throughout. The policy runs these same rounds on the observed spelling, emits the chosen names and transports receipts back to actual input and answer pointers.
-The last transports, like the initial expansions, have finitely many shapes from the finite fields, goals and depth bound. Compile them with the same explicit partitions.
-Only positive joins on logged facts are used. This is exhaustive symbolic coverage of the finite family, with no sampled solutions supplying the skills.
+Choose one such match per input in fixed order. Only after all succeed, compile as follows.
+
+**Compile the backward slices.** For each match, emit the selected names as variable leaves. Read them and cite their definitions where needed to transport the goal receipts back to actual answer pointers.
+For input transport use substitution and §1 decoding at actual hole arguments, citing $[p]=a$ on reading a variable token $a$.
+Trace back from answer roots, literal goal receipts and goal witness terms through every operand, including names inside terms, to prompt sources. Keep each used firing once with its full tuple and simultaneous head, even when only a name is needed.
+Dispatch by a finite tree of R0 reads and follows distinguishing the enumerated inputs, including variable tokens. Share these probes with the slices, passing their exact receipts and handles to the selected branch.
+Compile only the used probes and nonempty residual DAGs as R1a §1 skills. Check rigid replay with exact wire identities and literal imports. Freshen binders on each invocation. An empty branch needs no call.
+Each retained step still has all its sources, so topological replay gives the same answer and proofs up to fresh renaming. The policy covers the entire family without sampling or rerunning the chase.
 
 **Proof.** At each round there are finitely many names, hence finitely many terms, possible atoms and triggers. Saturation adds only new atoms. Induction gives termination.
 Every receipt has an R0 proof for all joint witness choices. Conversely any derivation on expanded terms within those depth and round bounds is reproduced up to mapping names.

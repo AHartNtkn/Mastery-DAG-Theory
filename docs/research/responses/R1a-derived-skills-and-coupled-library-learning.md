@@ -1,4 +1,4 @@
-**Draft Revision 4 — orchestrator-audited; pending Sol production implementation and verification · Baseline 43df45b**
+**Draft Revision 5 — orchestrator-audited; pending Sol production update · Baseline 3a772a3**
 
 # R1a. Learning a library by factoring checked derivations
 
@@ -16,7 +16,7 @@ An existential vertex binds its whole tuple once. Its head is a family of facts 
 
 A **skill** is a nonempty open piece of this graph, with typed parameters and the following interpretation $G(\vec u)\longrightarrow \nu\vec z.\,E(\vec u,\vec z)$.
 
-* Take one typed parameter per external handle or name class and one literal import per outside fact or observation receipt class, including all pattern dependencies. Within each kind, two wires must bind the same resource iff in the same class. Distinct name tokens may denote the same object.
+* Take one typed parameter per external handle or name class and one literal import per outside fact or observation receipt class, including all pattern dependencies. A handle is external exactly when its source lies outside the primitive expansion of the site. A `form` inside the site, including inside a child call, produces an internal handle. Within each kind, two wires must bind the same resource iff in the same class. Distinct name tokens may denote the same object.
 * An explicit sorted working-term parameter records its exact support, the possibly empty set of handle and name classes occurring in its argument. Include these classes even if used only inside terms. Repeated uses require literal agreement. Independent term slots may coincide, as in $X=u=9$ below.
 * The guard checks the inputs and cited imports and performs external reads and follows in dependency order against recorded outcomes. A follow binds a pointer, never its meaning. Check patterns and identities as soon as bound. No inference, new spelling or witness is needed to decide the guard.
 * The remaining vertices give the effect. Require a symbolic §2 replay with the parameters rigid. Each premise must match literally, each equality step must specify its position or operands, and every local name must be fresh at its binder. Reads on local constructions must follow from the known constructor skeleton. Require every other read to be an external probe. This conservative test can refuse pieces that inspect opaque copies inside new constructions.
@@ -54,6 +54,7 @@ For each vertex $v$ compute its inclusive ancestor bitset $C_v$ by topological u
 $C_v$, $C_v\setminus C_u$ for each strict ancestor $u$, and the cone walking back from $v$ through laws and equality rules only (stop before definitions of spellings, syntax actions and calls, including at the root).
 The difference opens an entire premise at once. The last walk isolates inference even with many spelling premises. Also propose each whole prefix for multiple exits such as a fact and emitted leaf.
 Serialize cones by depth-first postorder from $v$ following stored input order within the set, visiting once. Use current order for prefixes. Deduplicate identical ordered sites (run, tuple of indices). Require at least two current instructions. Check acyclicity on contraction, including for the inference walk which can cross a gap.
+Before bucketing, admit a site only if every external handle port (§1), including any used solely in a term or imported literal, traces back through zero or more `follow` steps to a prompt field root.
 
 Bucket by ordered colors (opcode, law or constructor ID, read kind and constructor for both reads and their defining equations, follow index, congruence indices or substitution path where applicable, callee ID for calls). Treat read names by type. The bucket is only a filter.
 Within each bucket scan ascending sites, keeping a site iff disjoint from those kept and the simultaneous quotient stays acyclic. Offer this pack and every individually feasible pair from the bucket, deduplicating and requiring $q\ge2$ sites.
@@ -243,37 +244,41 @@ No skill boundaries enter the search. The following $J$ comparisons charge only 
 
 | Trace | First pack $(q,m)$ | Next enclosing pack $(q,m)$ | Raw | After first | After enclosing |
 | --- | --- | --- | ---: | ---: | ---: |
-| Decimal | $(4,11)$ | $(2,24)$ | 70 | $91/2$ | $601/16$ |
+| Decimal | $(4,11)$ | $(2,24)$ | 70 | $91/2$ | $594/16$ |
 | Words | $(3,34)$ | — | 102 | $325/8$ | — |
 | Geometry | $(3,12)$ | $(2,23)$ | 58 | $161/4$ | 33 |
 
 * **Decimal.** At each last regrouping substitution, subtract the cone of the cited low sum. The four ordered remainders agree. Free vectors for $X,u,v,f$ are $(4+5,3+8,P,9),(7,6,9,9),(8,5,1,1),(5,1,0,0)$. Abstracting $X$ at its free root matters since even $9$ starts with $+$. Priority 30 beats the repeated law/symmetry pair at 29.
   After contraction, that pair at priority 25 cannot pay even at 26 uses. With $S$ in the empty-focus bucket and at least one varying operand, the price is at least $31/16$ per invocation, saving at most $26/16$ before setup of 3. Next the final join minus the low cone gives priority 23, ahead of numeral prefixes at most 21. It contains one call and thirteen raw instructions. Literal factorization forces $X=A+B$. Both concrete expansions and the rigid $S\to T$ substitution check.
-  $S$ alone has $(p,g)=(4,1)$ and costs $30/16$. Together with $T$ at $(5,1)$ both guards succeed on the low citation, charging $37/16$ each. Thus $12+14+5(37/16)=601/16$, including one reserve inside $T$. For comparison, flat $S,R$ cost $26+(3\cdot36+3\cdot37)/16=635/16$ since the imported $S$ conclusion matches at both $R$ entries and the second standalone carry.
-  Further numeral compression is possible. The two $S$ calls on $999$ share their low predecessor, so extensions through it overlap. Neither is consumed by $T$. The two $T$ calls have different low-proof branches and different input decodings. The next substitutions also differ in position. The edge survives further factoring and inlining.
+  $S$ alone has $(p,g)=(4,1)$ and costs $30/16$. The [descending-first lift](R1a-verification-audit.md) shares one slot for the left subterm vector $(2,1)$ in both $A$ and $u$. Appending two unit summands gives $A$ and five gives $u$, leaving four slots in $T$. Its guard fails at both standalone $S$ calls. They cost 35 ticks each. The two $T$ calls and the $S$ reserve inside $T$ cost 36 each, so §2.4 selects $26+(2\cdot35+3\cdot36)/16=594/16$.
+  With five slots for $T$ under outer-first lifting, both guards pass throughout, giving $26+5(37/16)=601/16$. Flat $S,R$ cost $26+(3\cdot36+3\cdot37)/16=635/16$ since the imported $S$ conclusion matches at both $R$ entries and the second standalone carry.
+  Further numeral compression is possible. The two $S$ calls on $999$ share their low predecessor, so extensions through it overlap. Neither is consumed by $T$. The two $T$ calls have different low-proof branches and different input decodings. The next substitutions also differ in position. The edge survives further factoring and inlining at full-corpus $J=3939/16$.
 * **Words.** The full cone at $[p]=[t]$ in the two direct runs recurs in `baA` after subtracting the cone producing $p$. The same four probes determine the two definitions and $y$ stays opaque. Priority 66 selects all three ahead of the next pack at 64. With $(p,g)=(1,4)$ the cost is $35+3(30/16)$. There is no repeated wrapper.
 * **Geometry.** The three length-12 prefixes and two whole transfers tie at priority 22. Three runs win. Contracting I.1 leaves two matching whole prefixes of twelve instructions including its call. Both skills have $(p,g)=(2,1)$. Each finds $D(A,B)$ by a bijection on the unordered pair. The first price is $28/16$, then $32/16$ for each, giving $13+12+4(32/16)=33$. The I.1 call passes the very same $C$ to the ray derivation.
 
-### Checked Wake 1 slices at `43df45b`
+### Checked Wake slices at `3a772a3`
 
-[Sol's report](R1b-empirical-report.md) counts 646,951,435 cuts per decimal slice and 12,499,711,928,800 per long word. The following in-memory checks regenerated the seven training slices. Counts use zero-based aligned indices, ordered acyclic sites of at least two instructions before recurrence filtering, and deduplicated packs in successive rounds. Costs are ticks ($16J$).
+We reran the [R1b Rev 6 experiment](R1b-empirical-report.md) with one in-memory change to production Sleep. We filtered sites by §2.2 provenance before bucketing. Wake and replay ran unchanged. Hash seeds 42 and 17 agreed on the plans and learned traces. Indices start at zero after alignment. Costs are ticks ($16J$).
 
 | Corpus | Slice sizes | Initial sites | Packs by round | Accepted $(q,m,p,g)$ | Cost trajectory |
 | --- | --- | ---: | --- | --- | --- |
-| Words | 21,75,75 | 1,811 | 483 → 87 → 47 | $(2,57,8,6),(4,3,1,2)$ | 2736 → 1918 → 1902 |
-| Decimal | 49,49 | 916 | 158 → 30 → 17 | $(2,29,4,7),(2,6,6,4)$ | 1568 → 1192 → 1182 |
-| Geometry | 22,22 | 402 | 311 → 0 | $(2,22,2,1)$ | 704 → 424 |
+| Words | 21,75,75 | 1,681 | 422 → 39 → 10 | $(2,51,6,4),(2,6,1,4)$ | 2736 → 2006 → 1986 |
+| Decimal | 49,49 | 716 | 105 → 1 | $(2,29,4,7)$ | 1568 → 1192 |
+| Geometry | 22,22 | 330 | 237 → 0 | $(2,22,2,1)$ | 704 → 424 |
 
-Alignment and fresh replay of all seven took 27–31 ms per batch. Separate Python checks of mining and the selected plans took about 0.36, 0.20 and 0.019 s respectively, excluding Wake and alignment. These are component measurements with adapted in-memory routines, structural lifts, separate term-vector checks and hand scoring of competing wrappers. They do not time a production implementation of every §2 trial.
 All selected expansions passed joint fresh-store replay and site checks. Selected buckets in each final library are distinct, hence each call costs $25+p+g$. These seven training slices yield no edges. The geometry training pair contains only I.1.
 
-* At word root 74 the ordinary inference cone takes 11–56 and 64–74, crossing the output work. It imports six equations on six handles with two term slots. The second pack shares a read, follow and definition at 0–2 in `aA` and `aAb`, and 6–8 and 59–61 in `bBa`. Priority 6 beats a six-action pair at 5, although that pair saves 20 ticks against 16. Taking the pair instead gives 1898, a concrete gap.
-* Both geometry prefixes include all 22 actions, including the joint binder and both incidence facts.
-* Decimal transitivity leaves with old IDs 17,19,21,25,36 group as $(17),(19),(21,25,36)$. The cone at aligned 36 takes 13,21–25,35,36. It proves
+* **Words.** The inference cone at 74 imports two handles rooted at the formed answer, so it fails §2.2. The cone at 71 takes 11–56 and 67–71 in `aAb` and `bBa`. It imports $[p]=x[q], [q]=x^{-1}[t], [t]=y[r], [r]=e$ on four input handles and proves $[p]=y[r]$. The second pack reads, follows and defines each letter of the `aA` prefix at 0–5 in `aA` and `aAb`.
+* **Geometry.** Both prefixes include all 22 actions, including the joint binder and both incidence facts.
+* **Decimal.** Transitivity leaves with old IDs 17,19,21,25,36 group as $(17),(19),(21,25,36)$. The cone at aligned 36 takes 13,21–25,35,36. It proves
   $(10X+9)+1=10X+10=10X+10\cdot1=10(X+1)$
-  by associativity, multiplicative identity reversed under congruence, distribution reversed and two joins. The vector $(2,3)$ abstracts to $X$, with $(p,g)=(1,0)$. Both instantiations replay. The zero enters later by congruence and reversed additive identity on the input sum. At 1508 ticks this pure plan loses to the 29-action pack on 3–25,35–38,41–42. The next pack takes 43–48. There the descending lift uses one slot and costs less than abstracting several whole terms.
+  by associativity, multiplicative identity reversed under congruence, distribution reversed and two joins. The vector $(2,3)$ abstracts to $X$, with $(p,g)=(1,0)$. Both instantiations replay. The zero enters later by congruence and reversed additive identity on the input sum. At 1508 ticks this pure plan loses to the 29-action pack on 3–25,35–38,41–42.
+  Forming empty and then digit zero at 26–27 gives a legal site with zero ports. The selected carry contains neither formation. The cut at 43–48 fails §2.2 because it imports the answer root formed at 28 and two descendants.
 
 **Co-occurrence in this cover.** The 29-action region contains the eight actions once. Factoring them only there gives two unfoldings but one written call. Inlining saves $16+26=42$ ticks. An inner carry outside this wrapper could supply a second written use. Cones exclude unrelated interleavings and exact imports exclude unused receipts, but probes feeding genuine premises remain causal. Banning mixed pieces would change the problem.
 
-**Held-out ablation.** The 49 failures on `199+1` do not establish a two-digit limit. The outer 9 fails the empty-child test. For the inner 9, transitivity at Wake vertex 60 composes $[p]=[q](1)$ and $[q](1)=[r](10\cdot1+9)$. A literal import $[p]=[r](X)$ accepts that receipt regardless of producer. Descending into the left sums $(2,3)$ instead fixes $X=Y+1$, which cannot match $10\cdot1+9$ syntactically.
-Both lifts cost the same in training. Vary only the carry slot, holding the six-action skill fixed where present. With unmodified Wake and fresh certificate checks, $Y+1$ gave 0/49 passes and 136,876 ticks for both Sol's 25-action interval alone and the 29+6 library. Abstracting $X$ gave respectively 2/43 and 2/41 passes, one dispatch each, 7,649 and 7,579 ticks. The latter proof retains 27 of 29 actions. Here lifting alone suffices for transfer. Neither corpus diversity nor this tie rule guarantees it in general.
+**Held-out checks.** At seed 42 each arm passed fresh replay at its stated cap and exhausted the budget one tick below.
+
+* **Words `aAaAb`.** After Wake vertex 16, receipts 8, 11, 14 and 16 satisfy the 51-action guard on the suffix with handles $(2,3,4,5)$ and $(x,y)=(a,b)$. Every focus proposed in this run has at most two handles. The sole goal input root adds nothing to a support already containing it. Only the six-action reader dispatches, twice, with all twelve actions retained. Retrieval costs $28\cdot29+10=822$ ticks against $12\cdot16=192$ saved, giving **8,432 learned versus 7,802 primitive**. Prompt provenance alone cannot ensure dispatch or a gain.
+* **Decimal `199+1`.** The outer 9 fails the empty-child test. At the inner 9, transitivity at Wake vertex 60 gives $[p]=[r](10\cdot1+9)$. The outer-first slot $X$ in $[p]=[r](X)$ matches this argument. One call contributes 27 of 29 actions at **6,353 versus 135,161**. Forcing the equally priced descending lift fixes $X=Y+1$, which cannot match that argument. All six retrievals then fail at a total run cost of 135,371 ticks.
+* **Geometry.** Dependent transfer retains all 22 I.1 actions at **3,037 versus 3,350**. With the separate §4 library, $T$ dispatches on $D(A,B)$ and retains all 23 actions including I.1 at **438**.

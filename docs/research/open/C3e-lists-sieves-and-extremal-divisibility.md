@@ -1,6 +1,6 @@
 # C3e. List-emitting iteration, paper elimination, and extremal divisibility
 
-**Open · Truth-vs-Cognition Track, Step 3e.** Addresses the final two gaps (#3 and #4) identified in the [S1 Grade 4 probe](../responses/S1-c123-grade4-probe.md), closing the remaining 5 of 31 Grade 4 benchmark families: `GCF`, `LCM`, `Fraction reduction`, exhaustive `Div(n ≤ 100)`, and batch `PrimeUpTo(100)`.
+**Tentative baseline · Truth-vs-Cognition Track, Step 3e.** Working [tentative C3e baseline](../responses/C3e-lists-sieves-and-extremal-divisibility.md) (Revision 1, audited by orchestrator) is in place. Addresses the final two gaps (#3 and #4) identified in the [S1 Grade 4 probe](../responses/S1-c123-grade4-probe.md), closing the remaining 5 of 31 Grade 4 benchmark families: `GCF`, `LCM`, `Fraction reduction`, exhaustive `Div(n ≤ 100)`, and batch `PrimeUpTo(100)`.
 
 ## Inputs
 

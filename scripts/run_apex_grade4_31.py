@@ -1,5 +1,6 @@
 """Validate the A1 Rev 2 constructor on the two Grade 4 benchmark horizons."""
 
+from argparse import ArgumentParser
 from collections import Counter, defaultdict
 from dataclasses import replace
 from fractions import Fraction
@@ -500,11 +501,11 @@ def graph_summary(design):
     return max(depth.values(), default=0), components
 
 
-def report(regime, faithful, catalogue, checks, replay_winner):
+def report(regime, faithful, catalogue, checks, replay_winner, *, workers):
     mode = "faithful" if faithful else "compulsory"
     progress(f"Solving {regime} {mode}")
     start = perf_counter()
-    result = solver.solve(catalogue, faithful=faithful)
+    result = solver.solve(catalogue, faithful=faithful, workers=workers)
     solve_wall = perf_counter() - start
     print(f"### {regime} · {mode}\n", flush=True)
     print(f"- CP-SAT status **{result.status}**. Constructor wall {solve_wall:.9f} s, "
@@ -570,6 +571,12 @@ def report(regime, faithful, catalogue, checks, replay_winner):
 def main():
     if sys.flags.optimize or not sys.dont_write_bytecode:
         raise SystemExit("Run with assertions and PYTHONDONTWRITEBYTECODE=1.")
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("--workers", type=int, default=1, help="CP-SAT search workers")
+    args = parser.parse_args()
+    if args.workers < 1:
+        parser.error("--workers must be positive")
+    print(f"CP-SAT search workers: {args.workers}.\n")
     start = perf_counter()
     kernel = discovery.discover_kernel()
     seen = set()
@@ -609,13 +616,14 @@ def main():
             current = replace(catalogue, parameters=parameters,
                               population=population(groups, shortcut_exposure=exposure))
             for faithful in (False, True):
-                statuses.append(report(name, faithful, current, checks, replay))
+                statuses.append(report(name, faithful, current, checks, replay, workers=args.workers))
     assert seen == grade4.BY_NAME.keys()
     root = Path(__file__).resolve().parents[1]
     assert not any(root.rglob("__pycache__")) and not any(root.rglob("*.pyc"))
     print(f"Total wall {perf_counter() - start:.9f} s. Eight mode results: {', '.join(statuses)}.")
-    if any(status != "OPTIMAL" for status in statuses):
-        raise SystemExit("At least one regime lacks an optimal feasible design.")
+    if any(status != "OPTIMAL" and (i % 2 == 0 or status != "INFEASIBLE")
+           for i, status in enumerate(statuses)):
+        raise SystemExit("A compulsory regime lacks an optimum or a faithful regime lacks a proof.")
 
 
 if __name__ == "__main__":

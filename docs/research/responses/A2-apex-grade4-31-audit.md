@@ -8,7 +8,7 @@ This experiment uses the bare C1 acceptance relations, the [A1 Rev 2 constructor
 
 ```bash
 PYTHONHASHSEED=0 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/tmp/mastery-dag-cpsat-deps:src \
-  /usr/bin/python3 scripts/run_apex_grade4_31.py
+  /usr/bin/python3 scripts/run_apex_grade4_31.py --workers 8
 ```
 
 Each stratum receives equal question mass. Each inscription in a stratum receives equal conditional mass. The multiplication question includes width strata and dedicated ×10 and ×100 strata. The fixed-operand questions contribute their own deployment mass. When a prompt occurs in more than one question, the catalogue records one execution, applies all acceptance tests and adds their weights.
@@ -49,99 +49,43 @@ S1 reported the same default graph in both modes. Order, Round, Hours and Metres
 
 ## Exact compilation
 
-The four default scope observables are ticks, peak paper cells, loop trips, and distinct probe cells. An executed cycle contributes one trip when the path returns to a site already on the current activation's path. This count is invariant under code relocation. The separate A1 Div(11) reproduction enables the optional per-latch count. Counterfactual probe eligibility is shared by identical image bytes, raw input and practice key under the same execution limits.
+The four default scope observables are ticks, peak paper cells, loop trips, and distinct probe cells. Loop trips count executed returns to sites already on the current activation's path. The separate A1 Div(11) reproduction also enables per-latch counts. Identical image bytes, raw input, and practice key share the counterfactual probe check under the same execution limits.
 
-The feasibility pass gives each surviving coactive donor every possible guarded contribution and eliminates a stage only if its assessments still exceed the ceiling in every admissible extension. An optimistic acquisition closure also rules out stages stranded behind an acquisition cycle. For cost dominance, the sum of each target's maximum possible one-stage saving, multiplied by $1+\gamma$, bounds the cost of removing the stage. The readiness check must apply to every feasible held set. The compiler first identifies donors that every such set must hold and tests readiness using those donors alone, with only guaranteed credit. If a compulsory deletion could disrupt another proper stage's required precedence downstream, the compiler keeps the candidate. The cost comparison is strict and includes a lower bound on the stage's lesson price.
+The compiler reaches a fixed point by alternating optimistic acquisition closure with cost dominance of whole proper-stage groups and individual candidates. Acquisition closure credits all possible guards. Every stage in a feasible order is reachable in this relaxation, so stages outside its closure can be excluded. This includes proper stages that remain above the ceiling even with every available donor. At N=100 the compiler retained 225 proper stages in each balanced mode and 259 compulsory and 236 faithful proper stages for scaffolding.
 
-A cover cannot jump over a mandatory ancestor. If a necessarily coactive row's optimistic minimum already equals or exceeds another row's cold maximum, the latter row cannot affect any acquisition or cover test. The model encodes the transitive reduction with direct no-bypass clauses. It adds exact withholding and faithful avoiding-ideal constraints when a relaxed optimum violates them. Once a proved optimum passes all cover checks, the relaxation's bound proves optimality for the original model. The independent verifier reads raw tick donors and does not use the reductions.
+For a candidate group $Q$, an external target is a stage outside $Q$ with a potential contribution from $Q$. A donor is necessary for such a target when every schedule admitting the target has an assessment that stays over the ceiling, even with optimistic credit from all other candidates. Guaranteed credit from necessary donors outside $Q$ gives a row upper bound after restriction of the order. The compiler requires this bound to be within $H$ on every potential target row. Optimistic credit from all candidates gives a row lower bound before restriction. The raw tick contributions of $Q$ also bound the possible per-row increase. Write $P(x)=x+\gamma\max(0,x-c)$. If the row's load goes from $x$ to $y$, then $x\ge L$, $y\le U$, and $y-x\le D$, with $L,U,D$ the optimistic lower bound, guaranteed upper bound, and tick contribution cap. The price increase is at most $P(U)-P(\max(L,U-D))$ by monotonicity of $P$ and the convex finite difference. The compiler maximizes this bound across each target's rows, then sums across targets. The reference charge cancels for surviving lessons. The resulting bound must be strictly below one assessment charge, one strict-order-pair charge, and the minimum possible lesson price among the deleted stages. Every nonempty selected subset of $Q$ pays at least that amount because every selected proper stage precedes its surviving full head.
 
-The earlier N=100 compulsory case compiled 921 potential scope labels and reached 2,411,892 variables and 9,275,951 constraints at order compilation. The four structural observables yield 311 potential labels at N=100. The dimensions below refer to each final CP-SAT model, including any cover constraints added during separation, and the timings include every solve needed to prove its result.
+In faithful mode, restrict a feasible order to the surviving vertices. For each cover in the restriction, its tail was at or below the tail of an original cover into the same target. The new largest avoiding ideal is contained in the old ideal for that original cover. Thus its target still exceeds $H$ there, and the new cover has strict marginal help. The order keeps each surviving proper-to-full relation. In compulsory mode, remove zero-marginal cover pairs from the restricted order until every cover is strict. Removing a cover pair preserves transitivity and leaves all realized lesson loads unchanged when its marginal is zero. The only endpoints where a new nonstrict cover can arise are direct targets of the deletion and their original descendants. The compiler checks donor reachability to ensure that no surviving proper stage's full head lies in this affected set. A whole-head batch has no surviving proper obligation for its own full head.
 
-## Comparison and validation status
+For faithful search, native closure computes the stages reachable while withholding each selected stage. The necessary sets derived by these closures must make each selected lesson affordable and contain the proper-to-full obligations. When closure finds an obstruction, the solver records sufficient learning sequences that witness avoidability, and establish that an ambiguous lesson remains over $H$ with only necessary ancestors. These sequences also avoid stages outside the current selection. A clause excludes every selection containing those witnesses under the same relevant schedule choices. Cover separation adds strict marginal and avoiding-ideal constraints only as needed. The final CP-SAT proof applies to the exact model because the search relaxation is a lower bound and each returned optimum passes independent certification.
 
-| Balanced comparison | S1 N=100 | Apex N=100 compulsory | S1 N=120 | Apex N=120 compulsory |
-| --- | ---: | ---: | ---: | ---: |
-| Vertices / covers | 25 / 21 | 29 / 27 | 25 / 22 | 30 / 28 |
-| Depth / components / isolates | 4 / 10 / 9 | 6 / 5 / 4 | 4 / 9 / 8 | 6 / 5 / 4 |
-| Add → Mul | Absent | Cover | Absent | Cover |
-| Mul → Hours and Metres | Both absent | Both covers | Both absent | Both covers |
-| Sub → Order | Absent | Cover | Absent | Cover |
-| Add → Round | Absent | Absent | Absent | Absent |
-| Sub → Prime | Absent | Absent | Cover | Through the proper Prime stage |
+Compile time includes separation and model updates. Solve time sums all CP-SAT calls for the mode. Dimensions describe the final CP-SAT model, including its separation clauses. Constructor wall time includes compilation, search, and certification. The separate check time includes the independent verifier, relocation, binary decoding, and full winning-image replay. Some measured modes ran concurrently on the same host.
 
-The two verified balanced graphs share four isolates: Round, Expand, fraction-to-decimal and decimal-to-fraction. The Round scan is learnable from empty mastery at load 182 under $H=190$. Both winners retain ×10 and ×100 in the full product head and derive proper stages for Add, Sub, DivRem, Div and Batch. N=120 also derives a proper inverse Prime stage with at most two distinct probe cells. Sub covers that stage, which in turn covers full Prime.
+## Solver results
 
-At exposure 200, the compulsory optimum selects both shift guards and produces two separate full heads. Each head assesses 15 fixed-operand inscriptions and four ordinary multiply inscriptions routed to the same controller. Both are isolates. The general Mul head still has Add as an immediate prerequisite and still covers Hours and Metres. The two shift heads account for the increase from five to seven components.
+| Regime | Mode | CP-SAT status | Compile (s) | Solve (s) | Variables / constraints | Exact $J$ |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| Balanced N=100 | compulsory | OPTIMAL | 104.649130141 | 232.948517453 | 116,204 / 456,553 | `51978733/270` |
+| Balanced N=100 | faithful | Proof pending | | | | |
+| Balanced N=120 | compulsory | OPTIMAL | 135.548135614 | 1528.919438119 | 116,619 / 458,704 | `124190803/630` |
+| Balanced N=120 | faithful | Proof pending | | | | |
+| Shortcut exposure N=100 | compulsory | OPTIMAL | 140.606070106 | 481.558209846 | 116,204 / 456,566 | `86475557/360` |
+| Shortcut exposure N=100 | faithful | Proof pending | | | | |
+| Scaffolding N=100 | compulsory | Proof pending | | | | |
+| Scaffolding N=100 | faithful | Proof pending | | | | |
 
-Both balanced graphs derive the three arithmetic aliases and one shared evaluator for expanded-to-standard conversion and mixed-expression evaluation. The latter vertex records both C1 assessment families and participates in the Mul component. Every active inscription in each winner replayed correctly from one decoded image, with identical source sites after relocation.
+The initial faithful relaxations were proved at `834281968/4320` (balanced N=100), `5979574704/30240` (balanced N=120), and `1040328924/4320` (high exposure N=100). These are lower bounds for the faithful problems. The restarted searches use the proved bounds and readiness conflicts from the certified compulsory selections. After further witness cuts, the balanced N=100 relaxation proved the stronger lower bound `834480688/4320`.
 
-The observed balanced compulsory graphs are credible on the sampled tasks. The scope compiler reduces the model substantially, but the remaining search prevents this audit from supporting expansion to roughly 102 symbolic topics on the requested runtime. Balanced N=120 compulsory took 517.061649544 seconds including its checks, and high-exposure compulsory took 752.463544797 seconds. The remaining results are required before drawing conclusions about faithful preparation or scaffolding beyond the stages above. The finite scope grid and bounded probe witnesses also limit claims about unpriced prompts.
+The full Apex verification script passed in 52.59 seconds. Its brute-force comparisons include multi-proper-stage batch pruning, nonlocal compulsory obligations, and a faithful readiness diamond. A deterministic sweep of 24 additional catalogues across the two modes agreed with the brute-force objective and minimizer set. The run used OR-Tools 9.8.3296.
 
-For the balanced N=100 compulsory selection, native closure gives a concrete obstruction to reusing the same vertices in faithful mode. The small Batch stage can be reached while avoiding each other selected stage in turn. Its necessary predecessor set is therefore empty, but its load at empty mastery is 199. A faithful result must change the selection or schedules. This diagnostic says nothing about the best faithful objective.
+## Verbatim solver reports
 
-| Regime | Compulsory | Faithful |
-| --- | --- | --- |
-| Balanced N=100 | OPTIMAL and independently verified | Initial relaxation proved. Full cover constraints still under search. |
-| Balanced N=120 | OPTIMAL and independently verified | Initial relaxation proved. Full cover constraints still under search. |
-| Shortcut exposure N=100 | OPTIMAL and independently verified | Initial relaxation proved. Full cover constraints still under search. |
-| Scaffolding N=100 | Search has not returned a proof | Pending |
-
-The complete verification script passed on the final source in 60.95 seconds while the large CP-SAT jobs were active. It checks unique CP-SAT and brute-force optima in both modes and includes the case in which cost deletion would otherwise break an indirect proper-to-full obligation. No bytecode artifacts were produced.
-
-## Full run
-
-The output below preserves the measured runs verbatim. The compiler continued to change after the first balanced run. In particular, a terminal instruction's unexecuted successor is now excluded from the loop count. A census of all 2,189 retained traces at the two horizons showed that the final observer induces the same sets of scope extensions, though some Order predicate aliases differ. The timings and dimensions belong to the recorded runs.
-
-## N=100 catalogue
-
-Construction wall 11.736676694 s, 585 canonical raw prompts, 1135 retained traces, 311 potential scope labels.
-
-- `mixed_expression`: single product (3), two products (3), S1 cases (3)
-- `multiplicative_comparison`: digit scale (4), wider scale (4), S1 cases (5)
-- `standard_to_expanded`: zero ones (9), nonzero ones (8), S1 cases (3)
-- `expanded_to_standard`: zero ones (9), nonzero ones (8), S1 cases (3)
-- `regroup`: no loose ones (9), loose ones (9), S1 cases (3)
-- `compare`: one digit (4), two digits (4), wide (4), S1 cases (8)
-- `round10`: one digit (10), two digits (5), wide and carry (5), S1 cases (6)
-- `add`: single column (4), two to three columns (4), wide (3), S1 cases (10)
-- `missing_addend`: one digit (4), two to three digits (4), wide (3), S1 cases (5)
-- `subtract`: one digit (4), two to three digits (4), wide (3), S1 cases (5)
-- `times10`: one digit (4), two to three digits (4), wide (3), S1 cases (4)
-- `times100`: one digit (4), two to three digits (4), wide (3), S1 cases (4)
-- `multiply`: digit facts (5), two to three digits (4), wide (4), x10 (4), x100 (4), S1 cases (9)
-- `primes_up_to`: one digit (5), two digits (6), near ceiling (3), S1 cases (3)
-- `divisors`: one digit (9), two digits (9), three digits (1), S1 cases (3)
-- `gcf`: digit inputs (4), two-digit inputs (4), S1 cases (5)
-- `lcm`: digit inputs (4), two-digit inputs (4), S1 cases (5)
-- `exact_divide`: digit divisor (4), wide total (4), S1 cases (5)
-- `divide_remainder`: one digit (4), two digits (4), wide (4), S1 cases (5)
-- `fraction_add`: proper sum (4), at least one (3), S1 cases (3)
-- `fraction_times_whole`: digit factors (5), two-digit field (3), S1 cases (4)
-- `mixed_to_improper`: digit fields (4), two-digit field (3), S1 cases (2)
-- `improper_to_mixed`: two digits (5), three digits (3), S1 cases (3)
-- `reduce_fraction`: already reduced (4), reducible (4), S1 cases (4)
-- `fraction_to_decimal`: tenths (10), hundredths (9), S1 cases (2)
-- `decimal_to_fraction`: tenths (10), hundredths (9), S1 cases (2)
-- `m_to_cm`: one digit (5), two digits (3), wide (4), S1 cases (4)
-- `hr_to_min`: one digit (5), two digits (5), wide (5), S1 cases (4)
-- `angle_add`: acute and right (4), obtuse and straight (4), reflex and full (4), S1 cases (4)
-- `prime100`: one digit (10), two digits (90), three digits (1)
-
-- `Prime` rivals: `C3a/RR`, `C3b/inverse`
-- `Mul` rivals: `C3b/prepared`, `C3b/interned`, `C3b/prepared+x10`, `C3b/prepared+x100`, `C3b/prepared+x10+x100`
-- `Batch` rivals: `C3e/Filter`, `C3e/Sieve`
-- `DivRem and improper` rivals: `C3d/single`, `C3d/prefix`, `C3e/arithmetic with C3d/prefix`
-- `compare` rivals: `Sub-backed 1`, `Sub-backed 2`, `C3c/scan 1`
-- `round10` rivals: `Add-backed 1`, `C3c/scan 1`
-- `hr_to_min` rivals: `Mul-backed 60*n`, `Mul-backed n*60`, `C3c/scan 1`
-- `m_to_cm` rivals: `Mul-backed 100*n`, `Mul-backed n*100`, `C3c/scan 1`
-
-**Balanced parameters** `H=190, eta=1/10, rho=0, c=100, gamma=1, kappa=2, lambda=1500, beta=1, ell=32768, L=None`. Exposure 1 on each fixed-operand question, 1 elsewhere.
+## Balanced N=100, 8 CP-SAT workers
 
 ### Balanced · compulsory
 
-- CP-SAT status **OPTIMAL**. Constructor wall 135.627576337 s, compile 33.769815306 s, solve 100.958739166 s, 122,861 variables, 484,398 constraints.
-- Independent `verify()`, binary decode equality, relocation and winning-image replay **PASS** in 1.239635146 s. Mode total 136.867211483 s.
+- CP-SAT status **OPTIMAL**. Constructor wall 341.493458616 s, compile 104.649130141 s, solve 232.948517453 s, 116,204 variables, 456,553 constraints.
+- Independent `verify()`, binary decode equality, relocation and winning-image replay **PASS** in 4.870934488 s. Mode total 346.364393104 s.
 - `b(B) = 67616`, `(C, D, K, V_p) = (1699, 13, 750, 22)`, max entry footprint 17280 bits, image SHA-256 `5e3df4d978672cebda6b4390df61ed322e19c93ecbea8a12ce0efed2560d23ec`.
 - Exact `J = 51978733/270`, deployment `3066559/270`. `|V| = 29`, `|E| = 27`, 79 strict pairs, depth 6 vertices, 5 weak components.
 - Winning schedules: `Prime = C3a/RR`, `Add/Sub = C3a/001`, `Mul = C3b/prepared`, `C3e arithmetic = C3e/arithmetic`, `Div = C3e/divisors`, `Batch = C3e/Filter`, `DivRem and improper = C3e/arithmetic with C3d/prefix`, `compare = Sub-backed 1`, `round10 = C3c/scan 1`, `hr_to_min = Mul-backed n*60`, `m_to_cm = Mul-backed n*100`, `standard_to_expanded = C3c/structured`, `expanded_to_standard = C3c/structured`, `mixed_expression = C3c/structured`, `regroup = C3c/structured`, `fraction_to_decimal = C3c/structured`, `decimal_to_fraction = C3c/structured`, `fraction_add = C3c/structured`, `fraction_times_whole = C3c/structured`, `mixed_to_improper = C3c/structured`
@@ -262,14 +206,12 @@ times10 -> ('add', 'angle_add'): 15
 times100 -> ('add', 'angle_add'): 15
 ```
 
-## N=120 catalogue
-
-Construction wall 25.033563697 s, 605 canonical raw prompts, 1054 retained traces, 311 potential scope labels.
+## Balanced N=120, 4 CP-SAT workers
 
 ### Balanced · compulsory
 
-- CP-SAT status **OPTIMAL**. Constructor wall 513.846700484 s, compile 61.494889871 s, solve 450.204935206 s, 123,146 variables, 486,022 constraints.
-- Independent `verify()`, binary decode equality, relocation and winning-image replay **PASS** in 3.214949060 s. Mode total 517.061649544 s.
+- CP-SAT status **OPTIMAL**. Constructor wall 1670.850449701 s, compile 135.548135614 s, solve 1528.919438119 s, 116,619 variables, 458,704 constraints.
+- Independent `verify()`, binary decode equality, relocation and winning-image replay **PASS** in 7.648922322 s. Mode total 1678.499372023 s.
 - `b(B) = 68896`, `(C, D, K, V_p) = (1739, 13, 750, 22)`, max entry footprint 17280 bits, image SHA-256 `5563211fe96184a0e9f7e69ea40bbc7bfcd9ac03078baf1679debfa4ab4786d8`.
 - Exact `J = 124190803/630`, deployment `7278427/630`. `|V| = 30`, `|E| = 28`, 82 strict pairs, depth 6 vertices, 5 weak components.
 - Winning schedules: `Prime = C3b/inverse`, `Add/Sub = C3a/001`, `Mul = C3b/prepared`, `C3e arithmetic = C3e/arithmetic`, `Div = C3e/divisors`, `Batch = C3e/Filter`, `DivRem and improper = C3e/arithmetic with C3d/prefix`, `compare = Sub-backed 1`, `round10 = C3c/scan 1`, `hr_to_min = Mul-backed n*60`, `m_to_cm = Mul-backed n*100`, `standard_to_expanded = C3c/structured`, `expanded_to_standard = C3c/structured`, `mixed_expression = C3c/structured`, `regroup = C3c/structured`, `fraction_to_decimal = C3c/structured`, `decimal_to_fraction = C3c/structured`, `fraction_add = C3c/structured`, `fraction_times_whole = C3c/structured`, `mixed_to_improper = C3c/structured`
@@ -394,15 +336,12 @@ times10 -> ('add', 'angle_add'): 15
 times100 -> ('add', 'angle_add'): 15
 ```
 
-## N=100 catalogue
+## Shortcut exposure N=100, 4 CP-SAT workers
 
-Construction wall 35.957551598 s, 585 canonical raw prompts, 1135 retained traces, 311 potential scope labels.
-
-Certified lower bound on the balanced price of every candidate: 51978733/270.
 ### Shortcut exposure · compulsory
 
-- CP-SAT status **OPTIMAL**. Constructor wall 747.696907649 s, compile 73.836998388 s, solve 669.650972780 s, 120,602 variables, 471,622 constraints.
-- Independent `verify()`, binary decode equality, relocation and winning-image replay **PASS** in 4.766637148 s. Mode total 752.463544797 s.
+- CP-SAT status **OPTIMAL**. Constructor wall 626.486310174 s, compile 140.606070106 s, solve 481.558209846 s, 116,204 variables, 456,566 constraints.
+- Independent `verify()`, binary decode equality, relocation and winning-image replay **PASS** in 7.311839598 s. Mode total 633.798149772 s.
 - `b(B) = 70880`, `(C, D, K, V_p) = (1801, 13, 750, 22)`, max entry footprint 17280 bits, image SHA-256 `09335f398c37770e777fe527e22c471d523c6ea4be5237487a523884d49ce06d`.
 - Exact `J = 86475557/360`, deployment `3538489/72`. `|V| = 31`, `|E| = 27`, 79 strict pairs, depth 6 vertices, 7 weak components.
 - Winning schedules: `Prime = C3a/RR`, `Add/Sub = C3a/001`, `Mul = C3b/prepared+x10+x100`, `C3e arithmetic = C3e/arithmetic`, `Div = C3e/divisors`, `Batch = C3e/Filter`, `DivRem and improper = C3e/arithmetic with C3d/prefix`, `compare = Sub-backed 1`, `round10 = C3c/scan 1`, `hr_to_min = Mul-backed n*60`, `m_to_cm = Mul-backed n*100`, `standard_to_expanded = C3c/structured`, `expanded_to_standard = C3c/structured`, `mixed_expression = C3c/structured`, `regroup = C3c/structured`, `fraction_to_decimal = C3c/structured`, `decimal_to_fraction = C3c/structured`, `fraction_add = C3c/structured`, `fraction_times_whole = C3c/structured`, `mixed_to_improper = C3c/structured`

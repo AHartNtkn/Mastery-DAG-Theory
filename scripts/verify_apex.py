@@ -267,22 +267,34 @@ def oracle_slice(kernel):
                 raise AssertionError("verifier accepted an incorrect exact objective")
 
 
-def verify_nonlocal_stage_dominance():
-    # Hold execution discovery fixed and test the solver on explicit tick donors.
+def tick_fixture():
     module = linkage.Module("fixture", (c2.ins(OP.ALLOC, R[1], c2.Lit(7)), c2.ins(OP.STOP, R[1])))
     install = linkage.link((module,), entry=linkage.CodeRef(module.name))
     machine = install.machine(LIMITS)
     records = []
 
-    def add(head, ticks, *calls, binding=None):
+    def add(head, ticks, *calls, binding=None, measure=None):
         i = len(records)
         raw = c1.render_words(20, ((i // 10, i % 10), (1,)))
         keys = tuple(("step", (i, tick), None) for tick in range(ticks))
         records.append(practice.TraceRecord(
-            raw, head, binding, replace(machine.run(raw), ticks=ticks), keys, {"ticks": ticks},
+            raw, head, binding, replace(machine.run(raw), ticks=ticks), keys,
+            {"scope": ticks if measure is None else measure},
             tuple(practice.Invocation(*call) for call in calls), machine, {}, LIMITS.ticks,
         ))
 
+    def catalogue(**parameters):
+        frozen = practice.freeze(records)
+        return solver.Catalogue(frozen, (
+            solver.Block("all", (schedule("fixture", frozen.records, install),)),
+        ), replace(PARAMETERS, **parameters))
+
+    return add, catalogue
+
+
+def verify_nonlocal_stage_dominance():
+    # Hold execution discovery fixed and test the solver on explicit tick donors.
+    add, catalogue = tick_fixture()
     add("R", 1, binding="r")
     add("R", 7, ("T", None, 0, 2), ("X", None, 2, 4))
     add("S", 1, binding="s")
@@ -295,18 +307,65 @@ def verify_nonlocal_stage_dominance():
 
     # With s, r can precede R through T and teach U before R. Without s,
     # T is still ready but cannot distinguish holding r by itself.
-    frozen = practice.freeze(records)
-    catalogue = solver.Catalogue(frozen, (
-        solver.Block("all", (schedule("fixture", frozen.records, install),)),
-    ), replace(PARAMETERS, H=4, assessment_weight=1, order_weight=10, gamma=0))
+    current = catalogue(H=4, assessment_weight=1, order_weight=10, gamma=0)
     for faithful, expected in ((False, 469), (True, 486)):
-        exact = solver.solve(catalogue, faithful=faithful)
-        oracle = solver.brute_force(catalogue, faithful=faithful)
+        exact = solver.solve(current, faithful=faithful)
+        oracle = solver.brute_force(current, faithful=faithful)
         design = exact.design
         assert exact.status == "OPTIMAL" and design is not None
         assert design.objective == oracle.objective == expected
         assert oracle.minimizers == {(design.schedules, design.stages, design.covers)}
-        solver.verify(catalogue, design, faithful=faithful)
+        solver.verify(current, design, faithful=faithful)
+
+
+def verify_batch_stage_dominance():
+    from ortools.sat.python import cp_model
+
+    add, catalogue = tick_fixture()
+    add("X", 1)
+    add("A", 1, measure=1)
+    add("A", 4, measure=2)
+    add("A", 6, ("X", None, 0, 3), measure=3)
+    current = catalogue(H=4, c=3, assessment_weight=5)
+    full = {stage.head: s for s, stage in current.practice.stages.items() if stage.full}
+    proper = {s for s, stage in current.practice.stages.items() if not stage.full}
+    assert len(proper) == 2
+    a, x = full["A"], full["X"]
+    larger, = (s for s in proper if len(current.practice.stages[s].members) == 2)
+    full_only = frozenset(full.values())
+    covers = frozenset({(x, a)})
+    winner = ("fixture",), full_only, covers
+    prepared = solver.certify(current, winner[0], full_only | {larger}, covers | {(larger, a)})
+    assert prepared.loads[a] == 3 < solver.certify(current, *winner).loads[a] == 4
+
+    for faithful in (False, True):
+        model = solver._OrderModel(current, faithful, cp_model)
+        assert all(model.histogram_records[s] and model.selected[s] is False for s in proper)
+        exact = solver.solve(current, faithful=faithful)
+        oracle = solver.brute_force(current, faithful=faithful)
+        assert exact.status == "OPTIMAL" and exact.design is not None
+        assert exact.objective == oracle.objective and oracle.minimizers == {winner}
+        assert exact.design == solver.certify(current, *winner, faithful=faithful)
+        solver.verify(current, exact.design, faithful=faithful)
+
+
+def verify_faithful_diamond():
+    add, catalogue = tick_fixture()
+    add("X", 1)
+    add("Y", 1)
+    add("T", 5, ("X", None, 0, 1), ("Y", None, 1, 2))
+    current = catalogue(H=4)
+    for faithful in (False, True):
+        exact = solver.solve(current, faithful=faithful)
+        oracle = solver.brute_force(current, faithful=faithful)
+        assert exact.objective == oracle.objective
+        if faithful:
+            assert exact.status == "INFEASIBLE" and not oracle.minimizers
+        else:
+            assert exact.status == "OPTIMAL" and exact.design is not None
+            design = exact.design
+            assert (design.schedules, design.stages, design.covers) in oracle.minimizers
+            solver.verify(current, design)
 
 
 def expand_route(kernel):
@@ -640,6 +699,8 @@ def main():
     constants, strata, shortcuts = verify_discovery(kernel)
     oracle_slice(kernel)
     verify_nonlocal_stage_dominance()
+    verify_batch_stage_dominance()
+    verify_faithful_diamond()
     verify_benchmark(kernel, constants)
     verify_product_competition(kernel, constants)
     verify_shortcut_competition(kernel, strata, shortcuts)

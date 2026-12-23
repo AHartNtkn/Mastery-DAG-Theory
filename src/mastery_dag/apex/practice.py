@@ -914,6 +914,37 @@ def _receivers(chain_image, arithmetic, product_images, notation):
     return roles
 
 
+def _constant_transfers(modules, target, loaders):
+    from .discovery import _Code, _literal_word
+    from .linkage import CodeRef
+
+    # A plain public alias can enter the same body without a bound operand.
+    jump = c2.ins(c2.Op.JUMP, target)
+    for module in modules.values():
+        for pc, ins in enumerate(module.code):
+            if ins != jump:
+                continue
+            start = pc
+            while start and module.code[start - 1].op in (c2.Op.ALLOC, c2.Op.LINK):
+                start -= 1
+            if not 0 < start < pc:
+                continue
+            loads = tuple(item.args for item in module.code[start:pc] if item.op == c2.Op.ALLOC)
+            if not loads or any(not isinstance(symbol, c2.Lit) for _, symbol in loads):
+                continue
+            destination = loads[0][0]
+            word = tuple(symbol.value for _, symbol in loads)
+            for port, (register, _) in enumerate(loaders):
+                if register != destination:
+                    continue
+                other = loaders[1 - port][0]
+                template = _Code()
+                template.emit(c2.Op.FOLLOW, other, c2.Reg(0), c1.FIELD_SLOTS[0])
+                _literal_word(template, destination, c2.Reg(15), word)
+                if module.code[start - 1:pc] == template.instructions():
+                    yield CodeRef(module.name, pc)
+
+
 def checked_c123_factors(kernel, *, linked, product_modules=(), arithmetic_module=None,
                          divisor_module=None, bound_products=(), offsets=()):
     """Check whole-factor occurrences lowered by the C3b and C3e compilers.
@@ -929,10 +960,15 @@ def checked_c123_factors(kernel, *, linked, product_modules=(), arithmetic_modul
     modules = linked.modules
     arithmetic, divisor = kernel.c123[4:6]
     products, bound, offsets = map(dict, (product_modules, bound_products, offsets))
-    arithmetic_wrappers = {
-        _direct_word_call(arithmetic, c3e.TAGS[role]) + offsets.get(arithmetic_module, 0)
-        for role in ("DivRem", "GCF")
-    } if arithmetic_module is not None else set()
+    arithmetic_wrappers = set()
+    arithmetic_calls = {}
+    if arithmetic_module is not None:
+        for role in ("DivRem", "GCF", "Mul"):
+            pc = _direct_word_call(arithmetic, c3e.TAGS[role])
+            continuation, target = arithmetic.code[pc].args
+            arithmetic_calls[target] = (role, continuation)
+            if role != "Mul":
+                arithmetic_wrappers.add(pc + offsets.get(arithmetic_module, 0))
     product_targets = {}
     control = (c2.Op.CALL, c2.Op.EQ, c2.Op.NE, c2.Op.JUMP)
     for name, image in products.items():
@@ -953,7 +989,9 @@ def checked_c123_factors(kernel, *, linked, product_modules=(), arithmetic_modul
         if (site.pc != offsets.get(site.module, 0) + body
                 or sorted(slot for _, slot in loaders) != list(c1.FIELD_SLOTS)):
             raise ValueError("bound transfer does not enter the complete product body")
-        bound_ports[site] = tuple(reg.index for reg, _ in sorted(loaders, key=lambda row: row[1]))
+        loaders = tuple(sorted(loaders, key=lambda row: row[1]))
+        for caller in _constant_transfers(modules, site, loaders):
+            bound_ports[caller, site] = tuple(reg.index for reg, _ in loaders)
     checked = {**products}
     if arithmetic_module is not None:
         checked[arithmetic_module] = arithmetic
@@ -998,13 +1036,17 @@ def checked_c123_factors(kernel, *, linked, product_modules=(), arithmetic_modul
                     yield occurrence("Add", start, stop, left, right,
                                      value(stop, 3, True) == left + right and
                                      value(stop, 1, True) == right)
-                if (site.module == arithmetic_module and site.pc not in arithmetic_wrappers
-                        and address in (99, 108, 157)):
+                if (target.module == arithmetic_module
+                        and (routine := arithmetic_calls.get(address)) is not None
+                        and (site.module != target.module or site.pc not in arithmetic_wrappers)):
+                    role, continuation = routine
+                    if execution.machine.image.code[call.pc].args[0] != continuation:
+                        raise ValueError(f"wrong continuation at the {role} invocation")
                     left, right = value(start, 1), value(start, 2)
                     out = value(stop, 1)
-                    if address == 99:
+                    if role == "GCF":
                         yield occurrence("GCF", start, stop, left, right, out == gcd(left, right))
-                    elif address == 108:
+                    elif role == "DivRem":
                         remainder = value(stop, 2)
                         yield occurrence("DivRem", start, stop, left, right,
                                          right > 0 and 0 <= remainder < right
@@ -1020,10 +1062,9 @@ def checked_c123_factors(kernel, *, linked, product_modules=(), arithmetic_modul
             for index, event in enumerate(trace):
                 site = execution.sites[event.pc]
                 pc = site.pc - offsets.get(site.module, 0)
-                if (site in bound_ports and index > 0
-                        and execution.sites[trace[index - 1].pc].module != site.module
-                        and execution.machine.image.code[trace[index - 1].pc].op == c2.Op.JUMP):
-                    left, right = (value(index, reg) for reg in bound_ports[site])
+                caller = execution.sites[trace[index - 1].pc] if index else None
+                if (ports := bound_ports.get((caller, site))) is not None:
+                    left, right = (value(index, reg) for reg in ports)
                     result = kernel.notation.value(execution.replay.output)
                     yield occurrence("Mul", index, len(trace), left, right, result == left * right)
 
@@ -1127,6 +1168,65 @@ def _arithmetic_region(image, target, templates):
 
 
 @cache
+def _round_templates(places, notation):
+    from .discovery import _Code, _emit_rounded
+
+    templates = []
+    for cutoff in range(1, len(notation.digits)):
+        code = _Code()
+        _emit_rounded(code, "factor", places, cutoff, notation)
+        exit_pc = code.mark("Add")
+        code.emit(c2.Op.FAIL)
+        templates.append((cutoff, code, exit_pc))
+    return tuple(templates)
+
+
+def _round_region(image, target, notation):
+    from .discovery import NULL, R
+
+    prefix = (c2.ins(c2.Op.COPY, R[13], R[15]), c2.ins(c2.Op.COPY, R[4], R[1]),
+              c2.ins(c2.Op.COPY, R[5], R[4]))
+    if image.code[target:target + len(prefix)] != prefix:
+        return None
+    position = target + len(prefix)
+    advance = c2.ins(c2.Op.FOLLOW, R[5], R[5], c1.NEXT)
+    places = 0
+    while position + 1 < len(image.code):
+        guard, step = image.code[position:position + 2]
+        if guard.op != c2.Op.EQ or guard.args[:2] != (R[5], NULL) or step != advance:
+            break
+        places += 1
+        position += 2
+    if places == 0:
+        return None
+    for cutoff, template, exit_pc in _round_templates(places, notation):
+        if (match := _routine_region(image, target, template, exit_pc)) is not None:
+            return places, cutoff, match[1]
+    return None
+
+
+def _round_receiver(places, cutoff, library, notation):
+    from ..c123 import c3c
+    from .discovery import R, _Code, _dispatch_tag, _emit_rounded, infer_head
+
+    tag = min(c1.PUBLIC.labels)
+    code = _Code()
+    _dispatch_tag(code, tag)
+    code.emit(c2.Op.FOLLOW, R[1], R[0], c1.FIELD_SLOTS[0])
+    code.emit(c2.Op.CALL, R[15], "round")
+    code.emit(c2.Op.STOP, R[3])
+    _emit_rounded(code, "round", places, cutoff, notation)
+    c3c._emit_scan(code, "Add", library.add)
+    code.mark("fail")
+    code.emit(c2.Op.FAIL)
+
+    def render(value):
+        return c1.render_words(tag, (notation.word(value),))
+
+    return infer_head(code.binary(), render(0)), render
+
+
+@cache
 def _prime_inverse(chain_layout, notation):
     from ..c123 import c3b
 
@@ -1162,6 +1262,7 @@ def _filter_region(image):
 def checked_installation_factors(kernel, installation):
     """Recover the known compiler decompositions for a linked route catalogue."""
     from ..c123 import c3d
+    from .discovery import R, _word_loaders, public_entries
 
     linked = installation.linked
     images = tuple((role, image) for role, image in zip(
@@ -1194,7 +1295,14 @@ def checked_installation_factors(kernel, installation):
     products = dict(matches["product"])
     bounds = {}
     arithmetic = {}
+    rounded = {}
+    round_wrappers = set()
     templates = _arithmetic_templates(kernel.arithmetic)
+
+    @cache
+    def round_receiver(places, cutoff):
+        return _round_receiver(places, cutoff, kernel.arithmetic, kernel.notation)
+
     for route in installation.routes.values():
         for entry, invocation in route.route.factors:
             target = route.sites[entry]
@@ -1208,6 +1316,18 @@ def checked_installation_factors(kernel, installation):
             if match is not None:
                 role, failure = match
                 arithmetic[route.sites[entry]] = (role, None if failure is None else route.sites[failure])
+            elif (region := _round_region(image, entry, kernel.notation)) is not None:
+                places, cutoff, callee = region
+                add = _arithmetic_region(image, callee, templates)
+                if add is None or add[0] != "Add":
+                    raise ValueError("positional update lacks a verified Add callee")
+                rounded[route.sites[entry]] = (places, cutoff, *round_receiver(places, cutoff))
+        for entry in public_entries(image).values():
+            loaders, call = _word_loaders(image, entry)
+            if (loaders == ((R[1], c1.FIELD_SLOTS[0]),) and image.code[call].op == c2.Op.CALL
+                    and route.sites[image.code[call].args[-1]] in rounded
+                    and image.code[call + 1] == c2.ins(c2.Op.STOP, R[3])):
+                round_wrappers.add(route.sites[call])
     if products or bounds:
         groups.append(checked_c123_factors(kernel, linked=linked, product_modules=products,
                                            bound_products=bounds))
@@ -1244,6 +1364,17 @@ def checked_installation_factors(kernel, installation):
         for start, stop, call in _factor_calls(execution):
             caller = execution.sites[call.pc]
             target = execution.sites[call.next_pc]
+            if target in rounded and caller not in round_wrappers:
+                if execution.machine.image.code[call.pc].args[0] != R[15]:
+                    raise ValueError("wrong continuation at the rounding invocation")
+                places, cutoff, receiver, render = rounded[target]
+                radix = len(kernel.notation.digits)
+                place = radix ** places
+                number = value(start, 1)
+                pivot = number // (place // radix) % radix
+                if value(stop, 3) != place * (number // place + (pivot >= cutoff)):
+                    raise ValueError("whole rounding update failed its C2 factor check")
+                yield Invocation(receiver.head, receiver.binding(render(number)), start, stop)
             if (regions := division_modules.get(target.module)) is not None:
                 core, wrapper_call, _, receiver = regions
                 if target.pc == core and not (caller.module == target.module and caller.pc == wrapper_call):

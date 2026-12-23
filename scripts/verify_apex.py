@@ -266,6 +266,16 @@ def oracle_slice(kernel):
             else:
                 raise AssertionError("verifier accepted an incorrect exact objective")
 
+    # Large, switch-dependent deployment coefficients require the binary master objective.
+    wide = replace(catalogue, parameters=replace(catalogue.parameters, H=300),
+                   population=solver.Population((replace(exposure[0], exposure=2**62 + 1), exposure[1])))
+    for faithful in (False, True):
+        exact = solver.solve(wide, faithful=faithful)
+        oracle = solver.brute_force(wide, faithful=faithful)
+        design = exact.design
+        assert exact.status == "OPTIMAL" and design.objective == oracle.objective
+        assert oracle.minimizers == {(design.schedules, design.stages, design.covers)}
+
 
 def tick_fixture():
     module = linkage.Module("fixture", (c2.ins(OP.ALLOC, R[1], c2.Lit(7)), c2.ins(OP.STOP, R[1])))
@@ -319,8 +329,6 @@ def verify_nonlocal_stage_dominance():
 
 
 def verify_batch_stage_dominance():
-    from ortools.sat.python import cp_model
-
     add, catalogue = tick_fixture()
     add("X", 1)
     add("A", 1, measure=1)
@@ -339,8 +347,6 @@ def verify_batch_stage_dominance():
     assert prepared.loads[a] == 3 < solver.certify(current, *winner).loads[a] == 4
 
     for faithful in (False, True):
-        model = solver._OrderModel(current, faithful, cp_model)
-        assert all(model.histogram_records[s] and model.selected[s] is False for s in proper)
         exact = solver.solve(current, faithful=faithful)
         oracle = solver.brute_force(current, faithful=faithful)
         assert exact.status == "OPTIMAL" and exact.design is not None

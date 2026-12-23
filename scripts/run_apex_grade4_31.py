@@ -1,4 +1,4 @@
-"""Validate the A1 Rev 2 constructor on the two Grade 4 benchmark horizons."""
+"""Validate the A3 constructor on all eight Grade 4 benchmark regimes."""
 
 from argparse import ArgumentParser
 from collections import Counter, defaultdict
@@ -344,6 +344,12 @@ def route_options(groups, kernel, *, common=None):
 LIMITS = c2.Limits(attention=20, paper=192, ticks=10_000, bits=32_768)
 BALANCED = solver.Parameters(H=190)
 SCAFFOLDING = replace(BALANCED, H=170, assessment_weight=150, c=50, gamma=8)
+EXPECTED = {
+    (100, "Balanced"): (Fraction(51978733, 270), 29, 27, 79, 5),
+    (120, "Balanced"): (Fraction(124190803, 630), 30, 28, 82, 6),
+    (100, "Shortcut exposure"): (Fraction(86475557, 360), 31, 27, 79, 5),
+    (100, "Scaffolding"): (Fraction(42281413, 270), 36, 34, 117, 12),
+}
 
 
 def progress(message):
@@ -477,6 +483,80 @@ def build_catalogue(groups, options, kernel):
     return catalogue, checks, replay_winner
 
 
+def verify_faithful_obstructions(catalogue, horizon):
+    """Check native readiness diamonds directly against raw ticks."""
+    frozen = catalogue.practice
+    blocks = {block.key: block.schedules for block in catalogue.blocks}
+    full = {stage.head: s for s, stage in frozen.stages.items() if stage.full}
+
+    def incoming(labels):
+        return {full[call.head] for s in labels for r in frozen.stages[s].members
+                for call in frozen.records[r].invocations if call.head in full}
+
+    base = {18, 27}
+    assert not incoming(base)
+    assert incoming({289}) == base
+    assert incoming({192, 33, 49}) <= base
+    assert incoming({113}) == base | {95, 192}
+    assert incoming({104}) <= base | {33, 49, 95, 192}
+    relevant = base | {33, 49, 95, 104, 113, 192, 289}
+    assert all(len(alternatives) == 1 or name in {"Mul", "DivRem and improper"}
+               or not any(full[frozen.records[r].head] in relevant
+                          for schedule in alternatives for r in schedule.records)
+               for name, alternatives in blocks.items())
+
+    def checks(multiply, division):
+        choices = {"Mul": multiply, "DivRem and improper": division}
+        active = frozenset(r for name, alternatives in blocks.items()
+                           for r in choices.get(name, alternatives[0]).records)
+        members, required, _ = solver._members(frozen, active)
+        selected = {s: members[s] for s in members if full[frozen.stages[s].head] in relevant}
+        load = solver._raw_loads(frozen, active, selected, BALANCED.eta)
+        return selected, required, lambda stage, held: load(stage, frozenset(held))
+
+    multiplication, division = blocks["Mul"], blocks["DivRem and improper"]
+    assert len(multiplication) == 5 and len(division) == 3
+    cold_reduce = (247, 208, 208, 208, 208, 244)
+    product_loads = (117, 117, 131, 128, 136)
+    diamond = (
+        (880, 443, 2507, 1600, 1500),
+        (880, 398, 2210, 1537, 1500),
+        (1550, 191, 1949, 1159, 1500),
+        (1240, 209, 1967, 1186, 1500),
+        (880, 398, 2210, 1537, 1500),
+        (880, 398, 2210, 1537, 1500),
+        (1240, 191, 1949, 1159, 1500),
+        (1580, 191, 1949, 1159, 1500),
+        (1550, 191, 1949, 1159, 1500),
+    )
+    for multiply, expected in zip(multiplication, product_loads, strict=True):
+        for div in division:
+            members, required, load = checks(multiply, div)
+            assert base | {95, 104, 113, 289} <= required
+            if horizon == 100:
+                assert tuple(load(289, held) for held in (set(), {18}, {27})) == (178, 90, 114)
+            if 192 not in required:
+                reduce = sorted(s for s in members if full[frozen.stages[s].head] == 113)
+                assert reduce == list(range(113, 119))
+                assert tuple(load(s, base | {95}) for s in reduce) == cold_reduce
+                assert min(cold_reduce) > BALANCED.H
+                continue
+            assert load(192, base) == 191 > BALANCED.H
+            product_head, = required & {33, 49}
+            assert load(product_head, base) == expected <= BALANCED.H
+            proper = sorted(s for s in members.keys() - required if full[frozen.stages[s].head] == 192)
+            assert proper == list(range(193, 202))
+            for stage, row in zip(proper, diamond, strict=True):
+                held = base | {stage}
+                observed = (load(stage, base), load(192, held), load(104, held),
+                            load(104, held | {product_head}), load(104, held | {192}))
+                assert tuple(amount * 10 for amount in observed) == row
+                first, divrem, overlap, by_product, by_division = observed
+                assert max(first, divrem, by_product, by_division) <= BALANCED.H < overlap
+    print("Raw faithful certificates **PASS** for all five Mul and three DivRem choices"
+          + (" (LCM and Regroup)." if horizon == 100 else " (LCM).") + "\n", flush=True)
+
+
 def graph_summary(design):
     neighbors = defaultdict(set)
     for source, target in design.covers:
@@ -501,20 +581,25 @@ def graph_summary(design):
     return max(depth.values(), default=0), components
 
 
-def report(regime, faithful, catalogue, checks, replay_winner, *, workers):
+def report(regime, faithful, catalogue, checks, replay_winner, *, workers, expected):
     mode = "faithful" if faithful else "compulsory"
     progress(f"Solving {regime} {mode}")
     start = perf_counter()
     result = solver.solve(catalogue, faithful=faithful, workers=workers)
     solve_wall = perf_counter() - start
     print(f"### {regime} · {mode}\n", flush=True)
-    print(f"- CP-SAT status **{result.status}**. Constructor wall {solve_wall:.9f} s, "
-          f"compile {result.compile_seconds:.9f} s, solve {result.solve_seconds:.9f} s, "
+    print(f"- A3 status **{result.status}**. Constructor wall {solve_wall:.9f} s, "
+          f"compile {result.compile_seconds:.9f} s, search {result.solve_seconds:.9f} s, "
           f"{result.variables:,} variables, {result.constraints:,} constraints.")
     design = result.design
-    if design is None:
+    if faithful:
+        assert result.status == "INFEASIBLE" and design is None
         print()
         return result.status
+    assert result.status == "OPTIMAL" and design is not None
+    progressive = sum(not design.practice.stages[s].full for s in design.stages)
+    assert (design.objective, len(design.stages), len(design.covers),
+            len(design.order), progressive) == expected
     start = perf_counter()
     solver.verify(catalogue, design, faithful=faithful)
     selected = tuple(next(s for s in block.schedules if s.key == key)
@@ -534,7 +619,8 @@ def report(regime, faithful, catalogue, checks, replay_winner, *, workers):
           f"image SHA-256 `{sha256(image.image.canonical_bytes).hexdigest()}`.")
     print(f"- Exact `J = {design.objective}`, deployment `{design.deployment}`. "
           f"`|V| = {len(design.stages)}`, `|E| = {len(design.covers)}`, "
-          f"{len(design.order)} strict pairs, depth {depth} vertices, {len(components)} weak components.")
+          f"{len(design.order)} strict pairs, {progressive} progressive stages, "
+          f"depth {depth} vertices, {len(components)} weak components.")
     print("- Winning schedules: " + ", ".join(f"`{block} = {label}`" for block, label in design.schedules))
     print("\n```text")
     all_heads = defaultdict(set)
@@ -604,6 +690,7 @@ def main():
                     f"`{schedule.key[1]}`" for schedule in block.schedules
                 ))
         print()
+        verify_faithful_obstructions(catalogue, horizon)
         regimes = [("Balanced", BALANCED, 1)]
         if horizon == 100:
             regimes += [("Shortcut exposure", BALANCED, 200), ("Scaffolding", SCAFFOLDING, 1)]
@@ -616,14 +703,13 @@ def main():
             current = replace(catalogue, parameters=parameters,
                               population=population(groups, shortcut_exposure=exposure))
             for faithful in (False, True):
-                statuses.append(report(name, faithful, current, checks, replay, workers=args.workers))
+                statuses.append(report(name, faithful, current, checks, replay, workers=args.workers,
+                                       expected=EXPECTED[horizon, name]))
     assert seen == grade4.BY_NAME.keys()
     root = Path(__file__).resolve().parents[1]
     assert not any(root.rglob("__pycache__")) and not any(root.rglob("*.pyc"))
     print(f"Total wall {perf_counter() - start:.9f} s. Eight mode results: {', '.join(statuses)}.")
-    if any(status != "OPTIMAL" and (i % 2 == 0 or status != "INFEASIBLE")
-           for i, status in enumerate(statuses)):
-        raise SystemExit("A compulsory regime lacks an optimum or a faithful regime lacks a proof.")
+    assert statuses == ["OPTIMAL", "INFEASIBLE"] * 4
 
 
 if __name__ == "__main__":

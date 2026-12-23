@@ -84,6 +84,11 @@ class _Tag:
     label: int
 
 
+@dataclass(frozen=True, slots=True)
+class _Resume:
+    pc: int
+
+
 _ROOT = _Port(())
 _UNKNOWN = object()
 
@@ -96,11 +101,11 @@ def _replace(state, register, value):
     return state[:register.index] + (value,) + state[register.index + 1:]
 
 
-def _routing_step(code, raw, pc, state, prefix):
+def _routing_step(code, tag, pc, state, raw=None):
     """Specialize tests on dispatch labels and expose immutable field wiring."""
     op, args = code[pc].op, code[pc].args
     if op == Op.READ and _argument(state, args[1]) == _ROOT:
-        return pc + 1, _replace(state, args[0], _Tag(raw.labels[raw.entries[0]]))
+        return pc + 1, _replace(state, args[0], _Tag(tag))
     if op in (Op.EQ, Op.NE):
         left, right = (_argument(state, operand) for operand in args[:2])
         if isinstance(left, _Tag) and isinstance(right, (Lit, _Tag)):
@@ -108,11 +113,11 @@ def _routing_step(code, raw, pc, state, prefix):
             return (args[-1] if same == (op == Op.EQ) else pc + 1), state
     if op == Op.COPY:
         value = _argument(state, args[1])
-        if value == _ROOT or isinstance(value, _Tag) or prefix and isinstance(value, _Port):
+        if value == _ROOT or isinstance(value, _Tag) or raw is not None and isinstance(value, _Port):
             return pc + 1, _replace(state, args[0], value)
-    if op == Op.JUMP and prefix:
+    if op == Op.JUMP and raw is not None:
         return args[0], state
-    if op == Op.FOLLOW and prefix:
+    if op == Op.FOLLOW and raw is not None:
         base = _argument(state, args[1])
         slot = args[2]
         if isinstance(base, _Port) and slot != c1.NEXT:
@@ -125,14 +130,35 @@ def _routing_step(code, raw, pc, state, prefix):
 
 
 @cache
-def _live_registers(code):
+def _live_registers(code, entry):
     """Forget routing bindings after their last possible read."""
-    resumes = {}
-    for pc, instruction in enumerate(code):
+    reachable = {entry}
+    pending = [entry]
+    while pending:
+        pc = pending.pop()
+        op, args = code[pc].op, code[pc].args
+        targets = args[-1:] if op in _TARGET else ()
+        if op not in (Op.JUMP, Op.RETURN, Op.FAIL, Op.STOP):
+            targets = (*targets, pc + 1)
+        for address in targets:
+            if address < len(code) and address not in reachable:
+                reachable.add(address)
+                pending.append(address)
+    order = sorted(reachable, reverse=True)
+    resumes = [set() for _ in range(c2.DATA_WORDS)]
+    copies = set()
+    for pc in order:
+        instruction = code[pc]
         if instruction.op == Op.CALL:
-            resumes.setdefault(instruction.args[0], []).append(pc + 1)
-    data = []
-    for pc, instruction in enumerate(code):
+            resumes[instruction.args[0].index].add(pc + 1)
+        if instruction.op == Op.COPY and isinstance(instruction.args[1], Reg):
+            copies.add(tuple(reg.index for reg in instruction.args))
+    while any(resumes[source] - resumes[dest] for dest, source in copies):
+        for dest, source in copies:
+            resumes[dest].update(resumes[source])
+    data = {}
+    for pc in order:
+        instruction = code[pc]
         op, args = instruction.op, instruction.args
         written = ()
         if op in (Op.COPY, Op.READ, Op.FOLLOW, Op.ALLOC):
@@ -150,17 +176,17 @@ def _live_registers(code):
         elif op in (Op.EQ, Op.NE):
             successors = (pc + 1, args[-1])
         elif op == Op.RETURN:
-            successors = resumes.get(args[0], ())
+            successors = resumes[args[0].index]
         else:
             successors = (pc + 1,)
-        data.append(({reg.index for reg in read if isinstance(reg, Reg)},
+        data[pc] = ({reg.index for reg in read if isinstance(reg, Reg)},
                      {reg.index for reg in written},
-                     tuple(addr for addr in successors if addr < len(code))))
+                     tuple(addr for addr in successors if addr < len(code)))
     live = [set() for _ in code]
     changed = True
     while changed:
         changed = False
-        for pc in reversed(range(len(code))):
+        for pc in order:
             read, written, successors = data[pc]
             values = read | (set().union(*(live[addr] for addr in successors)) - written)
             if values != live[pc]:
@@ -171,12 +197,13 @@ def _live_registers(code):
 
 def _target_graph(image, raw, entry, initial):
     code = image.code
-    live = _live_registers(code)
+    live = _live_registers(code, entry)
+    tag = raw.labels[raw.entries[0]]
     state = (_ROOT,) + (_UNKNOWN,) * (c2.DATA_WORDS - 1)
     for register, value in (initial or {}).items():
         state = _replace(state, Reg(register), _Tag(value) if value is not None else _UNKNOWN)
     seen = set()
-    while (change := _routing_step(code, raw, entry, state, True)) is not None:
+    while (change := _routing_step(code, tag, entry, state, raw)) is not None:
         if (entry, state) in seen:
             raise ValueError("nonterminating public routing prefix")
         seen.add((entry, state))
@@ -186,9 +213,17 @@ def _target_graph(image, raw, entry, initial):
     state = tuple(_UNKNOWN if isinstance(value, _Port) and value != _ROOT else value
                   for value in state)
 
+    return entry, inputs, _executable_graph(image, tag, entry, state)
+
+
+@cache
+def _executable_graph(image, tag, entry, state):
+    code = image.code
+    live = _live_registers(code, entry)
+
     def strip(pc, regs):
         seen = set()
-        while (change := _routing_step(code, raw, pc, regs, False)) is not None:
+        while (change := _routing_step(code, tag, pc, regs)) is not None:
             if (pc, regs) in seen:
                 raise ValueError("nonterminating public routing tests")
             seen.add((pc, regs))
@@ -197,19 +232,18 @@ def _target_graph(image, raw, entry, initial):
         return pc, tuple(value if index in bound else _UNKNOWN
                          for index, value in enumerate(regs))
 
-    first = (*strip(entry, state), ())
+    first = strip(entry, state)
     pending = deque([first])
     indices = {first: 0}
     reached = []
     while pending:
-        pc, regs, stack = pending.popleft()
+        pc, regs = pending.popleft()
         if len(indices) > 4 * len(code) ** 2:
             raise ValueError("normalized controller exceeds graph bound")
         op, operands = code[pc].op, code[pc].args
         args = operands[:-1] if op in _TARGET else operands
         if op == Op.FOLLOW and _argument(regs, args[1]) == _ROOT:
             path = (args[2],)
-            _at(raw, path)
             args = (args[0], _Port(path))
             label = "input"
         elif op == Op.PROBE:
@@ -234,39 +268,43 @@ def _target_graph(image, raw, entry, initial):
                 if value == _ROOT or isinstance(value, _Tag):
                     raise ValueError("routing data escapes to an executable operation")
 
-        if op in (Op.COPY, Op.READ, Op.FOLLOW, Op.ALLOC, Op.CALL):
+        if op == Op.COPY:
+            value = _argument(regs, args[1])
+            regs = _replace(regs, args[0], value if isinstance(value, _Resume) else _UNKNOWN)
+        elif op in (Op.READ, Op.FOLLOW, Op.ALLOC):
             regs = _replace(regs, args[0], _UNKNOWN)
+        elif op == Op.CALL:
+            regs = _replace(regs, args[0], _Resume(pc + 1))
         elif op == Op.PROBE:
             for dest in args[-2:]:
                 regs = _replace(regs, dest, _UNKNOWN)
         if op in (Op.STOP, Op.FAIL):
             successors = ()
         elif op in (Op.EQ, Op.NE):
-            successors = ((pc + 1, stack), (operands[-1], stack))
+            successors = (pc + 1, operands[-1])
         elif op == Op.JUMP:
-            successors = ((operands[-1], stack),)
+            successors = (operands[-1],)
         elif op == Op.CALL:
-            if len(stack) >= c2.DATA_WORDS:
-                raise ValueError("cannot bound C2 continuation nesting")
-            successors = ((operands[-1], (*stack, (args[0], pc + 1))),)
+            successors = (operands[-1],)
         elif op == Op.RETURN:
-            if not stack or stack[-1][0] != args[0]:
+            continuation = _argument(regs, args[0])
+            if not isinstance(continuation, _Resume):
                 raise ValueError("return has no matching sealed continuation")
-            successors = ((stack[-1][1], stack[:-1]),)
+            successors = (continuation.pc,)
         else:
-            successors = ((pc + 1, stack),)
+            successors = (pc + 1,)
 
         edges = []
-        for address, continuation in successors:
+        for address in successors:
             if not 0 <= address < len(code):
                 raise ValueError("controller falls outside code")
-            node = (*strip(address, regs), continuation)
+            node = strip(address, regs)
             if node not in indices:
                 indices[node] = len(indices)
                 pending.append(node)
             edges.append(indices[node])
         reached.append((label, args, tuple(edges)))
-    return entry, inputs, tuple(reached)
+    return tuple(reached)
 
 
 def infer_head(image, raw, *, entry=0, initial=None):
@@ -280,9 +318,17 @@ def infer_head(image, raw, *, entry=0, initial=None):
     paths = sorted({path for _, path in inputs} | {
         arg.path for _, args, _ in graph for arg in args if isinstance(arg, _Port)
     })
+    for path in paths:
+        _at(raw, path)
     if len(paths) > len(c1.PUBLIC.slots):
         raise ValueError("formal port permutation exceeds the public bound")
 
+    head, wiring = _head_wiring(graph, inputs, tuple(paths))
+    return HeadExtraction(head, wiring, raw.labels[raw.entries[0]], start)
+
+
+@cache
+def _head_wiring(graph, inputs, paths):
     def serialize(order):
         ports = dict(zip(order, range(len(order))))
         registers = {}
@@ -310,7 +356,7 @@ def infer_head(image, raw, *, entry=0, initial=None):
         return body, wires, contents
 
     key, wiring = min((serialize(order), order) for order in permutations(paths))
-    return HeadExtraction(_intern_head(key), wiring, raw.labels[raw.entries[0]], start)
+    return _intern_head(key), wiring
 
 
 def _headers(image):

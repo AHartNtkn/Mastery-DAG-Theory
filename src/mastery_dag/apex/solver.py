@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass
 from fractions import Fraction
+from functools import cache
 from itertools import combinations, product
 from math import ceil, lcm
 from time import perf_counter
@@ -180,6 +181,8 @@ class SolveResult:
     design: Design | None
     compile_seconds: float
     solve_seconds: float
+    variables: int
+    constraints: int
 
     @property
     def objective(self) -> Fraction | None:
@@ -483,6 +486,7 @@ class _OrderModel:
         self.catalogue = catalogue
         self.practice = catalogue.practice
         self.parameters = catalogue.parameters
+        self.faithful = faithful
         self.model = cp_model.CpModel()
         self.boolean = _Booleans(self.model)
         self.terms = []
@@ -490,7 +494,8 @@ class _OrderModel:
         self.subset = {}
         self.guards = {}
         self.row_costs = {}
-        self.maxima = {}
+        self.row_inputs = {}
+        self.row_evaluations = {}
         parameters = self.parameters
         self.scale = lcm(parameters.eta.denominator, parameters.H.denominator,
                          parameters.c.denominator)
@@ -503,9 +508,11 @@ class _OrderModel:
             raise ValueError("scaled acquisition loads exceed CP-SAT's safe integer range")
         self._installation()
         self._stages()
-        incoming = self._histograms()
+        incoming = self.incoming = self._histograms()
+        self._prune(incoming)
+        self._prune_rows(incoming)
         self._order(incoming)
-        self._rehearsal(incoming, faithful)
+        self._rehearsal()
         self._objective()
 
     def _add_term(self, cost, variable, upper):
@@ -566,20 +573,58 @@ class _OrderModel:
         stages = self.practice.stages
         self.potential = {s: frozenset(r for r in stage.members if self.active[r] is not False)
                           for s, stage in stages.items()}
+        self.unprepared = {
+            s for s, rows in self.potential.items()
+            if self.faithful and all(self.practice.records[r].ticks <= self.parameters.H for r in rows)
+        }
         self.present = {s: self._union(rows) for s, rows in self.potential.items()}
         self.full = {stage.head: s for s, stage in stages.items() if stage.full}
+        record_blocks = defaultdict(set)
+        choices = []
+        for block, alternatives in enumerate(self.switches):
+            choices.append(tuple((frozenset(row.records), switch) for row, switch in alternatives))
+            for row, _ in alternatives:
+                for record in row.records:
+                    record_blocks[record].add(block)
+        self.record_support = {
+            r: (owner, frozenset(i for i, (members, _) in enumerate(choices[owner]) if r in members))
+            for r, owners in record_blocks.items() if len(owners) == 1 for owner in owners
+        }
+        self.local_blocks = {}
+        self.local_extensions = {}
+        self.local_support = {}
+        for head, full in self.full.items():
+            owners = set().union(*(record_blocks[r] for r in self.potential[full]))
+            if len(owners) == 1:
+                owner, = owners
+                self.local_blocks[head] = owner, choices[owner]
         by_head = defaultdict(list)
         self.selected = {}
         for s in sorted(stages, key=lambda key: not stages[key].full):
             stage = stages[s]
+            rows = self.potential[s]
+            if stage.head in self.local_blocks:
+                owner, local = self.local_blocks[stage.head]
+                self.local_extensions[s] = tuple(rows & members for members, _ in local)
+                support = tuple(i for i, extent in enumerate(self.local_extensions[s])
+                                if extent and all(extent != self.local_extensions[p][i]
+                                                  for p in by_head[stage.head]))
+                self.local_support[s] = owner, frozenset(support)
+            else:
+                local = None
             if stage.full:
                 self.selected[s] = self.present[s]
+            elif self.full[stage.head] in self.unprepared:
+                self.selected[s] = False
             else:
-                rows = self.potential[s]
-                eligible = self.boolean.all((
-                    self.present[s], *(self._union(rows ^ self.potential[p])
-                                       for p in by_head[stage.head])
-                ))
+                if local is None:
+                    eligible = self.boolean.all((
+                        self.present[s], *(self._union(rows ^ self.potential[p])
+                                           for p in by_head[stage.head])
+                    ))
+                else:
+                    # One selected schedule must admit this entire extension.
+                    eligible = self.boolean.any(local[i][1] for i in support)
                 self.selected[s] = (False if eligible is False else self.model.NewBoolVar(""))
                 self.boolean.imply(self.selected[s], eligible)
             by_head[stage.head].append(s)
@@ -588,11 +633,30 @@ class _OrderModel:
     def _strict_subset(self, donor, target):
         key = donor, target
         if key not in self.subset:
-            left, right = self.potential[donor], self.potential[target]
-            self.subset[key] = self.boolean.all((
-                self.present[donor], _neg(self._union(left - right)), self._union(right - left)
-            ))
+            head = self.practice.stages[donor].head
+            if head == self.practice.stages[target].head and head in self.local_blocks:
+                self.subset[key] = self.boolean.any(
+                    switch for left, right, (_, switch) in zip(
+                        self.local_extensions[donor], self.local_extensions[target],
+                        self.local_blocks[head][1], strict=True
+                    ) if left and left < right
+                )
+            else:
+                left, right = self.potential[donor], self.potential[target]
+                self.subset[key] = self.boolean.all((
+                    self.present[donor], _neg(self._union(left - right)), self._union(right - left)
+                ))
         return self.subset[key]
+
+    def _coactive(self, *stages):
+        common = {}
+        for stage in stages:
+            if stage in self.local_support:
+                block, choices = self.local_support[stage]
+                common[block] = common.get(block, choices) & choices
+                if not common[block]:
+                    return False
+        return True
 
     def _guard(self, index):
         if index not in self.guards:
@@ -617,65 +681,281 @@ class _OrderModel:
 
     def _histograms(self):
         self.histograms = {}
+        self.histogram_records = {}
         incoming = {}
+        true_guard = next((i for i, expression in enumerate(self.practice.guard_expressions)
+                           if expression == ("true",)), None)
+
+        @cache
+        def contextual(guard, context):
+            """Fold a guard only when every schedule activating the row agrees."""
+            if context is None:
+                return None
+            owner, choices = context
+            op, *args = self.practice.guard_expressions[guard]
+            if op == "active":
+                support = self.record_support.get(args[0])
+                if support is not None and support[0] == owner:
+                    enabled = support[1]
+                else:
+                    return None
+            elif op == "subset":
+                small, big = args
+                support = self.local_support.get(small)
+                if (support is None or support[0] != owner or big not in self.local_extensions
+                        or self.practice.stages[small].head != self.practice.stages[big].head):
+                    return None
+                left, right = self.local_extensions[small], self.local_extensions[big]
+                enabled = {i for i in choices if left[i] and left[i] < right[i]}
+            elif op in ("any", "all", "not"):
+                children = tuple(contextual(child, context) for child in args)
+                if op == "not":
+                    return None if children[0] is None else not children[0]
+                if op == "any":
+                    return True if True in children else None if None in children else False
+                return False if False in children else None if None in children else True
+            elif op in ("true", "false"):
+                return op == "true"
+            else:
+                raise ValueError(f"unknown practice guard {op!r}")
+            if choices.isdisjoint(enabled):
+                return False
+            return True if choices <= enabled else None
+
+        @cache
+        def live(mapping, support, context):
+            result = []
+            for donor, guard in mapping:
+                other = self.local_support.get(donor)
+                if self.selected[donor] is False or other is not None and any(
+                    left is not None and other[0] == left[0] and other[1].isdisjoint(left[1])
+                    for left in (support, context)
+                ):
+                    continue
+                known = contextual(guard, context)
+                if known is False or known is None and self._guard(guard) is False:
+                    continue
+                result.append((donor, true_guard if known is True and true_guard is not None else guard))
+            return tuple(result)
+
         for s in self.practice.stages:
-            candidate_rows = self.practice.histograms.get(s, {})
             rows = defaultdict(list)
             candidates = set()
-            if self.selected[s] is not False:
+            if self.selected[s] is not False and s in self.unprepared:
+                # An edge would exclude learning this stage from the empty ideal.
                 for record in self.potential[s]:
+                    rows[((((), ()), self.practice.records[record].ticks),)].append(record)
+            elif self.selected[s] is not False:
+                support = self.local_support.get(s)
+                candidate_rows = self.practice.histograms[s]
+                for record in self.potential[s]:
+                    context = self.record_support.get(record)
                     histogram = defaultdict(int)
                     for (covers, keys), count in candidate_rows[record].items():
-                        maps = tuple(
-                            tuple((donor, guard) for donor, guard in mapping
-                                  if self.selected[donor] is not False and self._guard(guard) is not False)
-                            for mapping in (covers, keys if self.familiar < self.scale else ())
-                        )
+                        maps = (live(covers, support, context),
+                                live(keys, support, context) if self.familiar < self.scale else ())
                         for mapping in maps:
                             candidates.update(d for d, _ in mapping)
                         histogram[maps] += count
                     normalized = tuple(sorted(histogram.items()))
                     rows[normalized].append(record)
+            self.histogram_records[s] = tuple(rows.items())
             self.histograms[s] = tuple((classes, self._union(records))
                                        for classes, records in rows.items())
             incoming[s] = candidates - {s}
         return incoming
 
+    def _prune(self, incoming):
+        p = self.parameters
+        proper = {s for s, stage in self.practice.stages.items()
+                  if not stage.full and self.selected[s] is not False}
+
+        def row_load(classes, donors, *, optimistic):
+            def hits(mapping):
+                return any(d in donors and (optimistic or self._guard(g) is True)
+                           for d, g in mapping)
+
+            return sum(count * (self.familiar if hits(keys) else self.scale)
+                       for (covered, keys), count in classes if not hits(covered))
+
+        def impossible(s, donors):
+            bad = [records for classes, records in self.histogram_records[s]
+                   if row_load(classes, donors, optimistic=True) > self.ceiling]
+            if any(self._union(records) is True for records in bad):
+                return True
+            if s not in self.local_support:
+                return False
+            _, support = self.local_support[s]
+            return all(any(not self.local_extensions[s][i].isdisjoint(records) for records in bad)
+                       for i in support)
+
+        delta = defaultdict(dict)
+        for t, rows in self.histogram_records.items():
+            for classes, _ in rows:
+                saving = defaultdict(int)
+                for (covered, keys), count in classes:
+                    covers = {d for d, _ in covered if d in proper}
+                    for d in covers:
+                        saving[d] += count * self.scale
+                    for d in {d for d, _ in keys if d in proper} - covers:
+                        saving[d] += count * (self.scale - self.familiar)
+                for d, upper in saving.items():
+                    delta[d][t] = max(upper, delta[d].get(t, 0))
+
+        def dominated(s):
+            targets = [t for t in delta[s] if s in incoming[t]]
+            minimum = min((row_load(classes, incoming[s], optimistic=True)
+                           for classes, _ in self.histogram_records[s]), default=0)
+            minimum_lesson = p.price(Fraction(minimum, self.scale), 0)
+            max_saving = (1 + p.gamma) * Fraction(sum(delta[s][t] for t in targets), self.scale)
+            if max_saving >= p.assessment_weight + p.order_weight + minimum_lesson:
+                return False
+            if not self.faithful:
+                downstream = set(targets)
+                while added := {t for t, donors in incoming.items()
+                                if t not in downstream and not downstream.isdisjoint(donors)}:
+                    downstream.update(added)
+                # Trimming an ideal can expose a redundant downstream cover.
+                if any(self.full[self.practice.stages[r].head] in downstream for r in proper - {s}):
+                    return False
+            for t in targets:
+                necessary = {d for d in incoming[t] - {s} if impossible(t, incoming[t] - {d})}
+                if any(row_load(classes, necessary, optimistic=False) > self.ceiling
+                       for classes, _ in self.histogram_records[t]):
+                    return False
+            return True
+
+        def remove(labels):
+            proper.difference_update(labels)
+            for s in labels:
+                self.boolean.imply(self.selected[s], False)
+                self.selected[s] = False
+                incoming[s].clear()
+            for donors in incoming.values():
+                donors.difference_update(labels)
+
+        pending = {s for s in self.selected if self.selected[s] is not False}
+        reachable = set()
+        while ready := {s for s in pending if not impossible(s, incoming[s] & reachable)}:
+            reachable.update(ready)
+            pending.difference_update(ready)
+        remove(pending)
+
+        while proper:
+            removed = {s for s in proper if impossible(s, incoming[s])}
+            if removed:
+                remove(removed)
+                continue
+            for s in sorted(proper):
+                if dominated(s):
+                    remove({s})
+                    break
+            else:
+                break
+        self.required_ancestors = {
+            s: {d for d in donors if self.practice.stages[d].full and impossible(s, donors - {d})}
+            for s, donors in incoming.items()
+        }
+
+        for s, donors in incoming.items():
+            stage = self.practice.stages[s]
+            if not stage.full or self.selected[s] is False:
+                continue
+            own = {d for d in donors & proper if self.practice.stages[d].head == stage.head}
+            foreign = donors - own
+            if own and impossible(s, foreign) and all(impossible(s, foreign | {d}) for d in own):
+                self.model.Add(sum(self.selected[d] for d in sorted(own)) >= 2).OnlyEnforceIf(
+                    self.selected[s]
+                )
+
+    def _prune_rows(self, incoming):
+        for s, donors in incoming.items():
+            if self.selected[s] is False:
+                continue
+            groups = self.histogram_records[s]
+            local = self.local_extensions.get(s, ())
+            represented = []
+            for classes, records in groups:
+                live = self._union(records)
+                support = {i for i, extent in enumerate(local) if not extent.isdisjoint(records)}
+                cold = sum(count for _, count in classes) * self.scale
+                lower = sum(
+                    count * (self.familiar if any(d in donors for d, _ in keys) else self.scale)
+                    for (covered, keys), count in classes if all(d not in donors for d, _ in covered)
+                )
+                represented.append((lower, cold, classes, live, support))
+            retained = []
+            previous = defaultdict(int)
+            for lower, cold, classes, live, support in sorted(represented, key=lambda row: -row[0]):
+                if retained and (cold <= previous["true"] or cold <= previous[_literal_index(live)]
+                                 or support and all(cold <= previous[i, "choice"] for i in support)):
+                    continue
+                retained.append((classes, live))
+                previous[_literal_index(live)] = max(lower, previous[_literal_index(live)])
+                for i in support:
+                    previous[i, "choice"] = max(lower, previous[i, "choice"])
+            self.histograms[s] = tuple(retained)
+            used = {d for classes, _ in retained for (covered, keys), _ in classes
+                    for d, _ in (*covered, *keys)}
+            donors.intersection_update(used)
+
     def _order(self, incoming):
-        self.covers = {(u, s): self.model.NewBoolVar("") for s, tails in incoming.items()
+        stages = self.practice.stages
+        cover_incoming = {}
+        for s, donors in incoming.items():
+            mandatory = self.required_ancestors[s]
+            cover_incoming[s] = {
+                u for u in donors if (
+                    stages[u].full and (stages[s].full or stages[u].head != stages[s].head)
+                    or not stages[u].full and self.full[stages[u].head] not in mandatory
+                )
+            }
+        self.covers = {(u, s): self.model.NewBoolVar("") for s, tails in cover_incoming.items()
                        for u in sorted(tails)}
-        rank = {s: self.model.NewIntVar(0, len(self.selected) - 1, "") for s in self.selected
-                if self.selected[s] is not False}
         for (u, s), edge in self.covers.items():
             self.boolean.imply(edge, self.selected[u])
             self.boolean.imply(edge, self.selected[s])
-            self.model.Add(rank[u] < rank[s]).OnlyEnforceIf(edge)
 
         possible = {}
         self.order = {}
-        for s, tails in incoming.items():
+        for s, tails in cover_incoming.items():
             reached = set(tails)
             pending = list(tails)
             while pending:
                 u = pending.pop()
-                added = incoming[u] - reached
+                added = cover_incoming[u] - reached
                 reached.update(added)
                 pending.extend(added)
-            possible[s] = reached - {s}
+            possible[s] = {u for u in reached if u != s and self._coactive(u, s)}
             for u in sorted(possible[s]):
                 self.order[u, s] = self.model.NewBoolVar("")
+        # The last-hop implications propagate every directed path. A cycle
+        # would force both directions on one of its edges.
+        for (u, s), prior in self.order.items():
+            if u < s and (s, u) in self.order:
+                self.model.AddBoolOr((prior.Not(), self.order[s, u].Not()))
         for s, tails in possible.items():
             for u in sorted(tails):
                 edge = self.covers.get((u, s), False)
-                bypass = self.boolean.any(
-                    self.boolean.all((self.order[u, j], self.covers[j, s]))
-                    for j in sorted(incoming[s]) if (u, j) in self.order
-                )
                 prior = self.order[u, s]
-                self.boolean.equal(prior, self.boolean.any((edge, bypass)))
-                self.boolean.imply(edge, _neg(bypass))
+                self.boolean.imply(edge, prior)
+                witnesses = [] if edge is False else [edge]
+                for j in sorted(cover_incoming[s]):
+                    if (u, j) in self.order and self._coactive(u, j, s):
+                        before, last = self.order[u, j], self.covers[j, s]
+                        self.model.AddBoolOr((prior, before.Not(), last.Not()))
+                        witness = self.model.NewBoolVar("")
+                        self.boolean.imply(witness, before)
+                        self.boolean.imply(witness, last)
+                        witnesses.append(witness)
+                        if edge is not False:
+                            self.model.AddBoolOr((edge.Not(), before.Not(), last.Not()))
+                self.model.AddBoolOr((_neg(prior), *witnesses))
                 self._add_term(self.parameters.order_weight, prior, 1)
-        for s, stage in self.practice.stages.items():
+        for s, mandatory in self.required_ancestors.items():
+            for d in sorted(mandatory):
+                self.boolean.imply(self.selected[s], self.order.get((d, s), False))
+        for s, stage in stages.items():
             if not stage.full:
                 self.boolean.imply(self.selected[s], self.order.get((s, self.full[stage.head]), False))
 
@@ -692,6 +972,15 @@ class _OrderModel:
         return out
 
     def _row(self, classes, held):
+        row = id(classes)
+        if row not in self.row_inputs:
+            self.row_inputs[row] = tuple(sorted({
+                donor for (covered, practiced), _ in classes
+                for donor, _ in (*covered, *practiced)
+            }))
+        state = row, tuple(_literal_index(held.get(donor, False)) for donor in self.row_inputs[row])
+        if state in self.row_evaluations:
+            return self.row_evaluations[state]
         weighted = defaultdict(int)
         for (covered, practiced), weight in classes:
             coverage = self.boolean.any(
@@ -720,7 +1009,8 @@ class _OrderModel:
                 weight * (self.scale * literal(uncovered) - (self.scale - self.familiar) * literal(familiar))
                 for (uncovered, familiar), weight in signature
             )
-        return self.row_costs[signature]
+        self.row_evaluations[state] = self.row_costs[signature]
+        return self.row_evaluations[state]
 
     def _max(self, expressions, upper):
         nonconstant = [x for x in expressions if type(x) is not int]
@@ -733,23 +1023,65 @@ class _OrderModel:
         self.model.AddMaxEquality(out, (*nonconstant, constant))
         return out
 
-    def _load(self, s, held):
-        key = s, tuple((donor, _literal_index(var)) for donor, var in sorted(held.items()) if var is not False)
-        if key not in self.maxima:
-            self.maxima[key] = self._max([
-                self._gate(self._row(classes, held), live, self.tick_max)
-                for classes, live in self.histograms[s]
-            ], self.tick_max)
-        return self.maxima[key]
-
-    def _rehearsal(self, incoming, faithful):
+    def _rehearsal(self):
         p = self.parameters
         self.loads = {}
         self.references = {}
         for s, selected in self.selected.items():
-            ancestors = {u: var for (u, head), var in self.order.items() if head == s}
-            load = self.loads[s] = self._load(s, ancestors)
-            self.model.Add(load <= self.ceiling).OnlyEnforceIf(selected)
+            if selected is False:
+                continue
+            ancestors = {u: self.order[u, s] for u in self.incoming[s] if (u, s) in self.order}
+            # Positive lesson prices make this epigraph tight at every optimum.
+            load = self.loads[s] = self.model.NewIntVar(0, min(self.ceiling, self.tick_max), "")
+            self.model.Add(load == 0).OnlyEnforceIf(_neg(selected))
+            for classes, live in self.histograms[s]:
+                # If even ideal rehearsal outside a group cannot meet H, at
+                # least one ancestor in that group must be selected.
+                total = sum(count for _, count in classes) * self.scale
+                self.model.Add(load >= self._row(classes, ancestors) - total * (2 - live - selected))
+                if total <= self.ceiling:
+                    continue
+                full = set()
+                proper = set()
+                with_full = with_proper = with_foreign = total
+                own = defaultdict(int)
+                stage = self.practice.stages[s]
+                for (covered, keys), count in classes:
+                    covers = {d for d, _ in covered if d in ancestors}
+                    practiced = {d for d, _ in keys if d in ancestors} - covers
+                    savings = {d: count * self.scale for d in covers}
+                    savings.update({d: count * (self.scale - self.familiar) for d in practiced})
+                    full_ticks = {d: w for d, w in savings.items() if self.practice.stages[d].full}
+                    proper_ticks = savings.keys() - full_ticks.keys()
+                    full.update(full_ticks)
+                    proper.update(proper_ticks)
+                    with_full -= max(full_ticks.values(), default=0)
+                    with_proper -= max((savings[d] for d in proper_ticks), default=0)
+                    if stage.full:
+                        with_foreign -= max((w for d, w in savings.items()
+                                             if self.practice.stages[d].head != stage.head), default=0)
+                        for d in proper_ticks:
+                            if self.practice.stages[d].head == stage.head:
+                                own[d] += savings[d]
+                for unavoidable, group in ((with_full, proper), (with_proper, full)):
+                    if unavoidable > self.ceiling:
+                        self.model.AddBoolOr(ancestors[d] for d in sorted(group)).OnlyEnforceIf(
+                            (live, selected)
+                        )
+                if with_foreign > self.ceiling and stage.full:
+                    excess = with_foreign - self.ceiling
+                    k = 0
+                    for saving in sorted(own.values(), reverse=True):
+                        k += 1
+                        excess -= saving
+                        if excess <= 0:
+                            break
+                    if excess > 0:
+                        self.model.AddBoolOr(()).OnlyEnforceIf((live, selected))
+                    else:
+                        self.model.Add(sum(self.selected[d] for d in sorted(own)) >= k).OnlyEnforceIf(
+                            (live, selected)
+                        )
             by_reference = defaultdict(list)
             for record in self.potential[s]:
                 by_reference[self.practice.references[record]].append(record)
@@ -758,25 +1090,60 @@ class _OrderModel:
             ], max(by_reference, default=0))
             self._add_term(p.rho, self._gate(reference, selected, max(by_reference, default=0)),
                            max(by_reference, default=0))
-            self._add_term(Fraction(1, self.scale), self._gate(load, selected, self.tick_max), self.tick_max)
-            if p.gamma:
-                if type(load) is int:
-                    overload = max(0, load - self.hinge)
+            self._add_term(Fraction(1, self.scale), load, min(self.ceiling, self.tick_max))
+            if p.gamma and self.ceiling > self.hinge:
+                upper = min(self.tick_max, self.ceiling - self.hinge)
+                overload = self.model.NewIntVar(0, upper, "")
+                self.model.Add(overload >= load - self.hinge)
+                self._add_term(p.gamma / self.scale, overload, upper)
+
+    def _cover_tests(self, u, s):
+        def require_witness(premise, held, rows, threshold):
+            witnesses = []
+            for classes, live in rows:
+                value = self._row(classes, held)
+                if type(value) is int and type(threshold) is int:
+                    if value >= threshold:
+                        witnesses.append(live)
                 else:
-                    overload = self.model.NewIntVar(0, self.tick_max, "")
-                    self.model.AddMaxEquality(overload, (load - self.hinge, 0))
-                self._add_term(p.gamma / self.scale, self._gate(overload, selected, self.tick_max), self.tick_max)
-            for u in sorted(incoming[s]):
-                edge = self.covers[u, s]
-                withheld = self._load(s, {v: var for v, var in ancestors.items() if v != u})
-                self.model.Add(withheld >= load + 1).OnlyEnforceIf(edge)
-                if faithful:
-                    avoid = {v: self.boolean.all((self.selected[v], _neg(self.order.get((u, v), False))))
-                             for v in set(ancestors) | incoming[s] if v != u}
-                    # Donors need not be possible ancestors of this target after a
-                    # particular selection, but are usable in the avoiding ideal.
-                    forbidden = self._load(s, avoid)
-                    self.model.Add(forbidden >= self.ceiling + 1).OnlyEnforceIf(edge)
+                    witness = self.model.NewBoolVar("")
+                    self.boolean.imply(witness, live)
+                    self.model.Add(value >= threshold).OnlyEnforceIf(witness)
+                    witnesses.append(witness)
+            self.model.AddBoolOr((_neg(premise), *witnesses))
+
+        donors = self.incoming[s] - {u}
+        ancestors = {v: self.order[v, s] for v in donors if (v, s) in self.order}
+        rows = self.histograms[s]
+        marginal_rows = ((classes, live) for classes, live in rows if
+                         any(d == u for (covered, keys), _ in classes for d, _ in (*covered, *keys)))
+        require_witness(self.covers[u, s], ancestors, marginal_rows, self.loads[s] + 1)
+        if self.faithful:
+            avoiding = {v: self.boolean.all((self.selected[v], _neg(self.order.get((u, v), False))))
+                        for v in donors}
+            over_ceiling = ((classes, live) for classes, live in rows
+                            if self.scale * sum(n for _, n in classes) > self.ceiling)
+            # In a faithful order, withholding any ancestor prevents readiness.
+            require_witness(self.order[u, s], avoiding, over_ceiling, self.ceiling + 1)
+
+    def _native_order(self, selected, load):
+        # Forbidding an unlearned stage and closing under native readiness
+        # computes exactly the skills reachable without that stage.
+        necessary = {s: set() for s in selected}
+        for u in selected:
+            pending = selected - {u}
+            held = frozenset()
+            while ready := {s for s in pending if load(s, held) <= self.ceiling}:
+                held |= ready
+                pending -= ready
+            for s in pending:
+                necessary[s].add(u)
+        for s, parents in necessary.items():
+            stage = self.practice.stages[s]
+            if (load(s, frozenset(parents)) > self.ceiling
+                    or not stage.full and s not in necessary[self.full[stage.head]]):
+                return None
+        return frozenset((u, s) for s, parents in necessary.items() for u in parents)
 
     def _objective(self):
         self.objective_scale = lcm(*(cost.denominator for cost, _, _ in self.terms))
@@ -797,25 +1164,92 @@ def solve(catalogue: Catalogue, *, faithful=False, time_limit=None) -> SolveResu
     compiled = _OrderModel(catalogue, faithful, cp_model)
     compile_seconds = perf_counter() - start
     solver = cp_model.CpSolver()
-    solver.parameters.num_search_workers = 1
+    solver.parameters.num_search_workers = 8
     solver.parameters.random_seed = 0
     if time_limit is not None:
         if time_limit <= 0:
             raise ValueError("time limit must be positive")
         solver.parameters.max_time_in_seconds = time_limit
-    start = perf_counter()
-    status = solver.Solve(compiled.model)
-    solve_seconds = perf_counter() - start
-    name = solver.StatusName(status)
-    if status == cp_model.INFEASIBLE:
-        return SolveResult(name, None, compile_seconds, solve_seconds)
-    if status != cp_model.OPTIMAL:
-        raise RuntimeError(f"Apex CP-SAT returned {name} without proving an exact result")
+    solve_seconds = 0
+    tested = set()
+    while True:
+        start = perf_counter()
+        status = solver.Solve(compiled.model)
+        solve_seconds += perf_counter() - start
+        name = solver.StatusName(status)
+        dimensions = len(compiled.model.Proto().variables), len(compiled.model.Proto().constraints)
+        if status == cp_model.INFEASIBLE:
+            return SolveResult(name, None, compile_seconds, solve_seconds, *dimensions)
+        if status != cp_model.OPTIMAL:
+            raise RuntimeError(f"Apex CP-SAT returned {name} without proving an exact result")
 
-    schedules = tuple(next(row.key for row, switch in block if solver.Value(switch))
-                      for block in compiled.switches)
-    selected = frozenset(s for s, var in compiled.selected.items() if solver.Value(var))
-    covers = frozenset(edge for edge, var in compiled.covers.items() if solver.Value(var))
+        schedules = tuple(next(row.key for row, switch in block if solver.Value(switch))
+                          for block in compiled.switches)
+        selected = frozenset(s for s, var in compiled.selected.items() if solver.Value(var))
+        covers = frozenset(edge for edge, var in compiled.covers.items() if solver.Value(var))
+        start = perf_counter()
+        earlier = _ancestors(selected, covers)
+        @cache
+        def enabled(guard):
+            return solver.Value(compiled._guard(guard))
+
+        @cache
+        def row_load(s, donors):
+            return max((sum(
+                count * (compiled.familiar if any(d in donors and enabled(g) for d, g in keys)
+                         else compiled.scale)
+                for (covered, keys), count in classes
+                if not any(d in donors and enabled(g) for d, g in covered)
+            ) for classes, live in compiled.histograms[s] if solver.Value(live)), default=0)
+
+        def load(s, donors):
+            return row_load(s, frozenset(donors & compiled.incoming[s]))
+
+        invalid = []
+        for u, s in sorted(covers - tested):
+            held = earlier[s] - {u}
+            if (load(s, held) <= solver.Value(compiled.loads[s]) or faithful and load(s, frozenset(
+                    v for v in selected if v != u and u not in earlier[v])) <= compiled.ceiling):
+                invalid.append((u, s))
+        if not invalid:
+            break
+        # The relaxation proved a lower bound. Enforce exactly the cover
+        # implications it violated and re-optimize the tightened model.
+        objective = compiled.model.Proto().objective
+        lower = solver.Value(compiled.objective) - int(objective.offset)
+        objective.ClearField("domain")
+        objective.domain.extend((lower, cp_model.INT_MAX))
+        compiled.model.Proto().ClearField("solution_hint")
+        hints = {var.Index(): var for var in (
+            *compiled.selected.values(), *compiled.covers.values(),
+            *(v for group in compiled.switches for _, v in group),
+        ) if type(var) is not bool}
+        for var in hints.values():
+            compiled.model.AddHint(var, solver.Value(var))
+        solver.parameters.repair_hint = True
+        if faithful:
+            chosen = tuple(v for block in compiled.switches for _, v in block if solver.Value(v))
+            signature = (*chosen, *(var if s in selected else _neg(var)
+                                    for s, var in compiled.selected.items()))
+            native = compiled._native_order(selected, load)
+            if native is None:
+                compiled.model.AddBoolOr(_neg(var) for var in signature)
+            else:
+                if not native <= compiled.order.keys():
+                    raise RuntimeError("the native order contains an omitted ancestry pair")
+                enabled_selection = compiled.boolean.all(signature)
+                for pair, prior in compiled.order.items():
+                    compiled.boolean.imply(enabled_selection, prior if pair in native else prior.Not())
+        for u, s in invalid:
+            compiled._cover_tests(u, s)
+        tested.update(invalid)
+        compile_seconds += perf_counter() - start
+        if time_limit is not None:
+            remaining = time_limit - solve_seconds
+            if remaining <= 0:
+                raise RuntimeError("Apex CP-SAT exhausted its time limit")
+            solver.parameters.max_time_in_seconds = remaining
+
     design = certify(catalogue, schedules, selected, covers, faithful=faithful)
     solver_order = frozenset(edge for edge, var in compiled.order.items() if solver.Value(var))
     if (design.order != solver_order or design.bits != solver.Value(compiled.bit_total)
@@ -825,7 +1259,7 @@ def solve(catalogue: Catalogue, *, faithful=False, time_limit=None) -> SolveResu
             or any(design.loads[s] != Fraction(solver.Value(compiled.loads[s]), compiled.scale)
                    for s in selected)):
         raise RuntimeError("CP-SAT and the independent verification disagree")
-    return SolveResult(name, design, compile_seconds, solve_seconds)
+    return SolveResult(name, design, compile_seconds, solve_seconds, *dimensions)
 
 
 def _low_bits(mask):

@@ -87,7 +87,8 @@ class _DirectedTable:
         return self is other or isinstance(other, _DirectedTable) and self.table == other.table
 
 
-def capture(machine, raw, *, head, binding, accepts, sites=None, factors=None, clock=None):
+def capture(machine, raw, *, head, binding, accepts, sites=None, factors=None, clock=None,
+            latch_counts=False):
     """Check linked submission and trace. The factor checker certifies whole invocations."""
     if factors is not None and type(factors) is not _FactorChecker:
         raise ValueError("factor coverage requires a verified compiler decomposition")
@@ -105,7 +106,9 @@ def capture(machine, raw, *, head, binding, accepts, sites=None, factors=None, c
         sites = tuple((namespace, pc) for pc in range(len(code)))
     if len(sites) != len(code) or len(set(sites)) != len(sites):
         raise ValueError("every linked instruction requires a distinct stable site")
-    measures = Counter({"ticks": replay.ticks, "cells": replay.paper})
+    measures = Counter({"ticks": replay.ticks, "cells": replay.paper, "loop-trips": 0})
+    # Erase each closed cycle within an activation, independently of code layout.
+    paths = [(None, {})]
     keys = []
     probes = defaultdict(list)
     cells = set()
@@ -114,18 +117,26 @@ def capture(machine, raw, *, head, binding, accepts, sites=None, factors=None, c
     for index, event in enumerate(replay.trace):
         inst = code[event.pc]
         site = sites[event.pc]
-        successor = sites[event.next_pc] if event.next_pc < len(sites) else None
-        if inst.op in (c2.Op.EQ, c2.Op.NE):
-            taken = event.next_pc == inst.args[-1]
-            if inst.args[-1] == event.pc + 1:
-                regs = replay.trace[index - 1].registers if index else (
-                    -raw.entries[0] - 1, *((0,) * (c2.DATA_WORDS - 1)))
-                left, right, _ = inst.args
-                rhs = regs[right.index] if isinstance(right, c2.Reg) else (
-                    0 if right.value is None else c2._SYMBOL + right.value)
-                taken = (regs[left.index] == rhs) == (inst.op == c2.Op.EQ)
-            measures["branch", site, taken] += 1
-        if inst.op not in (c2.Op.RETURN, c2.Op.CALL) and event.next_pc <= event.pc:
+        successor = (sites[event.next_pc]
+                     if inst.op != c2.Op.STOP and event.next_pc < len(sites) else None)
+        if inst.op == c2.Op.CALL:
+            paths[-1][1].setdefault(event.pc, None)
+            paths.append((event.pc + 1, {}))
+        elif inst.op != c2.Op.STOP:
+            if inst.op == c2.Op.RETURN:
+                while len(paths) > 1:
+                    resume, _ = paths.pop()
+                    if resume == event.next_pc:
+                        break
+            else:
+                paths[-1][1].setdefault(event.pc, None)
+            path = paths[-1][1]
+            if event.next_pc in path:
+                measures["loop-trips"] += 1
+                while next(reversed(path)) != event.next_pc:
+                    path.popitem()
+        if (latch_counts and inst.op not in (c2.Op.CALL, c2.Op.RETURN, c2.Op.STOP)
+                and event.next_pc <= event.pc):
             measures["back-edge", site, successor] += 1
         if inst.op == c2.Op.PROBE:
             pc, table, row, col, response = replay.probes[probe_number]
@@ -135,7 +146,6 @@ def capture(machine, raw, *, head, binding, accepts, sites=None, factors=None, c
             probes[key].append((index, probe_number))
             cells.add((tables[table], row, col))
             probe_number += 1
-            measures["probe-visits", site] += 1
         else:
             key = "step", site, successor
         keys.append(key)
@@ -201,10 +211,10 @@ def _register_mask(operands):
     })
 
 
-def _probe_liveness(record):
-    """Prove unread response components irrelevant along the unchanged suffix."""
+@cache
+def _register_flow(code):
     data = []
-    for instruction in record.machine.image.code:
+    for instruction in code:
         op, operands = instruction.op, instruction.args
         if op in (c2.Op.COPY, c2.Op.READ, c2.Op.FOLLOW, c2.Op.ALLOC):
             writes, reads = operands[:1], operands[1:]
@@ -215,6 +225,17 @@ def _probe_liveness(record):
         else:
             writes, reads = (), operands
         data.append((op, _register_mask(writes), _register_mask(reads)))
+    return tuple(data)
+
+
+@cache
+def _live_register_indices(mask):
+    return tuple(i for i in range(c2.DATA_WORDS) if mask & (1 << i))
+
+
+def _probe_liveness(record):
+    """Prove unread response components irrelevant along the unchanged suffix."""
+    data = _register_flow(record.machine.image.code)
     live = 0
     masks = []
     reads_before = []
@@ -231,7 +252,7 @@ def _probe_liveness(record):
         if op == c2.Op.COPY and not live & writes:
             reads = 0
         live = live & ~writes | reads
-        reads_before.append(tuple(i for i in range(c2.DATA_WORDS) if live & (1 << i)))
+        reads_before.append(_live_register_indices(live))
     return tuple(reversed(masks)), tuple(reversed(reads_before))
 
 
@@ -357,22 +378,49 @@ def _replacement_alphabet(record):
     return tuple(sorted(named & alphabet)) + tuple(sorted(alphabet - named)[:2])
 
 
-def _probe_witnesses(record_id, record, fuel):
-    pairs = tuple(dict.fromkeys(
-        pair for table in record.machine.image.tables
-        for row in table.rows for pair in row if pair is not None
-    ))
+@cache
+def _probe_responses(tables):
+    pairs = tuple(dict.fromkeys(pair for table in tables for row in table.rows
+                                for pair in row if pair is not None))
     symbols = tuple(tuple(dict.fromkeys(pair[axis] for pair in pairs)) for axis in (0, 1))
-    alphabet = _replacement_alphabet(record)
+    return pairs, symbols
+
+
+def _probe_witnesses(record, fuel, eligibility):
+    machine = record.machine
+    identity = (machine.image.canonical_bytes, record.raw)
+    # The same bytes may be replayed under different acquisition meters.
+    limits = record.clock, machine._paper_limit
+    unknown = {}
+    for key in record.probe_ticks:
+        cached = eligibility.get((*identity, key), {}).get(limits, False)
+        if cached is False:
+            unknown[key] = record.probe_ticks[key]
+        elif cached is not None:
+            yield key, cached
+    if not unknown:
+        return
+    pairs, symbols = _probe_responses(machine.image.tables)
+
+    @cache
+    def alphabet():
+        return _replacement_alphabet(record)
+
+    def remaining_trials(seen, occurrences):
+        if occurrences:
+            for pair in product(alphabet(), repeat=2):
+                if pair not in seen:
+                    for visit in occurrences:
+                        yield pair, visit
+
     liveness, needed = _probe_liveness(record)
     unchanged = _UnchangedSuffix(record, needed)
-    for key, visits in record.probe_ticks.items():
+    for key, visits in unknown.items():
+        witness = None
         original = key[-1]
         observed = (c2.MISS, c2.MISS) if original is None else original
         occurrences = tuple((tick, occurrence) for tick, occurrence in reversed(visits)
                             if any(liveness[occurrence]))
-        if not occurrences:
-            continue
         nearby = () if original is None else (
             *((symbol, original[1]) for symbol in symbols[0]),
             *((original[0], symbol) for symbol in symbols[1]),
@@ -380,7 +428,6 @@ def _probe_witnesses(record_id, record, fuel):
         preferred = tuple(pair for pair in dict.fromkeys(chain((None,), nearby, pairs))
                           if pair != original)
         seen = {*preferred, original}
-        remaining = (pair for pair in product(alphabet, repeat=2) if pair not in seen)
         tested = 0
         # Promptly try a variety of responses on the most recent occurrence.
         # Later attempts exhaust both response and occurrence dimensions.
@@ -388,21 +435,23 @@ def _probe_witnesses(record_id, record, fuel):
             product(preferred[:24], occurrences[:1]),
             product(preferred, occurrences[1:]),
             product(preferred[24:], occurrences[:1]),
-            ((pair, visit) for pair in remaining for visit in occurrences),
+            remaining_trials(seen, occurrences),
         ):
+            if fuel is not None and tested == fuel:
+                break
             response = (c2.MISS, c2.MISS) if replacement is None else replacement
             if not any(old != new and live for old, new, live in
                        zip(observed, response, liveness[occurrence])):
                 continue
             if unchanged.proves(tick, response):
                 continue
-            if fuel is not None and tested == fuel:
-                break
             tested += 1
             alternate = perturb(record, key, occurrence, replacement)
             if alternate.reason is not None or alternate.submission != record.replay.submission:
-                yield key, ProbeWitness(record_id, tick, replacement)
+                witness = tick, replacement
+                yield key, witness
                 break
+        eligibility.setdefault((*identity, key), {})[limits] = witness
 
 
 def aggregate(donors: Iterable[Donors]) -> Counter[Donors]:
@@ -613,15 +662,18 @@ def _compile_histograms(records, stages, witnesses, guards):
         by_head = defaultdict(list)
         sources_by_key = defaultdict(list)
         sources_by_binding = defaultdict(list)
+        known_keys = {}
         for label, stage in stages.items():
             by_head[stage.head].append(stage)
             for source in stage.members:
                 record = records[source]
                 sources_by_binding[label, record.binding].append(source)
                 if not stage.full:
-                    for key in set(record.keys).difference(record.probe_ticks).union(
-                        witnesses.get(source, ())
-                    ):
+                    if source not in known_keys:
+                        known_keys[source] = set(record.keys).difference(record.probe_ticks).union(
+                            witnesses.get(source, ())
+                        )
+                    for key in known_keys[source]:
                         sources_by_key[label, key].append(source)
 
         @cache
@@ -674,10 +726,10 @@ def _compile_histograms(records, stages, witnesses, guards):
             and members.intersection(donor.members) and members.difference(donor.members)
         )
         rows = {}
+        local_pairs = {}
         for source in stage.members:
             local_cover = tuple((donor.key, guard) for donor, guard in siblings
                                 if source in donor.members)
-            local_pairs = {}
             counts = Counter()
             for (cover, practice, key), weight in embedded[source].items():
                 if key not in local_pairs:
@@ -705,8 +757,11 @@ def freeze(rows: Iterable[TraceRecord], *, probe_fuel: int | None = None) -> Fro
     records = dict(enumerate(rows))
     stages, dormant = _scopes(records)
     needs_practice = frozenset(i for stage in stages.values() if not stage.full for i in stage.members)
-    witnesses = _OfflineRows(sorted(needs_practice), lambda i: MappingProxyType(
-        dict(_probe_witnesses(i, records[i], probe_fuel))))
+    eligibility = {}
+    witnesses = _OfflineRows(sorted(needs_practice), lambda i: MappingProxyType({
+        key: ProbeWitness(i, tick, replacement)
+        for key, (tick, replacement) in _probe_witnesses(records[i], probe_fuel, eligibility)
+    }))
     guards = _Guards()
     histograms = _compile_histograms(records, stages, witnesses, guards)
     reference = {}
@@ -762,18 +817,20 @@ class _Tape:
 
 
 def _factor_calls(execution):
-    """Pair actual CALL and RETURN events, including nested calls."""
+    """Pair sealed transfers and discard nested calls abandoned by an early exit."""
     stack = []
+    code = execution.machine.image.code
     for index, event in enumerate(execution.replay.trace):
-        op = execution.machine.image.code[event.pc].op
+        op = code[event.pc].op
         if op == c2.Op.CALL:
             stack.append((index, event))
         elif op == c2.Op.RETURN:
-            if not stack:
+            while stack:
+                start, call = stack.pop()
+                if event.next_pc == call.pc + 1:
+                    break
+            else:
                 raise ValueError("return outside a compiler invocation")
-            start, call = stack.pop()
-            if event.next_pc != call.pc + 1:
-                raise ValueError("factor did not use its sealed continuation")
             yield start, index + 1, call
 
 
@@ -795,16 +852,57 @@ def _c123_receivers(kernel):
     ), kernel.notation)
 
 
+def _direct_word_call(image, tag):
+    from .discovery import _word_loaders, public_entries
+
+    loaders, call = _word_loaders(image, public_entries(image)[tag])
+    if len(loaders) != 2 or image.code[call].op != c2.Op.CALL:
+        raise ValueError("unrecognized direct word controller")
+    return call
+
+
+@cache
+def _division_regions(notation):
+    from ..c123 import c3d
+
+    fit = c3d.discover_division(notation)
+    regions = []
+    for prefix in (False, True):
+        fold = fit.folds[0] if prefix else None
+        pair = fit.pairs[0] if fold is None else fold.pair
+        program = c3d.link_c3d(fit, prefix=prefix)
+        core, = (pc for pc, role in program.routines.items() if role == "DivRem")
+        wrapper_call = _direct_word_call(program.image, program.tags["DivRem"])
+        code = c3d._DivisionCode()
+        c3d._emit_core(code, c2.Lit(fit.codec.blank), pair, fold)
+        # The first commit leaves the Sub region when it starts loading the
+        # quotient advance. The emitted label marks the first column of Add.
+        advance = code.labels["advance"] - 2
+        if code.code[advance] != (c2.Op.COPY, (c3d._CURSOR, c3d._QUOTIENT)):
+            raise ValueError("unrecognized quotient advance entry")
+        regions.append((program, core, wrapper_call, (
+            core + code.labels["attempt"], core + advance, core + code.labels["core/exit"],
+        )))
+    return tuple(regions)
+
+
+@cache
+def _word_receiver(image, tag, notation):
+    from .discovery import infer_head
+
+    def render(left, right):
+        return c1.render_words(tag, tuple(map(notation.word, (left, right))))
+
+    return infer_head(image, render(1, 1)), render
+
+
 @cache
 def _receivers(chain_image, arithmetic, product_images, notation):
     from ..c123 import c3e
-    from .discovery import infer_head, public_entries
+    from .discovery import public_entries
 
     def receiver(image, tag):
-        def render(left, right):
-            return c1.render_words(tag, tuple(map(notation.word, (left, right))))
-
-        return infer_head(image, render(1, 1)), render
+        return _word_receiver(image, tag, notation)
 
     mode_add, _, mode_sub = c1.ADD_MODES
     roles = {
@@ -824,12 +922,17 @@ def checked_c123_factors(kernel, *, linked, product_modules=(), arithmetic_modul
     Checks inspect actual inputs and commits, including underflow exits.
     """
     from math import gcd
+    from ..c123 import c3e
     from .discovery import _word_loaders, public_entries
 
     receivers = _c123_receivers(kernel)
     modules = linked.modules
     arithmetic, divisor = kernel.c123[4:6]
     products, bound, offsets = map(dict, (product_modules, bound_products, offsets))
+    arithmetic_wrappers = {
+        _direct_word_call(arithmetic, c3e.TAGS[role]) + offsets.get(arithmetic_module, 0)
+        for role in ("DivRem", "GCF")
+    } if arithmetic_module is not None else set()
     product_targets = {}
     control = (c2.Op.CALL, c2.Op.EQ, c2.Op.NE, c2.Op.JUMP)
     for name, image in products.items():
@@ -895,7 +998,8 @@ def checked_c123_factors(kernel, *, linked, product_modules=(), arithmetic_modul
                     yield occurrence("Add", start, stop, left, right,
                                      value(stop, 3, True) == left + right and
                                      value(stop, 1, True) == right)
-                if site.module == arithmetic_module and address in (99, 108, 157):
+                if (site.module == arithmetic_module and site.pc not in arithmetic_wrappers
+                        and address in (99, 108, 157)):
                     left, right = value(start, 1), value(start, 2)
                     out = value(stop, 1)
                     if address == 99:
@@ -963,56 +1067,123 @@ def checked_c123_factors(kernel, *, linked, product_modules=(), arithmetic_modul
     return _FactorChecker(check)
 
 
-def _scan_region(image, target, arithmetic):
-    """Check a lowered Add or Sub graph, up to its checked failure exit."""
+def _routine_region(image, start, code, failure_pc=None):
+    """Match a lowered code region modulo relocation of its probes and exit."""
+    control = (c2.Op.CALL, c2.Op.EQ, c2.Op.NE, c2.Op.JUMP)
+    instructions = code.instructions()
+    extent = len(instructions) if failure_pc is None else failure_pc
+    if not 0 <= start <= len(image.code) - extent:
+        return None
+    failure = None
+    for local, expected in enumerate(instructions[:extent]):
+        observed = image.code[start + local]
+        if observed.op != expected.op:
+            return None
+        if expected.op == c2.Op.PROBE:
+            if (observed.args[1:] != expected.args[1:]
+                    or image.tables[observed.args[0]] != code.tables[expected.args[0]]):
+                return None
+        elif expected.op in control:
+            if observed.args[:-1] != expected.args[:-1]:
+                return None
+            if expected.args[-1] == failure_pc:
+                if failure is not None and failure != observed.args[-1]:
+                    return None
+                failure = observed.args[-1]
+                if start <= failure < start + extent:
+                    return None
+            elif observed.args[-1] != start + expected.args[-1]:
+                return None
+        elif observed != expected:
+            return None
+    return True, failure
+
+
+def _arithmetic_templates(arithmetic):
     from ..c123 import c3c
 
-    probe = c2.Op.PROBE
-    control = (c2.Op.CALL, c2.Op.EQ, c2.Op.NE, c2.Op.JUMP)
-    for role, scan in (("Add", arithmetic.add), ("Sub", arithmetic.sub)):
+    templates = []
+    for role, scan, inverse in (("Add", arithmetic.add, None),
+                                ("Sub", arithmetic.sub, None),
+                                ("Add", arithmetic.add, arithmetic.sub)):
         code = c3c._Code()
-        c3c._emit_scan(code, "factor", scan)
+        c3c._emit_scan(code, "factor", scan, inverse)
         exit_pc = code.mark("fail")
         code.emit(c2.Op.FAIL)
-        if target + exit_pc > len(image.code):
-            continue
-        failure = None
-        for local, expected in enumerate(code.instructions()[:-1]):
-            observed = image.code[target + local]
-            if observed.op != expected.op:
-                break
-            if expected.op == probe:
-                if (observed.args[1:] != expected.args[1:]
-                        or image.tables[observed.args[0]] != code.tables[expected.args[0]]):
-                    break
-            elif expected.op in control:
-                if observed.args[:-1] != expected.args[:-1]:
-                    break
-                if expected.args[-1] == exit_pc:
-                    failure = observed.args[-1]
-                    if target <= failure < target + exit_pc:
-                        break
-                elif observed.args[-1] != target + expected.args[-1]:
-                    break
-            elif observed != expected:
-                break
-        else:
-            if failure is not None:
-                return role, failure
+        templates.append((role, code, 0, exit_pc))
+        if inverse is not None:
+            templates.append(("Sub", code, code.labels["Sub"], exit_pc))
+    code = c3c._Code()
+    c3c._emit_multiplier(code, arithmetic.mul, arithmetic.add)
+    templates.extend((role, code, code.labels[role], None) for role in ("Mul", "AddAction"))
+    return tuple(templates)
+
+
+def _arithmetic_region(image, target, templates):
+    for role, code, offset, failure_pc in templates:
+        if (match := _routine_region(image, target - offset, code, failure_pc)) is not None:
+            return role, match[1]
     return None
+
+
+@cache
+def _prime_inverse(chain_layout, notation):
+    from ..c123 import c3b
+
+    return c3b.discover_prime(chain_layout, notation).inverse
+
+
+@cache
+def _prime_rr(notation):
+    """Recover the RR decision program used to prepare C3e's finite batch filter."""
+    from ..c123 import c3a
+    from .discovery import infer_head
+
+    def render(n):
+        return c1.render_words(c1.PRIME_TAG, (notation.word(n),))
+
+    search = c3a.fit_decision(((notation.word(n), c1.YES if c1._is_prime(n) else c1.NO)
+                              for n in range(101)), c1.PRIME_TAG)
+    layout = next(row for row in search.layouts if row.axes == "RR")
+    if not c3a.verify_decision_certificate(layout):
+        raise ValueError("unchecked RR filter receiver")
+    return infer_head(layout.image, render(1)), render, layout.image.tables
+
+
+def _filter_region(image):
+    probes = tuple(pc for pc, ins in enumerate(image.code)
+                   if ins.op == c2.Op.PROBE and ins.args[0] != 0)
+    first, last = probes[0] - 2, probes[-1] + 1
+    if image.code[last].op != c2.Op.NE or image.code[last].args[0] != c2.Reg(7):
+        raise ValueError("unrecognized RR filter exit")
+    return first, last
 
 
 def checked_installation_factors(kernel, installation):
     """Recover the known compiler decompositions for a linked route catalogue."""
+    from ..c123 import c3d
+
     linked = installation.linked
     images = tuple((role, image) for role, image in zip(
-        ("chain", "product", "product", "product", "arithmetic", "divisor"), kernel.c123
+        ("chain", "product", "product", "product", "arithmetic", "divisor", "filter", "mark"),
+        kernel.c123,
     ))
+    divisions = {program.image: (core, wrapper_call, boundaries,
+                                 _word_receiver(program.image, program.tags["DivRem"], kernel.notation))
+                 for program, core, wrapper_call, boundaries in _division_regions(kernel.notation)}
+    prime = _prime_inverse(kernel.chain, kernel.notation)
     matches = defaultdict(list)
+    division_modules = {}
+    prime_modules = set()
     for module in linked.modules.values():
         for role, image in images:
             if module.code == image.code and module.tables == image.tables:
                 matches[role].append((module.name, image))
+        for image, regions in divisions.items():
+            if module.code == image.code and module.tables == image.tables:
+                division_modules[module.name] = regions
+        if module.code == prime.code and module.tables == prime.tables:
+            prime_modules.add(module.name)
 
     groups = [
         checked_c123_factors(kernel, linked=linked, arithmetic_module=name)
@@ -1022,40 +1193,145 @@ def checked_installation_factors(kernel, installation):
                   for name, _ in matches["divisor"])
     products = dict(matches["product"])
     bounds = {}
-    scans = {}
+    arithmetic = {}
+    templates = _arithmetic_templates(kernel.arithmetic)
     for route in installation.routes.values():
         for entry, invocation in route.route.factors:
-            target, caller = route.sites[entry], route.sites[invocation]
+            target = route.sites[entry]
             op = route.route.image.code[invocation].op
             if op == c2.Op.JUMP and target.module in products:
                 bounds[target] = products[target.module]
-            elif op == c2.Op.CALL:
-                match = _scan_region(route.route.image, entry, kernel.arithmetic)
-                if match is not None:
-                    role, failure = match
-                    scans[caller] = target, role, route.sites[failure]
+        image = route.route.image
+        targets = {ins.args[-1] for ins in image.code if ins.op == c2.Op.CALL}
+        for entry in targets:
+            match = _arithmetic_region(image, entry, templates)
+            if match is not None:
+                role, failure = match
+                arithmetic[route.sites[entry]] = (role, None if failure is None else route.sites[failure])
     if products or bounds:
         groups.append(checked_c123_factors(kernel, linked=linked, product_modules=products,
                                            bound_products=bounds))
     receivers = _c123_receivers(kernel)
     addresses = linked.addresses
+    list_modules = {name for role in ("filter", "mark") for name, _ in matches[role]}
+    filters = {name: _filter_region(image) for name, image in matches["filter"]}
+    prime_receiver, render_prime, rr_tables = _prime_rr(kernel.notation)
+    if any(image.tables[1:] != rr_tables for _, image in matches["filter"]):
+        raise ValueError("RR filter does not share its verified decision tables")
 
     def check(execution):
         if execution.machine.image != linked.image or execution.sites != linked.sites:
             raise ValueError("factor checker and C2 execution use different linkage")
         yield from chain.from_iterable(group(execution) for group in groups)
-        if not scans:
-            return
         tape = _Tape(execution)
         trace = execution.replay.trace
+
+        def value(boundary, register, reverse=False):
+            return _decimal_value(tape.word(boundary, register, reverse=reverse), kernel.notation)
+
+        def digits(boundary, registers):
+            labels = tuple(tape.reg(boundary, r) - c2._SYMBOL for r in reversed(registers))
+            return _decimal_value(labels, kernel.notation)
+
+        def occurrence(role, start, stop, left, right, valid, *, targets=None):
+            if not valid:
+                raise ValueError(f"whole {role} update failed its C2 factor check")
+            if targets is None:
+                targets = receivers[role]
+            return tuple(Invocation(root.head, root.binding(render(left, right)), start, stop)
+                         for root, render in targets)
+
+        for start, stop, call in _factor_calls(execution):
+            caller = execution.sites[call.pc]
+            target = execution.sites[call.next_pc]
+            if (regions := division_modules.get(target.module)) is not None:
+                core, wrapper_call, _, receiver = regions
+                if target.pc == core and not (caller.module == target.module and caller.pc == wrapper_call):
+                    left, right = value(start, c3d._DRIVER.index), value(start, c3d._CURSOR.index)
+                    quotient, remainder = value(stop, c3d._QUOTIENT.index), value(stop, c3d._REMAINDER.index)
+                    yield from occurrence("DivRem", start, stop, left, right,
+                                          right > 0 and remainder < right
+                                          and left == quotient * right + remainder,
+                                          targets=(receiver,))
+            if target.module in list_modules:
+                first = linked.modules[target.module].code[target.pc]
+                if first.op == c2.Op.PROBE and first.args[1:3] == (c2.Reg(4), c2.Lit(0)):
+                    old = digits(start, (4, 5, 6))
+                    yield from occurrence("Sub", start, stop, old, 1,
+                                          old > 0 and digits(stop, (4, 5, 6)) == old - 1)
+            if (routine := arithmetic.get(target)) is not None:
+                role, failure = routine
+                if failure is not None:
+                    continue  # Success and underflow share the scan exit check below.
+                if role == "Mul":
+                    left, right = value(start, 1), value(start, 2)
+                    yield from occurrence(role, start, stop, left, right,
+                                          value(stop, 3) == left * right)
+                elif role == "AddAction":
+                    left, right = value(start, 3, True), value(start, 4, True)
+                    yield from occurrence("Add", start, stop, left, right,
+                                          value(stop, 3, True) == left + right
+                                          and value(stop, 4, True) == right)
+
+        opened = {}
         for start, event in enumerate(trace):
             caller = execution.sites[event.pc]
-            if caller not in scans:
+            name, pc = caller.module, caller.pc
+            if name in division_modules:
+                _, _, (attempt, advance, failed), _ = division_modules[name]
+                if pc in (advance, failed) and "subtract" in opened:
+                    before = opened.pop("subtract")
+                    l, r = (value(before, reg.index, True) for reg in (c3d._REMAINDER, c3d._PARAMETER))
+                    committed = value(start, c3d._REMAINDER.index, True)
+                    yield from occurrence("Sub", before, start, l, r,
+                                          (pc == failed and l < r and committed == l)
+                                          or (pc == advance and l >= r and committed == l - r))
+                if pc == attempt and "advance" in opened:
+                    before = opened.pop("advance")
+                    quotient = c3d._QUOTIENT.index
+                    old = value(before, quotient, True)
+                    yield from occurrence("Add", before, start, old, 1,
+                                          value(start, quotient, True) == old + 1)
+                if pc == attempt:
+                    opened["subtract"] = start
+                elif pc == advance:
+                    opened["advance"] = start
+            if name in prime_modules:
+                ins = prime.code[pc]
+                if ins.op == c2.Op.PROBE and ins.args[0] == 2:
+                    opened["prime"] = start
+                if "prime" in opened and ins.op in (c2.Op.EQ, c2.Op.NE) and ins.args[:2] == (
+                        c2.Reg(9), c2.Lit(0)):
+                    selected = event.next_pc != event.pc + 1
+                    last = ins.op == c2.Op.NE
+                    if selected or last:
+                        before = opened.pop("prime")
+                        l = digits(before, (6, 7, 8))
+                        r = _decimal_value((tape.reg(before, 4) - c2._SYMBOL,), kernel.notation)
+                        underflow = selected and last
+                        yield from occurrence("Sub", before, start + 1, l, r,
+                                              underflow == (l < r)
+                                              and (underflow or digits(start + 1, (6, 7, 8)) == l - r))
+            if name in filters:
+                first, last = filters[name]
+                if pc == first:
+                    opened["filter"] = start
+                if pc == last:
+                    before = opened.pop("filter")
+                    n = digits(before, (4, 5, 6))
+                    passed = event.next_pc == event.pc + 1
+                    if c1._is_prime(n) != passed:
+                        raise ValueError("whole Prime filter failed its C2 factor check")
+                    raw = render_prime(n)
+                    yield Invocation(prime_receiver.head, prime_receiver.binding(raw), before, start + 1)
+            if execution.machine.image.code[event.pc].op != c2.Op.CALL:
                 continue
-            target, role, failure = scans[caller]
-            if event.next_pc != addresses[target]:
-                raise ValueError("verified scan did not receive its wired inputs")
-            left, right = (_decimal_value(tape.word(start, reg), kernel.notation) for reg in (1, 2))
+            target = execution.sites[event.next_pc]
+            routine = arithmetic.get(target)
+            if routine is None or routine[1] is None:
+                continue
+            role, failure = routine
+            left, right = (value(start, reg) for reg in (1, 2))
             expected = left + right if role == "Add" else left - right
             for tick in range(start + 1, len(trace)):
                 step = trace[tick]
@@ -1067,9 +1343,6 @@ def checked_installation_factors(kernel, installation):
                     break
             else:
                 raise ValueError("verified scan did not reach its complete exit")
-            if not valid:
-                raise ValueError("verified scan violated the complete word law")
-            for extraction, render in receivers[role]:
-                yield Invocation(extraction.head, extraction.binding(render(left, right)), start, tick + 1)
+            yield from occurrence(role, start, tick + 1, left, right, valid)
 
     return _FactorChecker(check)

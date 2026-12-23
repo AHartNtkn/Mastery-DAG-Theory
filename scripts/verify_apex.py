@@ -7,6 +7,7 @@ from pathlib import Path
 from struct import pack_into, unpack_from
 import sys
 from time import perf_counter
+from unittest.mock import patch
 
 from mastery_dag.apex import discovery, linkage, practice, solver
 from mastery_dag.c123 import c1, c2, grade4_c1 as grade4
@@ -76,6 +77,22 @@ def verify_binary():
     install = linkage.link((leaf, entry), entry=linkage.CodeRef(entry.name))
     replay = install.machine(LIMITS).run(raw, trace=True)
     assert replay.output == (7,) and replay.ticks == 4 and replay.reason is None
+
+    for body_name, test_name in (("a", "z"), ("z", "a")):
+        entry = linkage.Module("entry", (c2.ins(OP.COPY, R[2], c2.Lit(0)),
+                                         c2.ins(OP.JUMP, linkage.CodeRef(test_name))))
+        test = linkage.Module(test_name, (
+            c2.ins(OP.EQ, R[2], c2.Lit(1), 2),
+            c2.ins(OP.JUMP, linkage.CodeRef(body_name)),
+            c2.ins(OP.ALLOC, R[1], c2.Lit(7)),
+            c2.ins(OP.STOP, R[1]),
+        ))
+        body = linkage.Module(body_name, (c2.ins(OP.COPY, R[2], c2.Lit(1)),
+                                          c2.ins(OP.JUMP, linkage.CodeRef(test_name))))
+        linked = linkage.link((entry, test, body), entry=linkage.CodeRef("entry"))
+        record = practice.capture(linked.machine(LIMITS), raw, head="loop", binding=(),
+                                  accepts=lambda raw, result: result == replay.submission)
+        assert record.measures == {"ticks": 9, "cells": 1, "loop-trips": 1, "probe-cells": 0}
 
 
 def normalize_heads(kernel):
@@ -226,20 +243,70 @@ def oracle_slice(kernel):
         solver.Block("all", tuple(choice for choice, _ in choices.values())),
     ), replace(PARAMETERS, rho=Fraction(1, 3), c=30, gamma=2),
         solver.Population(exposure), link=lambda selected: choices[selected[0].key][1])
-    for faithful in (False, True):
+    for ceiling in (PARAMETERS.H, 300, 1):
+        current = replace(catalogue, parameters=replace(catalogue.parameters, H=ceiling))
+        for faithful in (False, True):
+            exact = solver.solve(current, faithful=faithful)
+            oracle = solver.brute_force(current, faithful=faithful)
+            assert exact.objective == oracle.objective
+            if ceiling == 1:
+                assert exact.status == "INFEASIBLE" and not oracle.minimizers
+                continue
+            design = exact.design
+            assert exact.status == "OPTIMAL" and design is not None
+            signature = design.schedules, design.stages, design.covers
+            assert oracle.minimizers == {signature}
+            assert design == solver.certify(current, *signature, faithful=faithful)
+            solver.verify(current, design, faithful=faithful)
+            assert design.schedules == ("direct",) and len(design.covers) == (ceiling == PARAMETERS.H)
+            try:
+                solver.verify(current, replace(design, objective=design.objective + 1), faithful=faithful)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError("verifier accepted an incorrect exact objective")
+
+
+def verify_nonlocal_stage_dominance():
+    # Hold execution discovery fixed and test the solver on explicit tick donors.
+    module = linkage.Module("fixture", (c2.ins(OP.ALLOC, R[1], c2.Lit(7)), c2.ins(OP.STOP, R[1])))
+    install = linkage.link((module,), entry=linkage.CodeRef(module.name))
+    machine = install.machine(LIMITS)
+    records = []
+
+    def add(head, ticks, *calls, binding=None):
+        i = len(records)
+        raw = c1.render_words(20, ((i // 10, i % 10), (1,)))
+        keys = tuple(("step", (i, tick), None) for tick in range(ticks))
+        records.append(practice.TraceRecord(
+            raw, head, binding, replace(machine.run(raw), ticks=ticks), keys, {"ticks": ticks},
+            tuple(practice.Invocation(*call) for call in calls), machine, {}, LIMITS.ticks,
+        ))
+
+    add("R", 1, binding="r")
+    add("R", 7, ("T", None, 0, 2), ("X", None, 2, 4))
+    add("S", 1, binding="s")
+    add("S", 6, ("T", None, 0, 2))
+    add("T", 4, ("R", "r", 0, 1))
+    add("T", 4, ("S", "s", 0, 1))
+    add("X", 1)
+    for i in range(4):
+        add(f"U{i}", 5, ("R", "r", 0, 1))
+
+    # With s, r can precede R through T and teach U before R. Without s,
+    # T is still ready but cannot distinguish holding r by itself.
+    frozen = practice.freeze(records)
+    catalogue = solver.Catalogue(frozen, (
+        solver.Block("all", (schedule("fixture", frozen.records, install),)),
+    ), replace(PARAMETERS, H=4, assessment_weight=1, order_weight=10, gamma=0))
+    for faithful, expected in ((False, 469), (True, 486)):
         exact = solver.solve(catalogue, faithful=faithful)
         oracle = solver.brute_force(catalogue, faithful=faithful)
-        assert exact.status == "OPTIMAL" and exact.design is not None and exact.objective == oracle.objective
         design = exact.design
+        assert exact.status == "OPTIMAL" and design is not None
+        assert design.objective == oracle.objective == expected
+        assert oracle.minimizers == {(design.schedules, design.stages, design.covers)}
         solver.verify(catalogue, design, faithful=faithful)
-        assert (design.schedules, design.stages, design.covers) in oracle.minimizers
-        assert design.schedules == ("direct",) and len(design.covers) == 1
-        try:
-            solver.verify(catalogue, replace(design, objective=design.objective + 1), faithful=faithful)
-        except ValueError:
-            pass
-        else:
-            raise AssertionError("verifier accepted an incorrect exact objective")
 
 
 def expand_route(kernel):
@@ -337,7 +404,7 @@ def benchmark(kernel, constants, *, variant="prepared", include=None):
         names.append(label)
         records.append(practice.capture(
             machine, raw, head=extraction.head, binding=extraction.binding(raw),
-            accepts=family.accepts, sites=install.sites, factors=factors,
+            accepts=family.accepts, sites=install.sites, factors=factors, latch_counts=label == "Div",
         ))
     return install, tuple(names), tuple(records)
 
@@ -391,6 +458,11 @@ def verify_aggregation(frozen, selected, labels):
     occurrence = next(ordinal for tick, ordinal in record.probe_ticks[key] if tick == witness.tick)
     altered = practice.perturb(record, key, occurrence, witness.replacement)
     assert altered.reason is not None or altered.submission != record.replay.submission
+
+    eligibility = {}
+    first = dict(practice._probe_witnesses(record, 1, eligibility))
+    with patch.object(practice, "perturb", side_effect=AssertionError("duplicate probe replay")):
+        assert dict(practice._probe_witnesses(replace(record), 1, eligibility)) == first
 
 
 def verify_benchmark(kernel, constants):
@@ -567,6 +639,7 @@ def main():
     kernel = discovery.discover_kernel()
     constants, strata, shortcuts = verify_discovery(kernel)
     oracle_slice(kernel)
+    verify_nonlocal_stage_dominance()
     verify_benchmark(kernel, constants)
     verify_product_competition(kernel, constants)
     verify_shortcut_competition(kernel, strata, shortcuts)

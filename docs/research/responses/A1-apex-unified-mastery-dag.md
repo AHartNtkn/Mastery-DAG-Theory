@@ -109,8 +109,7 @@ compulsory vertex for each subroutine or each question.
 ## 3. Practice from the same executions
 
 Write $M$ for the set of certifications already held. For fixed schedules use the complete deterministic blank-start trace $\pi_z$ for rehearsal.
-Measure ticks $T_z$, allocated cells, loop returns per static latch, each branch outcome count, visits per probe site and distinct probe-cell count, with
-absent counts zero. For each column $f$ take $C=\{z\in X_v:f(z)\le a\}$ for $a\in\{0\}\cup\{2^j:j\in\mathbb N_0\}$. Keep full
+Measure ticks $T_z$, peak allocated cells, total loop trips and distinct probe cells, with absent counts zero. Count a loop trip when the executed path closes a cycle within a call activation and erase the closed segment, independently of address order. For each column $f$ take $C=\{z\in X_v:f(z)\le a\}$ for $a\in\{0\}\cup\{2^j:j\in\mathbb N_0\}$. Keep full
 $X_v$, coalesce equal extensions with all predicates and mark empty ones dormant. A label $s=(v,C)$ assesses exactly $C$.
 The grid has at most $1+O(d_v\log(2+t))$ labels for $d_v$ columns. Insertion preserves thresholds but can change
 equivalences. Predicates and memberships are unavailable at runtime.
@@ -212,6 +211,8 @@ Share identical class histograms for maxima, retaining their disjunctive members
    on selection and gate the whole charge by selection. For each potential cover evaluate again with its tail withheld,
    requiring strict increase on cover. For faithful mode additionally require on that cover
    $D_s(V\setminus{\uparrow u})>H$, where $\uparrow u=\{u\}\cup\{j:y_{uj}\}$.
+
+The implementation can first eliminate proper stages that fail optimistic readiness or whose deletion preserves the remaining obligations and strictly lowers $J$. These reductions preserve every optimum of the unpruned model.
 
 **Proof.** A strict marginal needs a donor, so step 2 misses no cover. Rank induction computes precisely reachability and
 the direct edges are its reduction. Step 3 substitutes exact prices. For faithfulness, the largest ideal avoiding $u$ is
@@ -315,7 +316,7 @@ plus its forward calls. Calls into 108 compute the entire division pair even whe
 Thus DivRem covers those calls too. GCF iterates on remainders. LCM executes GCF, exact quotient and product.
 ExactDiv gives no further saving once DivRem covers the same computation.
 
-Div counts successful loop returns $32\to19$. Counts $(1,29,35,87,461,482)$ on $(1,11,12,25,97,100)$ give $d=\{1,11\}$
+This reproduction enables the optional Div latch count for successful loop returns $32\to19$. Counts $(1,29,35,87,461,482)$ on $(1,11,12,25,97,100)$ give $d=\{1,11\}$
 at 32. Cover Sub trials 19–28, commits 29–31 and decrements 50 and 55–60 (reset skips identity digits). No quotient
 is built. At 11, Sub covers 403 ticks, while $b$ alone practices 55. At 100 the six module classes are
 $$

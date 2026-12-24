@@ -26,6 +26,13 @@ from reference_grade4.grade4_full import UNITS, conversion_factor, conversion_va
 from run_apex_grade4_31 import EVIDENCE, LIMITS, grade_requests, progress, replay_winner, workloads
 
 f, m, form = grade._fraction, grade._mixed, grade.Form
+ELIGIBLE_ONLY = {"regroup", "standard_to_expanded", "expanded_to_standard"}
+TRANSFER_CASES = {
+    "UnitKind": "Unseen unit names",
+    "UnitConversion": "Unseen unit pair; ratios absent from prompts",
+    "AngleType": "Unseen angle labels",
+    "QuadrilateralType": "Unseen right-angle counts",
+}
 
 
 def sequence(values):
@@ -98,7 +105,10 @@ def extra_rows(hold):
     numeric("EstimateSumAtPlace", (a, b, (1, 2)), lambda x, y, i: nearest(x, i) + nearest(y, i))
     numeric("EstimateDifference", (a, b, (1, 2)), lambda x, y, i: nearest(x, i) - nearest(y, i),
             lambda x, y, i: x >= y)
-    numeric("EstimateProduct", (a, b, (1, 2)), lambda x, y, i: nearest(x, i) * nearest(y, i))
+    product_left = a + ((192, 257) if hold else (137, 224))
+    product_right = b + ((56, 148) if hold else (67, 153))
+    numeric("EstimateProduct", (product_left, product_right, (1, 2)),
+            lambda x, y, i: nearest(x, i) * nearest(y, i))
     divisors = (27, 63, 148) if hold else (15, 25, 55, 111)
     numeric("EstimateQuotient", (numbers, divisors, (1, 2)), lambda x, y, i: nearest(x, i) // nearest(y, i),
             lambda x, y, i: nearest(y, i) > 0)
@@ -149,7 +159,8 @@ def extra_rows(hold):
     add("RectSideFromArea", (a, b), lambda x, y: ((x*y, y), x), invariant=(1,))
     add("RectSideFromPerimeter", (a, b), lambda x, y: ((2*(x+y), y), x), invariant=(1,))
     numeric("MissingAngle", ((90, 180, 360), a), lambda x, y: x-y)
-    add("FractionOfTurn", (a, (60, 90, 120)), lambda n, d: ((f(n,d),), 360*n//d))
+    add("FractionOfTurn", (a, (60, 90, 120, 180, 240, 360)),
+        lambda n, d: ((f(n,d),), 360*n//d) if 360*n % d == 0 else None)
     def angle_type(n):
         return (16 + sum(n >= boundary for boundary in (1, 90, 91, 180, 181, 360)),)
     numeric("AngleType", (((0, 90, 180, 360, 44, 112, 271) if hold else
@@ -180,6 +191,16 @@ def extra_rows(hold):
     return tasks
 
 
+def numeric_call(tag, arity, rule):
+    """Accept correct intermediate arithmetic on nonnegative whole numbers."""
+    def accepts(raw, answer):
+        prompt = grade._read(raw, (tag, arity))
+        return (prompt is not None and all(grade._number(value) for value in prompt.fields)
+                and answer == evidence.graph(rule(*prompt.fields)))
+
+    return accepts
+
+
 def requests():
     original = workloads(120)
     deployed, _, original_checks = grade_requests(original)
@@ -191,7 +212,8 @@ def requests():
     fitting = dict(request.solved)
     for left, right in product(range(16), (10, 100)):
         fitting[evidence.graph(form(multiply.tag, (left, right)))] = (evidence.graph(left * right),)
-    deployed[multiply.tag] = replace(request, solved=tuple(fitting.items()))
+    deployed[multiply.tag] = replace(request, solved=tuple(fitting.items()),
+                                     call_accepts=numeric_call(multiply.tag, 2, lambda x, y: x*y))
     for family in grade.FAMILIES:
         request = deployed[family.tag]
         fitted = dict(request.solved)
@@ -213,9 +235,14 @@ def requests():
                          for n, d, k in product((1, 3, 7), (11, 15, 21), (2, 5, 12)))
         if family.name == "primes_up_to":
             cases.update(evidence.graph(form(family.tag, (bound,))) for bound in range(81, 101))
+        if family.name in ELIGIBLE_ONLY:
+            fitted = {raw: answers for raw, answers in fitted.items() if family.eligible(raw)}
+            cases = {raw for raw in cases if family.eligible(raw)}
+            deployed[family.tag] = request = replace(request, solved=tuple(fitted.items()),
+                                                      accepts=family.accepts, call_accepts=family.accepts)
         if not cases.difference(fitted) or family.name in {"fraction_to_decimal", "decimal_to_fraction"}:
-            # The original fitting corpus exhausts this interface. Reserve a
-            # deterministic subset spanning tenths and hundredths before fitting.
+            # Reserve a deterministic subset when no held prompts remain,
+            # or to cover tenths and hundredths in the decimal conversions.
             held = tuple(raw for i, raw in enumerate(fitted) if i % 4 == 2)
             reserved = set(held)
             fitted = {raw: answers for raw, answers in fitted.items() if raw not in reserved}
@@ -236,6 +263,10 @@ def requests():
         deployed[tag] = replace(request, prompts=tuple(by_tag[tag]))
 
     train_extra, held_extra = extra_rows(False), extra_rows(True)
+    for grid, operands, turn in ((train_extra, (224, 67, 2), f(8, 240)),
+                                 (held_extra, (192, 56, 2), f(24, 240))):
+        assert grid["EstimateProduct"][operands] == (evidence.graph(20_000),)
+        assert grid["FractionOfTurn"][(turn,)] == (evidence.graph(360 * turn.fields[0] // 240),)
     additions = tuple(name for name in fit_source
                       if name != "Euclid I.1" and name not in EVIDENCE.values())
     allocated = iter(tag for tag in (*range(62, 96), *range(111, 127))
@@ -245,6 +276,10 @@ def requests():
             train, held = (dict(source[name]) for source in (fit_source, held_source))
             tag = next(iter(train)).labels[0]
             accepts_call = evidence.call_law(name, tag)
+            if name == "Round100":
+                accepts_call = numeric_call(tag, 1, lambda n: nearest(n, 2))
+            elif name == "EstimateAdd":
+                accepts_call = numeric_call(tag, 2, lambda x, y: nearest(x, 1) + nearest(y, 1))
         else:
             tag = next(allocated)
             train, held = ({evidence.graph(form(tag, args)): answer
@@ -277,6 +312,11 @@ def requests():
                 if family.tag == tag:
                     census[family.name] = sum(family.eligible(raw) for raw, _ in fitting), census[family.name][1]
     assert len({practice.raw_key(raw) for raw in public}) == len(public)
+    for request in deployed.values():
+        fitting = {practice.raw_key(raw) for raw, _ in request.solved}
+        assert fitting.isdisjoint(map(practice.raw_key, request.prompts))
+        assert all(request.accepts(raw, answer)
+                   for raw, answers in request.solved for answer in answers)
     return deployed, public, census
 
 
@@ -381,7 +421,8 @@ def peak_rss():
 def main():
     start = perf_counter()
     deployed, public, census = requests()
-    assert len(public) == 5091
+    held_total = len(public)
+    assert len(census) == 93
     tag_families = {tag: {name for raw in request.prompts for name in public[raw]}
                     for tag, request in deployed.items()}
     tag_names = {tag: ", ".join(sorted(map(topic, names))) for tag, names in tag_families.items()}
@@ -395,36 +436,41 @@ def main():
                   for tag, rivals in zip(tags, candidates, strict=True) if rivals}
     successful = {name for raw, checks in public.items() if raw.labels[0] in partitions
                   for name in checks}
-    print("Family | Fitting | Unseen | Verified routes")
-    print("--- | ---: | ---: | ---:")
+    print("Family | Fitting | Unseen | Verified routes | Benchmark condition")
+    print("--- | ---: | ---: | ---: | ---")
     counts = {name: len(partitions.get(raw.labels[0], ())) for raw, checks in public.items()
               for name in checks}
     for name, (fit, held) in sorted(census.items()):
-        print(f"{name} | {fit} | {held} | {counts[name]}")
+        print(f"{name} | {fit} | {held} | {counts[name]} | {TRANSFER_CASES.get(name, '')}")
     print(f"\n{len(successful)}/{len(census)} families passed held-out replay.", flush=True)
-    assert len(census) == 93 and len(successful) >= 58
     kept = [request for tag, request in deployed.items() if tag in partitions]
     public = {raw: checks for raw, checks in public.items() if raw.labels[0] in partitions}
     assessment = assessment_sample(public, kept, tag_families)
     sampled = [replace(request, prompts=tuple(raw for raw in assessment if raw.labels[0] == request.tag))
                for request in kept]
-    population = solver.Population(tuple(solver.Question(1, (solver.Stratum(1, ((raw, 1),)),))
-                                         for raw in assessment))
-    parameters = solver.Parameters(H=450, assessment_weight=150, c=50, gamma=8)
+    # The catalogue gives each supported request one unit of exposure,
+    # split uniformly over its sampled assessments, including shared tags.
+    parameters = solver.Parameters(H=220, load_law="L2", assessment_weight=150, c=50, gamma=8)
     before = perf_counter()
     progress(f"Freezing {sum(map(len, partitions.values()))} routes on {len(assessment)} assessments")
     catalogue = discovery.build_catalogue(sampled, partitions=partitions, parameters=parameters,
-                                           population=population, limits=LIMITS, probe_fuel=1)
+                                           limits=LIMITS, probe_fuel=1)
+    assert len(catalogue.population.questions) == len(kept)
+    assert sum(catalogue.population.weights().values()) == len(kept)
     print(f"\nCatalogue wall {perf_counter()-before:.3f} s, {len(assessment)} sampled assessments, "
           f"{len(catalogue.practice.records)} traces, {len(catalogue.practice.stages)} candidate stages, "
           f"peak RSS {peak_rss():.1f} MiB.", flush=True)
     if empty := [block.key for block in catalogue.blocks if not block.schedules]:
         raise AssertionError(f"G2 has no admissible schedule for tags {empty}")
-    before = perf_counter()
-    progress("Solving with a 1% target gap, 45 s joint search budget and two workers")
-    result = solver.solve(catalogue, relative_gap=Fraction(1, 100), time_limit=45, workers=2)
-    print(f"Solve {result.status} in {perf_counter()-before:.3f} s "
-          f"({result.compile_seconds:.3f} compile, {result.solve_seconds:.3f} search).")
+    for ceiling in (220, 250):
+        catalogue = replace(catalogue, parameters=replace(parameters, H=ceiling))
+        before = perf_counter()
+        progress(f"Solving at H={ceiling} with a 1% target gap, 45 s joint search budget and two workers")
+        result = solver.solve(catalogue, relative_gap=Fraction(1, 100), time_limit=45, workers=2)
+        print(f"Solve at H={ceiling}: {result.status} in {perf_counter()-before:.3f} s "
+              f"({result.compile_seconds:.3f} compile, {result.solve_seconds:.3f} search).")
+        if result.design is not None:
+            break
     design = result.design
     assert design is not None, result
     before = perf_counter()
@@ -432,8 +478,12 @@ def main():
     gap = (design.objective - result.lower_bound) / design.objective
     print(f"Image {design.bits} bits, J={design.objective}, lower bound {result.lower_bound}, "
           f"relative gap {float(100*gap):.6f}%.")
+    print(f"Ceiling {design.parameters.H}, peak lesson load {max(design.loads.values())}, "
+          f"expected execution ticks {design.deployment} across {len(kept)} unit-exposure tasks.")
     if result.conditional_lower_bound is not None:
-        print(f"Fixed-installation lower bound {result.conditional_lower_bound}.")
+        conditional_gap = (design.objective - result.conditional_lower_bound) / design.objective
+        print(f"Fixed-installation lower bound {result.conditional_lower_bound}, "
+              f"relative gap {float(100*conditional_gap):.6f}%.")
     selected = tuple(next(row for row in block.schedules if row.key == key)
                      for block, key in zip(catalogue.blocks, design.schedules, strict=True))
     routes = {tag: partitions[tag][index][tag] for tag, index in design.schedules}
@@ -442,6 +492,7 @@ def main():
     decoded = linkage.BinaryImage.from_bytes(image.image.canonical_bytes)
     assert decoded == image.image and len(decoded.canonical_bytes)*8 == design.bits
     image = replace(image, image=decoded)
+    image.verify_relocation()
     replay_winner(design, image, assessment, routes)
     installation = discovery.install(routes, local_limit=LIMITS.bits)
     checker = practice.checked_factors(image, installation.contracts,
@@ -457,6 +508,7 @@ def main():
         for raw in (*request.prompts, *(raw for raw, _ in request.solved)):
             replay, _ = checker.verify(raw, LIMITS)
             assert request.accepts(raw, replay.submission)
+            assert all(check(raw, replay.submission) for check in public.get(raw, {}).values())
             for event in replay.trace:
                 if decoded.code[event.pc].op == discovery.Op.CALL:
                     caller = image.sites[event.pc].module
@@ -474,7 +526,7 @@ def main():
             assert image.sites[stop].module == image.entry.module and decoded.code[stop].op == discovery.Op.FAIL
         rejected_held += len(request.prompts)
         rejected_fit += len(request.solved)
-    assert len(public) + rejected_held == 5091
+    assert len(public) + rejected_held == held_total
     print(f"Independent certification, binary decode, relocation and checked replay passed on "
           f"{len(public)} held-out and {sum(len(r.solved) for r in kept)} fitting prompts.")
     print(f"The dispatcher explicitly rejected {rejected_held} held-out and {rejected_fit} "

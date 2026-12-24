@@ -284,6 +284,9 @@ class Solver:
             wire for box in body for wire in box.wires)) <= 32
 
     def box_cost(self, library, boxes):
+        return self._box_cost_visited(library, boxes)[0]
+
+    def _box_cost_visited(self, library, boxes):
         visited = set()
         def count(body):
             total = len(body)
@@ -295,7 +298,7 @@ class Solver:
                     total += sum(count(arm.boxes) for arm in library.definitions[
                         box.auxiliary].clauses)
             return total
-        return count(boxes)
+        return count(boxes), visited
 
     @staticmethod
     def _observations(state, inputs, outputs, values, sorts):
@@ -316,8 +319,9 @@ class Solver:
 
     def install_definition(self, state, definition):
         definitions = state.library.definitions
-        if any(not self._arm_fits(clause.boxes, range(len(definition.sorts)))
-               for clause in definition.clauses):
+        if (len(definition.clauses) > 10
+                or any(not self._arm_fits(clause.boxes, range(len(definition.sorts)))
+                       for clause in definition.clauses)):
             return None, None
         for index in range(1, len(definitions)):
             if definition == definitions[index]:
@@ -369,7 +373,7 @@ class Solver:
 
     def primitive_candidates(self, state, *, checks=False, projections=True):
         """Yield primitive syntax and its ground inputs and exposed outputs."""
-        wires = tuple(state.wires)
+        wires = tuple(sorted(state.wires))
         by_sort = {
             sort: tuple(w for w in wires if state.wires[w].sort == sort)
             for sort in dict.fromkeys(state.wires[w].sort for w in wires)
@@ -380,23 +384,17 @@ class Solver:
                 self.work.charge()
                 if state.wires[left].sort == state.wires[right].sort:
                     yield Box(Op.EQUAL, (left, right)), (left, right), (), ()
-        literal_sorts = tuple(by_sort) if checks else tuple(
-            s for s in range(2, len(state.library.sorts) + 3)
-            if enum_size(state.library, s)
-        )
-        if not checks and LABEL not in literal_sorts:
-            literal_sorts = (LABEL, *literal_sorts)
-        literals = {sort: tuple(v for v in sorted(self.signature.labels) if v < 256)
-                    if sort == LABEL else tuple(range(enum_size(state.library, sort)))
-                    for sort in literal_sorts}
-        for atom in sorted({v for values in literals.values() for v in values}):
-            for sort, values in literals.items():
-                if atom in values:
-                    for output in by_sort[sort] if checks else (new,):
-                        self.work.charge()
-                        yield (Box(Op.LITERAL, (output,), atom),
-                               (output,) if checks else (), () if checks else (output,),
-                               () if checks else (sort,))
+            atoms = {}
+            for wire in wires:
+                sort = state.wires[wire].sort
+                values = (sorted(v for v in self.signature.labels if v < 256)
+                          if sort == LABEL else range(enum_size(state.library, sort)))
+                for atom in values:
+                    atoms.setdefault(atom, []).append(wire)
+            for atom in sorted(atoms):
+                for wire in atoms[atom]:
+                    self.work.charge()
+                    yield Box(Op.LITERAL, (wire,), atom), (wire,), (), ()
         for tag, (sort, fields) in enumerate(self.tags):
             if checks:
                 choices = tuple(by_sort.get(s, ()) for s in (sort, *fields))
@@ -587,6 +585,16 @@ class Solver:
         return expanded, tuple(retained)
 
     def _elementary(self, state, sort, match, *, pinned=None, fresh=()):
+        def fitting_body(box, inputs):
+            depth = 1 + max((state.wires[w].depth for w in inputs), default=0)
+            if depth > self.budget.d:
+                return None
+            body = (*self.emit(state, inputs), box)
+            if (self.box_cost(state.library, body) <= self.budget.g
+                    and self._arm_fits(body) and self._fits_image(state.library, body)):
+                return body
+            return None
+
         result = state.next_wire if pinned is None else pinned
         if pinned is not None:
             for w in state.wires if not fresh else fresh:
@@ -594,22 +602,26 @@ class Solver:
                 wire = state.wires[w]
                 if wire.sort == sort and match(wire.values):
                     box = Box(Op.EQUAL, (w, result))
+                    if fitting_body(box, (w,)) is None:
+                        continue
                     candidate = self.add_probed(state, box, (w,), (result,), (sort,))
                     if candidate is not None:
                         yield candidate, result
         chart = []
         for order, (box, inputs, outputs, sorts) in enumerate(self.primitive_candidates(
                 state, projections=False)):
-            if sort not in sorts or box.op == Op.LITERAL:
+            if sort not in sorts:
                 continue
             if fresh and not any(w in fresh for w in inputs):
                 continue
-            body = (*self.emit(state, inputs), box)
+            body = fitting_body(box, inputs)
+            if body is None:
+                continue
             size = _encoded_size(state.library, self.signature, body, sorts)
-            chart.append((size, order, box, inputs, outputs, sorts))
+            chart.append((size, len(body), order, box, inputs, outputs, sorts))
         selected = []
         seen = set()
-        for _, order, box, inputs, outputs, sorts in sorted(chart):
+        for _, _, order, box, inputs, outputs, sorts in sorted(chart, key=lambda item: item[:3]):
             values = self.probe(state, box, inputs, outputs)
             if values is None:
                 continue
@@ -630,7 +642,7 @@ class Solver:
         yield library, BOOL, 2
         for sort in range(3, len(library.sorts) + 3):
             size = enum_size(library, sort)
-            if size:
+            if 0 < size <= 10:
                 yield library, sort, size
         if len(library.sorts) < 252:
             for size in range(1, 11):
@@ -638,24 +650,66 @@ class Solver:
                        len(library.sorts) + 3, size)
 
     def _cover(self, state, wanted, *, level, pinned=None, fresh=()):
-        if wanted is None or set(wanted) != {0, 1} or level >= self.budget.h:
+        if (not self.budget.d or not self.budget.g or wanted is None or set(wanted) != {0, 1}
+                or level >= self.budget.h):
             return
         chart = []
         sorts = {w: wire.sort for w, wire in state.wires.items()}
+        output = state.next_wire if pinned is None else pinned
+        base_paid = set(range(1, self.base_definitions))
+        sort_limit = len(state.library.sorts) + 3
+        min_witness = 1 if (len(state.library.sorts) < 252 or any(
+            enum_size(state.library, s) == 1 for s in range(3, sort_limit)
+        )) else 2
+
+        def can_intern(box, inputs, paid_or_reached, min_clauses):
+            for index in paid_or_reached:
+                definition = state.library.definitions[index]
+                witness = len(definition.sorts) - 1
+                if witness < 1:
+                    continue
+                size = enum_size(state.library, definition.sorts[witness])
+                if not min_clauses <= size == len(definition.clauses) <= 10:
+                    continue
+                if not all(clause.guard == Guard(GuardKind.ATOM, (witness,), value)
+                           and len(clause.boxes) == 1
+                           for value, clause in enumerate(definition.clauses)):
+                    continue
+                for clause in definition.clauses:
+                    (body,) = clause.boxes
+                    if (body.op == box.op and body.auxiliary == box.auxiliary
+                            and len(body.wires) == len(box.wires)
+                            and len(set(zip(box.wires, body.wires))) == len(inputs)
+                            == len(set(body.wires))
+                            and all(port < witness and sorts[w] == definition.sorts[port]
+                                    for w, port in zip(box.wires, body.wires))):
+                        return True
+            return False
+
+        def consider(box, inputs):
+            inputs = tuple(dict.fromkeys(inputs))
+            if len(inputs) > 7 or any(state.wires[w].depth >= self.budget.d for w in inputs):
+                return
+            prefix = self.emit(state, inputs)
+            stub = (*prefix, Box(Op.SPLIT, (*inputs, output), 0))
+            call_cost, visited = self._box_cost_visited(state.library, (*prefix, box))
+            paid = base_paid | visited
+            min_cost = call_cost + (0 if can_intern(box, inputs, paid, 1) else min_witness)
+            if (not self._arm_fits(stub)
+                    or not self._fits_image(state.library, stub)
+                    or min_cost > self.budget.g):
+                return
+            size = _encoded_size(state.library, self.signature, (*prefix, box), ())
+            chart.append((size, len(prefix) + 1, len(chart), inputs, box, call_cost, paid))
+
         for box, inputs, _, _ in self.primitive_candidates(state, checks=True):
-            body = (*self.emit(state, inputs), box)
-            size = _encoded_size(state.library, self.signature, body, ())
-            chart.append((size, len(chart), box, inputs))
+            consider(box, inputs)
         for box in wirings(state.library, sorts, tuple(sorts), (), self.work, self.modes,
                            exclude=illegal_split_callees(state.library), ground_only=True):
-            inputs = tuple(dict.fromkeys(box.wires))
-            body = (*self.emit(state, inputs), box)
-            size = _encoded_size(state.library, self.signature, body, ())
-            chart.append((size, len(chart), box, inputs))
+            consider(box, box.wires)
         positive = frozenset(i for i, value in enumerate(wanted) if value)
-        seen = set()
-        tests = []
-        for _, order, box, inputs in sorted(chart, key=lambda item: item[:2]):
+        tests = {}
+        for _, _, order, inputs, box, call_cost, paid in sorted(chart, key=lambda item: item[:3]):
             outcomes = tuple(probe(state.library, row.prompt, self.profile, (box,),
                                    {w: state.wires[w].values[i] for w in inputs}, ())[0]
                              for i, row in enumerate(state.rows))
@@ -664,37 +718,58 @@ class Solver:
             if "exhausted" in outcomes:
                 continue
             support = frozenset(i for i in positive if outcomes[i] == "success")
-            if support and outcomes not in seen:
-                seen.add(outcomes)
-                tests.append((order, box, support))
-        if not tests:
+            if (support != positive and min_witness < 2 and call_cost + 2 > self.budget.g
+                    and not can_intern(box, inputs, paid, 2)):
+                continue
+            if support and outcomes not in tests:
+                tests[outcomes] = order, support, box
+
+        classes = sorted(tests.values(), key=lambda test: test[0])
+        if not classes or frozenset.union(*(s for _, s, _ in classes)) != positive:
             return
-        tests.sort(key=lambda test: test[0])
-        output = state.next_wire if pinned is None else pinned
+
+        def place(library, witness_sort, size, source, boxes):
+            definition = Def((*[sorts[w] for w in source], witness_sort), tuple(
+                Clause(Guard(GuardKind.ATOM, (len(source),), value),
+                       (boxes[min(value, len(boxes) - 1)],))
+                for value in range(size)
+            ))
+            edited, index = self.install_definition(replace(state, library=library), definition)
+            if edited is None:
+                return None
+            split = Box(Op.SPLIT, (*source, output), index)
+            if self.box_cost(edited, (*self.emit(state, source), split)) > self.budget.g:
+                return None
+            return self.add_probed(replace(state, library=edited), split, source,
+                                   (output,), (BOOL,))
+
+        # Screen each combination once while allowing the first witness to yield early.
+        valid_groups = {}
+
+        def covering_groups(count):
+            if count in valid_groups:
+                yield from valid_groups[count]
+                return
+            groups = []
+            for group in combinations(classes, count):
+                self.work.charge()
+                if frozenset.union(*(support for _, support, _ in group)) != positive:
+                    continue
+                source = tuple(dict.fromkeys(w for _, _, box in group for w in box.wires))
+                if len(source) > 7 or (fresh and not any(w in fresh for w in source)):
+                    continue
+                numbers = {w: i for i, w in enumerate(source)}
+                boxes = tuple(Box(box.op, tuple(numbers[w] for w in box.wires), box.auxiliary)
+                              for _, _, box in group)
+                groups.append((source, boxes))
+                yield source, boxes
+            valid_groups[count] = groups
+
         for library, witness_sort, size in self._witness_sorts(state.library):
-            for count in range(1, min(size, len(tests)) + 1):
-                for group in combinations(tests, count):
+            for count in range(1, min(size, len(classes)) + 1):
+                for source, boxes in covering_groups(count):
                     self.work.charge()
-                    if frozenset.union(*(support for _, _, support in group)) != positive:
-                        continue
-                    source = tuple(dict.fromkeys(w for _, box, _ in group for w in box.wires))
-                    if len(source) > 7 or (fresh and not any(w in fresh for w in source)):
-                        continue
-                    numbers = {w: i for i, w in enumerate(source)}
-                    clauses = []
-                    for value in range(size):
-                        _, box, _ = group[min(value, count - 1)]
-                        body = Box(box.op, tuple(numbers[w] for w in box.wires), box.auxiliary)
-                        clauses.append(Clause(Guard(GuardKind.ATOM, (len(source),), value),
-                                              (body,)))
-                    definition = Def((*[sorts[w] for w in source], witness_sort), clauses)
-                    edited, index = self.install_definition(replace(state, library=library),
-                                                             definition)
-                    if edited is None:
-                        continue
-                    box = Box(Op.SPLIT, (*source, output), index)
-                    candidate = self.add_probed(replace(state, library=edited), box, source,
-                                                (output,), (BOOL,))
+                    candidate = place(library, witness_sort, size, source, boxes)
                     if candidate is not None and candidate.wires[output].values == wanted:
                         yield candidate, output
 
@@ -770,6 +845,8 @@ class Solver:
                         yield guards, groups
 
     def _arms(self, state, sort, wanted, match_rows, guards, groups, *, level, pinned):
+        parent_obligations = tuple(row for node in state.nodes for row in node.obligations)
+
         def visit(index, library, arms, values, obligations):
             if index == len(groups):
                 yield library, arms, values, obligations
@@ -786,6 +863,7 @@ class Solver:
             demands = None if wanted is None else tuple(wanted[i] for i in group)
             solver = copy(self)
             solver.memo = self.memo.copy()
+            solver._remember(library, parent_obligations)
             solver._remember(library, obligations)
             for candidate, output in solver.solve(
                     subset, sort, demands, lambda values: match_rows(group, values),

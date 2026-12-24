@@ -7,8 +7,9 @@ from random import Random
 import unittest
 from unittest.mock import patch
 
+from mastery_dag import h1
 from mastery_dag.h1 import (
-    BOOL, REF, Box, Clause, Def, EnumDecl, Guard, GuardKind, Library, Op, Profile,
+    BOOL, LABEL, REF, Box, Clause, Def, EnumDecl, Guard, GuardKind, Library, Op, Profile,
     Prompt, RawRecord, Table, Term, TreeDecl, Variant, decode, run,
 )
 from mastery_dag.h2 import (
@@ -190,29 +191,41 @@ class VerifyH2(unittest.TestCase):
         self.assert_all_prompts_equal(original, packed, sig, ((0,), (1,), (2,)))
 
     def test_latent_pair_csp_preserves_unseen_composition(self):
-        from mastery_dag.h2.joins import _latent_completions
+        from mastery_dag.h2.joins import _completions
         from mastery_dag.h2.search import Solver
 
-        sorts = (EnumDecl(3),)
-        sig = PublicSignature((3, BOOL, BOOL), answer=3)
-        base = library(sorts, (3, BOOL, BOOL, 3), ())
+        sorts = (EnumDecl(3), tree((3,)))
+        sig = PublicSignature((4, BOOL, BOOL), answer=3)
+        helper = Def((3, 3), (Clause(boxes=(Box(Op.LITERAL, (1,), 0),)),))
+        base = library(sorts, (4, BOOL, BOOL, 3), (), helpers=(helper,))
         turns = (1, 2, 0)
         targets = tuple(turns[s] if a or b else s for s in range(3)
                         for a, b in ((0, 0), (0, 1), (1, 0)))
-        inputs = tuple((s, a, b) for s in range(3) for a, b in ((0, 0), (0, 1), (1, 0)))
+        inputs = tuple((Term(0, (s,)), a, b)
+                       for s in range(3) for a, b in ((0, 0), (0, 1), (1, 0)))
         rows = tuple(row(sig, items, (out,)) for items, out in zip(inputs, targets))
-        solver = Solver(base, sig, Profile(), Budget(g=2), Work(100000),
-                        ReuseIndex(base, exclude=(0,)), rows)
+        budget = Budget()
+        solver = Solver(base, sig, Profile(), budget, Work(budget.b), None, rows)
         draft = solver.initial(base, rows)
-        final, wire = next(_latent_completions(solver, draft, 3, targets, 3))
+        prefix, (operand,) = solver._projections(draft, (0,))
+        with patch.object(solver, "cases", wraps=solver.cases) as cases:
+            final, wire = next(
+                (candidate, wire) for candidate, wire in _completions(
+                    solver, draft, prefix, 3, targets, lambda v: v == targets, 3, 1)
+                if wire is not None and len(candidate.nodes) == len(prefix.nodes) + 2
+            )
+        cases.assert_not_called()
+        self.assertLess(solver.work.used, budget.b // 10)
         boxes = solver.emit(final, (wire,), pinned=(3,))
-        self.assertEqual([(box.op, box.auxiliary) for box in boxes], [(Op.TABLE, 0)] * 2)
-        lib = library(sorts, (3, BOOL, BOOL, 3), boxes, tables=final.library.tables)
+        self.assertEqual(boxes[0], Box(Op.CONSTRUCTOR, (0, operand)))
+        self.assertEqual([(box.op, box.auxiliary) for box in boxes[1:]], [(Op.TABLE, 0)] * 2)
+        lib = library(sorts, (4, BOOL, BOOL, 3), boxes, tables=final.library.tables,
+                      helpers=(helper,))
         image, report = verify(lib, rows, sig, sorts)
         self.assertFalse(report.failures)
         packed = decode(image, sig)
         for state in range(3):
-            result = run(packed, Prompt(sig, (), (state, 1, 1)))
+            result = run(packed, Prompt(sig, (), (Term(0, (state,)), 1, 1)))
             self.assertEqual((result.status, result.output), ("success", (turns[turns[state]],)))
 
     def test_general_lower_uses_witness(self):
@@ -289,6 +302,380 @@ class VerifyH2(unittest.TestCase):
         self.assertEqual(final.library.definitions[-1].clauses[0].boxes,
                          (Box(Op.TABLE, (0,) * 5),))
 
+    def test_cover_fits_tight_image_with_repeated_ground_wires(self):
+        from mastery_dag.h2.joins import _encoded_size
+        from mastery_dag.h2.search import Solver
+
+        sig = PublicSignature((BOOL,), answer=BOOL)
+        test = Box(Op.TABLE, (0,) * 5)
+        split = Box(Op.SPLIT, (0, 1), 1)
+        helper = Def((BOOL, BOOL), tuple(
+            Clause(Guard(GuardKind.ATOM, (1,), value), (test,))
+            for value in range(2)
+        ))
+        base = library((), (BOOL, BOOL), (split,),
+                       tables=(Table((BOOL,) * 5, ((1,) * 5,)),), helpers=(helper,))
+        limit = 8 * (4 + _encoded_size(base, sig, (split,), ()))
+        profile = Profile(L=limit)
+        wanted = (0, 1)
+        rows = tuple(row(sig, (n,), (n,)) for n in wanted)
+        solver = Solver(base, sig, profile, Budget(h=2, g=1), Work(20), None, rows)
+        state = solver.initial(base, rows)
+        self.assertFalse(solver._fits_image(base, (test,)))
+        with (patch.object(solver, "primitive_candidates", return_value=()),
+              patch("mastery_dag.h2.search.wirings", return_value=(test,))):
+            final, wire = next(solver._cover(state, wanted, level=1, pinned=1))
+        self.assertEqual(final.wires[wire].values, wanted)
+        self.assertEqual(final.library, base)
+        self.assertEqual(solver.emit(final, (wire,)), (split,))
+        self.assertFalse(verify(base, rows, sig, (), profile=profile)[1].failures)
+
+    def test_cover_charges_once_per_group_of_equivalent_tests(self):
+        from mastery_dag.h2.search import Solver
+
+        sorts = (EnumDecl(10),)
+        sig = PublicSignature((3, BOOL), answer=BOOL)
+        tables = tuple(Table((3,), ((value,), (left,), (right,)))
+                       for value in range(4) for left in range(5, 10)
+                       for right in range(left + 1, 10))
+        base = library(sorts, (3, BOOL, BOOL), (), tables=tables)
+        wanted = (1, 1, 1, 1, 0)
+        rows = tuple(row(sig, (value, 0), (out,)) for value, out in enumerate(wanted))
+        boxes = tuple(Box(Op.TABLE, (0,), i) for i in range(len(tables)))
+        for g, fresh in ((4, ()), (5, ()), (5, (1,))):
+            with self.subTest(g=g, fresh=fresh):
+                solver = Solver(base, sig, Profile(), Budget(g=g), Work(60), None, rows)
+                state = solver.initial(base, rows)
+                with (patch.object(solver, "primitive_candidates", return_value=()),
+                      patch("mastery_dag.h2.search.wirings", return_value=iter(boxes))):
+                    covers = solver._cover(state, wanted, level=1, fresh=fresh)
+                    if g == 5 and not fresh:
+                        final, wire = next(covers)
+                        self.assertEqual(final.wires[wire].values, wanted)
+                        self.assertEqual(solver.cost(final, (wire,)), g)
+                    else:
+                        self.assertEqual(list(covers), [])
+                self.assertLess(solver.work.used, 30)
+
+    def test_cover_tries_all_groups_for_each_witness_sort(self):
+        from mastery_dag.h2.search import Solver
+
+        sig = PublicSignature((3,), answer=BOOL)
+        tables = tuple(Table((3,), tuples) for tuples in (((0,),), ((1,),), ((0,), (1,))))
+        base = library((EnumDecl(3),), (3, BOOL), (), tables=tables)
+        wanted = (1, 1, 0)
+        rows = tuple(row(sig, (value,), (out,)) for value, out in enumerate(wanted))
+        solver = Solver(base, sig, Profile(), Budget(g=4), Work(60), None, rows)
+        state = solver.initial(base, rows)
+        boxes = tuple(Box(Op.TABLE, (0,), i) for i in range(len(tables)))
+        with (patch.object(solver, "primitive_candidates", return_value=()),
+              patch("mastery_dag.h2.search.wirings", return_value=boxes)):
+            covers = solver._cover(state, wanted, level=1)
+            first = [next(covers)[0].library.definitions[-1] for _ in range(5)]
+        self.assertEqual([
+            (definition.sorts[-1], len({clause.boxes for clause in definition.clauses}))
+            for definition in first
+        ], [(BOOL, 1), (BOOL, 2), (BOOL, 2), (BOOL, 2), (3, 1)])
+
+    def test_install_definition_rejects_more_than_ten_clauses(self):
+        from mastery_dag.h2.search import Solver
+
+        sig = PublicSignature((LABEL,), labels=frozenset(range(11)), answer=BOOL)
+        base = library((), (LABEL, BOOL), ())
+        solver = Solver(base, sig, Profile(), Budget(), Work(100), None, ())
+        state = solver.initial(base, ())
+        clauses = tuple(Clause(Guard(GuardKind.ATOM, (0,), atom)) for atom in range(11))
+        self.assertEqual(solver.install_definition(state, Def((LABEL,), clauses)), (None, None))
+        partition = Def((LABEL,), (*clauses[:9], Clause(Guard(GuardKind.ELSE))))
+        edited, index = solver.install_definition(state, partition)
+        self.assertEqual(edited.definitions[index], partition)
+
+    def test_cover_single_test_cost_counts_only_new_clause_boxes(self):
+        from mastery_dag.h2.reuse import probe
+        from mastery_dag.h2.search import Solver
+
+        sig = PublicSignature((BOOL,), answer=BOOL)
+        literal = Box(Op.LITERAL, (0,), 1)
+        unrelated = Def((BOOL,), (Clause(boxes=(literal,)),))
+        helper = Def((BOOL, BOOL), tuple(
+            Clause(Guard(GuardKind.ATOM, (1,), value), (literal,)) for value in range(2)
+        ))
+        base = library((), (BOOL, BOOL), (), helpers=(unrelated, helper))
+        h1.validate(base, sig)
+        wanted = (0, 1)
+        rows = tuple(row(sig, (value,), (value,)) for value in wanted)
+        solver = Solver(base, sig, Profile(), Budget(g=1), Work(100), None, rows)
+        state = solver.initial(base, rows)
+        final, wire = next(solver._cover(state, wanted, level=1))
+        self.assertEqual(final.library, base)
+        boxes = solver.emit(final, (wire,), pinned=(1,))
+        self.assertEqual(boxes, (Box(Op.SPLIT, (0, 1), 2),))
+        built = library(base.sorts, (BOOL, BOOL), boxes, helpers=base.definitions[1:])
+        self.assertFalse(verify(built, rows, sig, base.sorts)[1].failures)
+
+        new_helper = Def((BOOL,), (Clause(boxes=(Box(Op.LITERAL, (0,), 0),)),))
+        extended = replace(base, definitions=(*base.definitions, new_helper))
+        h1.validate(extended, sig)
+        wanted = (1, 0)
+        rows = tuple(row(sig, (value,), (answer,)) for value, answer in enumerate(wanted))
+        state = solver.initial(extended, rows)
+        solver.budget = Budget(g=2)
+        call = Box(Op.CALL, (0,), len(base.definitions))
+        with (patch.object(solver, "primitive_candidates", return_value=()),
+              patch("mastery_dag.h2.search.wirings", return_value=(call,))):
+            with patch("mastery_dag.h2.search.probe", wraps=probe) as cover_probe:
+                self.assertEqual(list(solver._cover(state, wanted, level=1)), [])
+                self.assertEqual(cover_probe.call_count, 0)
+            solver.budget = Budget(g=3)
+            final, wire = next(solver._cover(state, wanted, level=1))
+        self.assertEqual(final.library.sorts, (EnumDecl(1),))
+        self.assertEqual(solver.cost(final, (wire,)), 3)
+        boxes = solver.emit(final, (wire,), pinned=(1,))
+        built = library(final.library.sorts, (BOOL, BOOL), boxes,
+                        helpers=final.library.definitions[1:])
+        self.assertFalse(verify(built, rows, sig, base.sorts)[1].failures)
+
+    def test_cover_keeps_base_table_when_new_helper_exceeds_budget(self):
+        from mastery_dag.h2.joins import _encoded_size
+        from mastery_dag.h2.reuse import probe
+        from mastery_dag.h2.search import Solver
+
+        sig = PublicSignature((BOOL, 3, 3), answer=BOOL)
+        head = (*sig.entries, BOOL)
+        base = library((EnumDecl(10),), head, (),
+                       tables=(Table(sig.entries, tuple((1, a, b) for a in range(2)
+                                                        for b in range(10))),))
+        h1.validate(base, sig)
+        wanted = (0, 1, 1)
+        rows = tuple(row(sig, entries, (answer,)) for entries, answer in
+                     zip(((0, 0, 0), (1, 0, 0), (1, 1, 0)), wanted))
+        solver = Solver(base, sig, Profile(), Budget(d=1, h=2, g=3), Work(100), None, rows)
+        state = solver.initial(base, rows)
+        helper = Def((BOOL,), (Clause(boxes=(Box(Op.LITERAL, (0,), 1),) * 2),))
+        extended, index = solver.install_definition(state, helper)
+        h1.validate(extended, sig)
+        self.assertGreaterEqual(index, solver.base_definitions)
+        state = replace(state, library=extended)
+        call = Box(Op.CALL, (0,), index)
+        table = Box(Op.TABLE, (0, 1, 2))
+        self.assertEqual(solver.box_cost(extended, (call,)), solver.budget.g)
+        self.assertLess(_encoded_size(extended, sig, (call,), ()),
+                        _encoded_size(extended, sig, (table,), ()))
+        for box in (call, table):
+            self.assertEqual(tuple(probe(extended, entry.prompt, solver.profile, (box,),
+                                         {w: state.wires[w].values[i] for w in box.wires}, ())[0]
+                                   for i, entry in enumerate(rows)),
+                             ("clash", "success", "success"))
+        with (patch.object(solver, "primitive_candidates", return_value=()),
+              patch("mastery_dag.h2.search.wirings", return_value=(call, table))):
+            final, wire = next(solver._cover(state, wanted, level=1))
+        self.assertEqual(final.wires[wire].values, wanted)
+        self.assertEqual(solver.cost(final, (wire,)), 3)
+        self.assertEqual(final.library.definitions[-1].clauses[0].boxes, (table,))
+        built = library(final.library.sorts, head, solver.emit(final, (wire,), pinned=(3,)),
+                        tables=base.tables, helpers=final.library.definitions[1:])
+        self.assertFalse(verify(built, rows, sig, base.sorts)[1].failures)
+
+    def test_cover_keeps_base_table_when_partial_helper_needs_two_clauses(self):
+        from mastery_dag.h2.joins import _encoded_size
+        from mastery_dag.h2.search import Solver
+
+        sig = PublicSignature((3, 3, 3), answer=BOOL)
+        head = (*sig.entries, BOOL)
+        tables = (Table(sig.entries, tuple((a, b, 0) for a in (1, 3) for b in range(10))),
+                  Table((3,), ((2,),)))
+        base = library((EnumDecl(10),), head, (), tables=tables)
+        h1.validate(base, sig)
+        wanted = (0, 1, 1)
+        rows = tuple(row(sig, (value, 0, 0), (answer,)) for value, answer in enumerate(wanted))
+        budget = Budget(d=1, h=2, g=3)
+        solver = Solver(base, sig, Profile(), budget, Work(100), None, rows)
+        state = solver.initial(base, rows)
+        helper = Def((3,), (Clause(boxes=(Box(Op.LITERAL, (0,), 1),)),))
+        extended, index = solver.install_definition(state, helper)
+        h1.validate(extended, sig)
+        call = Box(Op.CALL, (0,), index)
+        first, second = Box(Op.TABLE, (0, 1, 2), 0), Box(Op.TABLE, (0,), 1)
+        self.assertEqual(solver.box_cost(extended, (call,)) + 1, budget.g)
+        self.assertLess(_encoded_size(extended, sig, (call,), ()),
+                        _encoded_size(extended, sig, (first,), ()))
+        with (patch.object(solver, "primitive_candidates", return_value=()),
+              patch("mastery_dag.h2.search.wirings", return_value=(call, first, second))):
+            final, wire = next(solver._cover(replace(state, library=extended), wanted, level=1))
+        self.assertEqual(solver.cost(final, (wire,)), 3)
+        self.assertEqual(tuple(clause.boxes[0] for clause in final.library.definitions[-1].clauses),
+                         (first, second))
+        built = library(final.library.sorts, head, solver.emit(final, (wire,), pinned=(3,)),
+                        tables=tables, helpers=final.library.definitions[1:])
+        self.assertFalse(verify(built, rows, sig, base.sorts)[1].failures)
+
+    def test_cover_interns_paid_multi_test_split(self):
+        from mastery_dag.h2.search import Solver
+
+        sig = PublicSignature((3,), answer=BOOL)
+        helper = Def((3, BOOL), tuple(
+            Clause(Guard(GuardKind.ATOM, (1,), value), (Box(Op.LITERAL, (0,), value),))
+            for value in range(2)
+        ))
+        base = library((EnumDecl(3),), (3, BOOL), (), helpers=(helper,))
+        wanted = (1, 1, 0)
+        rows = tuple(row(sig, (value,), (answer,)) for value, answer in enumerate(wanted))
+        solver = Solver(base, sig, Profile(), Budget(d=1, h=2, g=1), Work(100), None, rows)
+        final, wire = next(solver._cover(solver.initial(base, rows), wanted, level=1, pinned=1))
+        self.assertEqual(final.wires[wire].values, wanted)
+        self.assertEqual(final.library, base)
+        self.assertEqual(solver.emit(final, (wire,)), (Box(Op.SPLIT, (0, 1), 1),))
+        self.assertEqual(solver.cost(final, (wire,)), 1)
+
+    def test_cover_interns_paid_multi_test_split_with_full_support_test(self):
+        from mastery_dag.h2.search import Solver
+
+        sig = PublicSignature((3,), answer=BOOL)
+        sorts = (EnumDecl(3),)
+        literal = Box(Op.LITERAL, (0,), 1)
+        table = Box(Op.TABLE, (0,))
+        helper = Def((3, BOOL), (
+            Clause(Guard(GuardKind.ATOM, (1,), 0), (literal,)),
+            Clause(Guard(GuardKind.ATOM, (1,), 1), (table,)),
+        ))
+        base = library(sorts, (3, BOOL), (), tables=(Table((3,), ((0,), (1,))),),
+                       helpers=(helper,))
+        wanted = (1, 1, 0)
+        rows = tuple(row(sig, (value,), (answer,)) for value, answer in enumerate(wanted))
+        solver = Solver(base, sig, Profile(), Budget(d=1, h=2, g=1), Work(100), None, rows)
+        with patch("mastery_dag.h2.search.wirings", return_value=(table,)):
+            final, wire = next(solver._cover(solver.initial(base, rows), wanted, level=1, pinned=1))
+        self.assertEqual(final.wires[wire].values, wanted)
+        self.assertEqual(final.library, base)
+        self.assertEqual(solver.cost(final, (wire,)), 1)
+        boxes = solver.emit(final, (wire,))
+        self.assertEqual(boxes, (Box(Op.SPLIT, (0, 1), 1),))
+        built = library(sorts, (3, BOOL), boxes, tables=base.tables, helpers=(helper,))
+        self.assertFalse(verify(built, rows, sig, sorts)[1].failures)
+
+    def test_cover_interns_new_definition_already_paid_by_prefix(self):
+        from mastery_dag.h2.search import Solver
+
+        sig = PublicSignature((BOOL,), answer=BOOL)
+        base = library((), (BOOL, BOOL), ())
+        wanted = (0, 1)
+        rows = tuple(row(sig, (value,), (value,)) for value in wanted)
+        solver = Solver(base, sig, Profile(), Budget(g=4), Work(100), None, rows)
+        state = solver.initial(base, rows)
+        helper = Def((BOOL, BOOL), tuple(
+            Clause(Guard(GuardKind.ATOM, (1,), value), (Box(Op.LITERAL, (0,), 1),))
+            for value in range(2)
+        ))
+        edited, index = solver.install_definition(state, helper)
+        self.assertGreaterEqual(index, solver.base_definitions)
+        operand = state.next_wire
+        prefix = Box(Op.SPLIT, (0, operand), index)
+        state = solver.add_probed(replace(state, library=edited), prefix, (0,), (operand,), (BOOL,))
+        self.assertEqual(solver.cost(state, (operand,)), 3)
+
+        test = Box(Op.LITERAL, (operand,), 1)
+        with (patch.object(solver, "primitive_candidates", return_value=((test, (operand,), (), ()),)),
+              patch("mastery_dag.h2.search.wirings", return_value=())):
+            final, wire = next(solver._cover(state, wanted, level=1, pinned=1))
+        self.assertEqual(final.library, edited)
+        self.assertEqual(solver.cost(final, (wire,)), 4)
+        boxes = solver.emit(final, (wire,))
+        self.assertEqual(boxes, (prefix, Box(Op.SPLIT, (operand, wire), index)))
+        self.assertFalse(verify(library((), (BOOL, BOOL), boxes, helpers=(helper,)), rows, sig, ())[1].failures)
+
+    def test_typed_boxes_include_high_label_literals_and_bound_enum_literals(self):
+        from mastery_dag.h2.joins import _typed_boxes
+
+        sig = PublicSignature((LABEL,), labels=frozenset({0, 200, 255, 256}), answer=BOOL)
+        base = library((EnumDecl(3),), (LABEL, BOOL), ())
+        boxes = _typed_boxes(base, sig, (LABEL, BOOL, 3), {}, (0,), Work(100))
+        literals = {box for box, _, _ in boxes if box.op == Op.LITERAL}
+        self.assertEqual(literals, {Box(Op.LITERAL, (0,), i) for i in (0, 200, 255)}
+                         | {Box(Op.LITERAL, (1,), i) for i in range(2)}
+                         | {Box(Op.LITERAL, (2,), i) for i in range(3)})
+
+    def test_cover_skips_inadmissible_observation_representative(self):
+        from mastery_dag.h2.joins import _encoded_size
+        from mastery_dag.h2.search import Solver
+
+        sorts = (tree((4,)), tree((5,)), tree((BOOL,)))
+        sig = PublicSignature((3,), answer=BOOL)
+        helper = Def((3, BOOL), (Clause(boxes=(
+            Box(Op.CONSTRUCTOR, (0, 2)), Box(Op.CONSTRUCTOR, (2, 3), 1),
+            Box(Op.CONSTRUCTOR, (3, 1), 2),
+            *(Box(Op.EQUAL, (0, 0)),) * 10,
+        )),))
+        base = library(sorts, (3, BOOL), (), helpers=(helper,))
+        h1.validate(base, sig)
+        wanted = (0, 1)
+        rows = tuple(row(sig, (Term(0, (Term(1, (Term(2, (value,)),)),)),), (value,))
+                     for value in wanted)
+        for budget, expected_cost in ((Budget(d=4, g=3, h=2), 3),
+                                      (Budget(d=4, g=4, h=2), 4),
+                                      (Budget(d=3, g=4, h=2), 4)):
+            with self.subTest(budget=budget):
+                solver = Solver(base, sig, Profile(), budget, Work(budget.b), None, rows)
+                state = solver.initial(base, rows)
+                state, (inner,) = solver._projections(state, (0,))
+                state, (leaf,) = solver._projections(state, (inner,))
+                state, (cheap,) = solver._projections(state, (leaf,))
+                costly = state.next_wire
+                call = Box(Op.CALL, (0, costly), 1)
+                state = solver.add_probed(state, call, (0,), (costly,), (BOOL,))
+                self.assertEqual(state.wires[cheap].values, state.wires[costly].values)
+                tests = tuple(Box(Op.LITERAL, (w,), 1) for w in (cheap, costly))
+                self.assertLess(*(_encoded_size(base, sig, (*solver.emit(state, test.wires),
+                                                           test), ()) for test in tests))
+                self.assertEqual([solver.cost(state, (w,)) for w in (cheap, costly)], [3, 1])
+                self.assertEqual([state.wires[w].depth for w in (cheap, costly)], [3, 1])
+                with (patch.object(solver, "primitive_candidates", return_value=tuple(
+                        (test, test.wires, (), ()) for test in tests)),
+                      patch("mastery_dag.h2.search.wirings", return_value=())):
+                    final, wire = next(solver._cover(state, wanted, level=1, pinned=1))
+                self.assertEqual(final.wires[wire].values, wanted)
+                self.assertEqual(solver.cost(final, (wire,)), expected_cost)
+                boxes = solver.emit(final, (wire,))
+                self.assertEqual(boxes, (call, Box(Op.SPLIT, (costly, wire), len(base.definitions))))
+                built = library(final.library.sorts, (3, BOOL), boxes,
+                                helpers=final.library.definitions[1:])
+                self.assertFalse(verify(built, rows, sig, sorts)[1].failures)
+
+    def test_cover_skips_test_with_eight_distinct_inputs(self):
+        from mastery_dag.h2.joins import _encoded_size
+        from mastery_dag.h2.search import Solver
+
+        sorts = (tree((BOOL,) * 7),)
+        sig = PublicSignature((3, 3), answer=BOOL)
+        helper = Def((3, BOOL), (Clause(boxes=(
+            Box(Op.CONSTRUCTOR, (0, 1, 2, 3, 4, 5, 6, 7)),
+            *(Box(Op.EQUAL, (0, 0)),) * 10,
+        )),))
+        base = library(sorts, (3, 3, BOOL), (), helpers=(helper,))
+        wanted = (0, 1)
+        rows = tuple(row(sig, (Term(0, (value, 0, 0, 0, 0, 0, 0)),
+                               Term(0, (1, 0, 0, 0, 0, 0, 0))), (value,))
+                     for value in wanted)
+        budget = Budget()
+        solver = Solver(base, sig, Profile(), budget, Work(budget.b), None, rows)
+        state = solver.initial(base, rows)
+        state, fields = solver._projections(state, (1,))
+        result = state.next_wire
+        call = Box(Op.CALL, (0, result), 1)
+        state = solver.add_probed(state, call, (0,), (result,), (BOOL,))
+        wide = Box(Op.CONSTRUCTOR, (0, *fields))
+        narrow = Box(Op.LITERAL, (result,), 1)
+        self.assertEqual(len(wide.wires), 8)
+        self.assertLess(_encoded_size(base, sig, (*solver.emit(state, wide.wires), wide), ()),
+                        _encoded_size(base, sig, (call, narrow), ()))
+        with patch.object(solver, "primitive_candidates",
+                          return_value=tuple((box, box.wires, (), ()) for box in (wide, narrow))):
+            final, wire = next(solver._cover(state, wanted, level=1, pinned=2))
+        self.assertEqual(final.wires[wire].values, wanted)
+        boxes = solver.emit(final, (wire,))
+        self.assertEqual(boxes, (call, Box(Op.SPLIT, (result, wire), 2)))
+        built = library(sorts, (3, 3, BOOL), boxes, helpers=final.library.definitions[1:])
+        self.assertFalse(verify(built, rows, sig, sorts)[1].failures)
+
     def test_elementary_skips_inadmissible_observation_representative(self):
         from mastery_dag.h2.search import Solver
 
@@ -302,8 +689,17 @@ class VerifyH2(unittest.TestCase):
         first = Box(Op.LINK, (0, result))
         self.assertEqual(solver.probe(state, first, (0,), (result,)), ((1,),))
         self.assertIsNone(solver.add_probed(state, first, (0,), (result,), (REF,)))
-        final, wire = next(solver._elementary(state, REF, lambda v: v == (1,)))
-        self.assertEqual(solver.emit(final, (wire,)), (Box(Op.LINK, (1, result)),))
+        second = Box(Op.LINK, (1, result))
+        with patch.object(solver, "probe", wraps=solver.probe) as observe:
+            final, wire = next(solver._elementary(state, REF, lambda v: v == (1,)))
+        observe.assert_called_once_with(state, second, (1,), (result,))
+        self.assertEqual(solver.emit(final, (wire,)), (second,))
+
+        state.wires[1] = replace(state.wires[1], depth=1)
+        with patch.object(solver, "probe", wraps=solver.probe) as observe:
+            self.assertEqual(list(solver._elementary(state, REF, lambda v: v == (0,),
+                                                     pinned=len(sig.entries))), [])
+        observe.assert_not_called()
 
     def test_joins_does_not_enqueue_duplicate_computed_recursive_calls(self):
         from mastery_dag.h2.joins import joins
@@ -331,6 +727,80 @@ class VerifyH2(unittest.TestCase):
               patch("mastery_dag.h2.joins._completions", completed)):
             self.assertEqual(list(joins(solver, state, BOOL, None, lambda _: True, None, 1)),
                              [((actual,),)])
+
+    def test_join_lifts_an_interned_helper_for_one_box(self):
+        from mastery_dag.h2.joins import _completions, _extensions
+        from mastery_dag.h2.search import Solver, spelling
+
+        sorts = (tree((5,)), tree((), ()), EnumDecl(3))
+        sig = PublicSignature((3,), answer=4)
+        arms = tuple(Clause(Guard(GuardKind.ATOM, (0,), value),
+                            (Box(Op.CONSTRUCTOR, (1,), value + 1),)) for value in (0, 1))
+        helper = Def((5, 4), (*arms, Clause(Guard(GuardKind.ELSE))))
+        unrelated = Def((BOOL,), (Clause(boxes=(Box(Op.LITERAL, (0,), 1),)),))
+        base = library(sorts, (3, 4), (), helpers=(unrelated, helper))
+        rows = tuple(row(sig, (Term(0, (value,)),), (value + 1,)) for value in (0, 1))
+        wanted = (Term(1), Term(2))
+        budget = Budget(g=2)
+        solver = Solver(base, sig, Profile(), budget, Work(budget.b), None, rows)
+        initial = solver.initial(base, rows)
+        prefix, (operand,) = solver._projections(initial, (0,))
+        self.assertIn(Box(Op.CALL, (operand, prefix.next_wire), 2),
+                      [box for box, *_ in _extensions(solver, prefix)])
+        # Force arm synthesis so each arm can reproduce the existing helper's body.
+        with patch.object(Solver, "_reuse", return_value=()):
+            final, wire = next(_completions(solver, initial, prefix, 4, wanted,
+                                          lambda v: tuple(map(spelling, v)) == ((1,), (2,)), 1, 1))
+        self.assertLess(solver.work.used, budget.b // 10)
+        self.assertEqual(final.library.definitions, base.definitions)
+        self.assertEqual(solver.cost(final, (wire,)), solver.cost(prefix, (operand,)) + 1)
+        boxes = solver.emit(final, (wire,), pinned=(1,))
+        self.assertEqual(boxes, (Box(Op.CONSTRUCTOR, (0, operand)),
+                                 Box(Op.CALL, (operand, 1), 2)))
+        for example in rows:
+            result = run(library(sorts, (3, 4), boxes, helpers=(unrelated, helper)), example.prompt)
+            self.assertEqual((result.status, result.output), ("success", example.solved))
+
+    def test_join_completions_search_each_stage_once_in_cost_order(self):
+        from mastery_dag.h2 import joins as join_search
+        from mastery_dag.h2.search import Solver
+
+        sig = PublicSignature(answer=BOOL)
+        base = library((), (BOOL,), ())
+        rows = (row(sig, (), (1,)),)
+        solver = Solver(base, sig, Profile(), Budget(g=3, h=2), Work(30000), None, rows)
+        initial = solver.initial(base, rows)
+        first = initial.next_wire
+        initial = solver.add_probed(initial, Box(Op.LITERAL, (first,), 0), (), (first,), (BOOL,))
+        fresh = initial.next_wire
+        prefix = solver.add_probed(initial, Box(Op.LITERAL, (fresh,), 0), (), (fresh,), (BOOL,))
+        with (patch.object(solver, "recursive", wraps=solver.recursive) as recursive,
+              patch.object(solver, "direct", wraps=solver.direct) as direct,
+              patch.object(join_search, "_latent_completions",
+                           wraps=join_search._latent_completions) as latent):
+            candidates = list(join_search._completions(
+                solver, initial, prefix, BOOL, (1,), lambda v: v == (1,), 0, 1))
+        for stage in (recursive, direct, latent):
+            self.assertEqual(stage.call_count, 1)
+            self.assertEqual(stage.call_args.kwargs["fresh"], (fresh,))
+        agenda = [(solver.cost(final, (wire,), pinned=(0,)), len(final.nodes) - len(prefix.nodes))
+                  for final, wire in candidates]
+        self.assertEqual(agenda, sorted(agenda))
+        self.assertEqual(set(agenda), {(2, 1), (3, 1), (3, 2)})
+
+    def test_join_yields_a_pinned_copy_on_the_last_work_charge(self):
+        from mastery_dag.h2.joins import _completions
+        from mastery_dag.h2.search import Solver
+
+        sig = PublicSignature((BOOL, BOOL), answer=BOOL)
+        base = library((), (BOOL, BOOL, BOOL), ())
+        rows = (row(sig, (0, 1), (0,)),)
+        solver = Solver(base, sig, Profile(), Budget(), Work(1), None, rows)
+        state = solver.initial(base, rows)
+        final, wire = next(_completions(solver, state, state, BOOL, (0,),
+                                      lambda v: v == (0,), 2, 1))
+        self.assertEqual(solver.emit(final, (wire,), pinned=(2,)), (Box(Op.EQUAL, (0, 2)),))
+        self.assertEqual(solver.work.remaining, 0)
 
     def test_deferred_obligation_constrains_later_predicate_only_arm(self):
         from mastery_dag.h2.search import Solver, Wire, spelling, synthesize
@@ -369,6 +839,52 @@ class VerifyH2(unittest.TestCase):
         self.assertEqual({spelling(r.prompt.entries[0]) for r in obligations}, {(1,)})
         self.assertFalse(solver.memo)
 
+    def test_construct_fields_share_deferred_obligations_with_cases(self):
+        from mastery_dag.h2.search import Solver, Wire, batch_key, spelling
+
+        sig = PublicSignature((3,), answer=4)
+        base = library((EnumDecl(3), tree((), (4, 4), ())), (3, 4), ())
+        rows = tuple(row(sig, (entry,), (1, 0, 0)) for entry in (1, 2))
+        guards = (Guard(GuardKind.ATOM, (0,), 0), Guard(GuardKind.ELSE))
+
+        for conflict in (False, True):
+            with self.subTest(conflict=conflict):
+                solver = Solver(base, sig, Profile(), Budget(h=2), Work(1000), None, (),
+                                guards=guards, occupied=(0, 1), restart=(1,))
+                state = solver.initial(base, rows)
+                state.wires[2] = Wire(3, (0, 0))
+                wanted = (Term(1, (Term(0), Term(2 if conflict else 0))),) * 2
+                visited = []
+
+                def solve_fields(self, current, sort, targets, match, *, level, pinned=None,
+                                 pending=0):
+                    if pinned is not None:
+                        visited.append(self.memo.get(batch_key(rows[0].prompt, (0,))))
+                        demands = targets if conflict else None
+                        yield from self.recursive(current, sort, demands, fresh=(2,),
+                                                  level=level, pinned=pinned)
+                    elif current.nodes:
+                        visited.append(current.nodes[0].obligations)
+                        yield from self.cases(current, sort, targets, match, level=level)
+                    else:
+                        for candidate, wire in self.recursive(current, sort, targets, fresh=(2,),
+                                                              level=level):
+                            yield self.posting(candidate, wire)
+
+                with patch.object(Solver, "solve", solve_fields):
+                    completed = list(solver._construct(state, 4, wanted, level=1, pinned=1,
+                                                       pending=0))
+                self.assertGreater(len(visited), 1)
+                self.assertEqual(len(visited[0]), 1)
+                self.assertTrue(all(hit and spelling(hit[0]) == (0,) for hit in visited[1:]))
+                self.assertFalse(solver.memo)
+                if conflict:
+                    self.assertFalse(completed)
+                else:
+                    final, wire = completed[0]
+                    self.assertEqual(tuple(map(spelling, final.wires[wire].values)),
+                                     ((1, 0, 0),) * 2)
+
     def test_cegis_checks_all_occurrences(self):
         sorts = (EnumDecl(3), EnumDecl(10))
         sig = PublicSignature((3, 4), answer=BOOL)
@@ -399,11 +915,13 @@ class VerifyH2(unittest.TestCase):
         for budget in (Budget(d=1, g=2, h=1, b=1000), Budget(d=2, g=1, h=1, b=1000)):
             limited = learn(tasks, sig, (), schedule=(budget,))
             self.assertIsNone(limited.frozen, budget)
-        result = learn(tasks, sig, (), schedule=(Budget(d=2, g=2, h=1, b=4000),))
-        self.assertIsNotNone(result.frozen, result.truncations)
-        packed = decode(result.frozen.image, sig)
-        self.assertEqual([box.op for box in packed.definitions[0].clauses[0].boxes],
-                         [Op.LINK, Op.LINK])
+        for budget in (Budget(), Budget(d=2, g=20_000_000, h=2, b=4000)):
+            with self.subTest(budget=budget):
+                result = learn(tasks, sig, (), schedule=(budget,))
+                self.assertIsNotNone(result.frozen, result.truncations)
+                packed = decode(result.frozen.image, sig)
+                self.assertEqual([box.op for box in packed.definitions[0].clauses[0].boxes],
+                                 [Op.LINK, Op.LINK])
         no_clock = learn(tasks, sig, (), profile=Profile(T=1), schedule=(Budget(b=30),))
         self.assertIsNone(no_clock.frozen)
         self.assertTrue(no_clock.truncated)
@@ -544,6 +1062,48 @@ class VerifyH2(unittest.TestCase):
         self.assertEqual(tuple(arm.boxes for arm in helper.clauses),
                          ((Box(Op.CONSTRUCTOR, (1,), 1),), (Box(Op.CONSTRUCTOR, (1,), 2),), ()))
         self.assertEqual(helper.clauses[-1].guard, Guard(GuardKind.ELSE))
+
+    def test_label_lift_streams_three_occupied_arms(self):
+        sorts = (tree((), (), ()),)
+        sig = PublicSignature((REF,), labels=frozenset({0, 1, 2}), answer=3)
+        rows = tuple(row(sig, (0,), (label,), records=(RawRecord(label),))
+                     for label in range(3))
+        learned = learn((TaskSpec("mark", rows),), sig, sorts, schedule=(Budget(),))
+        self.assertFalse(learned.truncated, learned.truncations)
+        self.assertIsNotNone(learned.frozen)
+        entry, helper = decode(learned.frozen.image, sig).definitions
+        self.assertEqual([box.op for box in entry.clauses[0].boxes], [Op.LABEL, Op.CALL])
+        self.assertEqual(helper.sorts, (LABEL, 3))
+        self.assertEqual([arm.boxes for arm in helper.clauses],
+                         [(Box(Op.CONSTRUCTOR, (1,), label),) for label in range(3)])
+
+    def test_label_lift_with_unrelated_prior_helper(self):
+        from mastery_dag.h2.joins import _completions
+        from mastery_dag.h2.search import Solver, spelling
+
+        sorts = (tree((), (), ()),)
+        sig = PublicSignature((REF,), labels=frozenset({0, 1}), answer=3)
+        helper = Def((LABEL, 3), (Clause(boxes=(Box(Op.CONSTRUCTOR, (1,), 2),)),))
+        base = library(sorts, (REF, 3), (), helpers=(helper,))
+        wanted = (Term(0), Term(1))
+        rows = tuple(row(sig, (0,), (label,), records=(RawRecord(label),))
+                     for label in range(2))
+        budget = Budget()
+        solver = Solver(base, sig, Profile(), budget, Work(budget.b), None, rows)
+        initial = solver.initial(base, rows)
+        operand = initial.next_wire
+        label = Box(Op.LABEL, (0, operand))
+        prefix = solver.add_probed(initial, label, (0,), (operand,), (LABEL,))
+        final, wire = next(_completions(
+            solver, initial, prefix, 3, wanted, lambda v: tuple(map(spelling, v)) == ((0,), (1,)),
+            1, 1))
+        self.assertLess(solver.work.used, budget.b // 10)
+        self.assertEqual(solver.cost(final, (wire,)), 4)
+        self.assertEqual(final.library.definitions[1], helper)
+        boxes = solver.emit(final, (wire,), pinned=(1,))
+        self.assertEqual(boxes, (label, Box(Op.CALL, (operand, 1), 2)))
+        built = library(sorts, (REF, 3), boxes, helpers=final.library.definitions[1:])
+        self.assertFalse(verify(built, rows, sig, sorts)[1].failures)
 
 
 if __name__ == "__main__":

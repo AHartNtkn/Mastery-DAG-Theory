@@ -1,9 +1,8 @@
 """Bounded open-clause joins and finite support search for H2."""
 
-from copy import copy
 from dataclasses import replace
 from heapq import heappop, heappush
-from itertools import combinations, count
+from itertools import chain, combinations, count
 
 from ..h1 import (
     BOOL, LABEL, REF, Box, Clause, Def, EnumDecl, Guard, GuardKind, Op, Table, TreeDecl,
@@ -71,14 +70,14 @@ def _support_unions(domains, work):
                 yield rows
 
 
-def latent_pairs(library, sorts, sources, environments, targets, result, latent, work):
+def latent_pairs(library, sorts, sources, environments, targets, result, latent, work, *, fresh=()):
     """Yield a shared table and the two ordered actual vectors it supports."""
     answer_sort = sorts[result]
     cardinality = enum_size(library, answer_sort)
     if not cardinality or any(type(value) is not int for value in targets):
         return
     sources = tuple(wire for wire in sources if enum_size(library, sorts[wire]))
-    if not sources:
+    if not sources or (fresh and not any(w in fresh for w in sources)):
         return
     for width in range(2, 6):
         for first in _ordered_choices((sources,) * (width - 1), work):
@@ -92,6 +91,8 @@ def latent_pairs(library, sorts, sources, environments, targets, result, latent,
                     for i, sort in enumerate(signature)
                 )
                 for second in _ordered_choices(choices, work):
+                    if fresh and not any(w in fresh for w in (*first, *second)):
+                        continue
                     domains = []
                     for environment, target in zip(environments, targets):
                         inputs = tuple(environment[wire] for wire in first)
@@ -170,6 +171,9 @@ def _typed_boxes(library, signature, sorts, equalities, exclude, work):
     tags = constructors(library)
     tables = tuple(table.sorts for table in library.tables)
     heads = tuple(definition.sorts for definition in library.definitions)
+    enum_ordinals = range(min(256, max(
+        enum_size(library, sort) for sort in range(BOOL, len(library.sorts) + 3)
+    )))
 
     def anchor(current, wire, sort, links):
         affected = {wire}
@@ -198,7 +202,7 @@ def _typed_boxes(library, signature, sorts, equalities, exclude, work):
 
     choices = (
         (Op.EQUAL, (0,)),
-        (Op.LITERAL, sorted({*range(10), *(value for value in signature.labels if value < 256)})),
+        (Op.LITERAL, sorted({*enum_ordinals, *(value for value in signature.labels if value < 256)})),
         (Op.CONSTRUCTOR, range(len(tags))),
         (Op.LABEL, (0,)),
         (Op.LINK, range(len(signature.slots))),
@@ -468,7 +472,7 @@ def _observe_prefix(solver, initial, state, box, outputs):
     return tuple(zip(*vectors))
 
 
-def _latent_completions(solver, state, sort, wanted, pinned):
+def _latent_completions(solver, state, sort, wanted, pinned, *, fresh=()):
     if wanted is None or 2 + len(state.wires) > 32:
         return
     sources = tuple(sorted(state.wires))
@@ -481,7 +485,8 @@ def _latent_completions(solver, state, sort, wanted, pinned):
         for i in range(len(state.rows))
     )
     for table, first, second in latent_pairs(
-        state.library, sorts, sources, environments, wanted, result, latent, solver.work
+        state.library, sorts, sources, environments, wanted, result, latent, solver.work,
+        fresh=fresh,
     ):
         library, index = solver.install_table(state, table)
         if library is None:
@@ -510,57 +515,87 @@ def _latent_completions(solver, state, sort, wanted, pinned):
 
 
 def _completions(solver, initial, state, sort, wanted, match, pinned, level):
+    from .search import batch_key
+
     mandatory = state.nodes[len(initial.nodes):]
     mandatory_outputs = tuple(wire for node in mandatory for wire in node.outputs)
+    mandatory_ids = {id(node) for node in mandatory}
     pinned_ports = () if pinned is None else (pinned,)
+    minimum = solver.cost(state, mandatory_outputs)
 
-    def fits(candidate, wire, total):
+    def existing():
+        for wire, cell in sorted(state.wires.items()):
+            if cell.sort == sort:
+                solver.work.charge()
+                yield state, wire
+
+    def admissible_cost(candidate, wire):
         dependencies = solver.dependencies(candidate, (wire,))
+        if not mandatory_ids.issubset(id(node) for node in dependencies):
+            return None
         if (pinned is not None and pinned != wire
                 and not any(wire in node.outputs for node in dependencies)
                 and candidate.wires[wire].depth >= solver.budget.d):
-            return False
-        used = {id(node) for node in dependencies}
-        return (all(id(node) in used for node in mandatory)
-                and solver.cost(candidate, (wire,), pinned=pinned_ports) == total
-                and match(candidate.wires[wire].values))
+            return None
+        total = solver.cost(candidate, (wire,), pinned=pinned_ports)
+        if total <= solver.budget.g:
+            return total
 
-    minimum = solver.cost(state, mandatory_outputs)
-    ceiling = solver.cost(state, tuple(state.wires))
-    can_lift = bool(mandatory) and level < solver.budget.h
-    maximum = solver.budget.g if can_lift else min(solver.budget.g, ceiling + 2)
-    for total in range(minimum, maximum + 1):
-        solver.work.charge()
-        if total <= ceiling + 1:
-            for wire, cell in sorted(state.wires.items()):
-                if cell.sort == sort:
-                    solver.work.charge()
-                    if fits(state, wire, total):
-                        yield state, wire
-        if minimum + 1 <= total <= ceiling + 1:
-            if mandatory_outputs:
-                for candidate, wire in solver.recursive(state, sort, wanted, computed=True,
-                                                        pinned=pinned, fresh=mandatory_outputs,
-                                                        level=level):
-                    if fits(candidate, wire, total):
-                        yield solver.posting(candidate, wire)
-            for candidate, wire in solver.direct(state, sort, wanted, pinned=pinned,
-                                                 fresh=mandatory_outputs):
-                if fits(candidate, wire, total):
-                    yield candidate, wire
-        if minimum + 2 <= total <= ceiling + 2:
-            for candidate, wire in _latent_completions(solver, state, sort, wanted, pinned):
-                if fits(candidate, wire, total):
-                    yield candidate, wire
-        if can_lift and total >= minimum + 3:
-            bounded = copy(solver)
-            bounded.budget = replace(solver.budget, g=total)
-            for candidate, wire in bounded.cases(
-                state, sort, wanted, match, computed=True, pinned=pinned, level=level,
-                fresh=mandatory_outputs
-            ):
-                if wire is None or fits(candidate, wire, total):
-                    yield candidate, wire
+    def finish(order, candidate, wire):
+        if match(candidate.wires[wire].values):
+            yield solver.posting(candidate, wire) if order == 1 else (candidate, wire)
+
+    copy_floor = int(not mandatory and pinned is not None and pinned not in state.wires)
+    stages = [(copy_floor, 0, existing())]
+    if mandatory_outputs:
+        stages.append((1, 1, solver.recursive(state, sort, wanted, computed=True,
+                                              pinned=pinned, fresh=mandatory_outputs,
+                                              level=level)))
+    stages.extend((
+        (1, 2, solver.direct(state, sort, wanted, pinned=pinned, fresh=mandatory_outputs)),
+        (2, 3, _latent_completions(solver, state, sort, wanted, pinned, fresh=mandatory_outputs)),
+    ))
+    # A pinned copy can delay a shallow completion by one box.
+    later = []
+    serial = count()
+    for extra, order, candidates in sorted(stages):
+        floor = minimum + extra
+        if floor > solver.budget.g:
+            break
+        while later and later[0][:2] < (floor, order):
+            _, earlier, _, candidate, wire = heappop(later)
+            yield from finish(earlier, candidate, wire)
+        for candidate, wire in candidates:
+            total = admissible_cost(candidate, wire)
+            if total is None:
+                continue
+            if total == floor:
+                yield from finish(order, candidate, wire)
+            else:
+                heappush(later, (total, order, next(serial), candidate, wire))
+    while later:
+        _, order, _, candidate, wire = heappop(later)
+        yield from finish(order, candidate, wire)
+
+    if not mandatory_outputs or level >= solver.budget.h or minimum >= solver.budget.g:
+        return
+    partitions = solver.partitions(state, wanted, computed=True, fresh=mandatory_outputs)
+    first = next(partitions, None)
+    if first is None:
+        return
+    # Recursive arm search can exhaust the work budget between successive lifts.
+    postings = set()
+    for candidate, wire in solver.cases(
+            state, sort, wanted, match, computed=True, pinned=pinned, level=level,
+            fresh=mandatory_outputs, partitions=chain((first,), partitions)):
+        if wire is None:
+            key = frozenset((batch_key(row.prompt, row.prompt.entries), row.solved)
+                            for row in candidate.rows)
+            if key not in postings:
+                postings.add(key)
+                yield candidate, None
+        elif admissible_cost(candidate, wire) is not None:
+            yield candidate, wire
 
 
 def joins(solver, initial, sort, wanted, match, pinned, level):
@@ -640,7 +675,7 @@ def lower(solver, state, sort, wanted, match, pinned, level):
     """Try scoped witness-dependent bodies after the ordinary forward agenda."""
     if sort != BOOL or level >= solver.budget.h or solver.budget.g < 2 or not solver.budget.d:
         return
-    sources = tuple(sorted(state.wires))
+    sources = tuple(w for w in sorted(state.wires) if state.wires[w].depth < solver.budget.d)
     targets = wanted if wanted is not None else (None,) * len(state.rows)
     sorts = {wire: state.wires[wire].sort for wire in sources}
     environments = tuple(

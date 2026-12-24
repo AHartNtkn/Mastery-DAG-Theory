@@ -65,6 +65,7 @@ class Event:
     site: tuple[int, int, int]
     mask: int
     kind: str
+    matched: bool | None = None
 
     @property
     def event_class(self):
@@ -260,9 +261,9 @@ class _Machine:
         self.invocations.append(Invocation(self.numbers[definition], self.mask(ports), parent))
         return index
 
-    def event(self, box, kind):
+    def event(self, box, kind, *, matched=None):
         if self.numbers is not None:
-            self.events.append(Event(box.owner, box.site, self.mask(box.ports), kind))
+            self.events.append(Event(box.owner, box.site, self.mask(box.ports), kind, matched))
 
     def frame(self):
         # Cell and box lists, FIFO endpoints and clash bit.
@@ -493,11 +494,11 @@ class _Machine:
         arity = len(box.ports)
         for row in self.library.tables[box.auxiliary].rows:
             self.tick(4 + 16 * arity)
-            self.event(box, "row")
             matches = True
             for i, cell in enumerate(box.ports):
                 matches &= ((cell.value is _BOTTOM or cell.value == row[i])
                             & (row[i] == row[box.first[i]]))
+            self.event(box, "row", matched=matches)
             if matches:
                 if support is None:
                     scratch = self.paper.allocate(arity + 1)

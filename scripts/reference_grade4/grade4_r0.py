@@ -5,8 +5,8 @@ Corpus labels and the seed/holdout split are metadata outside the R0 input.
 from dataclasses import dataclass
 from string import digits
 
-from .domains import decimal
-from .model import (
+from mastery_dag.r01.domains import decimal
+from mastery_dag.r01.model import (
     Atom, Constructor, Format, Law, Presentation, PublicType, Representation,
     Request, Term, Test, Theory, TheoryTest, Tree, conjunction, eq, fun, var,
 )

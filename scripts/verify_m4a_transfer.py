@@ -12,7 +12,8 @@ from mastery_dag import (
     Ref, Release, Return, ScopeDictionary, ScopedEffort, Set, Storage, Tool, UnifiedEffort, Update, While,
     observe, replay, root_transfer_keys, scope_columns,
 )
-from mastery_dag.probes import arithmetic, grade4_full
+from mastery_dag.probes import arithmetic
+from reference_grade4 import grade4_full
 from mastery_dag.progressive import _scope_rows
 
 

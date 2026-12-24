@@ -5,7 +5,7 @@
 ## Inputs
 
 - Closed tentative baselines [C1](../responses/C1-semantic-relational-input.md), [C2](../responses/C2-bounded-cognitive-machine-and-skills.md), [C3a](../responses/C3-finite-slice-skill-discovery.md), [C3b](../responses/C3b-compositional-skill-discovery.md), [C3c](../responses/C3c-structured-and-unary-discovery.md), [C3d](../responses/C3d-division-and-inverse-product.md), and [C5](../responses/C5-mode-aware-mastery-dag-and-scaling.md).
-- Remaining 5 families in [`src/mastery_dag/c123/grade4_c1.py`](../../../src/mastery_dag/c123/grade4_c1.py).
+- Remaining 5 families in [`scripts/reference_grade4/grade4_c1.py`](../../../scripts/reference_grade4/grade4_c1.py).
 
 ## Core question and constraints
 

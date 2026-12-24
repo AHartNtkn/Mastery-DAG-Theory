@@ -33,7 +33,7 @@ from mastery_dag.progressive import _culmination_ids, root_transfer_keys
 from mastery_dag.solver_mip import _attainable
 from verify_m4a import action_occurrences
 from verify_m4a_transfer import add_columns, subtract_columns
-from mastery_dag.probes import grade4_full
+from reference_grade4 import grade4_full
 
 SEARCH_LIMIT = 0.8
 EXTENDED_LIMIT = 8.0

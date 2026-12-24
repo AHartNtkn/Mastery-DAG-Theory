@@ -7,7 +7,8 @@ from functools import partial
 from itertools import product
 from time import perf_counter
 
-from mastery_dag.c123 import c1, c2, c3d, c5, grade4_c1 as grade4
+from mastery_dag.c123 import c1, c2, c5
+from reference_grade4 import c3d, grade4_c1 as grade4
 
 
 ADD, SUB = grade4.ADD_TAG, grade4.SUBTRACT_TAG

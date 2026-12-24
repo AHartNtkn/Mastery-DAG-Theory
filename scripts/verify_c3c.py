@@ -4,7 +4,8 @@ import sys
 from itertools import product
 from time import perf_counter
 
-from mastery_dag.c123 import c1, c2, c3c, grade4_c1 as grade4, solve_mastery_dag
+from mastery_dag.c123 import c1, c2, solve_mastery_dag
+from reference_grade4 import c3c, grade4_c1 as grade4
 
 
 WORD = c1.DECIMAL.word

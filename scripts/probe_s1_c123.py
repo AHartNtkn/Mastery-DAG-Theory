@@ -11,7 +11,8 @@ import json
 import sys
 from time import perf_counter
 
-from mastery_dag.c123 import c1, c2, c3a, c3b, c3c, c3d, c3e, c4, c5, grade4_c1 as grade4
+from mastery_dag.c123 import c1, c2, c3a, c3b, c4, c5
+from reference_grade4 import c3c, c3d, c3e, grade4_c1 as grade4
 
 ADD_FAMILIES = ("add", "angle_add", "missing_addend", "subtract")
 MUL_FAMILIES = ("multiply", "times10", "times100")

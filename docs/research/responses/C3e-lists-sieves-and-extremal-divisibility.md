@@ -15,7 +15,7 @@ a finite alphabet, the codec and typed partial operations from frozen preparatio
 for every extension of their support. Neither operation names nor intermediate labels enter the search.
 Only offline preparation, row production and certification use the subject interpretation.
 
-Use the [Grade 4 signatures](../../../src/mastery_dag/c123/grade4_c1.py). Each root bears the printed tag.
+Use the [Grade 4 signatures](../../../scripts/reference_grade4/grade4_c1.py). Each root bears the printed tag.
 Fields use slots 0 and 1, successor uses 2. Each character has its own occurrence in printed order.
 Tag and paths recover the template including punctuation. No length, padding or scratch is given.
 Check exact constructor slots, canonical words, termination and disjoint occurrences throughout the submitted tree.

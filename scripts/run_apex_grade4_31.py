@@ -1,17 +1,20 @@
-"""Validate the A3 constructor on all eight Grade 4 benchmark regimes."""
+"""Solve the Grade 4 benchmark regimes and independently replay their winners."""
 
 from argparse import ArgumentParser
 from collections import Counter, defaultdict
 from dataclasses import replace
 from fractions import Fraction
+from functools import lru_cache
 from hashlib import sha256
-from itertools import permutations, product
+from math import isfinite
 from pathlib import Path
 import sys
 from time import perf_counter
 
+from apex_evidence import grade_training, requests
 from mastery_dag.apex import discovery, linkage, practice, solver
-from mastery_dag.c123 import c1, c2, c3a, c3b, c3d, grade4_c1 as grade4
+from mastery_dag.c123 import c1, c2
+from reference_grade4 import grade4_c1 as grade4
 
 
 def workloads(horizon):
@@ -187,168 +190,40 @@ def workloads(horizon):
     return groups
 
 
-def route_options(groups, kernel, *, common=None):
-    """Compile rival schedules through production discovery and check C1 truth."""
-    groups = {name: tuple(grade4.BY_NAME[name].raw(*givens)
-                          for rows in strata.values() for givens in rows)
-              for name, strata in groups.items()}
-    opts = {}
-
-    def request(name, *, synthesis=(), answers=()):
-        family = grade4.BY_NAME[name]
-        return discovery.Request(groups[name], family.accepts,
-                                 tuple(family.raw(*row) for row in synthesis), answers)
-
-    def add(block, label, names, route):
-        if not isinstance(route, discovery.CompiledRoute):
-            route = discovery.CompiledRoute(route)
-        tags = opts.setdefault(block, {}).setdefault(label, {})
-        for name in names:
-            item = request(name)
-            assert discovery.check_route(route.image, item.prompts, item.accepts), (name, label)
-            assert item.tag not in tags or tags[item.tag] == route, (name, label)
-            tags[item.tag] = route
-
-    prime_name, = (name for name in groups if grade4.BY_NAME[name].tag == c1.PRIME_TAG)
-    prime = c3b.discover_prime(kernel.chain, kernel.notation)
-    if prime_name == "prime100":
-        item = request(prime_name)
-        by_word = {c1.read_prompt(raw, 1).words[0]: raw for raw in item.prompts}
-        solved = c3a.acquire_decision(by_word, lambda word, answer: item.accepts(by_word[word], (answer,)))
-        layouts = c3a.fit_decision(solved, item.tag).layouts
-        rr, = (layout for layout in layouts if layout.axes == "RR")
-        assert c3a.verify_decision_certificate(rr)
-        add("Prime", "C3a/RR", (prime_name,), rr.image)
-    add("Prime", "C3b/inverse", (prime_name,), prime.inverse)
-    if common is not None:
-        return {key: opts["Prime"] if key == "Prime" else alternatives.copy()
-                for key, alternatives in common.items()}
-
-    add("Add/Sub", "C3a/001", ("add", "angle_add", "subtract", "missing_addend"),
-        kernel.chain.image)
-
-    prepared = kernel.product.prepared
-    names = ("multiply", "times10", "times100")
-    rows = tuple(dict.fromkeys(raw for name in names for raw in groups[name]))
-    add("Mul", "C3b/prepared", names, prepared)
-    add("Mul", "C3b/interned", names, kernel.product.interned)
-    shortcuts = discovery.discover_shortcuts(rows, grade4.BY_NAME["multiply"].accepts)
-    assert {(shortcut.port, c1.DECIMAL.value(shortcut.word)) for shortcut in shortcuts} == {(1, 10), (1, 100)}
-    for selected in ((shortcuts[0],), (shortcuts[1],), shortcuts):
-        label = "+".join(f"x{c1.DECIMAL.value(shortcut.word)}" for shortcut in selected)
-        add("Mul", f"C3b/prepared+{label}", names, discovery.guarded_shortcuts(prepared, selected))
-
-    arithmetic, divisor, filtering, sieve = kernel.c123[4:8]
-    add("C3e arithmetic", "C3e/arithmetic", ("exact_divide", "gcf", "lcm", "reduce_fraction"), arithmetic)
-    item = request("multiplicative_comparison")
-    good = tuple(candidate for order in permutations(range(2))
-                 if discovery.check_route((candidate := discovery.adapt_controller(
-                     arithmetic, grade4.EXACT_DIVIDE, item.tag, order)).image, item.prompts, item.accepts))
-    assert len(good) == 1
-    add("C3e arithmetic", "C3e/arithmetic", ("multiplicative_comparison",), good[0])
-    add("Div", "C3e/divisors", ("divisors",), divisor)
-    add("Batch", "C3e/Filter", ("primes_up_to",), filtering)
-    add("Batch", "C3e/Sieve", ("primes_up_to",), sieve)
-
-    division = c3d.discover_division(kernel.notation)
-    for prefix in (False, True):
-        label = "C3d/prefix" if prefix else "C3d/single"
-        image = c3d.link_c3d(division, prefix=prefix).image
-        add("DivRem and improper", label, ("divide_remainder", "improper_to_mixed"), image)
-    add("DivRem and improper", "C3e/arithmetic with C3d/prefix", ("divide_remainder",), arithmetic)
-    add("DivRem and improper", "C3e/arithmetic with C3d/prefix", ("improper_to_mixed",), image)
-
-    for name, routes in (
-        ("compare", discovery.order_routes(groups["compare"], grade4.BY_NAME["compare"].accepts,
-                                           kernel.arithmetic)),
-        ("round10", (discovery.round_route(groups["round10"], grade4.BY_NAME["round10"].accepts,
-                                           kernel.arithmetic),)),
-    ):
-        assert routes and all(route is not None for route in routes)
-        for index, route in enumerate(routes, 1):
-            label = f"{'Sub' if name == 'compare' else 'Add'}-backed {index}"
-            add(name, label, (name,), route)
-
-    for name in ("hr_to_min", "m_to_cm"):
-        item = request(name)
-        multiply = lambda left, right: kernel.arithmetic.run("Mul", left, right)
-        bindings = discovery.find_constants(item.prompts, item.accepts, multiply)
-        assert len(bindings) == 2
-        for binding in bindings:
-            constant = str(c1.DECIMAL.value(binding.word))
-            expression = f"{constant}*n" if binding.port == 0 else f"n*{constant}"
-            add(name, f"Mul-backed {expression}", (name,),
-                discovery.constant_image(prepared, item.tag, binding))
-        binding = bindings[0]
-
-        def preferred(word, binding=binding):
-            pair = (binding.word, word) if binding.port == 0 else (word, binding.word)
-            return multiply(*pair)
-
-        training = (range(100) if name == "hr_to_min" else range(10))
-        scans = discovery.standalone_scans(request(name, synthesis=((n,) for n in training)),
-                                           preferred=preferred)
-        assert scans, name
-        for index, scan in enumerate(scans, 1):
-            add(name, f"C3c/scan {index}", (name,), scan)
-
-    order_answers = tuple((label,) for label in (grade4.LESS, grade4.EQUAL, grade4.GREATER))
-    for name, training, answers, preferred in (
-        ("compare", product(range(100), repeat=2), order_answers,
-         lambda a, b: (grade4.LESS if (len(a), a) < (len(b), b)
-                       else grade4.GREATER if (len(a), a) > (len(b), b) else grade4.EQUAL,)),
-        ("round10", ((n,) for n in range(100)), (),
-         lambda word: c1.DECIMAL.word(10 * ((c1.DECIMAL.value(word) + 5) // 10))),
-    ):
-        scans = discovery.standalone_scans(request(name, synthesis=training, answers=answers),
-                                           preferred=preferred)
-        assert scans, name
-        for index, scan in enumerate(scans, 1):
-            add(name, f"C3c/scan {index}", (name,), scan)
-
-    fractions = tuple(grade4._fraction(n, d) for d in (10, 100) for n in range(d))
-    decimals = tuple((0, grade4.POINT, *digits) for width in (1, 2)
-                     for digits in product(range(10), repeat=width))
-    expanded = tuple(grade4._expanded(tens, ones) for tens, ones in product(range(1, 10), range(10)))
-    bounded_numbers = tuple(range(300))
-    structured_answers = {
-        "standard_to_expanded": expanded,
-        "expanded_to_standard": bounded_numbers,
-        "mixed_expression": bounded_numbers,
-        "regroup": tuple(grade4.Form(grade4.COUNTS, (x, y)) for x, y in product(range(9), range(20))),
-        "fraction_to_decimal": decimals,
-        "decimal_to_fraction": fractions,
-    }
-    fraction_answers = tuple(grade4._fraction(n, d) for n, d in product(range(100), range(1, 50)))
-    structured_answers.update(dict.fromkeys(
-        ("fraction_add", "fraction_times_whole", "mixed_to_improper"), fraction_answers))
-    for name, answer_universe in structured_answers.items():
-        family = grade4.BY_NAME[name]
-        outputs = {grade4.render(value): value for value in answer_universe if family.output(value)}
-        givens = {raw: family._givens(raw) for raw in groups[name]}
-
-        def accepts(raw, answer):
-            if answer in outputs:
-                return family.relation(*givens[raw], outputs[answer])
-            return family.accepts(raw, answer)
-
-        item = discovery.Request(groups[name], accepts, answers=tuple(outputs))
-        routes = discovery.structured_routes(item, kernel.arithmetic)
-        assert routes, name
-        # Only keep the smallest verified lowering for these fixed questions.
-        image = min((route.image for route in routes), key=lambda binary: binary.bits)
-        add(name, "C3c/structured", (name,), image)
-    return opts
-
-
-LIMITS = c2.Limits(attention=20, paper=192, ticks=10_000, bits=32_768)
+LIMITS = c2.Limits(paper=98_304, ticks=3_000_000)
 BALANCED = solver.Parameters(H=190)
 SCAFFOLDING = replace(BALANCED, H=170, assessment_weight=150, c=50, gamma=8)
-EXPECTED = {
-    (100, "Balanced"): (Fraction(51978733, 270), 29, 27, 79, 5),
-    (120, "Balanced"): (Fraction(124190803, 630), 30, 28, 82, 6),
-    (100, "Shortcut exposure"): (Fraction(86475557, 360), 31, 27, 79, 5),
-    (100, "Scaffolding"): (Fraction(42281413, 270), 36, 34, 117, 12),
+
+
+# Select independent evidence populations by C1 family, before discovery.
+EVIDENCE = {
+    "mixed_expression": "MixedExpr",
+    "multiplicative_comparison": "ExactDiv",
+    "standard_to_expanded": "Expand",
+    "expanded_to_standard": "Contract",
+    "regroup": "Regroup",
+    "compare": "Order",
+    "round10": "Round10",
+    "add": "Add",
+    "missing_addend": "Sub",
+    "subtract": "Sub",
+    "times10": "Mul",
+    "times100": "Mul",
+    "multiply": "Mul",
+    "prime100": "Prime",
+    "prime120": "Prime",
+    "divisors": "Divisors",
+    "gcf": "GCF",
+    "lcm": "LCM",
+    "exact_divide": "ExactDiv",
+    "divide_remainder": "DivRem",
+    "fraction_add": "FractionAdd",
+    "mixed_to_improper": "MixedToImproper",
+    "improper_to_mixed": "ImproperToMixed",
+    "reduce_fraction": "Reduce",
+    "m_to_cm": "Metres",
+    "hr_to_min": "Hours",
+    "angle_add": "Add",
 }
 
 
@@ -357,301 +232,290 @@ def progress(message):
 
 
 def population(groups, *, shortcut_exposure):
-    questions = []
-    for name, strata in groups.items():
-        family = grade4.BY_NAME[name]
-        exposure = shortcut_exposure if name in {"times10", "times100"} else 1
-        mass = Fraction(1, len(strata))
-        questions.append(solver.Question(exposure, tuple(
-            solver.Stratum(mass, tuple(
-                (practice.raw_key(family.raw(*givens)), Fraction(1, len(rows))) for givens in rows
+    return solver.Population(tuple(
+        solver.Question(shortcut_exposure if name in {"times10", "times100"} else 1, tuple(
+            solver.Stratum(Fraction(1, len(strata)), tuple(
+                (practice.raw_key(grade4.BY_NAME[name].raw(*givens)), Fraction(1, len(rows)))
+                for givens in rows
             )) for rows in strata.values()
-        )))
-    return solver.Population(tuple(questions))
+        )) for name, strata in groups.items()
+    ))
 
 
-def build_catalogue(groups, options, kernel):
-    checks = defaultdict(dict)
+def grade_requests(groups):
+    evidence = requests()
+    supplemental = grade_training()
+    checks, tags = defaultdict(dict), defaultdict(dict)
     for name, strata in groups.items():
         family = grade4.BY_NAME[name]
         for rows in strata.values():
             for givens in rows:
-                checks[practice.raw_key(family.raw(*givens))][name] = family.accepts
-    # Also check the other Prime declaration wherever it accepts this horizon's
-    # inscription. Exposure and the active decision controller stay horizon-specific.
+                raw = practice.raw_key(family.raw(*givens))
+                checks[raw][name] = family.accepts
+                tags[family.tag][raw] = None
+    families = defaultdict(list)
     for family in grade4.FAMILIES:
-        if family.name not in groups:
-            for raw, tests in checks.items():
-                if family.eligible(raw):
-                    tests[family.name] = family.accepts
+        families[family.tag].append(family)
+        for raw, tests in checks.items():
+            if family.eligible(raw):
+                tests[family.name] = family.accepts
     assert {name for tests in checks.values() for name in tests} == grade4.BY_NAME.keys()
-    tags = tuple(dict.fromkeys(raw.labels[raw.entries[0]] for raw in checks))
-    prompts = {tag: tuple(raw for raw in checks if raw.labels[raw.entries[0]] == tag) for tag in tags}
-    # Fixed tag slots preserve paid dispatch sites across the rival schedules.
-    slots = {tag: linkage.CodeRef(f"$tag-{tag:03d}") for tag in tags}
-    dispatcher = discovery.dispatch_module("$dispatch", slots.items())
-    alternatives = {}
-    for block, choices in options.items():
-        for label, routes in choices.items():
-            key = block, label
-            modules, linked_routes = {}, {}
-            for tag, route in routes.items():
-                needed, linked_route = discovery._module_route(route)
-                for module in needed:
-                    assert modules.setdefault(module.name, module) == module
-                slot = linkage.Module(slots[tag].module, (c2.ins(c2.Op.JUMP, linked_route.entry),))
-                modules[slot.name] = slot
-                linked_routes[tag] = linked_route
-            alternatives[key] = modules, linked_routes
-    default = {block: (block, next(iter(choices))) for block, choices in options.items()}
-    for block, choices in options.items():
-        assert all(alternatives[block, label][1].keys() == alternatives[default[block]][1].keys()
-                   for label in choices)
-    tag_counts = Counter(tag for key in default.values() for tag in alternatives[key][1])
-    assert tag_counts == dict.fromkeys(tags, 1), (tag_counts, tags)
 
-    def link(keys):
-        modules, routes = {dispatcher.name: dispatcher}, {}
-        for key in keys:
-            needed, covered = alternatives[key]
-            for name, module in needed.items():
-                assert modules.setdefault(name, module) == module
-            routes.update(covered)
-        linked = linkage.link(modules.values(), entry=linkage.CodeRef(dispatcher.name),
-                              entries=slots.values(), router=(dispatcher.name,),
-                              local_limit=LIMITS.bits)
-        return discovery.Installation(linked, routes, {})
-
-    def accepts(raw, answer):
-        return all(test(raw, answer) for test in checks[raw].values())
-
-    records, blocks, source_sites = [], [], {}
-    for block, choices in options.items():
-        schedules = []
-        for label in choices:
-            key = block, label
-            modules, routes = alternatives[key]
-            keys = default | {block: key}
-            installation = link(keys.values())
-            linked = installation.linked
-            machine = linked.machine(LIMITS)
-            factors = practice.checked_installation_factors(kernel, installation)
-            first = len(records)
-            for tag, route in routes.items():
-                for raw in prompts[tag]:
-                    local = route.route.entry_for(raw)
-                    address = linked.addresses[route.sites[local]]
-                    extracted = discovery.infer_head(linked.image, raw, entry=address)
-                    external = route.route.extraction(raw)
-                    assert extracted.head == external.head and extracted.binding(raw) == external.binding(raw)
-                    try:
-                        record = practice.capture(
-                            machine, raw, head=extracted.head, binding=extracted.binding(raw),
-                            accepts=accepts, sites=linked.sites, factors=factors,
-                        )
-                    except ValueError as error:
-                        raise ValueError(f"{key}, {tuple(checks[raw])}, {raw.labels}: {error}") from error
-                    assert any(event.pc == address for event in record.replay.trace), (key, raw)
-                    source_sites[len(records)] = linked.sites
-                    records.append(record)
-            atoms = linkage.module_atoms((dispatcher, *modules.values()))
-            footprints = tuple(linked.footprint_atoms(slots[tag]) for tag in routes)
-            schedules.append(solver.Schedule(key, tuple(range(first, len(records))), atoms, footprints))
-            progress(f"Captured {key}: {len(records) - first} traces")
-        blocks.append(solver.Block(block, tuple(schedules)))
-    frozen = practice.freeze(records, probe_fuel=1)
-    progress(f"Frozen {len(records)} traces, {len(frozen.stages)} scope labels")
-
-    def verify_link(selected):
-        return link(schedule.key for schedule in selected).linked
-
-    def replay_winner(design, image):
-        machine = image.machine(LIMITS)
-        for i in sorted(design.active_records):
-            record = frozen.records[i]
-            replay = machine.run(record.raw, trace=True)
-            assert replay.reason is None and accepts(record.raw, replay.submission)
-            assert (replay.submission, replay.ticks, replay.paper) == (
-                record.replay.submission, record.ticks, record.replay.paper)
-            # Every occurrence retains its exact source instruction under relocation.
-            original = source_sites[i]
-            assert all(image.sites[new.pc] == original[old.pc]
-                       for new, old in zip(replay.trace, record.replay.trace, strict=True))
-
-    catalogue = solver.Catalogue(frozen, tuple(blocks), BALANCED, population(groups, shortcut_exposure=1),
-                                 verify_link)
-    return catalogue, checks, replay_winner
-
-
-def verify_faithful_obstructions(catalogue, horizon):
-    """Check native readiness diamonds directly against raw ticks."""
-    frozen = catalogue.practice
-    blocks = {block.key: block.schedules for block in catalogue.blocks}
-    full = {stage.head: s for s, stage in frozen.stages.items() if stage.full}
-
-    def incoming(labels):
-        return {full[call.head] for s in labels for r in frozen.stages[s].members
-                for call in frozen.records[r].invocations if call.head in full}
-
-    base = {18, 27}
-    assert not incoming(base)
-    assert incoming({289}) == base
-    assert incoming({192, 33, 49}) <= base
-    assert incoming({113}) == base | {95, 192}
-    assert incoming({104}) <= base | {33, 49, 95, 192}
-    relevant = base | {33, 49, 95, 104, 113, 192, 289}
-    assert all(len(alternatives) == 1 or name in {"Mul", "DivRem and improper"}
-               or not any(full[frozen.records[r].head] in relevant
-                          for schedule in alternatives for r in schedule.records)
-               for name, alternatives in blocks.items())
-
-    def checks(multiply, division):
-        choices = {"Mul": multiply, "DivRem and improper": division}
-        active = frozenset(r for name, alternatives in blocks.items()
-                           for r in choices.get(name, alternatives[0]).records)
-        members, required, _ = solver._members(frozen, active)
-        selected = {s: members[s] for s in members if full[frozen.stages[s].head] in relevant}
-        load = solver._raw_loads(frozen, active, selected, BALANCED.eta)
-        return selected, required, lambda stage, held: load(stage, frozenset(held))
-
-    multiplication, division = blocks["Mul"], blocks["DivRem and improper"]
-    assert len(multiplication) == 5 and len(division) == 3
-    cold_reduce = (247, 208, 208, 208, 208, 244)
-    product_loads = (117, 117, 131, 128, 136)
-    diamond = (
-        (880, 443, 2507, 1600, 1500),
-        (880, 398, 2210, 1537, 1500),
-        (1550, 191, 1949, 1159, 1500),
-        (1240, 209, 1967, 1186, 1500),
-        (880, 398, 2210, 1537, 1500),
-        (880, 398, 2210, 1537, 1500),
-        (1240, 191, 1949, 1159, 1500),
-        (1580, 191, 1949, 1159, 1500),
-        (1550, 191, 1949, 1159, 1500),
-    )
-    for multiply, expected in zip(multiplication, product_loads, strict=True):
-        for div in division:
-            members, required, load = checks(multiply, div)
-            assert base | {95, 104, 113, 289} <= required
-            if horizon == 100:
-                assert tuple(load(289, held) for held in (set(), {18}, {27})) == (178, 90, 114)
-            if 192 not in required:
-                reduce = sorted(s for s in members if full[frozen.stages[s].head] == 113)
-                assert reduce == list(range(113, 119))
-                assert tuple(load(s, base | {95}) for s in reduce) == cold_reduce
-                assert min(cold_reduce) > BALANCED.H
+    deployed, names = {}, {}
+    for tag, prompts in tags.items():
+        fitting = {}
+        wider_law = None
+        declared = families[tag]
+        for family in declared:
+            if family.name not in groups:
                 continue
-            assert load(192, base) == 191 > BALANCED.H
-            product_head, = required & {33, 49}
-            assert load(product_head, base) == expected <= BALANCED.H
-            proper = sorted(s for s in members.keys() - required if full[frozen.stages[s].head] == 192)
-            assert proper == list(range(193, 202))
-            for stage, row in zip(proper, diamond, strict=True):
-                held = base | {stage}
-                observed = (load(stage, base), load(192, held), load(104, held),
-                            load(104, held | {product_head}), load(104, held | {192}))
-                assert tuple(amount * 10 for amount in observed) == row
-                first, divrem, overlap, by_product, by_division = observed
-                assert max(first, divrem, by_product, by_division) <= BALANCED.H < overlap
-    print("Raw faithful certificates **PASS** for all five Mul and three DivRem choices"
-          + (" (LCM and Regroup)." if horizon == 100 else " (LCM).") + "\n", flush=True)
+            if family.name in supplemental:
+                fitting.update(supplemental[family.name])
+                continue
+            source = evidence[EVIDENCE[family.name]]
+            if tag == source.tag:
+                wider_law = source.call_accepts
+            for raw, answers in source.solved:
+                if tag != source.tag:
+                    parsed = grade4._read(raw, (source.tag, family.arity))
+                    assert parsed is not None
+                    fields = parsed.fields[::-1] if family.name == "missing_addend" else parsed.fields
+                    if not family._valid(fields):
+                        continue
+                    raw = practice.raw_key(family.raw(*fields))
+                fitting[raw] = answers
+            # Shared tags expose the same evidence. Public checks still
+            # conjoin all eligible family obligations at each prompt.
+            break
+
+        def accepts(raw, answer, declared=tuple(declared), fitting=fitting):
+            obligations = tuple(family for family in declared if family.eligible(raw))
+            return (all(family.accepts(raw, answer) for family in obligations) if obligations
+                    else answer in fitting.get(raw, ()))
+
+        assert fitting and all(accepts(raw, answer) for raw, answers in fitting.items()
+                               for answer in answers)
+        @lru_cache(maxsize=16384)
+        def call_accepts(raw, answer, declared=tuple(declared), accepts=accepts, wider=wider_law):
+            if any(family.eligible(raw) for family in declared):
+                return accepts(raw, answer)
+            return accepts(raw, answer) or (wider is not None and wider(raw, answer))
+
+        deployed[tag] = discovery.Request(tuple(prompts), accepts, solved=tuple(fitting.items()),
+                                          call_accepts=call_accepts)
+        names[tag] = " / ".join(family.name for family in declared if family.name in groups)
+    return deployed, names, checks
 
 
-def graph_summary(design):
-    neighbors = defaultdict(set)
-    for source, target in design.covers:
-        neighbors[source].add(target)
-        neighbors[target].add(source)
-    unseen = set(design.stages)
-    components = []
-    while unseen:
-        pending = [min(unseen)]
-        component = set()
-        while pending:
-            node = pending.pop()
-            if node in unseen:
-                unseen.remove(node)
-                component.add(node)
-                pending.extend(neighbors[node])
-        components.append(tuple(sorted(component)))
+def grade_routes(deployed, horizon, previous):
+    if previous is None:
+        progress(f"N={horizon}: discovering routes jointly over {len(deployed)} public tags")
+        return discovery.discover_routes(deployed.values(), limits=LIMITS)
 
-    depth = {}
-    for stage in sorted(design.stages, key=lambda s: sum(v == s for _, v in design.order)):
-        depth[stage] = 1 + max((depth[u] for u, v in design.covers if v == stage), default=0)
-    return max(depth.values(), default=0), components
+    earlier, routes = previous
+    assert tuple(deployed) == tuple(earlier)
+    checked = []
+    progress(f"N={horizon}: replaying the jointly discovered library on additional public prompts")
+    for tag, rivals in zip(earlier, routes, strict=True):
+        prior, current = earlier[tag], deployed[tag]
+        known = set(prior.prompts)
+        assert current.solved == prior.solved and known <= set(current.prompts)
+        # The Grade families and fitting law are shared across horizons.
+        deployed[tag] = request = replace(prior, prompts=current.prompts)
+        extra = tuple(dict.fromkeys(raw for raw in current.prompts if raw not in known))
+        if not extra:
+            checked.append(rivals)
+            continue
+        retained = []
+        for route in rivals:
+            checker = practice.checked_factors(
+                route.linked, {item.module.name: item for item in route.contracts},
+                public_entries=(route.linked.entry,),
+            )
+            try:
+                ticks, paper = discovery._route_meters(checker, request, LIMITS, extra)
+            except ValueError:
+                continue
+            retained.append(replace(route, ticks=max(route.ticks, ticks), paper=max(route.paper, paper)))
+        checked.append(tuple(retained))
+    return tuple(checked)
 
 
-def report(regime, faithful, catalogue, checks, replay_winner, *, workers, expected):
-    mode = "faithful" if faithful else "compulsory"
-    progress(f"Solving {regime} {mode}")
-    start = perf_counter()
-    result = solver.solve(catalogue, faithful=faithful, workers=workers)
-    solve_wall = perf_counter() - start
-    print(f"### {regime} · {mode}\n", flush=True)
-    print(f"- A3 status **{result.status}**. Constructor wall {solve_wall:.9f} s, "
-          f"compile {result.compile_seconds:.9f} s, search {result.solve_seconds:.9f} s, "
-          f"{result.variables:,} variables, {result.constraints:,} constraints.")
-    design = result.design
-    if faithful:
-        assert result.status == "INFEASIBLE" and design is None
-        print()
-        return result.status
-    assert result.status == "OPTIMAL" and design is not None
-    progressive = sum(not design.practice.stages[s].full for s in design.stages)
-    assert (design.objective, len(design.stages), len(design.covers),
-            len(design.order), progressive) == expected
+def build_catalogue(groups, horizon, deployed, names, checks, found):
+    partitions = {}
+    route_by_switch = {}
+    missing = []
+    for tag, routes in zip(deployed, found, strict=True):
+        name = names[tag]
+        progress(f"N={horizon}: {name} has {len(routes)} certified rivals")
+        if not routes:
+            missing.append(name)
+            continue
+        partitions[name] = tuple({tag: route} for route in routes)
+        for index, route in enumerate(routes):
+            route_by_switch[name, index] = {tag: route}
+    if missing:
+        raise AssertionError(f"No G1 controller passed the original Grade 4 prompts: {missing}")
+    catalogue = discovery.build_catalogue(
+        deployed.values(), partitions=partitions, parameters=BALANCED,
+        population=population(groups, shortcut_exposure=1), limits=LIMITS, probe_fuel=1,
+    )
+    assert all(block.schedules for block in catalogue.blocks), [
+        block.key for block in catalogue.blocks if not block.schedules
+    ]
+    progress(f"Frozen {len(catalogue.practice.records)} traces and "
+             f"{len(catalogue.practice.stages)} scope labels")
+    return catalogue, checks, route_by_switch
+
+
+def readiness_envelope(catalogue):
+    """Bracket readiness with all available heads and with every head taught cold."""
+    heads = {stage.head for stage in catalogue.practice.stages.values() if stage.full}
+
+    def mandatory_uncovered(record):
+        covered = end = 0
+        intervals = sorted((call.start, call.stop) for call in record.invocations if call.head in heads)
+        for start, stop in intervals:
+            if stop > end:
+                covered += stop - max(end, start)
+                end = stop
+        return record.ticks - covered
+
+    def peak(schedule, measure):
+        return max(measure(catalogue.practice.records[i]) for i in schedule.records)
+
+    bounds = {}
+    selected = []
+    for block in catalogue.blocks:
+        bounds[block.key] = min(peak(schedule, mandatory_uncovered) for schedule in block.schedules)
+        selected.append(min(block.schedules, key=lambda schedule: peak(schedule, lambda row: row.ticks)))
+    bottleneck = max(bounds, key=bounds.get)
+    # In the earliest selected stage containing a record, local preparation
+    # can earn practice but cannot cover that record.
+    lower = catalogue.parameters.eta * bounds[bottleneck]
+    cold = max(peak(schedule, lambda row: row.ticks) for schedule in selected)
+    return bottleneck, lower, cold
+
+
+def replay_winner(design, image, checks, routes):
+    installation = discovery.install(routes, local_limit=LIMITS.bits)
+    factors = practice.checked_factors(image, installation.contracts,
+                                       public_entries=installation.public_entries)
+    assert factors.linked.image is image.image
+    machine = image.machine(LIMITS)
+    assert {design.practice.records[i].raw for i in design.active_records} == checks.keys()
+    for i in sorted(design.active_records):
+        record = design.practice.records[i]
+        extraction = installation.extraction(record.raw)
+        traced = practice.capture(
+            machine, record.raw, head=extraction.head, binding=extraction.binding(record.raw),
+            accepts=lambda raw, answer: all(check(raw, answer) for check in checks[raw].values()),
+            sites=image.sites, factors=factors, clock=record.clock, keep_trace=True,
+        )
+        replay = traced.replay
+        assert (replay.submission, replay.ticks, replay.paper) == (
+            record.replay.submission, record.ticks, record.replay.paper)
+        assert traced.invocations == record.invocations
+        assert traced.measures == record.measures and traced.probe_ticks == record.probe_ticks
+        assert (traced.head, traced.binding) == (record.head, record.binding)
+        for actual, expected in zip(replay.probes, record.replay.probes, strict=True):
+            assert actual[2:] == expected[2:]
+            assert image.image.tables[actual[1]] == record.machine.image.tables[expected[1]]
+        assert all(a == b for a, b in zip(traced.keys, record.keys, strict=True))
+
+
+def verify_design(design, faithful, catalogue, checks, routes):
     start = perf_counter()
     solver.verify(catalogue, design, faithful=faithful)
-    selected = tuple(next(s for s in block.schedules if s.key == key)
-                     for block, key in zip(catalogue.blocks, design.schedules, strict=True))
+    keys = set(design.schedules)
+    selected = tuple(next(s for s in block.schedules if s.key in keys)
+                     for block in catalogue.blocks)
     image = catalogue.link(selected)
     image.verify_relocation()
     decoded = linkage.BinaryImage.from_bytes(image.image.canonical_bytes)
     assert decoded == image.image
     assert design.bits == image.bits == len(image.image.canonical_bytes) * 8
-    replay_winner(design, replace(image, image=decoded))
-    check_wall = perf_counter() - start
-    depth, components = graph_summary(design)
-    print(f"- Independent `verify()`, binary decode equality, relocation and winning-image replay "
-          f"**PASS** in {check_wall:.9f} s. Mode total {solve_wall + check_wall:.9f} s.")
-    print(f"- `b(B) = {design.bits}`, `(C, D, K, V_p) = {image.image.counts}`, "
+    replay_winner(design, replace(image, image=decoded), checks,
+                  {tag: route for s in selected for tag, route in routes[s.key].items()})
+    print(f"- Independent certification, binary decode, relocation and complete checked replay "
+          f"**PASS** in {perf_counter() - start:.3f} s.")
+    print(f"- Linked image {design.bits} bits, sections {image.image.counts}, "
           f"max entry footprint {max(image.entry_footprints.values())} bits, "
-          f"image SHA-256 `{sha256(image.image.canonical_bytes).hexdigest()}`.")
+          f"SHA-256 `{sha256(image.image.canonical_bytes).hexdigest()}`.")
+    progressive = sum(not design.practice.stages[s].full for s in design.stages)
     print(f"- Exact `J = {design.objective}`, deployment `{design.deployment}`. "
-          f"`|V| = {len(design.stages)}`, `|E| = {len(design.covers)}`, "
-          f"{len(design.order)} strict pairs, {progressive} progressive stages, "
-          f"depth {depth} vertices, {len(components)} weak components.")
-    print("- Winning schedules: " + ", ".join(f"`{block} = {label}`" for block, label in design.schedules))
-    print("\n```text")
-    all_heads = defaultdict(set)
-    for i in sorted(design.active_records):
+          f"{len(design.stages)} stages, "
+          f"{len(design.covers)} covers, {len(design.order)} strict pairs, "
+          f"{progressive} proper stages.")
+    family_for_head = defaultdict(set)
+    for i in design.active_records:
         record = design.practice.records[i]
-        all_heads[record.head].update(checks[record.raw])
-    for s in sorted(design.stages):
-        stage = design.practice.stages[s]
-        rows = design.assessments[s]
-        mapped = Counter(name for i in rows for name in checks[design.practice.records[i].raw])
-        predicate = "full" if stage.full else repr(stage.predicates)
-        head = sha256(repr(stage.head.graph).encode()).hexdigest()[:16]
-        print(f"V{s} head={head} {dict(sorted(mapped.items()))} "
-              f"M4a-auto={predicate} N={design.loads[s]} R={design.references[s]}")
-    print()
-    for u, v in sorted(design.covers):
-        print(f"V{u} -> V{v}")
-    print()
-    print(f"Weak components = {components}")
-    print(f"Isolates = {[nodes[0] for nodes in components if len(nodes) == 1]}")
+        family_for_head[record.head].update(checks[record.raw])
+    available_heads = defaultdict(set)
+    for block in catalogue.blocks:
+        for schedule in block.schedules:
+            for i in schedule.records:
+                record = catalogue.practice.records[i]
+                available_heads[record.head].update(checks[record.raw])
+    stage_names = {
+        label: f"{' / '.join(sorted(family_for_head[design.practice.stages[label].head]))} [{label}]"
+        for label in design.stages
+    }
+    print(f"- Peak acquisition load `{max(design.loads.values())}` at H={design.parameters.H}.")
+    if design.covers:
+        print("- DAG covers " + ", ".join(
+            f"`{stage_names[tail]} → {stage_names[head]}`"
+            for tail, head in sorted(design.covers, key=lambda edge: tuple(map(stage_names.get, edge)))
+        ) + ".")
+    def callee_name(head):
+        if head in family_for_head:
+            return ' / '.join(sorted(family_for_head[head]))
+        if head in available_heads:
+            return ' / '.join(sorted(available_heads[head])) + ' (unselected head)'
+        return 'internal'
+
     calls = Counter(
-        (family, tuple(sorted(all_heads.get(invocation.head, ()))))
+        (family, callee_name(invocation.head))
         for i in design.active_records
         for family in checks[design.practice.records[i].raw]
         for invocation in design.practice.records[i].invocations
     )
-    print("Checked factor occurrences (caller family, active receiver families, count)")
-    for (family, receivers), count in sorted(calls.items()):
-        print(f"{family} -> {receivers or '(internal head)'}: {count}")
-    print("```\n", flush=True)
-    return result.status
+    if calls:
+        print("- Checked call occurrences " + ", ".join(
+            f"`{caller} → {callee}: {count}`"
+            for (caller, callee), count in sorted(calls.items())
+        ) + ".")
+    print(flush=True)
+
+
+def report(regime, faithful, catalogue, checks, routes, *, workers, time_limit, incumbent=None):
+    mode = "faithful" if faithful else "compulsory"
+    progress(f"Solving {regime} {mode}")
+    start = perf_counter()
+    result = solver.solve(catalogue, faithful=faithful, workers=workers, time_limit=time_limit,
+                          incumbent=incumbent)
+    solve_wall = perf_counter() - start
+    print(f"### {regime} · {mode}\n", flush=True)
+    print(f"- Apex status **{result.status}**. Constructor wall {solve_wall:.3f} s, "
+          f"compile {result.compile_seconds:.3f} s, search {result.solve_seconds:.3f} s, "
+          f"{result.variables:,} variables, {result.constraints:,} constraints.")
+    design = result.design
+    if result.status in {"INFEASIBLE", "UNKNOWN"}:
+        assert design is None
+        if result.lower_bound is not None:
+            print(f"- Proved lower bound `{result.lower_bound}`.")
+        print()
+        return result
+    assert result.status in {"OPTIMAL", "FEASIBLE"} and design is not None, result
+    assert result.lower_bound is not None and result.lower_bound <= design.objective
+    if result.status == "OPTIMAL":
+        assert result.lower_bound == design.objective
+    gap = design.objective - result.lower_bound
+    relative = gap / design.objective if design.objective else Fraction(0)
+    print(f"- Proved lower bound `{result.lower_bound}`. Absolute gap `{gap}`, "
+          f"relative gap `{relative}` ({100 * float(relative):.6f}%).")
+    verify_design(design, faithful, catalogue, checks, routes)
+    return result
 
 
 def main():
@@ -659,57 +523,57 @@ def main():
         raise SystemExit("Run with assertions and PYTHONDONTWRITEBYTECODE=1.")
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--workers", type=int, default=1, help="CP-SAT search workers")
+    parser.add_argument("--time-limit", type=float, default=90, help="search seconds per regime")
+    parser.add_argument("--proof-time-limit", type=float,
+                        help="search seconds for H=190 regimes requiring a proof")
     args = parser.parse_args()
-    if args.workers < 1:
-        parser.error("--workers must be positive")
-    print(f"CP-SAT search workers: {args.workers}.\n")
+    proof_budget = args.time_limit if args.proof_time_limit is None else args.proof_time_limit
+    if args.workers < 1 or any(t <= 0 or not isfinite(t) for t in (args.time_limit, proof_budget)):
+        parser.error("workers and time limit must be positive")
+    print(f"CP-SAT search workers {args.workers}. Search limits {proof_budget:g} s at H=190 "
+          f"and {args.time_limit:g} s at H=170.\n")
     start = perf_counter()
-    kernel = discovery.discover_kernel()
-    seen = set()
-    statuses = []
-    common = None
+    statuses, failed = [], []
+    previous = None
     for horizon in (100, 120):
         begin = perf_counter()
         groups = workloads(horizon)
-        expected = set(grade4.BY_NAME) - {f"prime{220 - horizon}"}
-        assert groups.keys() == expected
-        seen.update(groups)
-        options = route_options(groups, kernel, common=common)
-        common = options
-        catalogue, checks, replay = build_catalogue(groups, options, kernel)
+        deployed, names, checks = grade_requests(groups)
+        found = grade_routes(deployed, horizon, previous)
+        previous = deployed, found
+        catalogue, checks, routes = build_catalogue(groups, horizon, deployed, names, checks, found)
         print(f"## N={horizon} catalogue\n")
-        print(f"Construction wall {perf_counter() - begin:.9f} s, {len(checks)} canonical raw prompts, "
+        print(f"Construction wall {perf_counter() - begin:.3f} s, {len(checks)} canonical prompts, "
               f"{len(catalogue.practice.records)} retained traces, "
               f"{len(catalogue.practice.stages)} potential scope labels.\n")
-        for name, strata in groups.items():
-            print(f"- `{name}`: " + ", ".join(f"{key} ({len(rows)})" for key, rows in strata.items()))
-        print()
         for block in catalogue.blocks:
-            if len(block.schedules) > 1:
-                print(f"- `{block.key}` rivals: " + ", ".join(
-                    f"`{schedule.key[1]}`" for schedule in block.schedules
-                ))
-        print()
-        verify_faithful_obstructions(catalogue, horizon)
+            print(f"- `{block.key}` has {len(block.schedules)} checked schedules")
+        bottleneck, floor, cold = readiness_envelope(catalogue)
+        print(f"\nOptimistic earliest-stage load is at least {floor} at `{bottleneck}`. "
+              f"The minimum peak with every head taught cold is {cold}.\n")
         regimes = [("Balanced", BALANCED, 1)]
         if horizon == 100:
-            regimes += [("Shortcut exposure", BALANCED, 200), ("Scaffolding", SCAFFOLDING, 1)]
+            regimes.append(("Shortcut exposure", BALANCED, 200))
+        regimes.append(("Scaffolding", SCAFFOLDING, 1))
         for name, parameters, exposure in regimes:
-            print(f"**{name} parameters** `H={parameters.H}, eta={parameters.eta}, rho={parameters.rho}, "
-                  f"c={parameters.c}, gamma={parameters.gamma}, kappa={parameters.kappa}, "
-                  f"lambda={parameters.assessment_weight}, beta={parameters.order_weight}, "
-                  f"ell={parameters.ell}, L={parameters.storage_limit}`. "
-                  f"Exposure {exposure} on each fixed-operand question, 1 elsewhere.\n")
+            print(f"**{name}** has H={parameters.H}, exposure {exposure} on each fixed-operand "
+                  "question and 1 elsewhere.\n")
             current = replace(catalogue, parameters=parameters,
                               population=population(groups, shortcut_exposure=exposure))
-            for faithful in (False, True):
-                statuses.append(report(name, faithful, current, checks, replay, workers=args.workers,
-                                       expected=EXPECTED[horizon, name]))
-    assert seen == grade4.BY_NAME.keys()
+            budget = proof_budget if parameters.H == 190 else args.time_limit
+            incumbent = None
+            for faithful in (True, False):
+                result = report(name, faithful, current, checks, routes, workers=args.workers,
+                                time_limit=budget, incumbent=incumbent)
+                status = result.status
+                incumbent = result.design
+                statuses.append(status)
+                if status in {"INFEASIBLE", "UNKNOWN"} or (parameters.H == 190 and status != "OPTIMAL"):
+                    failed.append((horizon, name, faithful, status))
     root = Path(__file__).resolve().parents[1]
     assert not any(root.rglob("__pycache__")) and not any(root.rglob("*.pyc"))
-    print(f"Total wall {perf_counter() - start:.9f} s. Eight mode results: {', '.join(statuses)}.")
-    assert statuses == ["OPTIMAL", "INFEASIBLE"] * 4
+    print(f"Total wall {perf_counter() - start:.3f} s. Mode results {', '.join(statuses)}.")
+    assert not failed, f"Regimes missing the requested certificate: {failed}"
 
 
 if __name__ == "__main__":

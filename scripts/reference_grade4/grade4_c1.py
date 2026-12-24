@@ -6,8 +6,8 @@ Sample tuples name diagnostic workloads. Only the written syntax enters C2.
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from . import c1
-from .c3b import MUL_TAG
+from mastery_dag.c123 import c1
+from mastery_dag.c123.c3b import MUL_TAG
 
 ADD_TAG, MISSING_TAG, SUBTRACT_TAG = (mode.tag for mode in c1.ADD_MODES)
 LESS, EQUAL, GREATER, POINT = range(12, 16)

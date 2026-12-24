@@ -5,7 +5,7 @@
 ## Inputs
 
 - Closed tentative baselines [C1](../responses/C1-semantic-relational-input.md), [C2](../responses/C2-bounded-cognitive-machine-and-skills.md), [C3a](../responses/C3-finite-slice-skill-discovery.md), [C3b](../responses/C3b-compositional-skill-discovery.md), and [C5](../responses/C5-mode-aware-mastery-dag-and-scaling.md).
-- Diagnostic blockers from [S1 Grade 4 probe](../responses/S1-c123-grade4-probe.md) and [`src/mastery_dag/c123/grade4_c1.py`](../../../src/mastery_dag/c123/grade4_c1.py).
+- Diagnostic blockers from [S1 Grade 4 probe](../responses/S1-c123-grade4-probe.md) and [`scripts/reference_grade4/grade4_c1.py`](../../../scripts/reference_grade4/grade4_c1.py).
 
 ## Core question and constraints
 

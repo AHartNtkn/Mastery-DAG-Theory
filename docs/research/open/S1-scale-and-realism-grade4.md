@@ -1,6 +1,6 @@
 # S1. Scale and realism stress-test: Full Grade 4 mathematics
 
-**Front-end scope caveat.** The finite symbolic Grade 4 run passed only relative to M1–M5's hand-authored `Production`/`Call` input. [grade4_full.py](../../../src/mastery_dag/probes/grade4_full.py) hand-factored 90 procedures and their `Call` links. The [S1 audit](../responses/S1-scale-and-realism-grade4.md) validated the back-end optimizer and certification scoping on that input. It did not derive Grade 4's skills or their decomposition from raw arithmetic axioms.
+**Front-end scope caveat.** The finite symbolic Grade 4 run passed only relative to M1–M5's hand-authored `Production`/`Call` input. [grade4_full.py](../../../scripts/reference_grade4/grade4_full.py) hand-factored 90 procedures and their `Call` links. The [S1 audit](../responses/S1-scale-and-realism-grade4.md) validated the back-end optimizer and certification scoping on that input. It did not derive Grade 4's skills or their decomposition from raw arithmetic axioms.
 
 **Status.** The theory-derived Grade 4 run is gated on [R0](R0-non-cheating-theory-input.md) through [R3](R3-backend-audit-and-reintegration.md).
 

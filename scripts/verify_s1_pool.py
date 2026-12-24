@@ -16,7 +16,7 @@ from mastery_dag import (
     observe, refine_domain, synthesize_scopes,
 )
 from mastery_dag.effort import learning_charge
-from mastery_dag.probes import grade4_full as grade
+from reference_grade4 import grade4_full as grade
 
 SLACK = 5
 METRICS = (

@@ -2,8 +2,8 @@
 
 The host integers in this module implement tagged words, addresses and external
 meters. Programs never inspect their representation. Negative host references
-can name raw occurrences of arbitrarily large inputs: along one run only the
-entry handles and at most one new identity per tick need 15-bit names.
+name raw occurrences, which can be held in registers but cannot be linked into
+paper. The paper meter bounds allocated handles independently of elapsed ticks.
 """
 
 from __future__ import annotations
@@ -19,11 +19,12 @@ from .c1 import Incidence, NEXT, PUBLIC
 DATA_WORDS = 16
 ATTENTION = 20
 PAPER_CELLS = 192
+MAX_PAPER_CELLS = 98_304
 PAPER_SLOTS = 8
 MISS = 127
 NULL = 0
-_SYMBOL = 256
-_RETURN = 1024
+_SYMBOL = MAX_PAPER_CELLS + 1
+_RETURN = _SYMBOL + 128
 _EMPTY_LINKS = (NULL,) * PAPER_SLOTS
 
 
@@ -425,7 +426,7 @@ class Limits:
     def __post_init__(self) -> None:
         for value, max_value in zip(
             (self.attention, self.paper, self.ticks, self.bits),
-            (ATTENTION, PAPER_CELLS, 20000, 32768),
+            (ATTENTION, MAX_PAPER_CELLS, 3_000_000, 32768),
         ):
             if type(value) is not int or not 0 <= value <= max_value:
                 raise ValueError("limits must fit the C2 calibration")
@@ -582,23 +583,36 @@ class Machine:
 
     def run(self, prompt: Incidence, *, trace: bool = False, profile: bool = False,
             submission: bool = False) -> Replay:
+        return self._run(prompt, trace=trace, profile=profile, submission=submission)
+
+    def _run(self, prompt, *, trace=False, profile=False, submission=False, start=None,
+             checked=None, observe=None, probe_checkpoints=None, miss_tick=None, undo=None):
         if prompt.vocabulary is not PUBLIC and prompt.vocabulary != PUBLIC:
             raise ValueError("raw structure does not use the calibrated C3a medium")
-        reg = [NULL] * DATA_WORDS
-        reg[0] = -prompt.entries[0] - 1
+        if start is None:
+            pc = tick = 0
+            reg = [NULL] * DATA_WORDS
+            reg[0] = -prompt.entries[0] - 1
+            labels, links = [], []
+        else:
+            pc, tick, reg, labels, links = start
         public_labels = prompt.labels
         public_links = prompt.links
-        labels: list[int] = []
-        links: list[list[int]] = []
         steps = []
         probes = []
         collect_probes = profile or trace
         code, tables = self._code, self._tables
         code_size = len(code)
         tick_limit, paper_limit = self._tick_limit, self._paper_limit
-        pc = tick = allocated = 0
+        allocated = len(labels)
+        if start is not None and (not 0 <= pc < code_size or not 0 <= tick <= tick_limit
+                                  or len(reg) != DATA_WORDS or allocated > paper_limit
+                                  or len(links) != allocated):
+            raise ValueError("resumed state exceeds the C2 execution meter")
         root = None
         reason = None
+        tags = {} if checked is None else checked.tags
+        watermark = 0
 
         while tick < tick_limit:
             at = pc
@@ -610,6 +624,8 @@ class Machine:
 
             if op == _READ:
                 cursor = reg[b]
+                if tags and tags.get(cursor):
+                    raise ValueError("invocation read an envelope tag")
                 if cursor < NULL:
                     reg[a] = _SYMBOL + public_labels[-cursor - 1]
                 elif NULL < cursor <= allocated:
@@ -659,6 +675,10 @@ class Machine:
                 owner = reg[a]
                 target = reg[c] if op == _LINK else NULL
                 if NULL < owner <= allocated and NULL <= target <= allocated:
+                    if owner <= watermark:
+                        raise ValueError("invocation mutated borrowed paper")
+                    if undo is not None:
+                        undo.append((links[owner - 1], b, links[owner - 1][b]))
                     links[owner - 1][b] = target
                     if trace:
                         edit = owner, b, target
@@ -670,10 +690,15 @@ class Machine:
                 if not (_SYMBOL <= row < _RETURN and _SYMBOL <= col < _RETURN):
                     reason = "invalid probe cue"
                 else:
+                    if probe_checkpoints is not None and tick - 1 in probe_checkpoints:
+                        probe_checkpoints[tick - 1](at, tick - 1, reg.copy(), labels, links)
                     row_origin, col_origin, height, width, positions = tables[a]
                     i, j = row - row_origin, col - col_origin
-                    pair = positions[i * width + j] if 0 <= i < height and 0 <= j < width else None
+                    pair = (positions[i * width + j] if tick - 1 != miss_tick
+                            and 0 <= i < height and 0 <= j < width else None)
                     if pair is None:
+                        if checked is not None:
+                            raise ValueError("invocation replay encountered a probe miss")
                         reg[d] = reg[e] = _SYMBOL + MISS
                     else:
                         reg[d], reg[e] = pair
@@ -688,6 +713,17 @@ class Machine:
                 if pc < code_size:
                     reg[a] = _RETURN + pc
                     pc = b
+                    if checked is not None:
+                        summary = checked.enter(at, pc, reg[0], tick - 1, allocated, labels, links,
+                                                len(probes), tick_limit, paper_limit, watermark)
+                        if summary is not None:
+                            tick += summary.ticks - 1
+                            probes.extend(summary.probes)
+                            reg[0] = summary.instantiate(labels, links, allocated)
+                            allocated += summary.cells
+                            pc = at + 1
+                            continue
+                        watermark = allocated
                 else:
                     reason = "invalid saved continuation"
             elif op == _RET:
@@ -700,6 +736,10 @@ class Machine:
             elif op == _RELABEL or op == _RELABEL_LITERAL:
                 owner, label = reg[a], reg[b] if op == _RELABEL else b
                 if NULL < owner <= allocated and _SYMBOL <= label < _SYMBOL + MISS:
+                    if owner <= watermark:
+                        raise ValueError("invocation mutated borrowed paper")
+                    if undo is not None:
+                        undo.append((labels, owner - 1, labels[owner - 1]))
                     labels[owner - 1] = label
                     if trace:
                         edit = owner, None, label
@@ -718,6 +758,14 @@ class Machine:
                 reason = "PC outside code"
             if trace:
                 steps.append(Tick(at, pc, tuple(reg), allocated, observed, edit))
+            if reason is None:
+                if observe is not None:
+                    observe(at, pc, op, tick - 1, probes)
+                if checked is not None:
+                    if op == _RET:
+                        watermark = checked.leave(pc, reg[0], tick, allocated, labels, links, probes)
+                    elif root is not None and checked.stack:
+                        raise ValueError("execution abandoned a live invocation")
             if reason is not None or root is not None:
                 break
 

@@ -8,7 +8,7 @@
 can expose an entire word obligation that an earlier skill solves. Both searches below use solved rows offline.
 The first identifies transitions by equal continuations. The second identifies calls by agreement across rows.
 
-The [benchmark](../../../src/mastery_dag/c123/grade4_c1.py) has **13** distinct families in the requested scope,
+The [benchmark](../../../scripts/reference_grade4/grade4_c1.py) has **13** distinct families in the requested scope,
 counting by public question tag. Unit 1 contributes one, Unit 2 five, Unit 6 five and Unit 7 two.
 All passed held-out probes. One legal mixed expression exceeds the skill clock (§6). Printed-factor probes are extra.
 

@@ -4,13 +4,13 @@ from fractions import Fraction
 from math import gcd, isqrt, lcm
 import re
 
-from ..spec import (
+from mastery_dag.spec import (
     Access, Acquire, Address, Bind, Contract, For, Format, Get, Guard, If, Literal,
     Match, Miss, Operation, Pack, Presentation, Ref, Return, Set, Specification,
     Storage, Tool, Update, While, product,
 )
-from ._syntax import BOOL, NAT, action as syntax_action, apply, sequence
-from .arithmetic import (
+from mastery_dag.probes._syntax import BOOL, NAT, action as syntax_action, apply, sequence
+from mastery_dag.probes.arithmetic import (
     A, ADD, D, DIGIT, NUMERAL, NUMERALS, PADDED, ROW, S, SIGN, SUB, WIDTH, WIDE,
     ZERO, arithmetic_theory, call, column_production, digits, fact, low_and_carry,
     natural_word, numeral_value, production, request, sign, subtraction_productions, wire,

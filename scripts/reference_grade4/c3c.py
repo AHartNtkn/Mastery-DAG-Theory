@@ -13,9 +13,10 @@ from functools import lru_cache
 from itertools import permutations, product
 from types import MappingProxyType
 
-from . import c1, c2, c3a, c3b, c5, grade4_c1
-from .c1 import Word
-from .c2 import Image, Lit, Machine, Op, Reg, Table
+from mastery_dag.c123 import c1, c2, c3a, c3b, c5
+from . import grade4_c1
+from mastery_dag.c123.c1 import Word
+from mastery_dag.c123.c2 import Image, Lit, Machine, Op, Reg, Table
 
 
 ScanAnswer = Word | int

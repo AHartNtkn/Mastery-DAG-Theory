@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from fractions import Fraction
-from functools import cache
+from functools import cache, cached_property, lru_cache
+from heapq import heappop, heappush
 from itertools import combinations, product
-from math import ceil, lcm, prod
+from math import ceil, lcm
 from time import perf_counter
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Callable, Hashable, Mapping
@@ -19,6 +20,9 @@ if TYPE_CHECKING:
 Price = int | Fraction
 Edge = tuple[int, int]
 CAPACITIES = (16384, 256, 65535, 65535)
+DEGREE = 8
+CAP = 1024
+PROPER_LIMIT = 18
 
 
 def _fraction(value: Price) -> Fraction:
@@ -168,7 +172,7 @@ class Design:
         held = frozenset(mastered)
         if stage not in self.stages or not held <= self.stages:
             raise ValueError("lesson scope and held stages must belong to the design")
-        load = _raw_loads(self.practice, self.active_records, self.assessments, self.parameters.eta)
+        load = _raw_loads(self.practice, self.assessments, self.parameters.eta)
         return load(stage, held)
 
     def lesson_price(self, stage: int, mastered) -> Fraction:
@@ -183,6 +187,7 @@ class SolveResult:
     solve_seconds: float
     variables: int
     constraints: int
+    lower_bound: Fraction | None = None
 
     @property
     def objective(self) -> Fraction | None:
@@ -313,22 +318,91 @@ def _members(practice, active):
     return members, required, full
 
 
-def _raw_loads(practice, active, assessments, eta):
-    cache = {}
+def _raw_loads(practice, assessments, eta):
+    from .practice import _distinct_keys
+
+    stages = practice.stages
+
+    @cache
+    def sources(donors):
+        records = frozenset().union(*(assessments[s] for s in donors))
+        return tuple(sorted(records, key=lambda r: (practice.records[r].ticks, r)))
+
+    @cache
+    def steps(record):
+        return frozenset(key for key in _distinct_keys(practice.records[record]) if key[0] == "step")
+
+    @cache
+    def known_steps(donors):
+        return frozenset().union(*(steps(r) for r in sources(donors)))
+
+    @cache
+    def witnessed(donors, key):
+        return any(key in practice.records[r].probe_ticks and key in practice.witnesses.get(r, ())
+                   for r in sources(donors))
+
+    @cache
+    def bindings(donor):
+        return {practice.records[r].binding for r in assessments[donor]}
+
+    @cache
+    def ordered(record):
+        return sorted(practice.records[record].invocations, key=lambda c: (c.start, -c.stop))
 
     def load(stage, held):
+        target = stages[stage]
+        members = assessments[stage]
+        subscope = frozenset(s for s in held if not stages[s].full
+                             and stages[s].head == target.head and assessments[s] < members)
+        invoked = defaultdict(list)
+        for s in held:
+            invoked[stages[s].head].append(s)
         maximum = 0
-        for record in assessments[stage]:
-            key = stage, record
-            if key not in cache:
-                cache[key] = practice.raw_donors(stage, record, active, labels=assessments)
-            ticks = cache[key]
-            if len(ticks) != practice.records[record].ticks:
+        for record in members:
+            row = practice.records[record]
+            if len(row.keys) != row.ticks:
                 raise ValueError("the raw donor decoder must account for every charged tick")
-            amount = sum(
-                eta.numerator if not keys.isdisjoint(held) else eta.denominator
-                for coverage, keys in ticks if coverage.isdisjoint(held)
-            )
+            if not held:
+                maximum = max(maximum, row.ticks * eta.denominator)
+                continue
+            if any(record in assessments[s] for s in subscope):
+                continue
+            events = defaultdict(list)
+            covered_through = 0
+            for call in ordered(record):
+                if not 0 <= call.start <= call.stop <= row.ticks:
+                    raise ValueError("invocation interval is outside the raw key stream")
+                if call.stop <= covered_through:
+                    continue
+                eligible = invoked[call.head]
+                if any(stages[s].full or call.binding in bindings(s) for s in eligible):
+                    events[call.start].append((None, 1))
+                    events[call.stop].append((None, -1))
+                    covered_through = call.stop
+                elif eta < 1:
+                    for s in eligible:
+                        events[call.start].append((s, 1))
+                        events[call.stop].append((s, -1))
+
+            events[row.ticks]
+            amount = last = 0
+            current = Counter()
+            for end, changes in sorted(events.items()):
+                if end > last and not current[None]:
+                    amount += (end - last) * eta.denominator
+                    if eta < 1:
+                        donors = subscope.union(s for s, n in current.items() if s is not None and n)
+                        if donors:
+                            keys = known_steps(donors)
+                            counts = Counter(row.keys[last:end])
+                            amount -= (eta.denominator - eta.numerator) * sum(
+                                count for key, count in counts.items()
+                                if key in keys or key[0] == "probe" and witnessed(donors, key))
+                for s, delta in changes:
+                    current[s] += delta
+                    if current[s] == 0:
+                        del current[s]
+                last = end
             maximum = max(maximum, amount)
         return Fraction(maximum, eta.denominator)
 
@@ -403,7 +477,7 @@ def certify(catalogue: Catalogue, schedules, stages, covers, *, faithful=False) 
         if s not in earlier[full[practice.stages[s].head]]:
             raise ValueError("a proper stage must precede its own full head")
     assessments = {s: members[s] for s in selected}
-    load = _raw_loads(practice, active, assessments, parameters.eta)
+    load = _raw_loads(practice, assessments, parameters.eta)
     references = {s: max(practice.references[r] for r in rows) for s, rows in assessments.items()}
     loads = {s: load(s, earlier[s]) for s in selected}
     if any(amount > parameters.H for amount in loads.values()):
@@ -442,6 +516,7 @@ class _Booleans:
     def __init__(self, model):
         self.model = model
         self.disjunctions = {}
+        self.switch_blocks = {}
 
     def any(self, values):
         pins = {}
@@ -461,8 +536,14 @@ class _Booleans:
             out = self.model.NewBoolVar("")
             self.disjunctions[signature] = out
             self.model.AddBoolOr((*pins.values(), out.Not()))
-            for pin in pins.values():
-                self.model.AddImplication(pin, out)
+            groups = defaultdict(list)
+            for index, pin in pins.items():
+                groups[self.switch_blocks.get(index, index), index in self.switch_blocks].append(pin)
+            for group in groups.values():
+                if len(group) == 1:
+                    self.model.AddImplication(group[0], out)
+                else:
+                    self.model.Add(sum(group) <= out)
         return self.disjunctions[signature]
 
     def all(self, values):
@@ -472,44 +553,209 @@ class _Booleans:
         if premise is not False and conclusion is not True:
             self.model.AddBoolOr((_neg(premise), conclusion))
 
+def _first_acquisition_floor(record, heads, eta):
+    # When a record is assessed for the first time, no held proper stage
+    # covers it locally. Grant every possible invocation and key hit credit.
+    end = covered = 0
+    intervals = sorted((call.start, call.stop) for call in record.invocations if call.head in heads)
+    for start, stop in intervals:
+        covered += max(0, stop - max(start, end))
+        end = max(end, stop)
+    return eta * (record.ticks - covered)
+
+
+def _stage_index(practice):
+    by_head = defaultdict(list)
+    for stage in practice.stages.values():
+        by_head[stage.head].append(stage)
+    return {head: tuple(sorted(stages, key=lambda s: not s.full)) for head, stages in by_head.items()}
+
+
+def _ready_schedules(catalogue, stages_by_head, candidates=None):
+    """Remove switches whose optimistic first acquisition is impossible."""
+    from .practice import _distinct_keys, _key_segments
+
+    practice, p = catalogue.practice, catalogue.parameters
+    rows = practice.records
+    if candidates is None:
+        candidates = tuple(block.schedules for block in catalogue.blocks)
+    allowed = tuple(tuple(s for s in block if _fits_schedule(s, p)) for block in candidates)
+    groups = {}
+    for alternatives in allowed:
+        for schedule in alternatives:
+            local = defaultdict(set)
+            for record in schedule.records:
+                local[rows[record].head].add(record)
+            groups[schedule] = {head: frozenset(records) for head, records in local.items()}
+
+    @cache
+    def seen(record):
+        return _distinct_keys(rows[record])
+
+    while all(allowed):
+        owners = defaultdict(set)
+        for block, alternatives in enumerate(allowed):
+            for schedule in alternatives:
+                for head in groups[schedule]:
+                    owners[head].add(block)
+
+        exposed = {r: _first_acquisition_floor(rows[r], owners, 1)
+                   for block in allowed for s in block for r in s.records}
+
+        @cache
+        def outside(record):
+            hist = Counter()
+            for calls, counts in _key_segments(rows[record]):
+                if all(call.head not in owners for call in calls):
+                    hist.update(counts)
+            return hist
+
+        @cache
+        def reachable(head, records):
+            maximum = max(exposed[r] for r in records)
+            if maximum * p.eta > p.H:
+                return False
+            if maximum <= p.H or len(owners[head]) > 1:
+                return True
+            scopes = {records.intersection(stage.members) for stage in stages_by_head[head]}
+            reached = []
+            for scope in sorted(scopes - {frozenset()}, key=lambda rs: (len(rs), tuple(sorted(rs)))):
+                granted = frozenset().union(*(earlier for earlier in reached if earlier < scope))
+                difficult = tuple(r for r in scope - granted if exposed[r] > p.H)
+                if difficult:
+                    if not granted:
+                        continue
+                    keys = set().union(*(seen(r) for r in granted))
+                    if any(exposed[r] * p.eta + (1 - p.eta) * sum(
+                            n for key, n in outside(r).items() if key not in keys) > p.H for r in difficult):
+                        continue
+                reached.append(scope)
+            return bool(reached and reached[-1] == records)
+
+        surviving = tuple(tuple(s for s in alternatives
+                                if all(reachable(head, records) for head, records in groups[s].items()))
+                          for alternatives in allowed)
+        if surviving == allowed:
+            break
+        allowed = surviving
+    return allowed
+
+
 class _ScheduleMaster:
-    def __init__(self, catalogue, search, cp_model):
+    def __init__(self, catalogue, search, cp_model, allowed=None):
         self.catalogue = catalogue
         self.practice = catalogue.practice
         self.parameters = catalogue.parameters
+        self.search = search
         self.model = cp_model.CpModel()
         self.boolean = _Booleans(self.model)
         self.terms = []
-        self._installation()
-        self.bounds = {}
+        self.head_terms = defaultdict(list)
+        self.lazy = {}
+        self._installation(_ready_schedules(catalogue, search.stages_by_head) if allowed is None else allowed)
         self.owners = defaultdict(set)
         for block, alternatives in enumerate(self.switches):
             for schedule, _ in alternatives:
                 for record in schedule.records:
                     self.owners[search.full[self.practice.records[record].head]].add(block)
-        if search.head_order is not None:
-            for head in search.head_order:
-                scope = search.incoming[head] | {head}
-                blocks = sorted(self.blocks_for(scope))
-                groups = [self.switches[b] for b in blocks]
-                # shortcut: wide contexts use zero until pricing their Cartesian product is cheap
-                if prod(map(len, groups)) > 1024:
-                    continue
-                for choices in product(*groups):
-                    active = frozenset(r for row, _ in choices for r in row.records)
-                    context = active & search.scope_records[head]
-                    if not context & search.head_records[head]:
-                        continue
-                    if (head, context) not in self.bounds:
-                        rows = search.rows(head, context)
-                        self.bounds[head, context] = search.minimum(rows)
-                    bound = self.bounds[head, context]
-                    gate = self.boolean.all(switch for _, switch in choices)
-                    if bound == search.infinity:
-                        self.boolean.imply(gate, False)
-                    else:
-                        self._add_term(Fraction(bound, search.price_scale), gate, 1)
+        if search.head_order is not None and all(self.switches):
+            self._local_prices()
         self._objective()
+
+    def _local_prices(self):
+        search = self.search
+        self.live = {h: self.boolean.any(self.active[r] for r in records)
+                     for h, records in search.head_records.items()}
+        for head in search.head_order:
+            if self.live[head] is False:
+                continue
+            local = search.head_records[head]
+            foreign = tuple(h for h in sorted(search.incoming[head]) if self.live[h] is not False)
+            variable = tuple(h for h in foreign if self.live[h] is not True)
+            cap = CAP >> len(variable)
+            signatures = {frozenset()}
+            if len(variable) <= DEGREE and cap:
+                for block in sorted(self.owners[head]):
+                    projected = {local.intersection(row.records) for row, _ in self.switches[block]}
+                    combined = set()
+                    for a, b in product(signatures, projected):
+                        combined.add(a | b)
+                        if len(combined) > cap:
+                            break
+                    signatures = combined
+                    if len(signatures) > cap:
+                        break
+            if len(variable) > DEGREE or len(signatures) > cap:
+                self.lazy[head] = foreign, set()
+                continue
+
+            fixed = sum(1 << h for h in foreign if self.live[h] is True)
+            rows = []
+            for records in sorted(signatures, key=lambda rs: tuple(sorted(rs))):
+                lookup = _LocalPrices(search, head, records, foreign) if records else None
+                for flags in product((False, True), repeat=len(variable)):
+                    offered = fixed | sum(1 << h for h, on in zip(variable, flags) if on)
+                    cost = lookup.minimum(offered) if lookup else 0
+                    if cost < search.infinity:
+                        rows.append((cost, records, flags))
+            self._encode_rows(head, rows, variable)
+
+    def _head_charge(self, head, cost, pin):
+        start = len(self.terms)
+        self._add_term(Fraction(cost, self.search.price_scale), pin, 1)
+        self.head_terms[head].extend(self.terms[start:])
+
+    def _encode_rows(self, head, rows, foreign):
+        groups = {self.active[r].Index(): r for r in sorted(self.search.head_records[head])
+                  if type(self.active[r]) is not bool}
+        records = tuple(groups.values())
+        inputs = [self.active[r] for r in records] + [self.live[h] for h in foreign] + [self.live[head]]
+        pins = []
+        for cost, members, flags in rows:
+            pin = self.model.NewBoolVar("")
+            pins.append((pin, tuple(r in members for r in records) + flags + (bool(members),)))
+            self._head_charge(head, cost, pin)
+        self.model.AddExactlyOne(pin for pin, _ in pins)
+        for i, pin in enumerate(inputs):
+            self.model.Add(pin == sum(row for row, data in pins if data[i]))
+
+    def _refine(self, solver, remaining):
+        search = self.search
+        changed = False
+        for head, (foreign, seen) in self.lazy.items():
+            local = search.head_records[head]
+            records = frozenset(r for r in local if solver.Value(self.active[r]))
+            if not records:
+                continue
+            mask = sum(1 << h for h in foreign if solver.Value(self.live[h]))
+            if (records, mask) in seen:
+                continue
+            cost = _LocalPrices(search, head, records, foreign).minimum(mask, remaining)
+            inputs = [self.active[r] for r in local] + [self.live[h] for h in foreign]
+            pin = self.boolean.all(x if solver.Value(x) else _neg(x) for x in inputs)
+            if cost == search.infinity:
+                self.boolean.imply(pin, False)
+            else:
+                self._head_charge(head, cost, pin)
+            seen.add((records, mask))
+            changed = True
+        if changed:
+            self._objective()
+        return changed
+
+    def local_bounds(self, solver, search):
+        return {
+            head: sum(int(price * search.price_scale) * solver.Value(var)
+                      for price, var, _ in terms)
+            for head, terms in self.head_terms.items()
+        }
+
+    def hint(self, design):
+        self.model.ClearHints()
+        for key, block in zip(design.schedules, self.switches, strict=True):
+            for row, switch in block:
+                if switch is not True:
+                    self.model.AddHint(switch, int(row.key == key))
 
     def blocks_for(self, heads):
         return set().union(*(self.owners[h] for h in heads))
@@ -518,21 +764,21 @@ class _ScheduleMaster:
         if cost and variable is not False:
             self.terms.append((Fraction(cost), variable, upper))
 
-    def _installation(self):
+    def _installation(self, allowed):
         deployment, atoms, conflicts, dependencies = _catalogue_data(self.catalogue)
         record_sources = defaultdict(list)
         forced_records = set()
         atom_sources = defaultdict(list)
         forced_atoms = set()
         self.switches = []
-        for block in self.catalogue.blocks:
-            valid = [row for row in block.schedules if _fits_schedule(row, self.parameters)]
+        for index, valid in enumerate(allowed):
             if not valid:
                 self.model.AddBoolOr([])
             switches = [(row, True if len(valid) == 1 else self.model.NewBoolVar(""))
                         for row in valid]
             if len(valid) > 1:
                 self.model.AddExactlyOne(var for _, var in switches)
+                self.boolean.switch_blocks.update((var.Index(), index) for _, var in switches)
             self.switches.append(switches)
             if valid:
                 forced_records.update(set(valid[0].records).intersection(*(r.records for r in valid)))
@@ -571,15 +817,29 @@ class _ScheduleMaster:
             self.objective = sum(cost * var for cost, var, _ in scaled)
             self.model.Minimize(self.objective)
         else:
-            # The constant is kept outside CP-SAT. Each column only sums Boolean digits and carries.
-            self.objective = sum(cost for cost, var, _ in scaled if var is True)
+            self.model.ClearObjective()
+            # Keep large coefficients outside CP-SAT, adding their Boolean encodings by column.
+            self.objective = 0
             columns = defaultdict(list)
-            for cost, var, _ in scaled:
-                if var is not True:
+            upper_total = 0
+            encodings = {}
+            for cost, var, upper in scaled:
+                if isinstance(var, int):
+                    self.objective += cost * var
+                    continue
+                index = var.Index()
+                if upper > 1:
+                    if index not in encodings:
+                        digits = tuple(self.model.NewBoolVar("") for _ in range(upper.bit_length()))
+                        self.model.Add(var == sum(bit * (1 << i) for i, bit in enumerate(digits)))
+                        encodings[index] = digits
+                digits = encodings.get(index, (var,))
+                upper_total += cost * ((1 << len(digits)) - 1)
+                for place, digit in enumerate(digits):
                     for bit in _low_bits(cost):
-                        columns[bit.bit_length() - 1].append(var)
+                        columns[place + bit.bit_length() - 1].append(digit)
             carry, upper = 0, 0
-            for i in range(sum(cost for cost, var, _ in scaled if var is not True).bit_length()):
+            for i in range(upper_total.bit_length()):
                 inputs = columns[i]
                 upper = (upper + len(inputs)) // 2
                 if upper >= 2**61:
@@ -592,20 +852,95 @@ class _ScheduleMaster:
         if error := self.model.Validate():
             raise ValueError(f"invalid Apex CP-SAT model: {error}")
 
+    def support_basis(self):
+        if self.objective_bits or not all(self.switches):
+            return None
+        return self.model.Clone(), self.objective, self.objective_scale
+
+    def competitive_switches(self, cp_model, cutoff, remaining, *, workers=1, basis=None):
+        """Prove switch support in the initial relaxation below an incumbent."""
+        if basis is None:
+            basis = self.support_basis()
+        if basis is None:
+            return None
+        model, objective, scale = basis
+        model = model.Clone()
+        bound = int(cutoff * scale)
+        if bound < (1 << 53):
+            model.Add(objective <= bound)
+        cp = _solver(cp_model, workers)
+        unseen = {var.Index(): var for alternatives in self.switches for _, var in alternatives
+                  if var is not True}
+        supported = set()
+        while unseen:
+            try:
+                budget = remaining()
+            except _SearchExpired:
+                return None
+            if budget is not None:
+                cp.parameters.max_time_in_seconds = budget
+            model.Maximize(sum(unseen.values()))
+            status = cp.Solve(model)
+            if status == cp_model.INFEASIBLE:
+                break
+            if status == cp_model.UNKNOWN:
+                return None
+            if status not in (cp_model.FEASIBLE, cp_model.OPTIMAL):
+                raise RuntimeError(f"Apex support CP-SAT returned {cp.StatusName(status)}")
+            more = {index for index, var in unseen.items() if cp.Value(var)}
+            if not more:
+                if status != cp_model.OPTIMAL:
+                    return None
+                break
+            supported.update(more)
+            for index in more:
+                del unseen[index]
+        return tuple(frozenset(s.key for s, var in block if var is True or var.Index() in supported)
+                     for block in self.switches)
+
+    def selected_switches(self, solver):
+        return tuple(next((row, var) for row, var in block if solver.Value(var))
+                     for block in self.switches)
+
     def minimum(self, solver, cp_model, remaining):
+        bound = Fraction()
+        assignment = None
+        try:
+            while (value := self._minimum(solver, cp_model, remaining)) is not None:
+                bound = Fraction(value, self.objective_scale)
+                assignment = self.selected_switches(solver)
+                if not self._refine(solver, remaining):
+                    return value
+        except _SearchExpired as expired:
+            raise _SearchExpired(max(bound, expired.lower_bound),
+                                 expired.assignment or assignment) from None
+
+    def _minimum(self, solver, cp_model, remaining):
         model = self.model
         digits = self.objective_bits
         if digits:
             model = model.Clone()
 
-        def optimize():
-            if (limit := remaining()) is not None:
+        assignment = None
+
+        def optimize(prefix=0, place=0):
+            nonlocal assignment
+            try:
+                limit = remaining()
+            except _SearchExpired:
+                raise _SearchExpired(Fraction(prefix, self.objective_scale), assignment) from None
+            if limit is not None:
                 solver.parameters.max_time_in_seconds = limit
             status = solver.Solve(model)
             if status == cp_model.INFEASIBLE:
                 return False
+            if status in (cp_model.FEASIBLE, cp_model.OPTIMAL):
+                assignment = self.selected_switches(solver)
+            if status in (cp_model.FEASIBLE, cp_model.UNKNOWN):
+                bound = prefix + (max(0, ceil(solver.BestObjectiveBound())) << place)
+                raise _SearchExpired(Fraction(bound, self.objective_scale), assignment)
             if status != cp_model.OPTIMAL:
-                raise RuntimeError(f"Apex CP-SAT returned {solver.StatusName(status)} without an exact proof")
+                raise RuntimeError(f"Apex CP-SAT returned {solver.StatusName(status)}")
             return True
 
         if not digits:
@@ -614,7 +949,7 @@ class _ScheduleMaster:
         for i in reversed(range(len(digits))):
             digit = digits[i]
             model.Minimize(digit)
-            if not optimize():
+            if not optimize(value, i):
                 if i == len(digits) - 1:
                     return None
                 raise RuntimeError("proven objective prefix became infeasible")
@@ -623,6 +958,12 @@ class _ScheduleMaster:
             if i:
                 model.Add(digit == optimum)
         return value
+
+
+class _SearchExpired(Exception):
+    def __init__(self, lower_bound=Fraction(), assignment=None):
+        self.lower_bound = lower_bound
+        self.assignment = assignment
 
 
 def _labels(mask):
@@ -643,78 +984,296 @@ def _boundary(parents, donors):
     return tuple((stage, parents[stage]) for stage in _labels(relevant))
 
 
+class _KeyCounts:
+    """Combine equal invocation contexts without expanding their shared keys."""
+
+    def __init__(self, batches):
+        self.batches = tuple(batches)
+        self.ticks = sum(ticks for _, ticks in self.batches)
+
+    @cached_property
+    def counts(self):
+        if len(self.batches) == 1:
+            return self.batches[0][0]
+        counts = Counter()
+        for histogram, _ in self.batches:
+            counts.update(histogram)
+        return counts
+
+
 class _HeadRows:
-    def __init__(self, search, head, active):
+    def __init__(self, search, head, active, *, only_foreign_full=False):
         self.search = search
         self.head = head
         self.active = active
         self.practice = search.practice
-        self.members, _, _ = _members(self.practice, active)
+        self.members = {}
+        active_by_head = defaultdict(set)
+        for r in active:
+            active_by_head[self.practice.records[r].head].add(r)
+        for name, records in active_by_head.items():
+            seen = set()
+            for stage in search.stages_by_head[name]:
+                if only_foreign_full and stage.key != head and not stage.full and search.head_of[stage.key] != head:
+                    continue
+                extension = frozenset(records.intersection(stage.members))
+                if extension and extension not in seen:
+                    self.members[stage.key] = extension
+                    seen.add(extension)
         self.local = tuple(sorted((s for s in self.members if s != head and search.head_of[s] == head),
                                   key=lambda s: (len(self.members[s]), s)))
+        self.local_mask = sum(1 << s for s in self.local)
         self.foreign = sum(1 << h for h in search.incoming[head] if h != head and h in self.members)
         self.fixed = {s: search.assessment + search.reference * max(
             self.practice.references[r] for r in self.members[s]) for s in (*self.local, head)}
-        self.enabled = cache(self._enabled)
-        self.mask = cache(self._mask)
+        self.donors = defaultdict(list)
+        for s, records in self.members.items():
+            label = self.practice.stages[s]
+            self.donors[label.head].append(
+                (1 << s, label.full, frozenset(self.practice.records[r].binding for r in records)))
+        self.basis = {r: 1 << i for i, r in enumerate(sorted(self.members[head]))}
+        self.incidence = {s: sum(self.basis[r] for r in self.members[s]) for s in self.local}
+        self.canonical = {}
+        self.local_union = cache(self._local_union)
+        self.groups = cache(self._groups)
         self.rows = cache(self._rows)
         self.evaluate = cache(self._evaluate)
+        self.bracket = cache(self._bracket)
+        self.witnessed = cache(self._witnessed)
+        self.sources = cache(self._sources)
 
-    def _enabled(self, guard):
-        op, *args = self.practice.guard_expressions[guard]
-        if op == "active":
-            return args[0] in self.active
-        if op == "subset":
-            small, big = (self.active.intersection(self.practice.stages[s].members) for s in args)
-            return bool(small) and small < big
-        if op == "true" or op == "false":
-            return op == "true"
-        if op == "not":
-            return not self.enabled(args[0])
-        if op == "any":
-            return any(map(self.enabled, args))
-        if op == "all":
-            return all(map(self.enabled, args))
-        raise ValueError(f"unknown practice guard {op!r}")
+    def _local_union(self, mask):
+        out = 0
+        for s in _labels(mask):
+            out |= self.incidence[s]
+        return out
 
-    def _mask(self, guarded):
-        mask = 0
-        for stage, guard in guarded:
-            if stage in self.members and self.enabled(guard):
-                mask |= 1 << stage
-        return mask
+    def canonical_local(self, stage, mask):
+        return self.canonical.setdefault((stage, self.local_union(mask)), mask)
+
+    def _groups(self, record):
+        from .practice import _key_segments
+
+        groups = defaultdict(list)
+        row = self.practice.records[record]
+        for calls, histogram in _key_segments(row):
+            cover = practiced = 0
+            for call in calls:
+                for bit, full, bindings in self.donors[call.head]:
+                    if full or call.binding in bindings:
+                        cover |= bit
+                    else:
+                        practiced |= bit
+            groups[cover, practiced & ~cover].append((histogram, sum(histogram.values())))
+        result = tuple((cover, practiced, _KeyCounts(batches))
+                       for (cover, practiced), batches in groups.items())
+        if sum(keys.ticks for _, _, keys in result) != row.ticks:
+            raise ValueError("the compact donor decoder must account for every charged tick")
+        return result
 
     def _rows(self, stage):
-        rows = set()
+        rows = []
         support = 0
-        for record in self.members[stage]:
-            coefficients = defaultdict(int)
-            for (coverage, practice), count in self.practice.histograms[stage][record].items():
-                a = self.mask(coverage)
-                coefficients[a] += count * self.search.familiar
-                if self.search.familiar != self.search.load_scale:
-                    coefficients[a | self.mask(practice)] += count * (
-                        self.search.load_scale - self.search.familiar)
-            row = tuple(sorted(coefficients.items()))
-            rows.add(row)
-            for mask, _ in row:
-                support |= mask
-        return tuple(sorted(rows)), support
+        siblings = tuple(s for s in self.local if self.members[s] < self.members[stage])
+        local_practice = sum(1 << s for s in siblings)
+        for record in sorted(self.members[stage], key=lambda r: -self.practice.records[r].ticks):
+            local_cover = sum(1 << s for s in siblings if record in self.members[s])
+            row = []
+            for inherited, keys, counts in self.groups(record):
+                cover = inherited | local_cover
+                practiced = (keys | local_practice) & ~cover
+                support |= cover | practiced
+                row.append((cover, practiced, counts))
+            rows.append(row)
+        return rows, support
 
-    def _evaluate(self, stage, held):
-        rows, _ = self.rows(stage)
-        return max(sum(cost for mask, cost in row if not mask & held) for row in rows)
+    def _sources(self, donors):
+        records = frozenset().union(*(self.members[s] for s in _labels(donors)))
+        return tuple(sorted(records, key=lambda r: (self.practice.records[r].ticks, r)))
+
+    def _bracket(self, histogram, sources):
+        step_keys, probe_keys = self.search.observed_keys(sources)
+        step_count = 0
+        possible = []
+        for key, n in histogram.counts.items():
+            if key[0] == "step":
+                if key in step_keys:
+                    step_count += n
+            elif key in probe_keys:
+                possible.append((key, n))
+        return step_count, sum(n for _, n in possible), tuple(possible)
+
+    def _witnessed(self, histogram, sources):
+        return sum(n for key, n in self.bracket(histogram, sources)[2]
+                   if self.search.knows_probe(sources, key))
+
+    def _evaluate(self, stage, held, *, readiness_only=False):
+        q = self.search
+        # A proved upper bound at the ceiling suffices for a readiness test.
+        maximum = q.ceiling if readiness_only else 0
+        pending = []
+        saving = q.load_scale - q.familiar
+        for row in self.rows(stage)[0]:
+            remaining = [(key_mask & held, histogram) for cover, key_mask, histogram in row if not cover & held]
+            ticks = sum(histogram.ticks for _, histogram in remaining)
+            if ticks * q.familiar > q.ceiling:
+                return q.ceiling + 1
+            upper = ticks * q.load_scale
+            if upper <= maximum:
+                continue
+            uncertain = 0
+            tests = []
+            if saving:
+                for practice, histogram in remaining:
+                    if not practice:
+                        continue
+                    sources = self.sources(practice)
+                    sure, possible, _ = self.bracket(histogram, sources)
+                    upper -= saving * sure
+                    uncertain += possible
+                    if possible:
+                        tests.append((histogram, sources))
+            lower = upper - saving * uncertain
+            if lower > q.ceiling:
+                return q.ceiling + 1
+            maximum = max(maximum, lower)
+            if lower < upper:
+                pending.append((upper, tests))
+        for upper, tests in sorted(pending, key=lambda item: -item[0]):
+            if upper <= maximum:
+                break
+            actual = upper - saving * sum(self.witnessed(histogram, sources) for histogram, sources in tests)
+            if actual > q.ceiling:
+                return q.ceiling + 1
+            maximum = max(maximum, actual)
+        return maximum
+
+    def _supported(self, stage, held):
+        held &= self.rows(stage)[1]
+        if self.head not in self.search.incoming[self.head]:
+            local = self.canonical_local(stage, held & self.local_mask)
+            held = (held & ~self.local_mask) | local
+        return held
 
     def load(self, stage, held):
-        _, support = self.rows(stage)
-        return self.evaluate(stage, support & held)
+        return self.evaluate(stage, self._supported(stage, held))
+
+    def ready(self, stage, held):
+        return self.evaluate(stage, self._supported(stage, held),
+                             readiness_only=True) <= self.search.ceiling
 
     def charge(self, stage, load):
         return self.fixed[stage] + self.search.price(load)
 
 
+class _LocalPrices:
+    """Head price for a fixed local record signature and offered incoming mask."""
+
+    def __init__(self, search, head, records, foreign):
+        active = records | frozenset(min(search.head_records[h]) for h in foreign)
+        self.rows = _HeadRows(search, head, active, only_foreign_full=True)
+        self.search = search
+        self.price = cache(self._price)
+        self.support = {
+            stage: sum(1 << s for s in self.rows.local
+                       if self.rows.members[s] < self.rows.members[stage])
+            for stage in (*self.rows.local, head)
+        }
+
+    def _price(self, stage, local, offered, check):
+        rows, search = self.rows, self.search
+        check()
+        load = rows.load(stage, local | offered)
+        if load > search.ceiling:
+            return search.infinity
+        best = rows.charge(stage, load) + offered.bit_count() * search.pair
+        for bit in _low_bits(offered):
+            best = min(best, self.price(stage, local, offered ^ bit, check))
+        return best
+
+    def minimum(self, mask, check=lambda: None):
+        rows, search = self.rows, self.search
+        if len(rows.local) > PROPER_LIMIT:
+            return _depth_bound(rows, mask, check)
+        allowed = rows.local
+        if not rows.ready(rows.head, mask):
+            ready = []
+            reached = 0
+            for stage in rows.local:
+                check()
+                if rows.ready(stage, mask | reached):
+                    ready.append(stage)
+                    reached |= 1 << stage
+            if not rows.ready(rows.head, mask | reached):
+                return search.infinity
+            allowed = ready
+
+        def charge(stage, held):
+            local = rows.canonical_local(stage, held & self.support[stage])
+            return self.price(stage, local, mask & rows.rows(stage)[1], check)
+
+        future = [tuple(dict.fromkeys(self.support[s] for s in (*allowed[i:], rows.head)))
+                  for i in range(len(allowed) + 1)]
+        queue = [(0, 0, 0)]
+        seen = set()
+        best = search.infinity
+        fixed = rows.fixed[rows.head]
+        while queue:
+            cost, i, held = heappop(queue)
+            if cost + fixed >= best:
+                break
+            check()
+            signature = i, tuple(rows.local_union(held & scopes) for scopes in future[i])
+            if signature in seen:
+                continue
+            seen.add(signature)
+            finish = charge(rows.head, held)
+            best = min(best, cost + finish)
+            if search.faithful and finish < search.infinity:
+                continue
+            if cost + fixed + search.assessment + search.pair >= best:
+                continue
+            for j in range(i, len(allowed)):
+                stage = allowed[j]
+                if cost + rows.fixed[stage] + search.pair + fixed >= best:
+                    continue
+                subtotal = cost + charge(stage, held) + search.pair
+                if subtotal + fixed < best:
+                    heappush(queue, (subtotal, j + 1, held | (1 << stage)))
+        return best
+
+def _depth_bound(rows, mask, check):
+    """Grant every affordable stage at each depth and price only the cheapest."""
+    search = rows.search
+    granted = prefix = 0
+    best = search.infinity
+    while True:
+        check()
+        load = rows.load(rows.head, mask | granted)
+        if load <= search.ceiling:
+            best = min(best, prefix + rows.charge(rows.head, load))
+        if prefix + search.assessment + search.pair + rows.fixed[rows.head] >= best:
+            return best
+        extended = granted
+        cheapest = search.infinity
+        for stage in rows.local:
+            load = rows.load(stage, mask | granted)
+            if load <= search.ceiling:
+                extended |= 1 << stage
+                cheapest = min(cheapest, rows.charge(stage, load))
+        if extended == granted:
+            return best
+        granted = extended
+        prefix += cheapest + search.pair
+
+
 class _OrderSearch:
-    def __init__(self, catalogue, faithful):
+    def __init__(self, catalogue, faithful, stages_by_head=None, allowed=None):
+        from .practice import _distinct_keys
+
+        self.stages_by_head = _stage_index(catalogue.practice) if stages_by_head is None else stages_by_head
+        if allowed is None:
+            allowed = tuple(b.schedules for b in catalogue.blocks)
         self.practice = catalogue.practice
         self.faithful = faithful
         p = catalogue.parameters
@@ -730,14 +1289,20 @@ class _OrderSearch:
         self.full = {s.head: label for label, s in self.practice.stages.items() if s.full}
         self.head_of = {label: self.full[s.head] for label, s in self.practice.stages.items()}
         self.head_records = {h: frozenset(self.practice.stages[h].members) for h in self.full.values()}
+        self.record_calls = {r: frozenset(self.full[call.head] for call in row.invocations if call.head in self.full)
+                             for r, row in self.practice.records.items()}
+        possible = frozenset(r for block in allowed for s in block for r in s.records)
         self.incoming = {
-            h: {self.full[call.head] for r in records for call in self.practice.records[r].invocations
-                if call.head in self.full}
+            h: set().union(*(self.record_calls[r] for r in records & possible))
             for h, records in self.head_records.items()
         }
         self.scope_records = {h: frozenset().union(*(self.head_records[u] for u in incoming | {h}))
                               for h, incoming in self.incoming.items()}
-        self.head_order = self._topological_order()
+        self.head_order = self._topological_order(self.incoming)
+        self.step_keys = cache(lambda r: frozenset(
+            key for key in _distinct_keys(self.practice.records[r]) if key[0] == "step"))
+        self.observed_keys = lru_cache(maxsize=256)(self._observed_keys)
+        self.knows_probe = lru_cache(maxsize=8192)(self._knows_probe)
         size = len(self.head_of)
         self.infinity = 1 + size * (self.assessment + self.pair * size + self.price(self.ceiling)
                                      + self.reference * max(self.practice.references.values(), default=0))
@@ -745,11 +1310,22 @@ class _OrderSearch:
         self.extend = cache(self._extend)
         self.accepted_cones = set()
 
-    def _topological_order(self):
-        pending = set(self.incoming)
+    def _observed_keys(self, sources):
+        return (
+            frozenset().union(*(self.step_keys(r) for r in sources)),
+            frozenset().union(*(self.practice.records[r].probe_ticks for r in sources)),
+        )
+
+    def _knows_probe(self, sources, key):
+        return any(key in self.practice.records[r].probe_ticks and key in self.practice.witnesses.get(r, ())
+                   for r in sources)
+
+    @staticmethod
+    def _topological_order(incoming):
+        pending = set(incoming)
         order = []
         while pending:
-            head = next((h for h in sorted(pending) if not self.incoming[h] & pending), None)
+            head = next((h for h in sorted(pending) if not incoming[h] & pending), None)
             if head is None:
                 return None
             pending.remove(head)
@@ -758,6 +1334,47 @@ class _OrderSearch:
 
     def price(self, load):
         return self.load_price * load + self.overload_price * max(0, load - self.hinge)
+
+    def greedy(self, active, check):
+        """Find a compulsory incumbent by teaching feasible proper scopes first."""
+        live = {head: records & active for head, records in self.head_records.items() if records & active}
+        order = self._topological_order({head: set().union(*(self.record_calls[r] for r in records))
+                                         for head, records in live.items()})
+        if order is None:
+            return
+        parents, charges = {}, {}
+        for head in order:
+            rows = self.rows(head, active & self.scope_records[head])
+
+            def teach(stage):
+                check()
+                _, support = rows.rows(stage)
+                held = sum(1 << s for s in parents if support & (1 << s))
+                for s in _labels(held):
+                    held |= parents[s]
+                load = rows.load(stage, held)
+                if load > self.ceiling:
+                    return False
+                while True:
+                    redundant = next((s for s in _labels(_maximal(held, parents))
+                                      if rows.load(stage, held ^ (1 << s)) == load), None)
+                    if redundant is None:
+                        break
+                    held ^= 1 << redundant
+                parents[stage] = held
+                charges[stage] = rows.charge(stage, load) + self.pair * held.bit_count()
+                return True
+
+            proper = sorted(rows.local, key=lambda s: (-len(rows.members[s]), s))
+            while not teach(head):
+                stage = next((s for s in proper if teach(s)), None)
+                if stage is None:
+                    return
+                proper.remove(stage)
+            for stage in rows.local:
+                if stage in parents and not parents[head] & (1 << stage):
+                    del parents[stage], charges[stage]
+        return sum(charges.values()), parents
 
     def lists(self, rows, limit, check):
         """Enumerate affordable lists with optimistic foreign full heads held."""
@@ -786,13 +1403,13 @@ class _OrderSearch:
 
         return visit(0, 0, 0, ())
 
-    def minimum(self, rows):
+    def minimum(self, rows, check=lambda: None):
         best = self.infinity
-        for cost, _ in self.lists(rows, lambda: best - 1, lambda: None):
+        for cost, _ in self.lists(rows, lambda: best - 1, check):
             best = cost
         return best
 
-    def _ideals(self, rows, stage, parents, donors, own, *, shortcut=False):
+    def _ideals(self, rows, stage, parents, donors, own, check, *, shortcut=False):
         _, support = rows.rows(stage)
         donors &= support
         if rows.load(stage, donors) > self.ceiling:
@@ -815,6 +1432,7 @@ class _OrderSearch:
             return
 
         def antichains(remaining, ideal, covers):
+            check()
             if not own & ~ideal:
                 load = rows.load(stage, ideal)
                 if load <= self.ceiling and all(
@@ -829,18 +1447,19 @@ class _OrderSearch:
 
         yield from antichains(donors, 0, 0)
 
-    def _extend(self, rows, boundary, proper):
+    def _extend(self, rows, boundary, proper, check):
         parents = dict(boundary)
         answers = []
         stages = (*proper, rows.head)
         own = sum(1 << s for s in proper)
 
         def visit(index, donors, cost, added):
+            check()
             if index == len(stages):
                 answers.append((cost, added))
                 return
             s = stages[index]
-            for ideal, load in self._ideals(rows, s, parents, donors, own if s == rows.head else 0,
+            for ideal, load in self._ideals(rows, s, parents, donors, own if s == rows.head else 0, check,
                                             shortcut=self.faithful):
                 parents[s] = ideal
                 visit(index + 1, donors | (1 << s),
@@ -853,7 +1472,7 @@ class _OrderSearch:
         visit(0, donors, 0, ())
         return tuple(sorted(answers))
 
-    def _acyclic(self, contexts, bounds, heads, limit, check, *, feasibility=False):
+    def _acyclic(self, contexts, bounds, heads, limit, check, *, feasibility=False, improve=None):
         incoming = {h: self.incoming[h] & heads for h in heads}
         sinks = heads - set().union(*incoming.values())
         visited = {}
@@ -866,6 +1485,8 @@ class _OrderSearch:
                 return False
             if not pending:
                 limit, winner = cost, parents
+                if improve is not None:
+                    improve(cost, parents)
                 return feasibility
             future_donors = set().union(*(incoming[h] for h in pending))
             signature = (pending, _boundary(parents, sum(
@@ -878,12 +1499,12 @@ class _OrderSearch:
             rows, bound = contexts[head], bounds[head]
             boundary = _boundary(parents, sum(1 << s for s in parents if self.head_of[s] in incoming[head]))
             rest = pending - {head}
-            band = limit - cost - 1 if self.faithful else min(limit - cost - 1, 100 * self.price_scale)
+            band = min(limit - cost - 1, self.pair)
             previous = -1
             while band > previous:
                 choices = []
                 for _, proper in self.lists(rows, lambda: bound + band, check):
-                    for actual, additions in self.extend(rows, boundary, proper):
+                    for actual, additions in self.extend(rows, boundary, proper, check):
                         delta = actual - bound
                         if delta < 0:
                             raise RuntimeError("Apex local bound exceeds its exact extension")
@@ -904,11 +1525,21 @@ class _OrderSearch:
         visit(heads, {}, 0)
         return limit, winner
 
-    def acyclic(self, active, local_bounds, limit, check):
+    def acyclic(self, active, local_bounds, limit, check, *, seed=False, improve=None):
         contexts = {h: self.rows(h, active & self.scope_records[h]) for h in self.head_order
                     if self.head_records[h] & active}
-        bounds = {h: local_bounds.get((h, rows.active), 0) for h, rows in contexts.items()}
-        if self.faithful:
+        bounds = {h: local_bounds[h] if h in local_bounds else (
+            _depth_bound(rows, rows.foreign, check) if seed else 0) for h, rows in contexts.items()}
+        if any(bound == self.infinity for bound in bounds.values()):
+            return limit, None, None
+        if seed and improve is not None:
+            offset = sum(bounds.values())
+
+            def accept(cost, parents):
+                improve(cost + offset, parents)
+        else:
+            accept = improve
+        if self.faithful and not seed:
             cones = {}
             for h in contexts:
                 cones[h] = frozenset({h}).union(*(cones[u] for u in self.incoming[h] if u in contexts))
@@ -920,10 +1551,11 @@ class _OrderSearch:
                         # Fix the inactive incoming heads as well as the active cone.
                         return limit, None, cone.union(*(self.incoming[h] for h in cone))
                     self.accepted_cones.add(signature)
-        cost, witness = self._acyclic(contexts, bounds, frozenset(contexts), limit, check)
+        cost, witness = self._acyclic(contexts, bounds, frozenset(contexts), limit, check,
+                                      feasibility=seed, improve=accept)
         return cost, witness, None
 
-    def cyclic(self, active, limit, check):
+    def cyclic(self, active, limit, check, *, seed=False, improve=None):
         members, required, _ = _members(self.practice, active)
         optional = sum(1 << s for s in members.keys() - required)
         full = sum(1 << s for s in required)
@@ -949,22 +1581,36 @@ class _OrderSearch:
                             if row.load(s, avoiding) <= self.ceiling:
                                 return
                 limit, winner = cost, parents.copy()
-                return
+                if improve is not None:
+                    improve(cost, winner)
+                return seed
             for s in _labels(pending):
                 h = self.head_of[s]
                 if s == h and own[h] & pending:
                     continue
                 row = rows[h]
-                for ideal, load in self._ideals(row, s, parents, held, own[h] if s == h else 0):
+                for ideal, load in self._ideals(row, s, parents, held, own[h] if s == h else 0, check):
                     parents[s] = ideal
                     bit = 1 << s
-                    visit(pending ^ bit, held | bit, own,
-                          cost + row.charge(s, load) + self.pair * ideal.bit_count(),
-                          fixed_remaining - row.fixed[s])
+                    found = visit(pending ^ bit, held | bit, own,
+                                  cost + row.charge(s, load) + self.pair * ideal.bit_count(),
+                                  fixed_remaining - row.fixed[s])
                     del parents[s]
+                    if found:
+                        return True
 
-        selection = optional
-        while True:
+        def selections():
+            if seed and optional:
+                yield 0
+            selection = optional
+            while True:
+                if selection or not seed or not optional:
+                    yield selection
+                if not selection:
+                    break
+                selection = (selection - 1) & optional
+
+        for selection in selections():
             check()
             own = dict.fromkeys(required, 0)
             for s in _labels(selection):
@@ -972,15 +1618,93 @@ class _OrderSearch:
             chosen = full | selection
             fixed = sum(rows[self.head_of[s]].fixed[s] for s in _labels(chosen))
             visited = set()
-            visit(chosen, 0, own, 0, fixed)
-            if not selection:
+            if visit(chosen, 0, own, 0, fixed):
                 break
-            selection = (selection - 1) & optional
         return limit, winner
 
 
-def solve(catalogue: Catalogue, *, faithful=False, time_limit=None, workers: int = 1) -> SolveResult:
-    """Prove the optimum or infeasibility over the checked catalogue."""
+def _matched_installations(switches, fallback, search, check):
+    heads, calls, choices = {}, {}, defaultdict(dict)
+    for block, alternatives in enumerate(switches):
+        for schedule, _ in alternatives:
+            check()
+            heads[block, schedule.key] = {search.full[search.practice.records[r].head] for r in schedule.records}
+            calls[block, schedule.key] = set().union(*(search.record_calls[r] for r in schedule.records))
+            for head in heads[block, schedule.key]:
+                choices[head].setdefault(block, schedule)
+
+    def rank(block, schedule):
+        return -len(calls[block, schedule.key] & choices.keys())
+
+    def close(prefix, block, schedule):
+        check()
+        installed = prefix | {block: schedule}
+        selected_heads = set().union(*(heads[b, s.key] for b, s in installed.items()))
+        pending = sorted(calls[block, schedule.key] & choices.keys())
+        while pending:
+            head = pending.pop()
+            if head in selected_heads:
+                continue
+            # shortcut: use the first available public owner, widen if head matches need backtracking.
+            choice = next(((b, s) for b, s in choices[head].items() if b not in installed), None)
+            if choice is None:
+                return
+            owner, schedule = choice
+            installed[owner] = schedule
+            selected_heads.update(heads[owner, schedule.key])
+            pending.extend(sorted(calls[owner, schedule.key] & choices.keys()))
+        return installed
+
+    candidates = [sorted((s for s, _ in alternatives), key=lambda s: rank(block, s))
+                  for block, alternatives in enumerate(switches)]
+    fill_order = sorted(range(len(fallback)), key=lambda b: -max(
+        (search.practice.records[r].ticks for r in fallback[b].records), default=0))
+
+    def complete(installed):
+        return tuple(installed.get(block, schedule) for block, schedule in enumerate(fallback))
+
+    seeds = ((block, schedule) for block, alternatives in enumerate(candidates) for schedule in alternatives)
+    for block, seed in sorted(seeds, key=lambda item: rank(*item)):
+        if rank(block, seed) == 0:
+            break
+        base = close({}, block, seed)
+        if base is None:
+            continue
+        installed = base
+        for other in fill_order:
+            if other not in installed:
+                for schedule in candidates[other]:
+                    extended = close(installed, other, schedule)
+                    if extended is not None:
+                        installed = extended
+                        break
+        yield complete(installed)
+        if installed != base:
+            yield complete(base)
+
+
+def _make_search(catalogue, faithful, cp_model, candidates=None):
+    stages = _stage_index(catalogue.practice)
+    allowed = _ready_schedules(catalogue, stages, candidates)
+    search = _OrderSearch(catalogue, faithful, stages, allowed)
+    return search, _ScheduleMaster(catalogue, search, cp_model, allowed)
+
+
+def _solver(cp_model, workers):
+    solver = cp_model.CpSolver()
+    solver.parameters.num_search_workers = workers
+    solver.parameters.random_seed = 0
+    solver.parameters.absolute_gap_limit = solver.parameters.relative_gap_limit = 0
+    solver.parameters.linearization_level = 2
+    solver.parameters.cp_model_probing_level = 0
+    solver.parameters.symmetry_level = 0
+    solver.parameters.max_presolve_iterations = 1
+    return solver
+
+
+def solve(catalogue: Catalogue, *, faithful=False, time_limit=None, workers: int = 1,
+          incumbent: Design | None = None) -> SolveResult:
+    """Return the best certified design and a proved bound over the checked catalogue."""
     from ortools.sat.python import cp_model
 
     if type(workers) is not int or workers < 1:
@@ -988,65 +1712,234 @@ def solve(catalogue: Catalogue, *, faithful=False, time_limit=None, workers: int
     if time_limit is not None and time_limit <= 0:
         raise ValueError("time limit must be positive")
     start = perf_counter()
-    search = _OrderSearch(catalogue, faithful)
-    master = _ScheduleMaster(catalogue, search, cp_model)
+    search, master = _make_search(catalogue, faithful, cp_model)
     start_search = perf_counter()
     compile_seconds = start_search - start
     deadline = None if time_limit is None else start_search + time_limit
+    check_deadline = deadline
 
     def remaining():
+        if check_deadline is None:
+            return None
+        seconds = check_deadline - perf_counter()
+        if seconds <= 0:
+            raise _SearchExpired()
+        return seconds
+
+    cp = _solver(cp_model, workers)
+    design = (None if incumbent is None else certify(
+        catalogue, incumbent.schedules, incumbent.stages, incumbent.covers, faithful=faithful))
+    lower_bound = Fraction()
+
+    support_basis = (master.support_basis()
+                     if sum(max(0, len(block) - 1) for block in master.switches) >= 16 else None)
+
+    extra_compile = 0.0
+
+    def reduce_support():
+        nonlocal support_basis, check_deadline, deadline, search, master, extra_compile
+        if support_basis is None or design is None:
+            return
+        old_deadline = check_deadline
         if deadline is not None:
-            seconds = deadline - perf_counter()
-            if seconds <= 0:
-                raise RuntimeError("Apex search exhausted its time limit without an exact proof")
-            return seconds
-        return None
+            now = perf_counter()
+            check_deadline = now + max(0, (deadline - now) / 3)
+        try:
+            support = master.competitive_switches(
+                cp_model, design.objective, remaining, workers=workers, basis=support_basis)
+        finally:
+            check_deadline = old_deadline
+            support_basis = None
+        if support is None:
+            return
+        if any(key not in kept for key, kept in zip(design.schedules, support, strict=True)):
+            raise RuntimeError("Apex support proof excluded the certified incumbent")
+        if all(len(kept) == len(block) for kept, block in zip(support, master.switches, strict=True)):
+            return
+        candidates = tuple(tuple(s for s, _ in block if s.key in kept)
+                           for block, kept in zip(master.switches, support, strict=True))
+        begin = perf_counter()
+        search, master = _make_search(catalogue, faithful, cp_model, candidates)
+        elapsed = perf_counter() - begin
+        extra_compile += elapsed
+        if deadline is not None:
+            deadline += elapsed
+            check_deadline = deadline
+        master.hint(design)
 
-    cp = cp_model.CpSolver()
-    cp.parameters.num_search_workers = workers
-    cp.parameters.random_seed = 0
-    cp.parameters.absolute_gap_limit = cp.parameters.relative_gap_limit = 0
-    objective = None
-    winner = None
-    while (value := master.minimum(cp, cp_model, remaining)) is not None:
-        lower = Fraction(value, master.objective_scale)
-        if objective is not None and lower >= objective:
-            break
-        chosen = tuple(next((row, var) for row, var in block if cp.Value(var)) for block in master.switches)
-        active = frozenset(r for row, _ in chosen for r in row.records)
-        atoms = frozenset().union(*(row.atoms for row, _ in chosen))
-        bits = _bits(atoms)
-        _check_link(catalogue, tuple(row for row, _ in chosen), atoms, bits)
-        installation = catalogue.parameters.kappa * bits + sum(master.deployment[r] for r in active)
-        local = sum(master.bounds.get((h, active & scope), 0) for h, scope in search.scope_records.items())
-        if lower != installation + Fraction(local, search.price_scale):
-            raise RuntimeError("Apex master and exact schedule price disagree")
-        limit = search.infinity if objective is None else min(
-            search.infinity, ceil((objective - lower) * search.price_scale))
-        cut = None
+    def install_price(chosen):
+        active = frozenset(r for row in chosen for r in row.records)
+        atoms = frozenset().union(*(row.atoms for row in chosen))
+        price = catalogue.parameters.kappa * _bits(atoms) + sum(master.deployment[r] for r in active)
+        return active, atoms, price
+
+    def improve(chosen, base, cost, parents):
+        nonlocal design
+        objective = base + Fraction(cost, search.price_scale)
+        if design is not None and objective >= design.objective:
+            return
+        covers = {(u, s) for s, mask in parents.items() for u in _labels(_maximal(mask, parents))}
+        candidate = certify(catalogue, (row.key for row in chosen), parents, covers, faithful=faithful)
+        if (candidate.objective != objective
+                or candidate.order != {(u, s) for s, mask in parents.items() for u in _labels(mask)}):
+            raise RuntimeError("Apex search and independent certification disagree")
+        design = candidate
+
+    def seed(chosen, active, installation):
+        if not faithful:
+            result = search.greedy(active, remaining)
+            if result is not None:
+                cost, parents = result
+                improve(chosen, installation, cost, parents)
+                return
+
+        def found(cost, parents):
+            improve(chosen, installation, cost, parents)
+
         if search.head_order is None:
-            cost, parents = search.cyclic(active, limit, remaining)
+            search.cyclic(active, search.infinity, remaining, seed=True, improve=found)
         else:
-            cost, parents, cut = search.acyclic(active, master.bounds, limit, remaining)
-        if parents is not None:
-            objective = lower + Fraction(cost, search.price_scale)
-            winner = tuple(row.key for row, _ in chosen), parents
-        blocks = range(len(chosen)) if cut is None else sorted(master.blocks_for(cut))
-        master.model.AddBoolOr(_neg(chosen[b][1]) for b in blocks)
+            search.acyclic(active, {}, search.infinity, remaining, seed=True, improve=found)
 
-    solve_seconds = perf_counter() - start_search
+    # Try inexpensive and low-load installations before spending time on order search.
+    if all(master.switches):
+        _, _, conflicts, dependencies = _catalogue_data(catalogue)
+
+        def standalone_price(row):
+            return (sum(master.deployment[i] for i in row.records)
+                    + catalogue.parameters.kappa * _bits(row.atoms))
+
+        def peak(row):
+            return max(search.practice.records[r].ticks for r in row.records)
+
+        first = tuple(min((row for row, _ in block), key=standalone_price) for block in master.switches)
+        quick = tuple(min((row for row, _ in block), key=lambda row: (peak(row), standalone_price(row)))
+                      for block in master.switches)
+        seeds = []
+        for chosen in dict.fromkeys((first, quick)):
+            active, atoms, installation = install_price(chosen)
+            if not _fits_union(atoms, conflicts, dependencies, catalogue.parameters):
+                continue
+            members, full, _ = _members(search.practice, active)
+            loads = {head: search.load_scale * max(search.practice.records[r].ticks
+                                                   for r in members[head]) for head in full}
+            if all(amount <= search.ceiling for amount in loads.values()):
+                cost = sum(search.assessment + search.price(amount) + search.reference * max(
+                    search.practice.references[r] for r in members[head])
+                    for head, amount in loads.items())
+                improve(chosen, installation, cost, dict.fromkeys(full, 0))
+            else:
+                seeds.append((chosen, active, installation))
+
+        if design is None and seeds and not faithful:
+            check_deadline = start_search + (5 if time_limit is None else min(5, time_limit / 4))
+            tried = set()
+            try:
+                for chosen in _matched_installations(master.switches, first, search, remaining):
+                    keys = tuple(row.key for row in chosen)
+                    if keys in tried:
+                        continue
+                    tried.add(keys)
+                    active, atoms, installation = install_price(chosen)
+                    if not _fits_union(atoms, conflicts, dependencies, catalogue.parameters):
+                        continue
+                    result = search.greedy(active, remaining)
+                    if result is not None:
+                        cost, parents = result
+                        improve(chosen, installation, cost, parents)
+                        break
+            except _SearchExpired:
+                pass
+            finally:
+                check_deadline = deadline
+
+        if design is None and seeds:
+            chosen, active, installation = seeds[0]
+            seed_start = start_search if faithful else perf_counter()
+            seed_deadline = seed_start + (1 if time_limit is None else min(1, time_limit / 4))
+            check_deadline = seed_deadline if deadline is None else min(seed_deadline, deadline)
+
+            try:
+                seed(chosen, active, installation)
+            except _SearchExpired:
+                pass
+            finally:
+                check_deadline = deadline
+        if design is not None:
+            master.hint(design)
+
+    first_minimum = True
+
+    def minimum():
+        nonlocal first_minimum, check_deadline, lower_bound
+        if first_minimum:
+            first_minimum = False
+            if design is None and deadline is not None:
+                # Leave time to certify a schedule from an interrupted relaxation.
+                now = perf_counter()
+                check_deadline = now + max(0, (deadline - now) * 0.75)
+                try:
+                    return master.minimum(cp, cp_model, remaining)
+                except _SearchExpired as expired:
+                    lower_bound = max(lower_bound, expired.lower_bound)
+                    assignment = expired.assignment
+                finally:
+                    check_deadline = deadline
+                if assignment is not None:
+                    chosen = tuple(row for row, _ in assignment)
+                    active, _, installation = install_price(chosen)
+                    seed(chosen, active, installation)
+                    if design is not None:
+                        master.hint(design)
+                        reduce_support()
+        return master.minimum(cp, cp_model, remaining)
+
+    try:
+        if incumbent is not None:
+            reduce_support()
+        while (value := minimum()) is not None:
+            lower = Fraction(value, master.objective_scale)
+            lower_bound = max(lower_bound, lower)
+            if design is not None and lower >= design.objective:
+                break
+            choices = master.selected_switches(cp)
+            chosen = tuple(row for row, _ in choices)
+            active, atoms, installation = install_price(chosen)
+            _check_link(catalogue, chosen, atoms, _bits(atoms))
+            bounds = master.local_bounds(cp, search)
+            if lower != installation + Fraction(sum(bounds.values()), search.price_scale):
+                raise RuntimeError("Apex master and exact schedule price disagree")
+            limit = search.infinity if design is None else min(
+                search.infinity, ceil((design.objective - lower) * search.price_scale))
+            cut = None
+
+            def found(cost, parents):
+                improve(chosen, lower, cost, parents)
+
+            if search.head_order is None:
+                search.cyclic(active, limit, remaining, improve=found)
+            else:
+                _, _, cut = search.acyclic(active, bounds, limit, remaining, improve=found)
+            blocks = range(len(chosen)) if cut is None else sorted(master.blocks_for(cut))
+            master.model.AddBoolOr(_neg(choices[b][1]) for b in blocks)
+            reduce_support()
+    except _SearchExpired as expired:
+        lower_bound = max(lower_bound, expired.lower_bound)
+        status = "FEASIBLE" if design is not None else "UNKNOWN"
+        if design is not None and lower_bound >= design.objective:
+            status = "OPTIMAL"
+    else:
+        status = "OPTIMAL" if design is not None else "INFEASIBLE"
+
+    if design is not None:
+        lower_bound = design.objective if status == "OPTIMAL" else min(lower_bound, design.objective)
+    elif status == "INFEASIBLE":
+        lower_bound = None
+    solve_seconds = perf_counter() - start_search - extra_compile
+    compile_seconds += extra_compile
     proto = master.model.Proto()
-    dimensions = len(proto.variables), len(proto.constraints)
-    if winner is None:
-        return SolveResult("INFEASIBLE", None, compile_seconds, solve_seconds, *dimensions)
-    keys, parents = winner
-    covers = {(u, s) for s, mask in parents.items() for u in _labels(_maximal(mask, parents))}
-    design = certify(catalogue, keys, parents, covers, faithful=faithful)
-    if (design.objective != objective
-            or design.order != {(u, s) for s, mask in parents.items() for u in _labels(mask)}):
-        raise RuntimeError("Apex search and independent certification disagree")
-    verify(catalogue, design, faithful=faithful)
-    return SolveResult("OPTIMAL", design, compile_seconds, solve_seconds, *dimensions)
+    return SolveResult(status, design, compile_seconds, solve_seconds,
+                       len(proto.variables), len(proto.constraints), lower_bound)
 
 
 def _low_bits(mask):
@@ -1093,7 +1986,7 @@ def brute_force(catalogue: Catalogue, *, faithful=False, max_labels=12) -> Oracl
                 full_bit[s] = bits[full[head]]
         parents = {}
         visited = set()
-        amount = _raw_loads(practice, active, assessments, p.eta)
+        amount = _raw_loads(practice, assessments, p.eta)
         reference = {s: max(practice.references[r] for r in assessments[s]) for s in labels}
         total_bits = _bits(atoms)
         _check_link(catalogue, choices, atoms, total_bits)

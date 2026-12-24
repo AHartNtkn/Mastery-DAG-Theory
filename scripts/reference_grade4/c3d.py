@@ -6,8 +6,9 @@ from functools import cache
 from itertools import product
 from types import MappingProxyType
 
-from . import c1, c2, c3a, c3b, c3c, c5, grade4_c1 as grade4
-from .c2 import Op
+from mastery_dag.c123 import c1, c2, c3a, c3b, c5
+from . import c3c, grade4_c1 as grade4
+from mastery_dag.c123.c2 import Op
 
 Word = c1.Word
 _Words = tuple[Word, Word]

@@ -117,6 +117,9 @@ class BinaryImage:
         object.__setattr__(self, "counts", counts)
         object.__setattr__(self, "canonical_bytes", data)
 
+    def __hash__(self) -> int:
+        return hash(self.canonical_bytes)
+
     @property
     def bits(self) -> int:
         return bit_count(self.counts)
@@ -262,6 +265,8 @@ class LinkedImage:
     addresses: Mapping[CodeRef, int]
     entry_footprints: Mapping[CodeRef, int]
     entry_atoms: Mapping[CodeRef, frozenset[Atom]]
+    router: frozenset[str]
+    local_limit: int
 
     @property
     def bits(self) -> int:
@@ -277,8 +282,6 @@ class LinkedImage:
         """Use the original C2 loop after checking A1's separate local bounds."""
         if max(self.entry_footprints.values(), default=0) > limits.bits:
             raise ValueError("a linked entry exceeds the execution storage ceiling")
-        if 1 + limits.ticks >= 1 << 15:
-            raise ValueError("execution may exhaust calibrated handle names")
         # C2's original constructor meters its complete, unlinked Image. A1's
         # linker already checked each local footprint and any installation cap.
         metering = SimpleNamespace(attention=limits.attention, paper=limits.paper,
@@ -408,6 +411,6 @@ def link(
         raise ValueError("linked image exceeds total storage ceiling")
     linked = LinkedImage(image, MappingProxyType(by_name), entry, atoms, sites,
                          MappingProxyType(addresses), MappingProxyType(footprints),
-                         MappingProxyType(entry_atoms))
+                         MappingProxyType(entry_atoms), router, local_limit)
     linked.verify_relocation()
     return linked

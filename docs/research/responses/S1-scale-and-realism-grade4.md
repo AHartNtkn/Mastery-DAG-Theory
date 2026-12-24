@@ -1,6 +1,6 @@
 # S1 Grade 4 scale and realism audit
 
-Baseline `4b6b49b`. E3 catalogs 140 Math Academy topics in seven units. The Grade 4 specification compares against **101 symbolic topics**, defers 25 visual topics to F1, and excludes 14 verbal topics, including number names and story interpretation. The specification declares mathematical requests, representations, guarded routes and replay profiles. It derives the certification scopes and prerequisite covers. [E3 syllabus](E3-grade4-math-academy-syllabus.md), [Grade 4 specification](../../../src/mastery_dag/probes/grade4_full.py), [F1](../open/F1-automatic-visual-representation-generation.md).
+Baseline `4b6b49b`. E3 catalogs 140 Math Academy topics in seven units. The Grade 4 specification compares against **101 symbolic topics**, defers 25 visual topics to F1, and excludes 14 verbal topics, including number names and story interpretation. The specification declares mathematical requests, representations, guarded routes and replay profiles. It derives the certification scopes and prerequisite covers. [E3 syllabus](E3-grade4-math-academy-syllabus.md), [Grade 4 specification](../../../scripts/reference_grade4/grade4_full.py), [F1](../open/F1-automatic-visual-representation-generation.md).
 
 ## Revisions established by S1
 

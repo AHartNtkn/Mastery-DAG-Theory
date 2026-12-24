@@ -9,8 +9,9 @@ from itertools import combinations, product
 from math import gcd, lcm
 from types import MappingProxyType
 
-from . import c1, c2, c3a, c3b, c3c, c3d, c5, grade4_c1 as grade4
-from .c2 import Op
+from mastery_dag.c123 import c1, c2, c3a, c3b, c5
+from . import c3c, c3d, grade4_c1 as grade4
+from mastery_dag.c123.c2 import Op
 
 _ARITHMETIC_TAGS = MappingProxyType({
     "Add": grade4.ADD_TAG, "Sub": grade4.SUBTRACT_TAG, "Mul": grade4.MUL_TAG,

@@ -1,18 +1,20 @@
 """Offline assessment scopes and exact costs from checked C2 executions."""
 from __future__ import annotations
 
-from bisect import bisect_left, bisect_right
+from bisect import bisect_left
 from collections import Counter, defaultdict
 from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
 from copy import copy
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from fractions import Fraction
-from functools import cache
+from functools import cache, lru_cache
+from graphlib import CycleError, TopologicalSorter
 from itertools import chain, product
 from threading import Lock
 from types import MappingProxyType
 
 from ..c123 import c1, c2
+from .linkage import BinaryImage, LinkedImage, Module, link
 
 Donors = tuple[frozenset[int], frozenset[int]]
 
@@ -41,29 +43,13 @@ class Invocation:
     stop: int
 
 
-@dataclass(frozen=True, slots=True)
-class Execution:
-    machine: c2.Machine
-    raw: c1.Incidence
-    replay: c2.Replay
-    sites: tuple[Hashable, ...]
-
-
-@dataclass(frozen=True, slots=True)
-class _FactorChecker:
-    check: Callable[[Execution], Iterable[Invocation]]
-
-    def __call__(self, execution):
-        return self.check(execution)
-
-
 @dataclass(frozen=True)
 class TraceRecord:
     raw: c1.Incidence
     head: Hashable
     binding: Hashable
     replay: c2.Replay
-    keys: tuple[Hashable, ...]
+    keys: Sequence[Hashable]
     measures: Mapping[Hashable, int]
     invocations: tuple[Invocation, ...]
     machine: c2.Machine
@@ -87,19 +73,226 @@ class _DirectedTable:
         return self is other or isinstance(other, _DirectedTable) and self.table == other.table
 
 
+@dataclass(frozen=True, slots=True, eq=False)
+class _Chunk(Sequence):
+    """Key runs belonging to one activation, with shared nested activations."""
+    ticks: int
+    parts: tuple
+    counts: Mapping
+    visits: Mapping
+    calls: tuple[Invocation, ...]
+    measures: Mapping
+    invocation: Invocation | None
+
+    def __len__(self):
+        return self.ticks
+
+    def __iter__(self):
+        for part in self.parts:
+            yield from (part.chunk if isinstance(part, _ChildChunk) else part)
+
+    def __getitem__(self, index):
+        if isinstance(index, slice):
+            first, stop, stride = index.indices(self.ticks)
+            if stride == 1:
+                return tuple(self._slice(first, stop))
+            return tuple(self)[index]
+        if index < 0:
+            index += self.ticks
+        for part in self.parts:
+            row = part.chunk if isinstance(part, _ChildChunk) else part
+            if 0 <= index < len(row):
+                return row[index]
+            index -= len(row)
+        raise IndexError(index)
+
+    def _slice(self, first, stop):
+        position = 0
+        for part in self.parts:
+            row = part.chunk if isinstance(part, _ChildChunk) else part
+            end = position + len(row)
+            if position >= stop:
+                return
+            if first < end:
+                low, high = max(0, first - position), stop - position
+                if isinstance(row, _Chunk):
+                    yield from row._slice(low, high)
+                else:
+                    yield from row[low:high]
+            position = end
+
+
+@dataclass(frozen=True, slots=True)
+class _ChildChunk:
+    offset: int
+    chunk: _Chunk
+
+
+class _ChunkBuilder:
+    def __init__(self, first=0, cursor=0):
+        self.first, self.cursor = first, cursor
+        self.parts, self.run = [], []
+        self.path = {}
+        self.counts = Counter()
+        self.measures = Counter({"loop-trips": 0})
+        self.visits = defaultdict(list)
+        self.calls = []
+
+    def resume(self, pc):
+        if pc in self.path:
+            self.measures["loop-trips"] += 1
+            while next(reversed(self.path)) != pc:
+                self.path.popitem()
+
+    def flush(self):
+        if self.run:
+            self.counts.update(self.run)
+            self.parts.append(tuple(self.run))
+            self.run.clear()
+
+    def merge(self, child, first, cursor):
+        self.flush()
+        offset, probe_offset = first - self.first, cursor - self.cursor
+        self.parts.append(_ChildChunk(offset, child))
+        self.measures.update(child.measures)
+        self.calls.extend(Invocation(call.head, call.binding, call.start + offset,
+                                     call.stop + offset) for call in child.calls)
+        for key, visits in child.visits.items():
+            self.visits[key].extend((tick + offset, probe + probe_offset) for tick, probe in visits)
+
+    def finish(self, ticks, invocation=None):
+        self.flush()
+        calls = tuple(self.calls) if invocation is None else (*self.calls, invocation)
+        return _Chunk(ticks, tuple(self.parts), MappingProxyType(dict(self.counts)),
+                      MappingProxyType({key: tuple(visits) for key, visits in self.visits.items()}),
+                      calls, MappingProxyType(dict(self.measures)), invocation)
+
+
+def _key_segments(record):
+    """Count keys separately for each set of enclosing certified calls."""
+    def visit(chunk, calls, offset):
+        if (item := chunk.invocation) is not None:
+            calls = (*calls, Invocation(item.head, item.binding,
+                                        offset + item.start, offset + item.stop))
+        if chunk.counts:
+            yield calls, chunk.counts
+        for part in chunk.parts:
+            if isinstance(part, _ChildChunk):
+                yield from visit(part.chunk, calls, offset + part.offset)
+
+    if isinstance(record.keys, _Chunk) and record.invocations is record.keys.calls:
+        yield from visit(record.keys, (), 0)
+    else:
+        cuts = sorted({0, record.ticks, *(item.start for item in record.invocations),
+                       *(item.stop for item in record.invocations)})
+        for first, stop in zip(cuts, cuts[1:]):
+            yield (tuple(item for item in record.invocations if item.start <= first < item.stop),
+                   Counter(record.keys[first:stop]))
+
+
+def _distinct_keys(record):
+    if not isinstance(record.keys, _Chunk):
+        return set(record.keys)
+    keys, seen = set(), set()
+    pending = [record.keys]
+    while pending:
+        chunk = pending.pop()
+        if chunk not in seen:
+            seen.add(chunk)
+            keys.update(chunk.counts)
+            pending.extend(part.chunk for part in chunk.parts if isinstance(part, _ChildChunk))
+    return keys
+
+
+class _CaptureObserver:
+    def __init__(self, checker, latch_counts):
+        self.checker = checker
+        self.latch_counts = latch_counts
+        self.frames = [_ChunkBuilder()]
+        self.sites = checker.linked.sites
+        self.tables = tuple(_DirectedTable(table, hash(table))
+                            for table in checker.linked.image.tables)
+        self.step_keys, self.probe_keys = {}, {}
+
+    def step(self, at, pc, op, tick, probes):
+        frame = self.frames[-1]
+        if op == c2._CALL:
+            frame.path[at] = None
+            frame = _ChunkBuilder(tick, len(probes))
+            self.frames.append(frame)
+        elif op not in (c2._STOP, c2._RET):
+            frame.path[at] = None
+            frame.resume(pc)
+            if self.latch_counts and pc <= at:
+                frame.measures["back-edge", self.sites[at], self.sites[pc]] += 1
+
+        if op in (c2._PROBE, c2._PROBE_LITERAL):
+            _, table, row, col, response = probes[-1]
+            data = table, row, col, response
+            key = self.probe_keys.get(data)
+            if key is None:
+                key = ("probe", self.tables[table], row, col, response)
+                self.probe_keys[data] = key
+            frame.visits[key].append((tick - frame.first, len(probes) - frame.cursor - 1))
+        else:
+            key = self.step_keys.get((at, pc))
+            if key is None:
+                key = ("step", self.sites[at], None if op == c2._STOP else self.sites[pc])
+                self.step_keys[at, pc] = key
+        frame.run.append(key)
+
+    def merge(self, child, at, first, cursor):
+        frame = self.frames[-1]
+        frame.path[at] = None
+        frame.merge(child, first, cursor)
+        frame.resume(at + 1)
+
+    def close(self, identity, tick):
+        at, entry, envelope, _, _ = identity
+        frame = self.frames.pop()
+        ticks = tick - frame.first
+        invocation = None
+        if at not in self.checker.public_sites:
+            head, binding = self.checker._binding(entry, envelope)
+            invocation = Invocation(head, binding, 0, ticks)
+        chunk = frame.finish(ticks, invocation)
+        self.merge(chunk, at, frame.first, frame.cursor)
+        return chunk
+
+
 def capture(machine, raw, *, head, binding, accepts, sites=None, factors=None, clock=None,
-            latch_counts=False):
+            latch_counts=False, keep_trace=True):
     """Check linked submission and trace. The factor checker certifies whole invocations."""
     if factors is not None and type(factors) is not _FactorChecker:
-        raise ValueError("factor coverage requires a verified compiler decomposition")
+        raise ValueError("factor coverage requires a linked invocation checker")
     raw = raw_key(raw)
-    replay = machine.run(raw, trace=True)
+    observer = None
+    if factors is None:
+        replay, invocations = machine.run(raw, trace=True), ()
+    else:
+        trusted = factors.machine(machine.limits)
+        if machine.image.canonical_bytes != trusted.image.canonical_bytes:
+            raise ValueError("machine does not match invocation checker image")
+        if sites is not None and tuple(sites) != factors.linked.sites:
+            raise ValueError("sites do not match checked relocation")
+        machine, sites = trusted, factors.linked.sites
+        if keep_trace:
+            replay, invocations = factors.verify(raw, machine.limits)
+        else:
+            observer = _CaptureObserver(factors, latch_counts)
+            replay = factors._stream(raw, machine.limits, observer)
     clock = machine._tick_limit if clock is None else clock
     if not 0 < clock <= machine._tick_limit:
         raise ValueError("task clock must fit the execution meter")
     if (replay.reason is not None or replay.submission is None or replay.ticks > clock
-            or not accepts(raw, replay.submission)):
+            or accepts(raw, replay.submission) is not True):
         raise ValueError(f"route failed checked submission in {replay.ticks} ticks: {replay.reason}")
+    if observer is not None:
+        keys = observer.frames[0].finish(replay.ticks)
+        measures = {"ticks": replay.ticks, "cells": replay.paper, **keys.measures,
+                    "probe-cells": len({key[1:4] for key in keys.visits})}
+        return TraceRecord(raw, head, binding, replay, keys, MappingProxyType(measures),
+                           keys.calls, machine, keys.visits, clock)
     code = machine.image.code
     if sites is None:
         namespace = machine.image.canonical_bytes
@@ -110,6 +303,8 @@ def capture(machine, raw, *, head, binding, accepts, sites=None, factors=None, c
     # Erase each closed cycle within an activation, independently of code layout.
     paths = [(None, {})]
     keys = []
+    step_keys = {}
+    probe_keys = {}
     probes = defaultdict(list)
     cells = set()
     tables = tuple(_DirectedTable(table, hash(table)) for table in machine.image.tables)
@@ -142,20 +337,20 @@ def capture(machine, raw, *, head, binding, accepts, sites=None, factors=None, c
             pc, table, row, col, response = replay.probes[probe_number]
             if pc != event.pc:
                 raise ValueError("inconsistent C2 probe profile")
-            key = "probe", tables[table], row, col, response
+            key = probe_keys.setdefault((table, row, col, response),
+                                        ("probe", tables[table], row, col, response))
             probes[key].append((index, probe_number))
             cells.add((tables[table], row, col))
             probe_number += 1
         else:
-            key = "step", site, successor
+            key = step_keys.setdefault((event.pc, event.next_pc), ("step", site, successor))
         keys.append(key)
     measures["probe-cells"] = len(cells)
-    execution = Execution(machine, raw, replay, sites)
-    invocations = tuple(factors(execution)) if factors is not None else ()
     if any(not 0 <= item.start < item.stop <= replay.ticks for item in invocations):
         raise ValueError("factor outside the checked execution")
     return TraceRecord(
-        raw, head, binding, replay, tuple(keys), MappingProxyType(dict(measures)),
+        raw, head, binding, replay if keep_trace else replace(replay, trace=(), final_paper=None),
+        tuple(keys), MappingProxyType(dict(measures)),
         invocations, machine, MappingProxyType({key: tuple(rows) for key, rows in probes.items()}),
         clock,
     )
@@ -259,9 +454,8 @@ def _probe_liveness(record):
 class _UnchangedSuffix:
     """Certify short pure counterfactuals that rejoin the baseline trace.
 
-    Each candidate still lacking a certificate is tested by C2 from blank
-    state. A rejoin requires the same paper and every register the remaining
-    trace can observe. When the earlier paper changes, matching stops.
+    A rejoin requires the same paper and every register the remaining trace
+    can observe. When the earlier paper changes, matching stops.
     """
 
     def __init__(self, record, needed):
@@ -386,46 +580,92 @@ def _probe_responses(tables):
     return pairs, symbols
 
 
-def _probe_witnesses(record, fuel, eligibility):
-    machine = record.machine
-    identity = (machine.image.canonical_bytes, record.raw)
-    # The same bytes may be replayed under different acquisition meters.
-    limits = record.clock, machine._paper_limit
-    unknown = {}
-    for key in record.probe_ticks:
-        cached = eligibility.get((*identity, key), {}).get(limits, False)
-        if cached is False:
-            unknown[key] = record.probe_ticks[key]
-        elif cached is not None:
-            yield key, cached
-    if not unknown:
-        return
-    pairs, symbols = _probe_responses(machine.image.tables)
+class _MissCheckpoints:
+    """Seek one checked baseline store to run the actual suffix of a probe."""
 
-    @cache
-    def alphabet():
-        return _replacement_alphabet(record)
+    def __init__(self, record):
+        self.record = record
+        self.machine = copy(record.machine)
+        self.machine._tick_limit = record.clock
+        self.journal = []
+        self.checkpoints = {}
+        self.labels, self.links = [], []
+        self.lock = Lock()
+        wanted = {visits[-1][0] for key, visits in record.probe_ticks.items() if key[-1] is not None}
 
-    def remaining_trials(seen, occurrences):
+        def save(pc, tick, registers, labels, links):
+            self.labels, self.links = labels, links
+            self.checkpoints[tick] = pc, registers, len(labels), len(self.journal)
+
+        replay = record.machine._run(record.raw, submission=True, undo=self.journal,
+                                     probe_checkpoints=dict.fromkeys(wanted, save))
+        if (replay.reason is not None or replay.submission != record.replay.submission
+                or replay.used != record.replay.used or replay.root != record.replay.root
+                or self.checkpoints.keys() != wanted):
+            raise ValueError("witness baseline differs from its checked execution")
+        self.cursor = len(self.journal)
+
+    def _seek(self, target):
+        # Swapping stores the opposite value for traversal in the other direction.
+        indices = (range(self.cursor, target) if self.cursor <= target else
+                   range(self.cursor - 1, target - 1, -1))
+        for i in indices:
+            row, index, value = self.journal[i]
+            self.journal[i] = row, index, row[index]
+            row[index] = value
+        self.cursor = target
+
+    def replay(self, key):
+        tick = self.record.probe_ticks[key][-1][0]
+        pc, registers, allocated, edits = self.checkpoints[tick]
+        with self.lock:
+            self._seek(edits)
+            state = pc, tick, registers.copy(), self.labels[:allocated], self.links[:allocated]
+            undo = []
+            try:
+                return self.machine._run(self.record.raw, submission=True, start=state,
+                                         miss_tick=tick, undo=undo)
+            finally:
+                for row, index, value in reversed(undo):
+                    row[index] = value
+
+    def witness(self, key):
+        alternate = self.replay(key)
+        if alternate.reason is not None or alternate.submission != self.record.replay.submission:
+            return self.record.probe_ticks[key][-1][0], None
+        return None
+
+
+class _WitnessFallback:
+    def __init__(self, record):
+        machine = record.machine
+        self.record = (record if record.replay.trace else
+                       replace(record, replay=machine.run(record.raw, trace=True)))
+        self.pairs, self.symbols = _probe_responses(machine.image.tables)
+        self.liveness, needed = _probe_liveness(self.record)
+        self.unchanged = _UnchangedSuffix(self.record, needed)
+        self.alphabet = None
+
+    def remaining_trials(self, seen, occurrences):
         if occurrences:
-            for pair in product(alphabet(), repeat=2):
+            if self.alphabet is None:
+                self.alphabet = _replacement_alphabet(self.record)
+            for pair in product(self.alphabet, repeat=2):
                 if pair not in seen:
                     for visit in occurrences:
                         yield pair, visit
 
-    liveness, needed = _probe_liveness(record)
-    unchanged = _UnchangedSuffix(record, needed)
-    for key, visits in unknown.items():
-        witness = None
+    def resolve(self, key, fuel):
+        record, liveness = self.record, self.liveness
         original = key[-1]
         observed = (c2.MISS, c2.MISS) if original is None else original
-        occurrences = tuple((tick, occurrence) for tick, occurrence in reversed(visits)
+        occurrences = tuple((tick, occurrence) for tick, occurrence in reversed(record.probe_ticks[key])
                             if any(liveness[occurrence]))
         nearby = () if original is None else (
-            *((symbol, original[1]) for symbol in symbols[0]),
-            *((original[0], symbol) for symbol in symbols[1]),
+            *((symbol, original[1]) for symbol in self.symbols[0]),
+            *((original[0], symbol) for symbol in self.symbols[1]),
         )
-        preferred = tuple(pair for pair in dict.fromkeys(chain((None,), nearby, pairs))
+        preferred = tuple(pair for pair in dict.fromkeys(chain((None,), nearby, self.pairs))
                           if pair != original)
         seen = {*preferred, original}
         tested = 0
@@ -435,7 +675,7 @@ def _probe_witnesses(record, fuel, eligibility):
             product(preferred[:24], occurrences[:1]),
             product(preferred, occurrences[1:]),
             product(preferred[24:], occurrences[:1]),
-            remaining_trials(seen, occurrences),
+            self.remaining_trials(seen, occurrences),
         ):
             if fuel is not None and tested == fuel:
                 break
@@ -443,15 +683,65 @@ def _probe_witnesses(record, fuel, eligibility):
             if not any(old != new and live for old, new, live in
                        zip(observed, response, liveness[occurrence])):
                 continue
-            if unchanged.proves(tick, response):
+            if self.unchanged.proves(tick, response):
                 continue
             tested += 1
             alternate = perturb(record, key, occurrence, replacement)
             if alternate.reason is not None or alternate.submission != record.replay.submission:
-                witness = tick, replacement
-                yield key, witness
-                break
-        eligibility.setdefault((*identity, key), {})[limits] = witness
+                return tick, replacement
+        return None
+
+
+class _ProbeSearch:
+    def __init__(self, record, fuel, eligibility, checkpoints, fallback):
+        self.record = record
+        self.fuel = fuel
+        self.eligibility = eligibility
+        self.checkpoints = checkpoints
+        self.fallback = fallback
+        machine = record.machine
+        self.identity = (machine.image.canonical_bytes, record.raw,
+                         record.clock, machine._paper_limit, fuel)
+
+    def resolve(self, key):
+        cache_key = self.identity, key
+        if cache_key not in self.eligibility:
+            answer = None
+            if not self.record.replay.trace and key[-1] is not None:
+                answer = self.checkpoints().witness(key)
+            self.eligibility[cache_key] = answer or self.fallback().resolve(key, self.fuel)
+        return self.eligibility[cache_key]
+
+
+class _WitnessMap(Mapping):
+    def __init__(self, record, search):
+        self.record = record
+        self.search = search
+
+    def __getitem__(self, key):
+        if key in self.search.record.probe_ticks and (answer := self.search.resolve(key)) is not None:
+            return ProbeWitness(self.record, *answer)
+        raise KeyError(key)
+
+    def __contains__(self, key):
+        return key in self.search.record.probe_ticks and self.search.resolve(key) is not None
+
+    def __iter__(self):
+        return (key for key in self.search.record.probe_ticks if key in self)
+
+    def __len__(self):
+        return sum(1 for _ in self)
+
+    def __bool__(self):
+        return next(iter(self), None) is not None
+
+
+def _probe_witnesses(record, fuel, eligibility):
+    search = _ProbeSearch(record, fuel, eligibility, cache(lambda: _MissCheckpoints(record)),
+                          cache(lambda: _WitnessFallback(record)))
+    for key in record.probe_ticks:
+        if (answer := search.resolve(key)) is not None:
+            yield key, answer
 
 
 def aggregate(donors: Iterable[Donors]) -> Counter[Donors]:
@@ -509,10 +799,11 @@ class FrozenPractice:
             raise ValueError("raw donors require a live assessment entry")
         candidates = (tuple(self.stages.values()) if labels is None
                       else tuple(self.stages[label] for label in labels))
-        covered = [set() for _ in current.keys]
-        practiced = [set() for _ in current.keys]
+        keys = tuple(current.keys)
+        covered = [set() for _ in keys]
+        practiced = [set() for _ in keys]
         indices = defaultdict(list)
-        for tick, key in enumerate(current.keys):
+        for tick, key in enumerate(keys):
             indices[key].append(tick)
 
         @cache
@@ -541,18 +832,18 @@ class FrozenPractice:
         for invocation in current.invocations:
             for donor, bindings in by_head[invocation.head]:
                 exact = donor.full or invocation.binding in bindings
-                keys = () if donor.full else witnesses(donor.key)
+                known = () if donor.full else witnesses(donor.key)
                 for tick in range(invocation.start, invocation.stop):
                     if exact:
                         covered[tick].add(donor.key)
-                    if current.keys[tick] in keys:
+                    if keys[tick] in known:
                         practiced[tick].add(donor.key)
         return tuple((frozenset(a), frozenset(k)) for a, k in zip(covered, practiced))
 
     def _known_keys(self, sources):
         keys = set()
         for source in sources:
-            keys.update(key for key in self.records[source].keys if key[0] == "step")
+            keys.update(key for key in _distinct_keys(self.records[source]) if key[0] == "step")
             keys.update(self.witnesses.get(source, ()))
         return keys
 
@@ -657,67 +948,61 @@ class _Guards(Sequence):
 
 
 def _compile_histograms(records, stages, witnesses, guards):
-    @cache
-    def prepare():
-        by_head = defaultdict(list)
-        sources_by_key = defaultdict(list)
-        sources_by_binding = defaultdict(list)
-        known_keys = {}
-        for label, stage in stages.items():
-            by_head[stage.head].append(stage)
+    by_head = defaultdict(list)
+    sources_by_binding = defaultdict(list)
+    for label, stage in stages.items():
+        by_head[stage.head].append(stage)
+        if not stage.full:
             for source in stage.members:
-                record = records[source]
-                sources_by_binding[label, record.binding].append(source)
-                if not stage.full:
-                    if source not in known_keys:
-                        known_keys[source] = set(record.keys).difference(record.probe_ticks).union(
-                            witnesses.get(source, ())
-                        )
-                    for key in known_keys[source]:
-                        sources_by_key[label, key].append(source)
+                sources_by_binding[label, records[source].binding].append(source)
 
-        @cache
-        def key_guard(label, key):
-            sources = sources_by_key.get((label, key))
-            return guards.sources(sources) if sources else None
+    @cache
+    def step_keys(source):
+        return frozenset(_distinct_keys(records[source])) - records[source].probe_ticks.keys()
 
-        def canonical(mapping):
-            return tuple(sorted((label, guards.combine("any", ids)) for label, ids in mapping.items()))
+    @cache
+    def key_guard(label, key):
+        if key[0] == "step":
+            sources = [source for source in stages[label].members if key in step_keys(source)]
+        else:
+            sources = [source for source in stages[label].members
+                       if key in records[source].probe_ticks and key in witnesses.get(source, ())]
+        return guards.sources(sources) if sources else None
 
-        embedded = {}
-        for source, record in records.items():
-            cover = [defaultdict(set) for _ in record.keys]
-            practice = [defaultdict(set) for _ in record.keys]
-            for invocation in record.invocations:
-                for donor in by_head.get(invocation.head, ()):
+    def canonical(mapping):
+        return tuple(sorted((label, guards.combine("any", ids)) for label, ids in mapping.items()))
+
+    @cache
+    def embedded(source):
+        counts = Counter()
+        for calls, keys in _key_segments(records[source]):
+            cover = defaultdict(set)
+            practice = set()
+            for invocation in calls:
+                for donor in by_head[invocation.head]:
                     sources = (donor.members if donor.full else
                                sources_by_binding.get((donor.key, invocation.binding)))
                     if sources:
-                        guard = guards.sources(sources)
-                        for index in range(invocation.start, invocation.stop):
-                            cover[index][donor.key].add(guard)
+                        cover[donor.key].add(guards.sources(sources))
                     if not donor.full:
-                        for index in range(invocation.start, invocation.stop):
-                            guard = key_guard(donor.key, record.keys[index])
-                            if guard is not None:
-                                practice[index][donor.key].add(guard)
-            embedded[source] = Counter(
-                (canonical(a), canonical(k), key) for a, k, key in zip(cover, practice, record.keys)
-            )
+                        practice.add(donor.key)
+            coverage = canonical(cover)
+            for key, weight in keys.items():
+                familiarity = tuple(sorted((label, guard) for label in practice
+                                           if (guard := key_guard(label, key)) is not None))
+                counts[coverage, familiarity, key] += weight
+        return counts
 
-        def merge(inherited, local):
-            if not inherited or not local:
-                return inherited or local
-            result = dict(inherited)
-            for label, guard in local:
-                result[label] = (guards.combine("any", (result[label], guard))
-                                 if label in result else guard)
-            return tuple(sorted(result.items()))
-
-        return by_head, key_guard, embedded, merge
+    def merge(inherited, local):
+        if not inherited or not local:
+            return inherited or local
+        result = dict(inherited)
+        for label, guard in local:
+            result[label] = (guards.combine("any", (result[label], guard))
+                             if label in result else guard)
+        return tuple(sorted(result.items()))
 
     def stage_rows(label):
-        by_head, key_guard, embedded, merge = prepare()
         stage = stages[label]
         members = set(stage.members)
         siblings = tuple(
@@ -725,13 +1010,13 @@ def _compile_histograms(records, stages, witnesses, guards):
             for donor in by_head[stage.head] if not donor.full and donor.key != label
             and members.intersection(donor.members) and members.difference(donor.members)
         )
-        rows = {}
         local_pairs = {}
-        for source in stage.members:
+
+        def record_row(source):
             local_cover = tuple((donor.key, guard) for donor, guard in siblings
                                 if source in donor.members)
             counts = Counter()
-            for (cover, practice, key), weight in embedded[source].items():
+            for (cover, practice, key), weight in embedded(source).items():
                 if key not in local_pairs:
                     local_pairs[key] = tuple(
                         (donor.key, guards.combine("all", (subset, guard)))
@@ -739,8 +1024,9 @@ def _compile_histograms(records, stages, witnesses, guards):
                         if (guard := key_guard(donor.key, key)) is not None
                     )
                 counts[merge(cover, local_cover), merge(practice, local_pairs[key])] += weight
-            rows[source] = MappingProxyType(dict(counts))
-        return MappingProxyType(rows)
+            return MappingProxyType(dict(counts))
+
+        return _OfflineRows(stage.members, record_row)
 
     return _OfflineRows(stages, stage_rows)
 
@@ -758,10 +1044,18 @@ def freeze(rows: Iterable[TraceRecord], *, probe_fuel: int | None = None) -> Fro
     stages, dormant = _scopes(records)
     needs_practice = frozenset(i for stage in stages.values() if not stage.full for i in stage.members)
     eligibility = {}
-    witnesses = _OfflineRows(sorted(needs_practice), lambda i: MappingProxyType({
-        key: ProbeWitness(i, tick, replacement)
-        for key, (tick, replacement) in _probe_witnesses(records[i], probe_fuel, eligibility)
-    }))
+
+    @lru_cache(maxsize=4)
+    def checkpoints(i):
+        return _MissCheckpoints(records[i])
+
+    @lru_cache(maxsize=2)
+    def fallback(i):
+        return _WitnessFallback(records[i])
+
+    witnesses = _OfflineRows(sorted(needs_practice), lambda i: _WitnessMap(
+        i, _ProbeSearch(records[i], probe_fuel, eligibility, lambda: checkpoints(i),
+                        lambda: fallback(i))))
     guards = _Guards()
     histograms = _compile_histograms(records, stages, witnesses, guards)
     reference = {}
@@ -776,573 +1070,347 @@ def freeze(rows: Iterable[TraceRecord], *, probe_fuel: int | None = None) -> Fro
     )
 
 
-class _Tape:
-    """Time-indexed paper observations reconstructed from immutable C2 edits."""
+_RESULT = c2.Reg(0)
+_CONTINUATION = c2.Reg(c2.DATA_WORDS - 1)
+_RESULT_BIT = _register_mask((_RESULT,))
+_CONTINUATION_BIT = _register_mask((_CONTINUATION,))
 
-    def __init__(self, execution):
-        self.raw = execution.raw
-        self.trace = execution.replay.trace
-        self.edits = defaultdict(list)
-        for tick, event in enumerate(self.trace):
+
+@dataclass(frozen=True, slots=True)
+class CallContract:
+    """Bind a relocatable callable body to its offline domain and result law."""
+
+    module: Module
+    accepts: Callable[[c1.Incidence, c1.Incidence], bool]
+
+
+def _call_analysis(linked, contracts):
+    code, sites = linked.image.code, linked.sites
+    flow = _register_flow(code)
+    graph = TopologicalSorter()
+    regions, laws = {}, {}
+    entries = [0]
+    for entry in entries:
+        region = regions[entry] = {}
+        graph.add(entry)
+        pending = [entry]
+        for pc in pending:
+            if pc in region:
+                continue
+            op, args = code[pc].op, code[pc].args
+            successors = ()
+            if op == c2.Op.STOP:
+                if entry:
+                    raise ValueError("unclosed invocation stopped")
+            elif op == c2.Op.RETURN:
+                if not entry or args != (_CONTINUATION,):
+                    raise ValueError("unpaired return register")
+            elif op == c2.Op.CALL:
+                destination, target = args
+                site = sites[target]
+                if destination != _CONTINUATION or target == 0 or site.pc:
+                    raise ValueError("invalid callable entry or continuation")
+                contract = contracts.get(site.module)
+                if contract is None or contract.module != linked.modules[site.module]:
+                    raise ValueError("callable body differs from its contract")
+                if target not in laws:
+                    laws[target] = contract
+                    entries.append(target)
+                graph.add(entry, target)
+                successors = (pc + 1,)
+            elif op != c2.Op.FAIL:
+                if op == c2.Op.JUMP:
+                    successors = args
+                elif op in (c2.Op.EQ, c2.Op.NE):
+                    successors = (pc + 1, args[-1])
+                else:
+                    successors = (pc + 1,)
+            for successor in successors:
+                source, target = sites[pc], sites[successor]
+                if source.module != target.module and (
+                    entry or source.module not in linked.router
+                    or (target.module not in linked.router and target not in linked.entry_footprints)
+                    or target.module in contracts
+                ):
+                    raise ValueError("control escaped activation")
+            region[pc] = successors
+            pending.extend(successors)
+    try:
+        order = tuple(graph.static_order())
+    except CycleError as error:
+        raise ValueError("recursive call") from error
+
+    summaries = {}
+    for entry in order:
+        region = regions[entry]
+        writes = 0
+        incoming = {}
+        pending = [(entry, _RESULT_BIT, _CONTINUATION_BIT if entry else 0)]
+        while pending:
+            pc, data, sealed = pending.pop()
+            if pc in incoming:
+                old_data, old_sealed = incoming[pc]
+                data, sealed = old_data & data, old_sealed & sealed
+                if (data, sealed) == (old_data, old_sealed):
+                    continue
+            incoming[pc] = data, sealed
+            op, changed, need = flow[pc]
+            if op == c2.Op.CALL:
+                if not data & _RESULT_BIT:
+                    raise ValueError("call depends on hidden scratch")
+                changed |= summaries[code[pc].args[-1]]
+                data, sealed = (data & ~changed) | _RESULT_BIT, sealed & ~changed
+            elif op == c2.Op.RETURN:
+                if not sealed & _CONTINUATION_BIT or not data & _RESULT_BIT:
+                    raise ValueError("return has no sealed continuation or result data")
+            elif op == c2.Op.COPY and need & sealed:
+                data, sealed = data & ~changed, sealed | changed
+            else:
+                if need & ~data:
+                    raise ValueError("instruction depends on hidden scratch")
+                data, sealed = data | changed, sealed & ~changed
+            writes |= changed
+            pending.extend((target, data, sealed) for target in region[pc])
+        summaries[entry] = writes
+    return MappingProxyType(laws)
+
+
+def _snapshot(root, raw, labels, links, *, watermark=None):
+    """Canonical BFS on one store, with fresh paper required on return."""
+    if root < c2.NULL and watermark is None:
+        order = [-root - 1]
+        store_labels, store_links, empty = raw.labels, raw.links, None
+        floor = -1
+    else:
+        floor = c2.NULL if watermark is None else watermark
+        if not floor < root <= len(labels):
+            raise ValueError("argument or result has a null, invalid or borrowed root")
+        order = [root]
+        store_labels, store_links, empty = labels, links, c2.NULL
+    indices = {order[0]: 0}
+    paper = empty == c2.NULL
+    rows = []
+    for node in order:
+        row = []
+        for child in store_links[node - 1 if paper else node]:
+            if child == empty:
+                row.append(None)
+                continue
+            if child <= floor:
+                raise ValueError("result has a borrowed descendant")
+            if child not in indices:
+                indices[child] = len(order)
+                order.append(child)
+            row.append(indices[child])
+        rows.append(tuple(row))
+    graph = c1.Incidence(
+        tuple(store_labels[node - 1] - c2._SYMBOL if paper else store_labels[node]
+              for node in order),
+        tuple(rows), (0,), raw.vocabulary,
+    )
+    return graph, tuple(order if paper else (-node - 1 for node in order))
+
+
+@dataclass(frozen=True, slots=True)
+class _CallFrame:
+    start: int
+    entry: int
+    resume: int
+    watermark: int
+    envelope: int
+    binding: c1.Incidence
+
+
+@dataclass(frozen=True, slots=True)
+class _Activation:
+    ticks: int
+    cells: int
+    answer: c1.Incidence
+    offsets: tuple[int, ...]
+    probes: tuple
+    chunk: _Chunk | None
+
+    def instantiate(self, labels, links, watermark):
+        labels.extend([None] * self.cells)
+        links.extend([None] * self.cells)
+        for offset, label, row in zip(self.offsets, self.answer.labels, self.answer.links):
+            labels[watermark + offset - 1] = label + c2._SYMBOL
+            links[watermark + offset - 1] = [
+                c2.NULL if child is None else watermark + self.offsets[child] for child in row
+            ]
+        return watermark + self.offsets[0]
+
+
+@dataclass(frozen=True, slots=True)
+class _PendingActivation:
+    identity: tuple
+    envelope: int
+    first: int
+    cursor: int
+    watermark: int
+    parent_watermark: int
+
+
+class _CheckedRun:
+    def __init__(self, raw, checker, memo, observer):
+        self.raw = raw
+        self.checker = checker
+        self.memo = memo
+        self.observer = observer
+        self.tags = {}
+        self.stack = []
+
+    def enter(self, at, entry, envelope, tick, allocated, labels, links, cursor,
+              tick_limit, paper_limit, parent_watermark):
+        graph, nodes = _snapshot(envelope, self.raw, labels, links)
+        protected = tuple(index for index, node in enumerate(nodes) if self.tags.get(node))
+        identity = at, entry, graph, envelope < c2.NULL, protected
+        summary = self.memo.get(identity)
+        if (summary is not None and tick + summary.ticks <= tick_limit
+                and allocated + summary.cells <= paper_limit):
+            if self.observer is not None:
+                self.observer.merge(summary.chunk, at, tick, cursor)
+            return summary
+        self.stack.append(_PendingActivation(identity, envelope, tick, cursor, allocated,
+                                             parent_watermark))
+        self.tags[envelope] = self.tags.get(envelope, 0) + 1
+        return None
+
+    def leave(self, pc, root, tick, allocated, labels, links, probes):
+        if not self.stack or pc != self.stack[-1].identity[0] + 1:
+            raise ValueError("return differs from the exact successor")
+        activation = self.stack.pop()
+        if self.tags[activation.envelope] == 1:
+            del self.tags[activation.envelope]
+        else:
+            self.tags[activation.envelope] -= 1
+        at, entry, envelope, _, _ = activation.identity
+        answer, nodes = _snapshot(root, self.raw, labels, links, watermark=activation.watermark)
+        if self.checker.laws[entry].accepts(envelope, answer) is not True:
+            raise ValueError("invocation failed its domain or result law")
+        chunk = None if self.observer is None else self.observer.close(activation.identity, tick)
+        if at not in self.checker.public_sites:
+            self.memo[activation.identity] = _Activation(
+                tick - activation.first, allocated - activation.watermark, answer,
+                tuple(node - activation.watermark for node in nodes),
+                tuple(probes[activation.cursor:]), chunk,
+            )
+        return activation.parent_watermark
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class _FactorChecker:
+    linked: LinkedImage
+    laws: Mapping[int, CallContract]
+    public_sites: frozenset[int]
+    _machines: dict = field(default_factory=dict, init=False, repr=False)
+    _memo: dict = field(default_factory=dict, init=False, repr=False)
+    _binding: Callable = field(init=False, repr=False)
+
+    def __post_init__(self):
+        from .discovery import infer_head
+
+        image = self.linked.image
+
+        @lru_cache(maxsize=8192)
+        def binding(entry, envelope):
+            extraction = infer_head(image, envelope, entry=entry, callable_entry=True)
+            return extraction.head, extraction.binding(envelope)
+
+        object.__setattr__(self, "_binding", binding)
+
+    def machine(self, limits):
+        if limits not in self._machines:
+            self._machines[limits] = self.linked.machine(limits)
+        return self._machines[limits]
+
+    def verify(self, raw, limits=c2.Limits(), *, collect=True):
+        if not collect:
+            return self._stream(raw, limits), ()
+        replay = self.machine(limits).run(raw, trace=True)
+        if replay.reason is not None or replay.submission is None:
+            raise ValueError(f"invocation replay failed: {replay.reason}")
+        if not self.laws and not replay.probes:
+            return replay, ()
+        labels, links, stack, checked = [], [], [], []
+        tags = Counter()
+        code = self.linked.image.code
+        previous = (-raw.entries[0] - 1,) + (c2.NULL,) * (c2.DATA_WORDS - 1)
+        for tick, event in enumerate(replay.trace):
+            op, args = code[event.pc].op, code[event.pc].args
             if event.edit is not None:
                 cell, slot, value = event.edit
-                self.edits[cell, slot].append((tick + 1, value))
+                if stack and cell <= stack[-1].watermark:
+                    raise ValueError("invocation mutated borrowed paper")
+                if cell > len(labels):
+                    labels.append(value)
+                    links.append([c2.NULL] * c2.PAPER_SLOTS)
+                elif slot is None:
+                    labels[cell - 1] = value
+                else:
+                    links[cell - 1][slot] = value
+            elif op == c2.Op.READ and tags[previous[args[1].index]]:
+                raise ValueError("invocation read an envelope tag")
+            elif op == c2.Op.PROBE and event.probe is None:
+                raise ValueError("invocation replay encountered a probe miss")
+            elif op == c2.Op.CALL:
+                envelope = event.registers[_RESULT.index]
+                binding, _ = _snapshot(envelope, raw, labels, links)
+                stack.append(_CallFrame(tick, event.next_pc, event.pc + 1,
+                                        len(labels), envelope, binding))
+                tags[envelope] += 1
+            elif op == c2.Op.RETURN:
+                if not stack or event.next_pc != stack[-1].resume:
+                    raise ValueError("return differs from the exact successor")
+                frame = stack.pop()
+                tags[frame.envelope] -= 1
+                answer, _ = _snapshot(event.registers[_RESULT.index], raw, labels, links,
+                                      watermark=frame.watermark)
+                if self.laws[frame.entry].accepts(frame.binding, answer) is not True:
+                    raise ValueError("invocation failed its domain or result law")
+                if replay.trace[frame.start].pc not in self.public_sites:
+                    head, binding = self._binding(frame.entry, frame.binding)
+                    checked.append(Invocation(head, binding, frame.start, tick + 1))
+            previous = event.registers
+        if stack:
+            raise ValueError("execution abandoned a live invocation")
+        return replay, tuple(checked)
 
-    def reg(self, boundary, register):
-        if boundary:
-            return self.trace[boundary - 1].registers[register]
-        return -self.raw.entries[0] - 1 if register == 0 else 0
-
-    def word(self, boundary, register, *, reverse=False):
-        handle = self.reg(boundary, register)
-        word = []
-        seen = set()
-        while handle:
-            if handle in seen:
-                raise ValueError("cyclic factor word")
-            seen.add(handle)
-            if handle < 0:
-                node = -handle - 1
-                label = self.raw.labels[node]
-                child = self.raw.links[node][c1.NEXT]
-                handle = 0 if child is None else -child - 1
-            else:
-                labels = self.edits[handle, None]
-                label = labels[bisect_right(labels, (boundary, c2._RETURN)) - 1][1] - c2._SYMBOL
-                links = self.edits.get((handle, c1.NEXT), ())
-                position = bisect_right(links, (boundary, c2._RETURN))
-                handle = links[position - 1][1] if position else 0
-            word.append(label)
-        return word[::-1] if reverse else word
-
-
-def _factor_calls(execution):
-    """Pair sealed transfers and discard nested calls abandoned by an early exit."""
-    stack = []
-    code = execution.machine.image.code
-    for index, event in enumerate(execution.replay.trace):
-        op = code[event.pc].op
-        if op == c2.Op.CALL:
-            stack.append((index, event))
-        elif op == c2.Op.RETURN:
-            while stack:
-                start, call = stack.pop()
-                if event.next_pc == call.pc + 1:
-                    break
-            else:
-                raise ValueError("return outside a compiler invocation")
-            yield start, index + 1, call
-
-
-def _decimal_value(digits, notation):
-    if not digits:
-        raise ValueError("factor value port is empty")
-    result = 0
-    for symbol in digits:
-        digit = notation.value((symbol,))
-        if digit is None:
-            raise ValueError("factor input leaves its decimal representation")
-        result = 10 * result + digit
-    return result
+    def _stream(self, raw, limits, observer=None):
+        machine = self.machine(limits)
+        mode = None if observer is None else observer.latch_counts
+        checked = _CheckedRun(raw, self, self._memo.setdefault(mode, {}), observer)
+        try:
+            replay = machine._run(raw, submission=True, profile=True, checked=checked,
+                                  observe=None if observer is None else observer.step)
+        except ValueError:
+            # Full verification gives a C2 fault precedence over a contract fault.
+            replay = machine.run(raw, submission=True)
+            if replay.reason is not None:
+                raise ValueError(f"invocation replay failed: {replay.reason}") from None
+            raise
+        if replay.reason is not None or replay.submission is None:
+            raise ValueError(f"invocation replay failed: {replay.reason}")
+        return replay
 
 
-def _c123_receivers(kernel):
-    return _receivers(kernel.chain.image, kernel.c123[4], (
-        kernel.product.prepared, kernel.product.iterated, kernel.product.interned,
-    ), kernel.notation)
+def checked_factors(linked, contracts: Mapping[str, CallContract], *, public_entries=()):
+    """Relink verified bodies and check every dynamic activation before credit.
 
-
-def _direct_word_call(image, tag):
-    from .discovery import _word_loaders, public_entries
-
-    loaders, call = _word_loaders(image, public_entries(image)[tag])
-    if len(loaders) != 2 or image.code[call].op != c2.Op.CALL:
-        raise ValueError("unrecognized direct word controller")
-    return call
-
-
-@cache
-def _division_regions(notation):
-    from ..c123 import c3d
-
-    fit = c3d.discover_division(notation)
-    regions = []
-    for prefix in (False, True):
-        fold = fit.folds[0] if prefix else None
-        pair = fit.pairs[0] if fold is None else fold.pair
-        program = c3d.link_c3d(fit, prefix=prefix)
-        core, = (pc for pc, role in program.routines.items() if role == "DivRem")
-        wrapper_call = _direct_word_call(program.image, program.tags["DivRem"])
-        code = c3d._DivisionCode()
-        c3d._emit_core(code, c2.Lit(fit.codec.blank), pair, fold)
-        # The first commit leaves the Sub region when it starts loading the
-        # quotient advance. The emitted label marks the first column of Add.
-        advance = code.labels["advance"] - 2
-        if code.code[advance] != (c2.Op.COPY, (c3d._CURSOR, c3d._QUOTIENT)):
-            raise ValueError("unrecognized quotient advance entry")
-        regions.append((program, core, wrapper_call, (
-            core + code.labels["attempt"], core + advance, core + code.labels["core/exit"],
-        )))
-    return tuple(regions)
-
-
-@cache
-def _word_receiver(image, tag, notation):
-    from .discovery import infer_head
-
-    def render(left, right):
-        return c1.render_words(tag, tuple(map(notation.word, (left, right))))
-
-    return infer_head(image, render(1, 1)), render
-
-
-@cache
-def _receivers(chain_image, arithmetic, product_images, notation):
-    from ..c123 import c3e
-    from .discovery import public_entries
-
-    def receiver(image, tag):
-        return _word_receiver(image, tag, notation)
-
-    mode_add, _, mode_sub = c1.ADD_MODES
-    roles = {
-        "Add": (receiver(chain_image, mode_add.tag),),
-        "Sub": (receiver(chain_image, mode_sub.tag),),
-        "Mul": tuple(receiver(image, next(iter(public_entries(image)))) for image in product_images),
-    }
-    roles.update({role: (receiver(arithmetic, c3e.TAGS[role]),) for role in ("DivRem", "GCF")})
-    return roles
-
-
-def checked_c123_factors(kernel, *, linked, product_modules=(), arithmetic_module=None,
-                         divisor_module=None, bound_products=(), offsets=()):
-    """Check whole-factor occurrences lowered by the C3b and C3e compilers.
-
-    The compiler-local port map is tied to the exact frozen module image.
-    Checks inspect actual inputs and commits, including underflow exits.
+    Public entry sites identify the dispatch CALLs. They are checked under the
+    same convention as nested calls and excluded from preparation donors.
     """
-    from math import gcd
-    from ..c123 import c3e
-    from .discovery import _word_loaders, public_entries
-
-    receivers = _c123_receivers(kernel)
-    modules = linked.modules
-    arithmetic, divisor = kernel.c123[4:6]
-    products, bound, offsets = map(dict, (product_modules, bound_products, offsets))
-    arithmetic_wrappers = {
-        _direct_word_call(arithmetic, c3e.TAGS[role]) + offsets.get(arithmetic_module, 0)
-        for role in ("DivRem", "GCF")
-    } if arithmetic_module is not None else set()
-    product_targets = {}
-    control = (c2.Op.CALL, c2.Op.EQ, c2.Op.NE, c2.Op.JUMP)
-    for name, image in products.items():
-        if image not in (kernel.product.prepared, kernel.product.interned, kernel.product.iterated):
-            raise ValueError("product module requires the audited column compiler")
-        calls = [ins.args[-1] for ins in image.code if ins.op == c2.Op.CALL]
-        if len(calls) != 1:
-            raise ValueError("unexpected product update convention")
-        product_targets[name] = calls[0]
-    bound_ports = {}
-    for site, image in bound.items():
-        if products.get(site.module) != image:
-            raise ValueError("bound product requires the verified physical product module")
-        tag_entries = public_entries(image)
-        if len(tag_entries) != 1:
-            raise ValueError("ambiguous product loader")
-        loaders, body = _word_loaders(image, next(iter(tag_entries.values())))
-        if (site.pc != offsets.get(site.module, 0) + body
-                or sorted(slot for _, slot in loaders) != list(c1.FIELD_SLOTS)):
-            raise ValueError("bound transfer does not enter the complete product body")
-        bound_ports[site] = tuple(reg.index for reg, _ in sorted(loaders, key=lambda row: row[1]))
-    checked = {**products}
-    if arithmetic_module is not None:
-        checked[arithmetic_module] = arithmetic
-    if divisor_module is not None:
-        checked[divisor_module] = divisor
-    for name, image in checked.items():
-        module = modules[name]
-        offset = offsets.get(name, 0)
-        relocated = tuple(
-            c2.ins(ins.op, *ins.args[:-1], ins.args[-1] + offset) if ins.op in control else ins
-            for ins in image.code
-        )
-        if module.code[offset:] != relocated or module.tables != image.tables:
-            raise ValueError("factor code differs from its verified compiler output")
-
-    def check(execution):
-        if execution.machine.image != linked.image or execution.sites != linked.sites:
-            raise ValueError("factor checker and C2 execution use different linkage")
-        trace = execution.replay.trace
-        tape = _Tape(execution)
-
-        def value(boundary, register, reverse=False):
-            return _decimal_value(tape.word(boundary, register, reverse=reverse), kernel.notation)
-
-        def digits(boundary, registers):
-            labels = tuple(tape.reg(boundary, r) - c2._SYMBOL for r in reversed(registers))
-            return _decimal_value(labels, kernel.notation)
-
-        def occurrence(role, start, stop, left, right, valid):
-            if not valid:
-                raise ValueError(f"whole {role} update failed its C2 factor check")
-            return tuple(Invocation(extraction.head, extraction.binding(render(left, right)), start, stop)
-                         for extraction, render in receivers[role])
-
-        def checked_occurrences():
-            for start, stop, call in _factor_calls(execution):
-                site = execution.sites[call.pc]
-                target = execution.sites[call.next_pc]
-                address = target.pc - offsets.get(target.module, 0)
-                if site.module in product_targets and address == product_targets[site.module]:
-                    left, right = value(start, 3, True), value(start, 1, True)
-                    yield occurrence("Add", start, stop, left, right,
-                                     value(stop, 3, True) == left + right and
-                                     value(stop, 1, True) == right)
-                if (site.module == arithmetic_module and site.pc not in arithmetic_wrappers
-                        and address in (99, 108, 157)):
-                    left, right = value(start, 1), value(start, 2)
-                    out = value(stop, 1)
-                    if address == 99:
-                        yield occurrence("GCF", start, stop, left, right, out == gcd(left, right))
-                    elif address == 108:
-                        remainder = value(stop, 2)
-                        yield occurrence("DivRem", start, stop, left, right,
-                                         right > 0 and 0 <= remainder < right
-                                         and left == right * out + remainder)
-                    else:
-                        yield occurrence("Mul", start, stop, left, right, out == left * right)
-                if site.module == divisor_module and site.pc - offsets.get(site.module, 0) == 50:
-                    old = digits(start, (4, 5, 6))
-                    yield occurrence("Sub", start, stop, old, 1,
-                                     old > 0 and digits(stop, (4, 5, 6)) == old - 1)
-
-            opened = {}
-            for index, event in enumerate(trace):
-                site = execution.sites[event.pc]
-                pc = site.pc - offsets.get(site.module, 0)
-                if (site in bound_ports and index > 0
-                        and execution.sites[trace[index - 1].pc].module != site.module
-                        and execution.machine.image.code[trace[index - 1].pc].op == c2.Op.JUMP):
-                    left, right = (value(index, reg) for reg in bound_ports[site])
-                    result = kernel.notation.value(execution.replay.output)
-                    yield occurrence("Mul", index, len(trace), left, right, result == left * right)
-
-                if site.module == divisor_module:
-                    if pc == 19:
-                        opened["list-sub"] = index
-                    elif pc in (32, 33) and "list-sub" in opened:
-                        start = opened.pop("list-sub")
-                        left, right = digits(start, (7, 8, 9)), digits(start, (4, 5, 6))
-                        borrow = tape.reg(index, 13) - c2._SYMBOL
-                        committed = digits(index, (7, 8, 9))
-                        yield occurrence("Sub", start, index, left, right,
-                                         borrow == int(left < right)
-                                         and committed == (left if borrow else left - right))
-
-                if site.module != arithmetic_module:
-                    continue
-                if pc in (125, 144, 168):
-                    opened[pc] = index
-                if pc in (144, 149) and 125 in opened:
-                    start = opened.pop(125)
-                    left, right = value(start, 3, True), value(start, 2, True)
-                    yield occurrence("Sub", start, index, left, right,
-                                     (pc == 149 and left < right) or
-                                     (pc == 144 and left >= right
-                                      and value(index, 3, True) == left - right))
-                if pc == 148 and 144 in opened:
-                    start = opened.pop(144)
-                    old = value(start, 5, True) % 10
-                    yield occurrence("Add", start, index, old, 1,
-                                     old < 9 and value(index, 5, True) % 10 == old + 1)
-                if pc == 166 and 168 in opened:
-                    start = opened.pop(168)
-                    left, right = value(start, 3, True), value(start, 1, True)
-                    yield occurrence("Add", start, index, left, right,
-                                     value(index, 3, True) == left + right
-                                     and value(index, 1, True) == right)
-
-        return tuple(chain.from_iterable(checked_occurrences()))
-
-    return _FactorChecker(check)
-
-
-def _routine_region(image, start, code, failure_pc=None):
-    """Match a lowered code region modulo relocation of its probes and exit."""
-    control = (c2.Op.CALL, c2.Op.EQ, c2.Op.NE, c2.Op.JUMP)
-    instructions = code.instructions()
-    extent = len(instructions) if failure_pc is None else failure_pc
-    if not 0 <= start <= len(image.code) - extent:
-        return None
-    failure = None
-    for local, expected in enumerate(instructions[:extent]):
-        observed = image.code[start + local]
-        if observed.op != expected.op:
-            return None
-        if expected.op == c2.Op.PROBE:
-            if (observed.args[1:] != expected.args[1:]
-                    or image.tables[observed.args[0]] != code.tables[expected.args[0]]):
-                return None
-        elif expected.op in control:
-            if observed.args[:-1] != expected.args[:-1]:
-                return None
-            if expected.args[-1] == failure_pc:
-                if failure is not None and failure != observed.args[-1]:
-                    return None
-                failure = observed.args[-1]
-                if start <= failure < start + extent:
-                    return None
-            elif observed.args[-1] != start + expected.args[-1]:
-                return None
-        elif observed != expected:
-            return None
-    return True, failure
-
-
-def _arithmetic_templates(arithmetic):
-    from ..c123 import c3c
-
-    templates = []
-    for role, scan, inverse in (("Add", arithmetic.add, None),
-                                ("Sub", arithmetic.sub, None),
-                                ("Add", arithmetic.add, arithmetic.sub)):
-        code = c3c._Code()
-        c3c._emit_scan(code, "factor", scan, inverse)
-        exit_pc = code.mark("fail")
-        code.emit(c2.Op.FAIL)
-        templates.append((role, code, 0, exit_pc))
-        if inverse is not None:
-            templates.append(("Sub", code, code.labels["Sub"], exit_pc))
-    code = c3c._Code()
-    c3c._emit_multiplier(code, arithmetic.mul, arithmetic.add)
-    templates.extend((role, code, code.labels[role], None) for role in ("Mul", "AddAction"))
-    return tuple(templates)
-
-
-def _arithmetic_region(image, target, templates):
-    for role, code, offset, failure_pc in templates:
-        if (match := _routine_region(image, target - offset, code, failure_pc)) is not None:
-            return role, match[1]
-    return None
-
-
-@cache
-def _prime_inverse(chain_layout, notation):
-    from ..c123 import c3b
-
-    return c3b.discover_prime(chain_layout, notation).inverse
-
-
-@cache
-def _prime_rr(notation):
-    """Recover the RR decision program used to prepare C3e's finite batch filter."""
-    from ..c123 import c3a
-    from .discovery import infer_head
-
-    def render(n):
-        return c1.render_words(c1.PRIME_TAG, (notation.word(n),))
-
-    search = c3a.fit_decision(((notation.word(n), c1.YES if c1._is_prime(n) else c1.NO)
-                              for n in range(101)), c1.PRIME_TAG)
-    layout = next(row for row in search.layouts if row.axes == "RR")
-    if not c3a.verify_decision_certificate(layout):
-        raise ValueError("unchecked RR filter receiver")
-    return infer_head(layout.image, render(1)), render, layout.image.tables
-
-
-def _filter_region(image):
-    probes = tuple(pc for pc, ins in enumerate(image.code)
-                   if ins.op == c2.Op.PROBE and ins.args[0] != 0)
-    first, last = probes[0] - 2, probes[-1] + 1
-    if image.code[last].op != c2.Op.NE or image.code[last].args[0] != c2.Reg(7):
-        raise ValueError("unrecognized RR filter exit")
-    return first, last
-
-
-def checked_installation_factors(kernel, installation):
-    """Recover the known compiler decompositions for a linked route catalogue."""
-    from ..c123 import c3d
-
-    linked = installation.linked
-    images = tuple((role, image) for role, image in zip(
-        ("chain", "product", "product", "product", "arithmetic", "divisor", "filter", "mark"),
-        kernel.c123,
-    ))
-    divisions = {program.image: (core, wrapper_call, boundaries,
-                                 _word_receiver(program.image, program.tags["DivRem"], kernel.notation))
-                 for program, core, wrapper_call, boundaries in _division_regions(kernel.notation)}
-    prime = _prime_inverse(kernel.chain, kernel.notation)
-    matches = defaultdict(list)
-    division_modules = {}
-    prime_modules = set()
-    for module in linked.modules.values():
-        for role, image in images:
-            if module.code == image.code and module.tables == image.tables:
-                matches[role].append((module.name, image))
-        for image, regions in divisions.items():
-            if module.code == image.code and module.tables == image.tables:
-                division_modules[module.name] = regions
-        if module.code == prime.code and module.tables == prime.tables:
-            prime_modules.add(module.name)
-
-    groups = [
-        checked_c123_factors(kernel, linked=linked, arithmetic_module=name)
-        for name, _ in matches["arithmetic"]
-    ]
-    groups.extend(checked_c123_factors(kernel, linked=linked, divisor_module=name)
-                  for name, _ in matches["divisor"])
-    products = dict(matches["product"])
-    bounds = {}
-    arithmetic = {}
-    templates = _arithmetic_templates(kernel.arithmetic)
-    for route in installation.routes.values():
-        for entry, invocation in route.route.factors:
-            target = route.sites[entry]
-            op = route.route.image.code[invocation].op
-            if op == c2.Op.JUMP and target.module in products:
-                bounds[target] = products[target.module]
-        image = route.route.image
-        targets = {ins.args[-1] for ins in image.code if ins.op == c2.Op.CALL}
-        for entry in targets:
-            match = _arithmetic_region(image, entry, templates)
-            if match is not None:
-                role, failure = match
-                arithmetic[route.sites[entry]] = (role, None if failure is None else route.sites[failure])
-    if products or bounds:
-        groups.append(checked_c123_factors(kernel, linked=linked, product_modules=products,
-                                           bound_products=bounds))
-    receivers = _c123_receivers(kernel)
-    addresses = linked.addresses
-    list_modules = {name for role in ("filter", "mark") for name, _ in matches[role]}
-    filters = {name: _filter_region(image) for name, image in matches["filter"]}
-    prime_receiver, render_prime, rr_tables = _prime_rr(kernel.notation)
-    if any(image.tables[1:] != rr_tables for _, image in matches["filter"]):
-        raise ValueError("RR filter does not share its verified decision tables")
-
-    def check(execution):
-        if execution.machine.image != linked.image or execution.sites != linked.sites:
-            raise ValueError("factor checker and C2 execution use different linkage")
-        yield from chain.from_iterable(group(execution) for group in groups)
-        tape = _Tape(execution)
-        trace = execution.replay.trace
-
-        def value(boundary, register, reverse=False):
-            return _decimal_value(tape.word(boundary, register, reverse=reverse), kernel.notation)
-
-        def digits(boundary, registers):
-            labels = tuple(tape.reg(boundary, r) - c2._SYMBOL for r in reversed(registers))
-            return _decimal_value(labels, kernel.notation)
-
-        def occurrence(role, start, stop, left, right, valid, *, targets=None):
-            if not valid:
-                raise ValueError(f"whole {role} update failed its C2 factor check")
-            if targets is None:
-                targets = receivers[role]
-            return tuple(Invocation(root.head, root.binding(render(left, right)), start, stop)
-                         for root, render in targets)
-
-        for start, stop, call in _factor_calls(execution):
-            caller = execution.sites[call.pc]
-            target = execution.sites[call.next_pc]
-            if (regions := division_modules.get(target.module)) is not None:
-                core, wrapper_call, _, receiver = regions
-                if target.pc == core and not (caller.module == target.module and caller.pc == wrapper_call):
-                    left, right = value(start, c3d._DRIVER.index), value(start, c3d._CURSOR.index)
-                    quotient, remainder = value(stop, c3d._QUOTIENT.index), value(stop, c3d._REMAINDER.index)
-                    yield from occurrence("DivRem", start, stop, left, right,
-                                          right > 0 and remainder < right
-                                          and left == quotient * right + remainder,
-                                          targets=(receiver,))
-            if target.module in list_modules:
-                first = linked.modules[target.module].code[target.pc]
-                if first.op == c2.Op.PROBE and first.args[1:3] == (c2.Reg(4), c2.Lit(0)):
-                    old = digits(start, (4, 5, 6))
-                    yield from occurrence("Sub", start, stop, old, 1,
-                                          old > 0 and digits(stop, (4, 5, 6)) == old - 1)
-            if (routine := arithmetic.get(target)) is not None:
-                role, failure = routine
-                if failure is not None:
-                    continue  # Success and underflow share the scan exit check below.
-                if role == "Mul":
-                    left, right = value(start, 1), value(start, 2)
-                    yield from occurrence(role, start, stop, left, right,
-                                          value(stop, 3) == left * right)
-                elif role == "AddAction":
-                    left, right = value(start, 3, True), value(start, 4, True)
-                    yield from occurrence("Add", start, stop, left, right,
-                                          value(stop, 3, True) == left + right
-                                          and value(stop, 4, True) == right)
-
-        opened = {}
-        for start, event in enumerate(trace):
-            caller = execution.sites[event.pc]
-            name, pc = caller.module, caller.pc
-            if name in division_modules:
-                _, _, (attempt, advance, failed), _ = division_modules[name]
-                if pc in (advance, failed) and "subtract" in opened:
-                    before = opened.pop("subtract")
-                    l, r = (value(before, reg.index, True) for reg in (c3d._REMAINDER, c3d._PARAMETER))
-                    committed = value(start, c3d._REMAINDER.index, True)
-                    yield from occurrence("Sub", before, start, l, r,
-                                          (pc == failed and l < r and committed == l)
-                                          or (pc == advance and l >= r and committed == l - r))
-                if pc == attempt and "advance" in opened:
-                    before = opened.pop("advance")
-                    quotient = c3d._QUOTIENT.index
-                    old = value(before, quotient, True)
-                    yield from occurrence("Add", before, start, old, 1,
-                                          value(start, quotient, True) == old + 1)
-                if pc == attempt:
-                    opened["subtract"] = start
-                elif pc == advance:
-                    opened["advance"] = start
-            if name in prime_modules:
-                ins = prime.code[pc]
-                if ins.op == c2.Op.PROBE and ins.args[0] == 2:
-                    opened["prime"] = start
-                if "prime" in opened and ins.op in (c2.Op.EQ, c2.Op.NE) and ins.args[:2] == (
-                        c2.Reg(9), c2.Lit(0)):
-                    selected = event.next_pc != event.pc + 1
-                    last = ins.op == c2.Op.NE
-                    if selected or last:
-                        before = opened.pop("prime")
-                        l = digits(before, (6, 7, 8))
-                        r = _decimal_value((tape.reg(before, 4) - c2._SYMBOL,), kernel.notation)
-                        underflow = selected and last
-                        yield from occurrence("Sub", before, start + 1, l, r,
-                                              underflow == (l < r)
-                                              and (underflow or digits(start + 1, (6, 7, 8)) == l - r))
-            if name in filters:
-                first, last = filters[name]
-                if pc == first:
-                    opened["filter"] = start
-                if pc == last:
-                    before = opened.pop("filter")
-                    n = digits(before, (4, 5, 6))
-                    passed = event.next_pc == event.pc + 1
-                    if c1._is_prime(n) != passed:
-                        raise ValueError("whole Prime filter failed its C2 factor check")
-                    raw = render_prime(n)
-                    yield Invocation(prime_receiver.head, prime_receiver.binding(raw), before, start + 1)
-            if execution.machine.image.code[event.pc].op != c2.Op.CALL:
-                continue
-            target = execution.sites[event.next_pc]
-            routine = arithmetic.get(target)
-            if routine is None or routine[1] is None:
-                continue
-            role, failure = routine
-            left, right = (value(start, reg) for reg in (1, 2))
-            expected = left + right if role == "Add" else left - right
-            for tick in range(start + 1, len(trace)):
-                step = trace[tick]
-                if step.next_pc == addresses[failure]:
-                    valid = expected < 0
-                    break
-                if step.next_pc == event.pc + 1:
-                    valid = _decimal_value(tape.word(tick + 1, 3), kernel.notation) == expected
-                    break
-            else:
-                raise ValueError("verified scan did not reach its complete exit")
-            yield from occurrence(role, start, tick + 1, left, right, valid)
-
-    return _FactorChecker(check)
+    public_entries = frozenset(public_entries)
+    rebuilt = link(linked.modules.values(), entry=linked.entry,
+                   local_limit=linked.local_limit,
+                   entries=(entry for entry in linked.entry_footprints if entry != linked.entry),
+                   router=linked.router)
+    if type(linked.image) is not BinaryImage or rebuilt.image != linked.image:
+        raise ValueError("invocation checker image differs after relocation")
+    if any(entry not in rebuilt.addresses or entry.module in contracts
+           or rebuilt.image.code[rebuilt.addresses[entry]].op != c2.Op.CALL
+           for entry in public_entries):
+        raise ValueError("public entries must designate uncredited outer CALL sites")
+    laws = _call_analysis(rebuilt, contracts)
+    return _FactorChecker(replace(rebuilt, image=linked.image), laws,
+                          frozenset(rebuilt.addresses[entry] for entry in public_entries))

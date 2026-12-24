@@ -117,7 +117,7 @@ The final pair discharges Unique. Only the certificate uses order, place weights
 
 ## 4. Route the other tasks
 
-Use the [benchmark signatures](../../../src/mastery_dag/c123/grade4_c1.py) and C3c's public layout.
+Use the [benchmark signatures](../../../scripts/reference_grade4/grade4_c1.py) and C3c's public layout.
 Field slots are 0, 1, 3 and successor is 2. The question tag and ordered fields recover the printed template.
 Use separate occurrences per character, no alignment marks, canonical naturals and no extra links or sharing in answers.
 The four public questions have the following readings, with $d>0$ throughout.

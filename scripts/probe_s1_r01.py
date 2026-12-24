@@ -833,7 +833,7 @@ def main():
         emit({"stage": "topic_totals", "counts": audit_totals(audit)})
     if args.stage == "audit":
         return
-    from mastery_dag.r01.grade4_r0 import benchmarks
+    from reference_grade4.grade4_r0 import benchmarks
 
     cases = tuple(b for b in benchmarks() if not args.family or b.family in args.family)
     if not cases or len({b.label for b in cases}) != len(cases):

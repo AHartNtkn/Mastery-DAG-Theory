@@ -5,7 +5,8 @@ from struct import pack_into, unpack
 import sys
 from time import perf_counter
 
-from mastery_dag.c123 import c1, c2, c3b, c3e, c5, grade4_c1 as grade4
+from mastery_dag.c123 import c1, c2, c3b, c5
+from reference_grade4 import c3e, grade4_c1 as grade4
 
 
 MASK_001 = "45627b9f60285cc7b42363b43f7375c1b5c4005a291d0a5d33d9921f17523de2"

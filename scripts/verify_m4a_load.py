@@ -24,7 +24,8 @@ from mastery_dag import (
     root_transfer_keys, solve_fixed_repertoire, subset_dp, synthesize_scopes, unified_subset_dp,
     validate_unified_dag, verify_unified_infeasibility_certificate,
 )
-from mastery_dag.probes import arithmetic, grade4_full
+from mastery_dag.probes import arithmetic
+from reference_grade4 import grade4_full
 from mastery_dag.optimize import _order_choices
 from mastery_dag.progressive import _frame_keys
 from verify_m3 import REGIMES

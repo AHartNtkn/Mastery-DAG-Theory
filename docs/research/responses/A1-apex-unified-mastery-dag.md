@@ -260,7 +260,7 @@ roles, spatial construction and fraction area models have no such link without r
 
 ## 6. One ceiling, two orders
 
-Python checks use [S1 seed and held cases](../../../src/mastery_dag/c123/grade4_c1.py) for the heads below, adding 11 to
+Python checks use [S1 seed and held cases](../../../scripts/reference_grade4/grade4_c1.py) for the heads below, adding 11 to
 divisors and 9999 to Hours to test intermediate and long runs. These are finite feasibility witnesses and specified local
 competitions. No claim of global optimality across all schedules, stages or Grade 4 prompts follows. Throughout use
 $$

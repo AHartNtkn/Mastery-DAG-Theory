@@ -16,7 +16,8 @@ from mastery_dag import (
     ScopedPreparationRecord, Specification, StructuralExhaustion, UnifiedEffort, construct_optimal_unified_dag,
     observe, synthesize_scopes, unified_learning_space, validate_unified_dag, verify_unified_infeasibility_certificate,
 )
-from mastery_dag.probes import arithmetic, grade4_full
+from mastery_dag.probes import arithmetic
+from reference_grade4 import grade4_full
 from verify_m3 import identity_contract, predecessors, request, token_schema
 from verify_m4a import BALANCED, affine_profile, equal, scope, scoped, subsets, word_profile
 

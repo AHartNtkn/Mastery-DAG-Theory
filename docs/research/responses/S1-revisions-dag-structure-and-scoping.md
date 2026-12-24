@@ -121,7 +121,7 @@ Check closure before marginals. Use sorted traversal and a shortest violating pa
 
 ## 4. Width is visible, but practice has limited transfer
 
-[Grade 4](../../../src/mastery_dag/probes/grade4_full.py) uses the [column and subtraction productions](../../../src/mastery_dag/probes/arithmetic.py). The six **paper** inputs per operation have widths $(2,2,3,3,5,7)$. I repriced their successful traces at baseline parameters with full descendants, leaving the root unmastered. These are work and peak, before open fan.
+[Grade 4](../../../scripts/reference_grade4/grade4_full.py) uses the [column and subtraction productions](../../../src/mastery_dag/probes/arithmetic.py). The six **paper** inputs per operation have widths $(2,2,3,3,5,7)$. I repriced their successful traces at baseline parameters with full descendants, leaving the root unmastered. These are work and peak, before open fan.
 
 | Operation | Fresh peak | Prepared peak | Prepared work | Automatic work |
 | --- | --- | --- | --- | --- |

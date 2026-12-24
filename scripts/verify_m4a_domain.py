@@ -16,7 +16,8 @@ from mastery_dag import (
     UnifiedEffort, check_witness_sufficiency, construct_optimal_unified_dag, derive, enumerate_candidates, observe,
     refine_domain, solve_unified_mip, synthesize_scopes, validate_unified_dag, verify_domain_certificate,
 )
-from mastery_dag.probes import arithmetic, grade4_full as grade
+from mastery_dag.probes import arithmetic
+from reference_grade4 import grade4_full as grade
 from mastery_dag.progressive import _scope_rows, scope_columns
 
 AFFINE_KEY = (F(111, 4), 2, 1, F(83, 4), 4, 1, (0, 4), ((0, 4),))

@@ -1,6 +1,6 @@
 **Verification Note — C3e production integration · Baseline 54fb049**
 
-The production [C3e module](../../../src/mastery_dag/c123/c3e.py) reproduces the discoveries,
+The production [C3e module](../../../scripts/reference_grade4/c3e.py) reproduces the discoveries,
 answers, image sizes, replay costs and C5 optima reported in [C3e Revision 1](C3e-lists-sieves-and-extremal-divisibility.md).
 All executable costs come from the production C2 interpreter running decoded images.
 

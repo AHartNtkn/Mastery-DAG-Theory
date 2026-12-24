@@ -9,8 +9,10 @@ from typing import NamedTuple
 
 from ...c123 import c1, c2
 from ..linkage import CodeRef, Module
-from . import expressions as oe, incidence, loops, orbit, structure
+from . import expressions as oe, incidence, loops, orbit, structure, words
 from .scan import Code, L, N, O, paths, r, scan, slots, stationary_scans
+
+EVALUATOR_CACHE = 4096
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,7 +65,7 @@ def _columns(rows, *, word_limit=12):
             shape = roots.pop()
             if shape[1] == tuple(path[0] for path in outputs[0]):
                 goals = {path: tuple(row[path] for row in outputs) for path in outputs[0]}
-    flat = common in ([(0,)], [(0,), (1,)]) and all(
+    flat = common == [(index,) for index in range(len(common))] and all(
         slots(raw, 0) == tuple(range(len(common))) for raw, _ in rows)
     return common, sources, goals, shape, flat
 
@@ -132,7 +134,10 @@ def _closed_table(inputs, outputs):
 
 def synthesize(problems, certify):
     """Freeze each lower-rank library using fitting certificates (bits, ticks, paper)."""
+    from . import sequences
+
     problems = tuple(problems)
+    by_key = {problem.key: problem for problem in problems}
     results = {problem.key: [] for problem in problems}
     seen = {problem.key: set() for problem in problems}
     library = {}
@@ -141,31 +146,57 @@ def synthesize(problems, certify):
     primary = {}
     alternatives = {}
     exposure_keys = {}
+    expression_library = {}
+    expression_keys = set()
     fresh = set()
 
-    for round_number in range(4):
+    @lru_cache(None)
+    def action_parameters(name):
+        rows = by_key[modules[name].key].rows
+        fitted = [paths(raw, word_limit=1) for raw, _ in rows]
+        return tuple(tuple(dict.fromkeys(row[(port,)][0] for row in fitted if (port,) in row))
+                     for port in range(2))
+
+    for round_number in range(6):
+        extension = round_number >= 4
         pending = {}
+        pending_expressions = {}
         exposed = {}
         for problem in problems:
             rows = problem.rows
             if not rows or any(not answers for _, answers in rows):
                 continue
-            common, sources, goals, shape, flat = _columns(rows)
+            common, sources, goals, shape, flat = _columns(rows, word_limit=None if extension else 12)
             inputs = list(zip(*sources.values()))
             outputs = list(zip(*goals.values()))
             letters = sorted({letter for columns in (sources, goals) for values in columns.values()
                               for word in values for letter in word})
             tag = rows[0][0].labels[0]
-            active = {name: value for name, value in library.items() if modules[name].key != problem.key}
+            available = library | expression_library if extension else library
+            active = {name: value for name, value in available.items() if modules[name].key != problem.key}
             binary = {name: t for name, t in transducers.items()
                       if name in active and active[name].arity == 2 and t[0] < 0}
             evaluators = {}
 
-            def accept(description, body, deps, evaluate=None, transducer=None, *, prefer=False, expose=False):
+            def publish_expression(candidate, evaluate):
+                if (evaluate is None or not flat or not common or problem.key in primary
+                        or problem.key in expression_keys or problem.key in pending_expressions):
+                    return
+                entry = WordEntry(tag, len(common), lru_cache(EVALUATOR_CACHE)(evaluate), candidate.writes,
+                                  shape[1] if shape else (None,))
+                pending_expressions[problem.key] = candidate.module.name, entry
+
+            def accept(description, body, deps, evaluate=None, transducer=None, *,
+                       prefer=False, expose=False, expression=False):
                 if body is None:
                     return
                 signature = body.code, body.tables
                 if signature in seen[problem.key]:
+                    if expression:
+                        candidate = next((item for item in results[problem.key]
+                                          if (item.module.code, item.module.tables) == signature), None)
+                        if candidate is not None:
+                            publish_expression(candidate, evaluate)
                     return
                 seen[problem.key].add(signature)
                 dependencies = tuple(modules[name] for name in sorted(deps))
@@ -177,10 +208,12 @@ def synthesize(problems, certify):
                     return
                 modules[module.name] = candidate
                 results[problem.key].append(candidate)
-                if evaluate is not None and (flat or transducer is not None) and (expose or problem.key not in primary):
+                if expression:
+                    publish_expression(candidate, evaluate)
+                elif evaluate is not None and (flat or transducer is not None) and (expose or problem.key not in primary):
                     ports = shape[1] if shape else (None,)
                     arity = len(common) if transducer is None else len(next(iter(transducer[3][0])))
-                    cached = evaluators.setdefault(evaluate, lru_cache(50000)(evaluate))
+                    cached = evaluators.setdefault(evaluate, lru_cache(EVALUATOR_CACHE)(evaluate))
                     entry = WordEntry(tag, arity, cached, candidate.writes, ports)
                     if problem.key not in primary and (problem.key not in pending or prefer):
                         pending[problem.key] = candidate, entry, transducer
@@ -195,8 +228,8 @@ def synthesize(problems, certify):
                             exposed.setdefault(problem.key, {})[module.name] = entry
                 return candidate
 
-            def accept_lowered(description, body, deps, lower, evaluate=None, *, expose=False):
-                accept(description, body, deps, evaluate, expose=expose)
+            def accept_lowered(description, body, deps, lower, evaluate=None, *, expose=False, expression=False):
+                accept(description, body, deps, evaluate, expose=expose, expression=expression)
                 # Allocate the caller's frame for the exact body it will call.
                 for name in sorted(deps):
                     for alternate, entry in alternatives.get(modules[name].key, {}).items():
@@ -209,14 +242,42 @@ def synthesize(problems, certify):
                                      if ins.op == O.CALL and ins.args[-1] == CodeRef(name)
                                      else ins for ins in variant.code)
                         accept(description + ' (alternate callee)', Module(variant.name, code, variant.tables),
-                               deps - {name} | {alternate}, evaluate, expose=expose)
+                               deps - {name} | {alternate}, None if expression else evaluate, expose=expose)
+
+            if extension:
+                if round_number == 4 and sources and goals:
+                    for row in words.generate(sources, goals, shape):
+                        accept(*row, expression=True)
+                for row in sequences.generate(rows, active, action_parameters):
+                    accept(*row)
+                if not sources or not goals:
+                    continue
+                spans = words.split_columns(sources)
+                if not spans and any(item.dependencies and '?' not in item.description
+                                     for item in results[problem.key]):
+                    continue
+                proposals = oe.wider_expressions(sources | spans, goals, shape, active, transducers)
+                dependencies = set()
+                for expression in proposals:
+                    compiled = oe.compileexpr(expression, active)
+                    if compiled is None:
+                        continue
+                    description, body, deps = compiled
+                    key = frozenset(deps)
+                    if key in dependencies:
+                        continue
+                    dependencies.add(key)
+                    accept(description, body, deps, oe.evaluator(expression, common, active), expression=True)
+                    if len(dependencies) == 12:
+                        break
+                continue
 
             if round_number == 0:
                 scan_ports, scan_sources, scan_goals, scan_shape, scan_flat = (
                     (common, sources, goals, shape, flat) if flat and goals
                     else _columns(rows, word_limit=None)
                 )
-                if scan_flat and scan_shape is None and () in scan_goals:
+                if scan_flat and len(scan_ports) in (1, 2) and scan_shape is None and () in scan_goals:
                     scan_inputs = list(zip(*scan_sources.values()))
                     scan_outputs = scan_goals[()]
                     for transducer in stationary_scans(scan_inputs, scan_outputs):
@@ -324,7 +385,11 @@ def synthesize(problems, certify):
                     continue
                 description, body, deps = compiled
                 key = frozenset(deps)
-                if key in dependencies or (body.code, body.tables) in seen[problem.key]:
+                if key in dependencies:
+                    continue
+                evaluate = oe.evaluator(expression, common, active)
+                if (body.code, body.tables) in seen[problem.key]:
+                    accept(description, body, deps, evaluate, expression=True)
                     continue
                 if len(dependencies) >= 4:
                     break
@@ -333,7 +398,7 @@ def synthesize(problems, certify):
                     variant = oe.compileexpr(expression, library)
                     return variant[1] if variant else None
 
-                accept_lowered(description, body, deps, lower)
+                accept_lowered(description, body, deps, lower, evaluate, expression=True)
 
         fresh = set()
         for key, (candidate, entry, transducer) in pending.items():
@@ -346,4 +411,10 @@ def synthesize(problems, certify):
         for key, variants in exposed.items():
             alternatives.setdefault(key, {}).update(variants)
             fresh.update(variants)
+        for key, (name, entry) in pending_expressions.items():
+            if key not in primary:
+                expression_keys.add(key)
+                expression_library[name] = entry
+        if extension and not pending_expressions:
+            break
     return {key: tuple(rivals) for key, rivals in results.items()}

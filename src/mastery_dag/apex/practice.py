@@ -263,6 +263,19 @@ def _distinct_keys(record):
     return keys
 
 
+def _load_size(counts, law):
+    """Measure the visits remaining in one assessment."""
+    if law == "L2":
+        size = Fraction()
+        for count in counts.values():
+            if count:
+                segment = count.bit_length()
+                start = 1 << (segment - 1)
+                size += segment + Fraction(count - start, start)
+        return size
+    return sum(counts.values())
+
+
 class _CaptureObserver:
     def __init__(self, checker, latch_counts):
         self.checker = checker
@@ -851,6 +864,18 @@ class FrozenPractice:
 
     def active_members(self, key, active):
         return active.intersection(self.stages[key].members)
+
+    def minimal_predicates(self, key, active):
+        """Pick one threshold describing the selected scope on active records."""
+        stage = self.stages[key]
+        if stage.full:
+            return ()
+        extension = self.active_members(key, active)
+        predicates = (predicate
+                      for other in self.stages.values()
+                      if other.head == stage.head and extension == active.intersection(other.members)
+                      for predicate in other.predicates)
+        return (min(predicates, key=lambda pair: (len(str(pair[0])), pair[1], repr(pair[0]))),)
 
     def raw_donors(self, stage, record, active, *, labels=None) -> tuple[Donors, ...]:
         """Compute raw tick donors, optionally projected onto selectable labels."""

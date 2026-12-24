@@ -14,6 +14,9 @@ from mastery_dag.c123 import c1, c2, c3b
 from reference_grade4 import grade4_c1 as grade4
 
 from apex_call_cases import verify_calls
+from apex_control_cases import (verify_composed_synthesis, verify_sequence_recognition,
+                                verify_symbolic_staging, verify_symbolic_synthesis,
+                                verify_word_spans)
 from apex_evidence import requests
 from apex_g2_cases import verify_fitted_identity, verify_high_fanin, verify_replay_safety
 from apex_local_cases import verify_polynomial_local_bound
@@ -170,20 +173,25 @@ def tick_fixture():
     machine = install.machine(LIMITS)
     records = []
 
-    def add(head, ticks, *calls, binding=None, measure=None):
+    def add(head, ticks, *calls, binding=None, measure=None, keys=None, same_prompt=None):
         i = len(records)
-        raw = c1.render_words(20, ((i // 10, i % 10), (1,)))
-        keys = tuple(("step", (i, tick), None) for tick in range(ticks))
+        raw = (c1.render_words(20, ((i // 10, i % 10), (1,)))
+               if same_prompt is None else records[same_prompt].raw)
+        if keys is None:
+            keys = tuple(("step", (i, tick), None) for tick in range(ticks))
         records.append(practice.TraceRecord(
             raw, head, binding, replace(machine.run(raw), ticks=ticks), keys,
             {"scope": ticks if measure is None else measure},
             tuple(practice.Invocation(*call) for call in calls), machine, {}, LIMITS.ticks,
         ))
+        return i
 
-    def catalogue(**parameters):
+    def catalogue(*, choices=None, **parameters):
         frozen = practice.freeze(records)
+        if choices is None:
+            choices = {"fixture": frozen.records}
         return solver.Catalogue(frozen, (
-            solver.Block("all", (schedule("fixture", frozen.records, install),)),
+            solver.Block("all", tuple(schedule(key, rows, install) for key, rows in choices.items())),
         ), replace(PARAMETERS, **parameters))
 
     return add, catalogue
@@ -289,6 +297,110 @@ def verify_order_oracles():
           "forced-lazy, and forced-coarse modes", flush=True)
 
 
+def verify_repetition_oracles():
+    add, catalogue = tick_fixture()
+    repeated = ("step", ("scan", 0), None)
+    add("Tint", 1, binding="short", keys=(repeated,))
+    add("Tint", 16, binding="long", keys=(repeated,) * 16)
+    add("Print", 8, ("Tint", "unseen", 0, 3), ("Tint", "unseen", 3, 7),
+        keys=(repeated,) * 8)
+    current = catalogue(H=Fraction(6, 5), gamma=0)
+    stages = current.practice.stages
+    intro, = (s for s, stage in stages.items() if not stage.full)
+    tint, printing = (s for s, stage in stages.items() if stage.full)
+    expected = (("fixture",), frozenset(stages), frozenset({(intro, tint), (tint, printing)}))
+    assert solver.solve(current).status == "INFEASIBLE"
+    for faithful in (False, True):
+        oracle = solver.brute_force(current, faithful=faithful, load_law="L2")
+        assert oracle.minimizers == {expected}
+        for thresholds in ({}, {"DEGREE": -1}, {"PROPER_LIMIT": 0}):
+            with patch.multiple(solver, **thresholds) if thresholds else nullcontext():
+                exact = solver.solve(current, faithful=faithful, load_law="L2")
+            design = exact.design
+            assert exact.status == "OPTIMAL" and design is not None
+            assert exact.lower_bound == design.objective == oracle.objective
+            assert (design.schedules, design.stages, design.covers) == expected
+            assert design.loads == {intro: 1, tint: Fraction(1, 2), printing: 1}
+            assert design.deployment == 25
+            assert design.novelty(printing, ()) == 4
+            assert design.novelty(printing, (intro,)) == Fraction(13, 10)
+            solver.verify(current, design, faithful=faithful, load_law="L2")
+
+    # The surviving visits may straddle covered intervals. Both single covers
+    # have a positive marginal at the 64-visit breakpoint.
+    add, catalogue = tick_fixture()
+    add("Left", 1)
+    add("Right", 1)
+    add("Weave", 65, ("Left", None, 0, 1), ("Right", None, 64, 65),
+        keys=(repeated,) * 65)
+    for law, ceiling, loads in (
+            ("L0", 63, (65, 64, 63)),
+            ("L2", Fraction(447, 64), (Fraction(449, 64), 7, Fraction(223, 32)))):
+        current = catalogue(H=ceiling, gamma=0)
+        stages = {stage.head: s for s, stage in current.practice.stages.items()}
+        a, b, target = (stages[name] for name in ("Left", "Right", "Weave"))
+        covers = frozenset({(a, target), (b, target)})
+        for faithful in (False, True):
+            oracle = solver.brute_force(current, faithful=faithful, load_law=law)
+            exact = solver.solve(current, faithful=faithful, load_law=law)
+            design = exact.design
+            assert exact.status == "OPTIMAL" and design.covers == covers
+            assert exact.lower_bound == design.objective == oracle.objective
+            assert oracle.minimizers == {(design.schedules, design.stages, covers)}
+            assert (design.novelty(target, ()), design.novelty(target, (a,)),
+                    design.novelty(target, (a, b))) == loads
+            assert design.novelty(target, (b,)) == loads[1]
+            assert design.loads[target] == loads[2] < loads[1] < loads[0]
+            solver.verify(current, design, faithful=faithful, load_law=law)
+    print("G5 L2 agrees with brute force in compulsory, faithful, lazy and coarse modes",
+          flush=True)
+
+
+def verify_fixed_installation_polish():
+    # Either introduction can prepare both the full skill and its client.
+    # Switching introductions requires changing two covers jointly.
+    add, catalogue = tick_fixture()
+    key = ("step", ("weave", 0), None)
+    seed = add("Weave", 1, binding="seed", keys=(key,))
+    medium = add("Weave", 3, keys=(key,) * 3)
+    slow = add("Weave", 8, keys=(key,) * 8)
+    fast = add("Weave", 7, keys=(key,) * 7, same_prompt=slow)
+    client = add("Print", 5, ("Weave", "seed", 0, 2))
+
+    for law, ceiling in (("L0", 4), ("L2", Fraction(7, 2))):
+        current = catalogue(H=ceiling, kappa=1000, gamma=0, rho=Fraction(1, 3), load_law=law,
+                            choices={"slower": (seed, medium, slow, client),
+                                     "faster": (seed, medium, fast, client)})
+        slower = current.blocks[0].schedules[0]
+        fixed = replace(current, blocks=(solver.Block("all", (slower,)),),
+                        practice=replace(current.practice, records={
+                            r: current.practice.records[r] for r in slower.records
+                        }))
+        stages = current.practice.stages
+        full, printing = (next(s for s, d in stages.items() if d.full and d.head == head)
+                          for head in ("Weave", "Print"))
+        small, large = (next(s for s, d in stages.items() if d.members == members and not d.full)
+                        for members in ((seed,), (seed, medium)))
+        for faithful in (False, True):
+            incumbent = solver.certify(current, ("slower",), {large, full, printing},
+                                       {(large, full), (large, printing)}, faithful=faithful)
+            exact_fixed = solver.brute_force(fixed, faithful=faithful)
+            exact_joint = solver.brute_force(current, faithful=faithful)
+            result = solver.solve(current, faithful=faithful, incumbent=incumbent,
+                                  relative_gap=Fraction(1, 100))
+            design = result.design
+            assert result.status == "FEASIBLE" and design.schedules == incumbent.schedules
+            assert result.lower_bound <= exact_joint.objective < design.objective < incumbent.objective
+            assert incumbent.objective - result.lower_bound <= incumbent.objective / 100
+            assert result.conditional_lower_bound == design.objective == exact_fixed.objective
+            assert (design.schedules, design.stages, design.covers) in exact_fixed.minimizers
+            assert design.stages == {small, full, printing}
+            assert design.covers == {(small, full), (small, printing)}
+            assert design.references[full] == incumbent.references[full] == 7
+            solver.verify(current, design, faithful=faithful)
+    print("Fixed-installation polish improved 1%-stopped orders to the exact conditional optimum "
+          "in both modes and load laws", flush=True)
+
 
 def verify_heads(add_route):
     ordinary = grade4.BY_NAME["add"]
@@ -391,11 +503,18 @@ def main():
     verify_calls()
     verify_replay_safety()
     verify_order_oracles()
+    verify_repetition_oracles()
+    verify_fixed_installation_polish()
     verify_polynomial_local_bound()
     verify_high_fanin()
     verify_fitted_identity()
     verify_closed_table()
     verify_synthesis()
+    verify_symbolic_synthesis()
+    verify_composed_synthesis()
+    verify_word_spans()
+    verify_sequence_recognition()
+    verify_symbolic_staging()
     repo = Path(__file__).resolve().parents[1]
     assert not any(repo.rglob("__pycache__")) and not any(repo.rglob("*.pyc"))
     print(f"Apex verification passed in {perf_counter() - start:.2f} s")

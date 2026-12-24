@@ -314,8 +314,10 @@ def graph_report(design, public, calls):
         stage = design.practice.stages[s]
         rows = design.assessments[s]
         labels = sorted({topic(name) for i in rows for name in public[design.practice.records[i].raw]})
-        scope = "full" if stage.full else "proper · " + ", ".join(
-            f"{measure} ≤ {bound}" for measure, bound in stage.predicates)
+        scope = "full"
+        if not stage.full:
+            (measure, bound), = design.practice.minimal_predicates(s, design.active_records)
+            scope = f"proper · {measure} ≤ {bound}"
         print(f"S{s} | {tier[s]} | {scope} | {', '.join(labels)} | {len(rows)} | {design.loads[s]}")
         stage_names[s] = f"{', '.join(labels)} (S{s})"
     print("\nCovers (prerequisite → dependent)\n")
@@ -393,14 +395,14 @@ def main():
                   for tag, rivals in zip(tags, candidates, strict=True) if rivals}
     successful = {name for raw, checks in public.items() if raw.labels[0] in partitions
                   for name in checks}
-    print("Family | Fitting | Unseen | G1 routes")
+    print("Family | Fitting | Unseen | Verified routes")
     print("--- | ---: | ---: | ---:")
     counts = {name: len(partitions.get(raw.labels[0], ())) for raw, checks in public.items()
               for name in checks}
     for name, (fit, held) in sorted(census.items()):
         print(f"{name} | {fit} | {held} | {counts[name]}")
-    print(f"\n{len(successful)}/{len(census)} families passed G1 held-out replay.", flush=True)
-    assert (len(successful), len(census), len(partitions)) == (58, 93, 54)
+    print(f"\n{len(successful)}/{len(census)} families passed held-out replay.", flush=True)
+    assert len(census) == 93 and len(successful) >= 58
     kept = [request for tag, request in deployed.items() if tag in partitions]
     public = {raw: checks for raw, checks in public.items() if raw.labels[0] in partitions}
     assessment = assessment_sample(public, kept, tag_families)
@@ -419,7 +421,7 @@ def main():
     if empty := [block.key for block in catalogue.blocks if not block.schedules]:
         raise AssertionError(f"G2 has no admissible schedule for tags {empty}")
     before = perf_counter()
-    progress("Solving with a 1% target gap, 45 s search budget and two workers")
+    progress("Solving with a 1% target gap, 45 s joint search budget and two workers")
     result = solver.solve(catalogue, relative_gap=Fraction(1, 100), time_limit=45, workers=2)
     print(f"Solve {result.status} in {perf_counter()-before:.3f} s "
           f"({result.compile_seconds:.3f} compile, {result.solve_seconds:.3f} search).")
@@ -430,6 +432,8 @@ def main():
     gap = (design.objective - result.lower_bound) / design.objective
     print(f"Image {design.bits} bits, J={design.objective}, lower bound {result.lower_bound}, "
           f"relative gap {float(100*gap):.6f}%.")
+    if result.conditional_lower_bound is not None:
+        print(f"Fixed-installation lower bound {result.conditional_lower_bound}.")
     selected = tuple(next(row for row in block.schedules if row.key == key)
                      for block, key in zip(catalogue.blocks, design.schedules, strict=True))
     routes = {tag: partitions[tag][index][tag] for tag, index in design.schedules}

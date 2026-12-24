@@ -100,6 +100,37 @@ def verify_polynomial_local_bound():
     assert interrupted.lower_bound <= interrupted.objective
     solver.verify(catalogue, interrupted.design)
 
+    # A sizable fixed image cost makes an interrupted order proof unnecessary.
+    priced = replace(catalogue, parameters=replace(catalogue.parameters, kappa=1000))
+    gap = Fraction(1, 100)
+    near = solver.solve(priced, relative_gap=gap)
+    assert near.design is not None
+    assert 0 <= near.objective - near.lower_bound <= gap * near.objective
+    assert near.status == ("OPTIMAL" if near.objective == near.lower_bound else "FEASIBLE")
+    solver.verify(priced, near.design)
+
+    wide = replace(priced, parameters=replace(priced.parameters, kappa=2**62 + 1))
+    incumbent = solver.certify(wide, near.design.schedules, near.design.stages, near.design.covers)
+    near_wide = solver.solve(wide, incumbent=incumbent, relative_gap=gap)
+    assert 0 <= near_wide.objective - near_wide.lower_bound <= gap * near_wide.objective
+    solver.verify(wide, near_wide.design)
+
+    early = solver.solve(priced, incumbent=near.design, relative_gap=1)
+    assert early.status == "FEASIBLE" and early.lower_bound == 0
+    solver.verify(priced, early.design)
+
+    def expired_compile():
+        raise solver._SearchExpired()
+
+    _, eager = solver._make_search(catalogue, False, cp_model)
+    _, deferred = solver._make_search(catalogue, False, cp_model, compile_check=expired_compile)
+    assert eager.lazy.keys() < deferred.lazy.keys()
+    for master in (eager, deferred):
+        for block in master.switches:
+            master.model.Add(next(var for row, var in block if row.key is True) == 1)
+    cp = cp_model.CpSolver()
+    assert deferred.minimum(cp, cp_model, lambda: None) == eager.minimum(cp, cp_model, lambda: None)
+
 
 if __name__ == "__main__":
     verify_polynomial_local_bound()

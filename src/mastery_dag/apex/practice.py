@@ -1,6 +1,7 @@
 """Offline assessment scopes and exact costs from checked C2 executions."""
 from __future__ import annotations
 
+from array import array
 from bisect import bisect_left
 from collections import Counter, defaultdict
 from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
@@ -27,11 +28,12 @@ def raw_key(raw: c1.Incidence) -> c1.Incidence:
             if target is not None and target not in renaming:
                 renaming[target] = len(nodes)
                 nodes.append(target)
-    return c1.Incidence(
+    canonical = c1.Incidence(
         tuple(raw.labels[node] for node in nodes),
         tuple(tuple(renaming.get(target) for target in raw.links[node]) for node in nodes),
         tuple(renaming[node] for node in raw.entries), raw.vocabulary,
     )
+    return raw if raw == canonical else canonical
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,7 +45,37 @@ class Invocation:
     stop: int
 
 
-@dataclass(frozen=True)
+class _Invocations(Sequence):
+    """Store absolute invocation offsets separately from shared bindings."""
+
+    __slots__ = ("_heads", "_bindings", "_offsets")
+
+    def __init__(self, calls):
+        self._heads = tuple(call.head for call in calls)
+        self._bindings = tuple(call.binding for call in calls)
+        self._offsets = array("I", (offset for call in calls
+                                   for offset in (call.start, call.stop))).tobytes()
+
+    def __len__(self):
+        return len(self._bindings)
+
+    def __iter__(self):
+        offsets = iter(memoryview(self._offsets).cast("I"))
+        for head, binding in zip(self._heads, self._bindings):
+            yield Invocation(head, binding, next(offsets), next(offsets))
+
+    def __getitem__(self, index):
+        if isinstance(index, slice):
+            return tuple(self[i] for i in range(*index.indices(len(self))))
+        offsets = memoryview(self._offsets).cast("I")
+        return Invocation(self._heads[index], self._bindings[index],
+                          offsets[2 * index], offsets[2 * index + 1])
+
+    def __eq__(self, other):
+        return isinstance(other, (tuple, _Invocations)) and tuple(self) == tuple(other)
+
+
+@dataclass(frozen=True, slots=True)
 class TraceRecord:
     raw: c1.Incidence
     head: Hashable
@@ -51,7 +83,7 @@ class TraceRecord:
     replay: c2.Replay
     keys: Sequence[Hashable]
     measures: Mapping[Hashable, int]
-    invocations: tuple[Invocation, ...]
+    invocations: Sequence[Invocation]
     machine: c2.Machine
     probe_ticks: Mapping[Hashable, tuple[tuple[int, int], ...]]
     clock: int
@@ -79,10 +111,8 @@ class _Chunk(Sequence):
     ticks: int
     parts: tuple
     counts: Mapping
-    visits: Mapping
-    calls: tuple[Invocation, ...]
-    measures: Mapping
     invocation: Invocation | None
+    root_calls: _Invocations | None = None
 
     def __len__(self):
         return self.ticks
@@ -128,6 +158,35 @@ class _ChildChunk:
     chunk: _Chunk
 
 
+@dataclass(frozen=True, slots=True)
+class _CaptureSummary:
+    keys: _Chunk
+    calls: tuple[Invocation, ...]
+    visits: Mapping
+    measures: Mapping
+
+
+class _ProbeVisits(Mapping):
+    """Store indexed probe occurrences without a Python tuple per visit."""
+
+    def __init__(self, visits):
+        self._rows = {key: array("I", chain.from_iterable(rows)).tobytes()
+                      for key, rows in visits.items()}
+
+    def __len__(self):
+        return len(self._rows)
+
+    def __iter__(self):
+        return iter(self._rows)
+
+    def __contains__(self, key):
+        return key in self._rows
+
+    def __getitem__(self, key):
+        words = iter(memoryview(self._rows[key]).cast("I"))
+        return tuple(zip(words, words))
+
+
 class _ChunkBuilder:
     def __init__(self, first=0, cursor=0):
         self.first, self.cursor = first, cursor
@@ -153,19 +212,19 @@ class _ChunkBuilder:
     def merge(self, child, first, cursor):
         self.flush()
         offset, probe_offset = first - self.first, cursor - self.cursor
-        self.parts.append(_ChildChunk(offset, child))
+        self.parts.append(_ChildChunk(offset, child.keys))
         self.measures.update(child.measures)
         self.calls.extend(Invocation(call.head, call.binding, call.start + offset,
                                      call.stop + offset) for call in child.calls)
         for key, visits in child.visits.items():
             self.visits[key].extend((tick + offset, probe + probe_offset) for tick, probe in visits)
 
-    def finish(self, ticks, invocation=None):
+    def finish(self, ticks, invocation=None, *, root=False):
         self.flush()
         calls = tuple(self.calls) if invocation is None else (*self.calls, invocation)
-        return _Chunk(ticks, tuple(self.parts), MappingProxyType(dict(self.counts)),
-                      MappingProxyType({key: tuple(visits) for key, visits in self.visits.items()}),
-                      calls, MappingProxyType(dict(self.measures)), invocation)
+        keys = _Chunk(ticks, tuple(self.parts), MappingProxyType(dict(self.counts)),
+                      invocation, _Invocations(calls) if root else None)
+        return _CaptureSummary(keys, calls, self.visits, self.measures)
 
 
 def _key_segments(record):
@@ -180,7 +239,7 @@ def _key_segments(record):
             if isinstance(part, _ChildChunk):
                 yield from visit(part.chunk, calls, offset + part.offset)
 
-    if isinstance(record.keys, _Chunk) and record.invocations is record.keys.calls:
+    if isinstance(record.keys, _Chunk) and record.invocations is record.keys.root_calls:
         yield from visit(record.keys, (), 0)
     else:
         cuts = sorted({0, record.ticks, *(item.start for item in record.invocations),
@@ -212,7 +271,7 @@ class _CaptureObserver:
         self.sites = checker.linked.sites
         self.tables = tuple(_DirectedTable(table, hash(table))
                             for table in checker.linked.image.tables)
-        self.step_keys, self.probe_keys = {}, {}
+        self.step_keys, self.probe_keys = checker._step_keys, checker._probe_keys
 
     def step(self, at, pc, op, tick, probes):
         frame = self.frames[-1]
@@ -255,9 +314,9 @@ class _CaptureObserver:
         if at not in self.checker.public_sites:
             head, binding = self.checker._binding(entry, envelope)
             invocation = Invocation(head, binding, 0, ticks)
-        chunk = frame.finish(ticks, invocation)
-        self.merge(chunk, at, frame.first, frame.cursor)
-        return chunk
+        summary = frame.finish(ticks, invocation)
+        self.merge(summary, at, frame.first, frame.cursor)
+        return summary
 
 
 def capture(machine, raw, *, head, binding, accepts, sites=None, factors=None, clock=None,
@@ -288,11 +347,13 @@ def capture(machine, raw, *, head, binding, accepts, sites=None, factors=None, c
             or accepts(raw, replay.submission) is not True):
         raise ValueError(f"route failed checked submission in {replay.ticks} ticks: {replay.reason}")
     if observer is not None:
-        keys = observer.frames[0].finish(replay.ticks)
-        measures = {"ticks": replay.ticks, "cells": replay.paper, **keys.measures,
-                    "probe-cells": len({key[1:4] for key in keys.visits})}
-        return TraceRecord(raw, head, binding, replay, keys, MappingProxyType(measures),
-                           keys.calls, machine, keys.visits, clock)
+        summary = observer.frames[0].finish(replay.ticks, root=True)
+        measures = {"ticks": replay.ticks, "cells": replay.paper, **summary.measures,
+                    "probe-cells": len({key[1:4] for key in summary.visits})}
+        probes = factors._probe_events
+        replay = replace(replay, probes=tuple(probes.setdefault(event, event) for event in replay.probes))
+        return TraceRecord(raw, head, binding, replay, summary.keys, MappingProxyType(measures),
+                           summary.keys.root_calls, machine, _ProbeVisits(summary.visits), clock)
     code = machine.image.code
     if sites is None:
         namespace = machine.image.canonical_bytes
@@ -1228,7 +1289,7 @@ class _Activation:
     answer: c1.Incidence
     offsets: tuple[int, ...]
     probes: tuple
-    chunk: _Chunk | None
+    chunk: _CaptureSummary | None
 
     def instantiate(self, labels, links, watermark):
         labels.extend([None] * self.cells)
@@ -1305,6 +1366,9 @@ class _FactorChecker:
     public_sites: frozenset[int]
     _machines: dict = field(default_factory=dict, init=False, repr=False)
     _memo: dict = field(default_factory=dict, init=False, repr=False)
+    _step_keys: dict = field(default_factory=dict, init=False, repr=False)
+    _probe_keys: dict = field(default_factory=dict, init=False, repr=False)
+    _probe_events: dict = field(default_factory=dict, init=False, repr=False)
     _binding: Callable = field(init=False, repr=False)
 
     def __post_init__(self):
@@ -1323,6 +1387,15 @@ class _FactorChecker:
         if limits not in self._machines:
             self._machines[limits] = self.linked.machine(limits)
         return self._machines[limits]
+
+    def clear_caches(self):
+        """Release route-local activation summaries and machines after a batch."""
+        self._memo.clear()
+        self._binding.cache_clear()
+        self._machines.clear()
+        self._step_keys.clear()
+        self._probe_keys.clear()
+        self._probe_events.clear()
 
     def verify(self, raw, limits=c2.Limits(), *, collect=True):
         if not collect:

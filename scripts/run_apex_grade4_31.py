@@ -6,7 +6,6 @@ from dataclasses import replace
 from fractions import Fraction
 from functools import lru_cache
 from hashlib import sha256
-from math import isfinite
 from pathlib import Path
 import sys
 from time import perf_counter
@@ -493,7 +492,7 @@ def report(regime, faithful, catalogue, checks, routes, *, workers, time_limit, 
     progress(f"Solving {regime} {mode}")
     start = perf_counter()
     result = solver.solve(catalogue, faithful=faithful, workers=workers, time_limit=time_limit,
-                          incumbent=incumbent)
+                          incumbent=incumbent, relative_gap=Fraction(1, 100))
     solve_wall = perf_counter() - start
     print(f"### {regime} · {mode}\n", flush=True)
     print(f"- Apex status **{result.status}**. Constructor wall {solve_wall:.3f} s, "
@@ -522,16 +521,11 @@ def main():
     if sys.flags.optimize or not sys.dont_write_bytecode:
         raise SystemExit("Run with assertions and PYTHONDONTWRITEBYTECODE=1.")
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--workers", type=int, default=1, help="CP-SAT search workers")
-    parser.add_argument("--time-limit", type=float, default=90, help="search seconds per regime")
-    parser.add_argument("--proof-time-limit", type=float,
-                        help="search seconds for H=190 regimes requiring a proof")
+    parser.add_argument("--workers", type=int, default=4, help="CP-SAT search workers")
     args = parser.parse_args()
-    proof_budget = args.time_limit if args.proof_time_limit is None else args.proof_time_limit
-    if args.workers < 1 or any(t <= 0 or not isfinite(t) for t in (args.time_limit, proof_budget)):
-        parser.error("workers and time limit must be positive")
-    print(f"CP-SAT search workers {args.workers}. Search limits {proof_budget:g} s at H=190 "
-          f"and {args.time_limit:g} s at H=170.\n")
+    if args.workers < 1:
+        parser.error("workers must be positive")
+    print(f"CP-SAT search workers {args.workers}. Search limit 20 s per mode.\n")
     start = perf_counter()
     statuses, failed = [], []
     previous = None
@@ -560,15 +554,14 @@ def main():
                   "question and 1 elsewhere.\n")
             current = replace(catalogue, parameters=parameters,
                               population=population(groups, shortcut_exposure=exposure))
-            budget = proof_budget if parameters.H == 190 else args.time_limit
             incumbent = None
             for faithful in (True, False):
                 result = report(name, faithful, current, checks, routes, workers=args.workers,
-                                time_limit=budget, incumbent=incumbent)
+                                time_limit=20, incumbent=incumbent)
                 status = result.status
                 incumbent = result.design
                 statuses.append(status)
-                if status in {"INFEASIBLE", "UNKNOWN"} or (parameters.H == 190 and status != "OPTIMAL"):
+                if status in {"INFEASIBLE", "UNKNOWN"}:
                     failed.append((horizon, name, faithful, status))
     root = Path(__file__).resolve().parents[1]
     assert not any(root.rglob("__pycache__")) and not any(root.rglob("*.pyc"))

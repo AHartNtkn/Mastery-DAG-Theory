@@ -23,14 +23,21 @@ def expand(n):
     if n<10:return n
     return Form(g.EXPR_ADD,(Form(g.EXPR_MUL,(expand(n//10),10)),n%10))
 
-def witnesses(values):
+def witnesses(values, *, invariant=()):
     # Groups by the projection omitting a single independent variable.
+    selected = set()
     for i in range(len(values[0][0])):
         seen={}
-        for x,y in values:
+        for index, (x,y) in enumerate(values):
             k=x[:i]+x[i+1:]
-            if seen.setdefault(k,y).isdisjoint(y): break
+            if k in seen:
+                prior, answers = seen[k]
+                if i in invariant or answers.isdisjoint(y):
+                    selected.update((prior, index))
+                    break
+            seen.setdefault(k, (index, y))
         else:raise AssertionError(('no witness for field',i,values[0][0]))
+    return selected
 
 def rows(hold=False):
     tasks={}

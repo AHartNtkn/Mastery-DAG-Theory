@@ -642,7 +642,7 @@ def _ready_schedules(catalogue, stages_by_head, candidates=None):
 
 
 class _ScheduleMaster:
-    def __init__(self, catalogue, search, cp_model, allowed=None):
+    def __init__(self, catalogue, search, cp_model, allowed=None, *, compile_check=None):
         self.catalogue = catalogue
         self.practice = catalogue.practice
         self.parameters = catalogue.parameters
@@ -659,10 +659,10 @@ class _ScheduleMaster:
                 for record in schedule.records:
                     self.owners[search.full[self.practice.records[record].head]].add(block)
         if search.head_order is not None and all(self.switches):
-            self._local_prices()
+            self._local_prices(compile_check or (lambda: None))
         self._objective()
 
-    def _local_prices(self):
+    def _local_prices(self, compile_check):
         search = self.search
         self.live = {h: self.boolean.any(self.active[r] for r in records)
                      for h, records in search.head_records.items()}
@@ -686,19 +686,28 @@ class _ScheduleMaster:
                     if len(signatures) > cap:
                         break
             if len(variable) > DEGREE or len(signatures) > cap:
-                self.lazy[head] = foreign, set()
+                self._defer(head, foreign)
                 continue
 
             fixed = sum(1 << h for h in foreign if self.live[h] is True)
             rows = []
-            for records in sorted(signatures, key=lambda rs: tuple(sorted(rs))):
-                lookup = _LocalPrices(search, head, records, foreign) if records else None
-                for flags in product((False, True), repeat=len(variable)):
-                    offered = fixed | sum(1 << h for h, on in zip(variable, flags) if on)
-                    cost = lookup.minimum(offered) if lookup else 0
-                    if cost < search.infinity:
-                        rows.append((cost, records, flags))
+            try:
+                for records in sorted(signatures, key=lambda rs: tuple(sorted(rs))):
+                    compile_check()
+                    lookup = _LocalPrices(search, head, records, foreign) if records else None
+                    for flags in product((False, True), repeat=len(variable)):
+                        offered = fixed | sum(1 << h for h, on in zip(variable, flags) if on)
+                        cost = lookup.minimum(offered, compile_check) if lookup else 0
+                        if cost < search.infinity:
+                            rows.append((cost, records, flags))
+            except _SearchExpired:
+                self._defer(head, foreign)
+                continue
             self._encode_rows(head, rows, variable)
+
+    def _defer(self, head, foreign):
+        self.lazy[head] = foreign, set()
+        self._head_charge(head, self.search.assessment, self.live[head])
 
     def _head_charge(self, head, cost, pin):
         start = len(self.terms)
@@ -736,7 +745,7 @@ class _ScheduleMaster:
             if cost == search.infinity:
                 self.boolean.imply(pin, False)
             else:
-                self._head_charge(head, cost, pin)
+                self._head_charge(head, cost - search.assessment, pin)
             seen.add((records, mask))
             changed = True
         if changed:
@@ -902,11 +911,11 @@ class _ScheduleMaster:
         return tuple(next((row, var) for row, var in block if solver.Value(var))
                      for block in self.switches)
 
-    def minimum(self, solver, cp_model, remaining):
+    def minimum(self, solver, cp_model, remaining, observe=None):
         bound = Fraction()
         assignment = None
         try:
-            while (value := self._minimum(solver, cp_model, remaining)) is not None:
+            while (value := self._minimum(solver, cp_model, remaining, observe)) is not None:
                 bound = Fraction(value, self.objective_scale)
                 assignment = self.selected_switches(solver)
                 if not self._refine(solver, remaining):
@@ -915,7 +924,7 @@ class _ScheduleMaster:
             raise _SearchExpired(max(bound, expired.lower_bound),
                                  expired.assignment or assignment) from None
 
-    def _minimum(self, solver, cp_model, remaining):
+    def _minimum(self, solver, cp_model, remaining, observe):
         model = self.model
         digits = self.objective_bits
         if digits:
@@ -944,19 +953,44 @@ class _ScheduleMaster:
             return True
 
         if not digits:
-            return solver.Value(self.objective) if optimize() else None
-        value = self.objective
-        for i in reversed(range(len(digits))):
-            digit = digits[i]
-            model.Minimize(digit)
-            if not optimize(value, i):
-                if i == len(digits) - 1:
-                    return None
-                raise RuntimeError("proven objective prefix became infeasible")
-            optimum = solver.Value(digit)
-            value += optimum << i
-            if i:
-                model.Add(digit == optimum)
+            if not optimize():
+                return None
+            value = solver.Value(self.objective)
+            if observe is not None:
+                bound = max(0, ceil(solver.BestObjectiveBound()))
+                observe(Fraction(bound, self.objective_scale), assignment, approximate=bound < value)
+                if bound < value:
+                    # Refinement and schedule cuts need a proved relaxation minimizer.
+                    gap = solver.parameters.relative_gap_limit
+                    solver.parameters.relative_gap_limit = 0
+                    try:
+                        if not optimize():
+                            return None
+                        value = solver.Value(self.objective)
+                        observe(Fraction(value, self.objective_scale), assignment)
+                    finally:
+                        solver.parameters.relative_gap_limit = gap
+            return value
+        # A digit's relative gap does not bound the complete objective.
+        gap = solver.parameters.relative_gap_limit
+        solver.parameters.relative_gap_limit = 0
+        try:
+            value = self.objective
+            for i in reversed(range(len(digits))):
+                digit = digits[i]
+                model.Minimize(digit)
+                if not optimize(value, i):
+                    if i == len(digits) - 1:
+                        return None
+                    raise RuntimeError("proven objective prefix became infeasible")
+                optimum = solver.Value(digit)
+                value += optimum << i
+                if observe is not None:
+                    observe(Fraction(value, self.objective_scale), None)
+                if i:
+                    model.Add(digit == optimum)
+        finally:
+            solver.parameters.relative_gap_limit = gap
         return value
 
 
@@ -1683,11 +1717,11 @@ def _matched_installations(switches, fallback, search, check):
             yield complete(base)
 
 
-def _make_search(catalogue, faithful, cp_model, candidates=None):
+def _make_search(catalogue, faithful, cp_model, candidates=None, *, compile_check=None):
     stages = _stage_index(catalogue.practice)
     allowed = _ready_schedules(catalogue, stages, candidates)
     search = _OrderSearch(catalogue, faithful, stages, allowed)
-    return search, _ScheduleMaster(catalogue, search, cp_model, allowed)
+    return search, _ScheduleMaster(catalogue, search, cp_model, allowed, compile_check=compile_check)
 
 
 def _solver(cp_model, workers):
@@ -1703,16 +1737,26 @@ def _solver(cp_model, workers):
 
 
 def solve(catalogue: Catalogue, *, faithful=False, time_limit=None, workers: int = 1,
-          incumbent: Design | None = None) -> SolveResult:
-    """Return the best certified design and a proved bound over the checked catalogue."""
+          incumbent: Design | None = None, relative_gap: Price = 0) -> SolveResult:
+    """Return a certified design and a proved bound, stopping at the requested gap."""
     from ortools.sat.python import cp_model
 
     if type(workers) is not int or workers < 1:
         raise ValueError("workers must be a positive integer")
     if time_limit is not None and time_limit <= 0:
         raise ValueError("time limit must be positive")
+    relative_gap = _fraction(relative_gap)
+    if relative_gap < 0:
+        raise ValueError("relative gap must be nonnegative")
     start = perf_counter()
-    search, master = _make_search(catalogue, faithful, cp_model)
+    pricing_deadline = None if not relative_gap or time_limit is None else start + time_limit / 4
+
+    def check_compile():
+        if perf_counter() >= pricing_deadline:
+            raise _SearchExpired()
+
+    compile_check = None if pricing_deadline is None else check_compile
+    search, master = _make_search(catalogue, faithful, cp_model, compile_check=compile_check)
     start_search = perf_counter()
     compile_seconds = start_search - start
     deadline = None if time_limit is None else start_search + time_limit
@@ -1727,6 +1771,7 @@ def solve(catalogue: Catalogue, *, faithful=False, time_limit=None, workers: int
         return seconds
 
     cp = _solver(cp_model, workers)
+    cp.parameters.relative_gap_limit = float(relative_gap)
     design = (None if incumbent is None else certify(
         catalogue, incumbent.schedules, incumbent.stages, incumbent.covers, faithful=faithful))
     lower_bound = Fraction()
@@ -1736,8 +1781,14 @@ def solve(catalogue: Catalogue, *, faithful=False, time_limit=None, workers: int
 
     extra_compile = 0.0
 
+    def stop_at_gap():
+        if (relative_gap and design is not None
+                and design.objective - lower_bound <= relative_gap * design.objective):
+            raise _SearchExpired()
+
     def reduce_support():
         nonlocal support_basis, check_deadline, deadline, search, master, extra_compile
+        stop_at_gap()
         if support_basis is None or design is None:
             return
         old_deadline = check_deadline
@@ -1759,7 +1810,8 @@ def solve(catalogue: Catalogue, *, faithful=False, time_limit=None, workers: int
         candidates = tuple(tuple(s for s, _ in block if s.key in kept)
                            for block, kept in zip(master.switches, support, strict=True))
         begin = perf_counter()
-        search, master = _make_search(catalogue, faithful, cp_model, candidates)
+        search, master = _make_search(catalogue, faithful, cp_model, candidates,
+                                      compile_check=compile_check)
         elapsed = perf_counter() - begin
         extra_compile += elapsed
         if deadline is not None:
@@ -1869,6 +1921,34 @@ def solve(catalogue: Catalogue, *, faithful=False, time_limit=None, workers: int
             master.hint(design)
 
     first_minimum = True
+    tried_seeds = set()
+
+    def observe(bound, assignment, *, approximate=False):
+        nonlocal check_deadline, lower_bound
+        lower_bound = max(lower_bound, bound)
+        stop_at_gap()
+        if assignment is None or (design is not None and not approximate):
+            return
+        chosen = tuple(row for row, _ in assignment)
+        keys = tuple(row.key for row in chosen)
+        if keys in tried_seeds:
+            return
+        tried_seeds.add(keys)
+        active, _, installation = install_price(chosen)
+        old_deadline = check_deadline
+        if deadline is not None:
+            check_deadline = min(old_deadline, perf_counter() + time_limit / 8)
+        try:
+            seed(chosen, active, installation)
+        except _SearchExpired:
+            pass
+        finally:
+            check_deadline = old_deadline
+        stop_at_gap()
+        if design is not None:
+            master.hint(design)
+
+    observer = observe if relative_gap else None
 
     def minimum():
         nonlocal first_minimum, check_deadline, lower_bound
@@ -1879,9 +1959,10 @@ def solve(catalogue: Catalogue, *, faithful=False, time_limit=None, workers: int
                 now = perf_counter()
                 check_deadline = now + max(0, (deadline - now) * 0.75)
                 try:
-                    return master.minimum(cp, cp_model, remaining)
+                    return master.minimum(cp, cp_model, remaining, observer)
                 except _SearchExpired as expired:
                     lower_bound = max(lower_bound, expired.lower_bound)
+                    stop_at_gap()
                     assignment = expired.assignment
                 finally:
                     check_deadline = deadline
@@ -1892,14 +1973,16 @@ def solve(catalogue: Catalogue, *, faithful=False, time_limit=None, workers: int
                     if design is not None:
                         master.hint(design)
                         reduce_support()
-        return master.minimum(cp, cp_model, remaining)
+        return master.minimum(cp, cp_model, remaining, observer)
 
     try:
-        if incumbent is not None:
+        stop_at_gap()
+        if incumbent is not None and not relative_gap:
             reduce_support()
         while (value := minimum()) is not None:
             lower = Fraction(value, master.objective_scale)
             lower_bound = max(lower_bound, lower)
+            stop_at_gap()
             if design is not None and lower >= design.objective:
                 break
             choices = master.selected_switches(cp)
@@ -1915,6 +1998,7 @@ def solve(catalogue: Catalogue, *, faithful=False, time_limit=None, workers: int
 
             def found(cost, parents):
                 improve(chosen, lower, cost, parents)
+                stop_at_gap()
 
             if search.head_order is None:
                 search.cyclic(active, limit, remaining, improve=found)

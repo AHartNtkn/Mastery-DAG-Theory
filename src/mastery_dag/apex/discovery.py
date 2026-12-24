@@ -4,7 +4,7 @@ from collections import defaultdict, deque
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING
 from dataclasses import dataclass, field, replace
-from functools import cache
+from functools import lru_cache
 from itertools import permutations, product
 from types import MappingProxyType
 
@@ -34,7 +34,7 @@ class Head:
         return self._hash
 
 
-@cache
+@lru_cache(maxsize=4096)
 def _intern_head(graph):
     return Head(graph)
 
@@ -132,7 +132,7 @@ def _routing_step(code, tag, pc, state, raw=None):
     return None
 
 
-@cache
+@lru_cache(maxsize=128)
 def _live_registers(image, entry):
     """Forget routing bindings after their last possible read."""
     code = image.code
@@ -183,20 +183,23 @@ def _live_registers(image, entry):
             successors = resumes[args[0].index]
         else:
             successors = (pc + 1,)
-        data[pc] = ({reg.index for reg in read if isinstance(reg, Reg)},
-                     {reg.index for reg in written},
-                     tuple(addr for addr in successors if addr < len(code)))
-    live = [set() for _ in code]
+        data[pc] = (sum({1 << reg.index for reg in read if isinstance(reg, Reg)}),
+                    sum({1 << reg.index for reg in written}),
+                    tuple(addr for addr in successors if addr < len(code)))
+    live = [0] * len(code)
     changed = True
     while changed:
         changed = False
         for pc in order:
             read, written, successors = data[pc]
-            values = read | (set().union(*(live[addr] for addr in successors)) - written)
+            after = 0
+            for addr in successors:
+                after |= live[addr]
+            values = read | (after & ~written)
             if values != live[pc]:
                 live[pc] = values
                 changed = True
-    return tuple(map(frozenset, live))
+    return tuple(live)
 
 
 def _target_graph(image, raw, entry, initial, callable_entry):
@@ -215,14 +218,14 @@ def _target_graph(image, raw, entry, initial, callable_entry):
         seen.add((entry, state))
         entry, state = change
     inputs = tuple((index, value.path) for index, value in enumerate(state)
-                   if index in live[entry] and isinstance(value, _Port) and value != _ROOT)
+                   if live[entry] & (1 << index) and isinstance(value, _Port) and value != _ROOT)
     state = tuple(_UNKNOWN if isinstance(value, _Port) and value != _ROOT else value
                   for value in state)
 
     return entry, inputs, _executable_graph(image, tag, entry, state)
 
 
-@cache
+@lru_cache(maxsize=256)
 def _executable_graph(image, tag, entry, state):
     code = image.code
     live = _live_registers(image, entry)
@@ -235,7 +238,7 @@ def _executable_graph(image, tag, entry, state):
             seen.add((pc, regs))
             pc, regs = change
         bound = live[pc]
-        return pc, tuple(value if index in bound else _UNKNOWN
+        return pc, tuple(value if bound & (1 << index) else _UNKNOWN
                          for index, value in enumerate(regs))
 
     first = strip(entry, state)
@@ -336,7 +339,7 @@ def infer_head(image, raw, *, entry=0, initial=None, callable_entry=False):
     return HeadExtraction(head, wiring, raw.labels[raw.entries[0]], start)
 
 
-@cache
+@lru_cache(maxsize=256)
 def _head_wiring(graph, inputs, paths):
     def serialize(order):
         ports = dict(zip(order, range(len(order))))
@@ -542,38 +545,46 @@ def discover_routes(request, *, limits=LIMITS):
     problems = tuple(Problem(index, _fit_rows(item), closed_domain=item.closed_domain)
                      for index, item in enumerate(requests))
     fitted = defaultdict(dict)
+    routes = defaultdict(list)
+    unseen = {}
+    for problem, item in zip(problems, requests, strict=True):
+        observed = {raw for raw, _ in problem.rows}
+        transfer = dict.fromkeys(map(raw_key, (*item.prompts, *item.synthesis,
+                                              *(raw for raw, _ in item.solved))))
+        unseen[problem.key] = tuple(raw for raw in transfer if raw not in observed)
 
     def certify(problem, candidate):
         try:
             entry, contracts, checker = _compile_route(candidate, requests, limits)
+        except ValueError:
+            return None
+        try:
             identities = tuple((item.module, id(item.accepts)) for item in contracts)
             identity = entry, identities, checker.linked.image.canonical_bytes
             alternatives = fitted[problem.key]
             if identity in alternatives:
-                return True
+                return alternatives[identity]
             ticks, paper = _route_meters(checker, requests[problem.key], limits,
                                          (raw for raw, _ in problem.rows))
-        except ValueError:
-            return False
-        alternatives[identity] = candidate, entry, contracts, checker, ticks, paper
-        return True
-
-    synthesize(problems, certify)
-    routes = []
-    for problem, request in zip(problems, requests, strict=True):
-        observed = {raw for raw, _ in problem.rows}
-        transfer = tuple(dict.fromkeys(map(raw_key, (*request.prompts, *request.synthesis,
-                                                     *(raw for raw, _ in request.solved)))))
-        rivals = []
-        for candidate, entry, contracts, checker, ticks, paper in fitted[problem.key].values():
+            meters = checker.linked.image.bits, ticks, paper
+            alternatives[identity] = meters
             try:
                 extra_ticks, extra_paper = _route_meters(
-                    checker, request, limits, (raw for raw in transfer if raw not in observed))
+                    checker, requests[problem.key], limits, unseen[problem.key])
             except ValueError:
-                continue
-            rivals.append(CompiledRoute(entry, contracts, checker.linked, candidate.description,
-                                        max(ticks, extra_ticks), max(paper, extra_paper)))
-        routes.append(tuple(rivals))
+                # Fitting still qualifies the body for checked use as a callee.
+                return meters
+            routes[problem.key].append(CompiledRoute(
+                entry, contracts, checker.linked, candidate.description,
+                max(ticks, extra_ticks), max(paper, extra_paper)))
+            return meters
+        except ValueError:
+            return None
+        finally:
+            checker.clear_caches()
+
+    synthesize(problems, certify)
+    routes = tuple(tuple(routes[problem.key]) for problem in problems)
     return routes[0] if single else tuple(routes)
 
 
@@ -722,12 +733,13 @@ def build_catalogue(requests, schedules=None, *, parameters=None, population=Non
         options = []
         obligations = frozenset(raw for raw in checks if _tag(raw) in choices[0])
         for index, routes in enumerate(choices):
+            factors = None
             try:
                 installation = install(routes, local_limit=local_limit, tags=tags)
                 image = installation.linked
-                machine = image.machine(limits)
                 factors = checked_factors(image, installation.contracts,
                                           public_entries=installation.public_entries)
+                machine = factors.machine(limits)
                 rows = []
                 for raw in checks:
                     if raw not in obligations:
@@ -739,6 +751,9 @@ def build_catalogue(requests, schedules=None, *, parameters=None, population=Non
                                         keep_trace=False))
             except ValueError:
                 continue
+            finally:
+                if factors is not None:
+                    factors.clear_caches()
             key = block, index
             plans[key] = routes
             roots = tuple(CodeRef(_route_modules(tag, route)[0].name) for tag, route in routes.items())

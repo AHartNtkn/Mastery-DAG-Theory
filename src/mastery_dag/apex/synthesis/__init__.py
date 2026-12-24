@@ -131,7 +131,7 @@ def _closed_table(inputs, outputs):
 
 
 def synthesize(problems, certify):
-    """Freeze a checked lower-rank library each round; keep distinct verified rivals."""
+    """Freeze each lower-rank library using fitting certificates (bits, ticks, paper)."""
     problems = tuple(problems)
     results = {problem.key: [] for problem in problems}
     seen = {problem.key: set() for problem in problems}
@@ -140,6 +140,7 @@ def synthesize(problems, certify):
     modules = {}
     primary = {}
     alternatives = {}
+    exposure_keys = {}
     fresh = set()
 
     for round_number in range(4):
@@ -171,7 +172,8 @@ def synthesize(problems, certify):
                 identity = sha256(repr((tag, signature)).encode()).hexdigest()
                 module = Module(f'g1-{identity}', *signature)
                 candidate = Candidate(problem.key, description, module, dependencies, _writes(module, dependencies))
-                if not certify(problem, candidate):
+                meters = certify(problem, candidate)
+                if meters is None:
                     return
                 modules[module.name] = candidate
                 results[problem.key].append(candidate)
@@ -183,7 +185,14 @@ def synthesize(problems, certify):
                     if problem.key not in primary and (problem.key not in pending or prefer):
                         pending[problem.key] = candidate, entry, transducer
                     if expose:
-                        exposed.setdefault(problem.key, {})[module.name] = entry
+                        # Keep one expansion representative for the same dependency
+                        # interfaces and fitting costs. The checked routes still
+                        # retain their actual module identities for linked sharing.
+                        key = arity, ports, frozenset(dep.key for dep in dependencies), meters
+                        known = exposure_keys.setdefault(problem.key, set())
+                        if key not in known:
+                            known.add(key)
+                            exposed.setdefault(problem.key, {})[module.name] = entry
                 return candidate
 
             def accept_lowered(description, body, deps, lower, evaluate=None, *, expose=False):

@@ -4,10 +4,14 @@
 
 ## Motivation
 
-Empirical evaluation of the settled `H1 + H2 + H3` stack revealed a deep cognitive-modeling distortion: representing linear written inscriptions as singly-linked Lisp `cons` trees (`TreeDecl(((), (Symbol, Seq)))`) forces an agent to recursively destructure and rebuild $O(n)$ heap frames just to inspect the opposite end of an $n$-symbol written string or append/check one symbol at the right boundary. Real human pen-and-paper cognition is **not** a Lisp machine: an inscription rests persistently on external paper, and the learner holds a small number of spatial focus pointers (cursors) in working memory, can saccade/scan along external links cheaply without copying the whole inscription into memory, and writes incrementally on paper.
+Empirical evaluation of the settled `H1 + H2 + H3` stack revealed a fundamental cognitive-modeling error: **forcing flat linear written inscriptions into associative trees (`TreeDecl(((), (Symbol, Seq)))`) is simply wrong as a model of human cognition.** Humans do not perceive or manipulate flat written strings/sequences as left-associated or right-associated Lisp trees. On paper, a written sequence is **flat**:
+- **Accessing the first symbol (left end) and accessing the last symbol (right end) take the exact same number of operations ($O(1)$ symmetric boundary access).**
+- **Stepping left (`prev`) and stepping right (`next`) from a spatial focus/cursor on paper are symmetric $O(1)$ operations.**
+- **Writing/extending a flat written sequence from the left end or from the right end are symmetric $O(1)$ operations**, without copying the whole inscription into memory or performing $O(n)$ list reversals.
+- Trees (`TreeDecl`) belong only to genuinely hierarchical structures (compound expressions, structured records), never as a forced encoding of flat written sequences!
 
 Three coupled semantic distortions also surfaced:
-1. **Lisp destructuring vs. external focus pointers:** `H1` already supports external public occurrences (`Ref`), `label(x, y)`, and up to 6 `link[j](x, y)` slots for *reading* external graphs, yet *outputs* must be emitted as fully unfolded immutable `TreeDecl` terms, and there is no bidirectional external-sequence/focus abstraction for reading from either end or writing incrementally without $O(n)$ list reversal/rebuilding.
+1. **Flat external sequences & incremental writing vs. associative trees:** `H1` currently forces every structured sequence output (and every sequence without external graph links) into an associative `TreeDecl`, creating an artificial asymmetry where one end is $O(1)$ and the opposite end costs $O(n)$ heap frames and reversal. Even `H1`'s existing `Ref`/`link[j]` external graph inputs cannot emit or incrementally write flat sequences symmetrically from either end.
 2. **Perceptual scan vs. deliberate rule cost & table-scan distortion:**
    - Traversing external spatial links (`link`) currently incurs full recursive rule-invocation overhead on every step, equating visual scanning to deliberate cognitive computation.
    - Scanning an $R$-row memorized finite table (`Table`) emits $R$ full `ROW` events, making a single memorized fact retrieval cost $R + 4$ (e.g., $84$ for an 80-row table) while a multi-step compositional rule costs $\sim 8$, inverting the cognitive cost of memorized facts vs. multi-step procedures.

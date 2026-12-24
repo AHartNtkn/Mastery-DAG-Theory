@@ -356,6 +356,78 @@ def verify_repetition_oracles():
           flush=True)
 
 
+def verify_scaled_objective():
+    from ortools.sat.python import cp_model
+
+    add, catalogue = tick_fixture()
+    a, b = (("step", ("pattern", i), None) for i in range(2))
+    # Both alternatives have the same dyadic load (9/2), so the exact
+    # deployment difference is decisive even though it rounds to zero.
+    longer = add("Pattern", 7, keys=(a,) * 6 + (b,))
+    shorter = add("Pattern", 5, keys=(a,) * 3 + (b,) * 2, same_prompt=longer)
+    repeat = add("Repeat", 65, keys=(b,) * 65)
+    current = catalogue(load_law="L2",
+                        choices={"longer": (longer, repeat), "shorter": (shorter, repeat)})
+    exposure = Fraction(1, 2**60 + 7)
+    questions = []
+    for record, mass in ((longer, exposure), (repeat, Fraction(1, 23))):
+        raw = practice.raw_key(current.practice.records[record].raw)
+        questions.append(solver.Question(mass, (solver.Stratum(1, ((raw, 1),)),)))
+    current = replace(current, population=solver.Population(tuple(questions)))
+    stages = frozenset(s for s, stage in current.practice.stages.items() if stage.full)
+    for faithful in (False, True):
+        worse, better = (solver.certify(current, (key,), stages, (), faithful=faithful)
+                         for key in ("longer", "shorter"))
+        assert worse.objective - better.objective == 2 * exposure
+        _, master = solver._make_search(current, faithful, cp_model)
+        assert not master.objective_exact and not master.objective_bits
+        assert master.support_basis() is not None
+        cp = solver._solver(cp_model, 1)
+        scaled = Fraction(master.minimum(cp, cp_model, lambda: None), master.objective_scale)
+        assert scaled < better.objective
+        kept, = master.competitive_switches(cp_model, better.objective, lambda: None)
+        assert "shorter" in kept
+        oracle = solver.brute_force(current, faithful=faithful)
+        result = solver.solve(current, faithful=faithful, incumbent=worse)
+        assert result.status == "OPTIMAL"
+        assert result.lower_bound == result.objective == oracle.objective
+        assert result.design == better
+        solver.verify(current, result.design, faithful=faithful)
+    print("Rounded rational master proved the exact L2 optimum in both modes", flush=True)
+
+    clock = 0.0
+    ready = solver._ready_schedules
+    price = solver._ScheduleMaster._local_prices
+    priced = set()
+
+    def slow_readiness(*args, **kwargs):
+        nonlocal clock
+        allowed = ready(*args, **kwargs)
+        clock += 60
+        return allowed
+
+    def record_prices(master, *args, **kwargs):
+        price(master, *args, **kwargs)
+        priced.update(master.head_terms.keys() - master.lazy.keys())
+
+    gap = Fraction(1, 100)
+    with (patch.object(solver, "perf_counter", lambda: clock),
+          patch.object(solver, "_ready_schedules", slow_readiness),
+          patch.object(solver._ScheduleMaster, "_local_prices", record_prices)):
+        result = solver.solve(current, relative_gap=gap, time_limit=1)
+    assert result.compile_seconds >= 60 and priced == stages
+    assert 0 <= result.objective - result.lower_bound <= gap * result.objective
+    solver.verify(current, result.design)
+
+
+def verify_integer_dyadic():
+    max_count = 100_000
+    shift = max_count.bit_length() - 1
+    scale = 1 << shift
+    for n in range(max_count + 1):
+        assert solver._dyadic_size((n,), shift) == scale * practice._load_size({0: n}, "L2")
+
+
 def verify_fixed_installation_polish():
     # Either introduction can prepare both the full skill and its client.
     # Switching introductions requires changing two covers jointly.
@@ -366,11 +438,16 @@ def verify_fixed_installation_polish():
     slow = add("Weave", 8, keys=(key,) * 8)
     fast = add("Weave", 7, keys=(key,) * 7, same_prompt=slow)
     client = add("Print", 5, ("Weave", "seed", 0, 2))
+    # A disconnected progression also needs an order change.
+    key = ("step", ("fold", 0), None)
+    intro = add("Fold", 1, keys=(key,))
+    middle = add("Fold", 3, keys=(key,) * 3)
+    end = add("Fold", 8, keys=(key,) * 8)
 
     for law, ceiling in (("L0", 4), ("L2", Fraction(7, 2))):
         current = catalogue(H=ceiling, kappa=1000, gamma=0, rho=Fraction(1, 3), load_law=law,
-                            choices={"slower": (seed, medium, slow, client),
-                                     "faster": (seed, medium, fast, client)})
+                            choices={"slower": (seed, medium, slow, client, intro, middle, end),
+                                     "faster": (seed, medium, fast, client, intro, middle, end)})
         slower = current.blocks[0].schedules[0]
         fixed = replace(current, blocks=(solver.Block("all", (slower,)),),
                         practice=replace(current.practice, records={
@@ -381,9 +458,13 @@ def verify_fixed_installation_polish():
                           for head in ("Weave", "Print"))
         small, large = (next(s for s, d in stages.items() if d.members == members and not d.full)
                         for members in ((seed,), (seed, medium)))
+        fold = next(s for s, d in stages.items() if d.full and d.head == "Fold")
+        first, second = (next(s for s, d in stages.items() if d.members == members and not d.full)
+                         for members in ((intro,), (intro, middle)))
         for faithful in (False, True):
-            incumbent = solver.certify(current, ("slower",), {large, full, printing},
-                                       {(large, full), (large, printing)}, faithful=faithful)
+            incumbent = solver.certify(current, ("slower",), {large, full, printing, second, fold},
+                                       {(large, full), (large, printing), (second, fold)},
+                                       faithful=faithful)
             exact_fixed = solver.brute_force(fixed, faithful=faithful)
             exact_joint = solver.brute_force(current, faithful=faithful)
             result = solver.solve(current, faithful=faithful, incumbent=incumbent,
@@ -394,12 +475,48 @@ def verify_fixed_installation_polish():
             assert incumbent.objective - result.lower_bound <= incumbent.objective / 100
             assert result.conditional_lower_bound == design.objective == exact_fixed.objective
             assert (design.schedules, design.stages, design.covers) in exact_fixed.minimizers
-            assert design.stages == {small, full, printing}
-            assert design.covers == {(small, full), (small, printing)}
+            assert design.stages == {small, full, printing, first, fold}
+            assert design.covers == {(small, full), (small, printing), (first, fold)}
             assert design.references[full] == incumbent.references[full] == 7
             solver.verify(current, design, faithful=faithful)
-    print("Fixed-installation polish improved 1%-stopped orders to the exact conditional optimum "
-          "in both modes and load laws", flush=True)
+
+            started = perf_counter()
+            timed = solver.solve(current, faithful=faithful, incumbent=incumbent, time_limit=1e-9)
+            assert perf_counter() - started < 2
+            assert timed.design.schedules == incumbent.schedules
+            assert timed.lower_bound <= exact_joint.objective
+            assert timed.conditional_lower_bound <= exact_fixed.objective <= timed.objective
+            solver.verify(current, timed.design, faithful=faithful)
+
+            # Expire after the component improves with an open lower-bound gap.
+            clock = 0.0
+            acyclic = solver._OrderSearch._acyclic
+
+            def interrupt(search, contexts, bounds, heads, limit, check, **options):
+                improve = options.get("improve")
+                if improve is not None and len(heads) > 1:
+                    assert heads == {full, printing}
+
+                    def found(cost, parents):
+                        nonlocal clock
+                        improve(cost, parents)
+                        clock = 1_000
+                        check()
+                        raise AssertionError("the polish deadline did not expire")
+
+                    options["improve"] = found
+                return acyclic(search, contexts, bounds, heads, limit, check, **options)
+
+            with (patch.object(solver, "perf_counter", lambda: clock),
+                  patch.object(solver, "PROPER_LIMIT", -1),
+                  patch.object(solver._OrderSearch, "_acyclic", interrupt)):
+                partial = solver.solve(current, faithful=faithful, incumbent=incumbent,
+                                       relative_gap=1, time_limit=1e-9)
+            assert clock == 1_000 and partial.objective < incumbent.objective
+            assert partial.conditional_lower_bound < exact_fixed.objective <= partial.objective
+            solver.verify(current, partial.design, faithful=faithful)
+    print("Component polish verified in both modes and load laws, including a tight time limit",
+          flush=True)
 
 
 def verify_heads(add_route):
@@ -504,6 +621,8 @@ def main():
     verify_replay_safety()
     verify_order_oracles()
     verify_repetition_oracles()
+    verify_scaled_objective()
+    verify_integer_dyadic()
     verify_fixed_installation_polish()
     verify_polynomial_local_bound()
     verify_high_fanin()

@@ -1,17 +1,21 @@
-"""Frozen I9/I10 experiments and independent teaching-order checks."""
+"""Frozen I9 checks, synthesis experiments, and independent teaching-order oracles."""
 
 from collections import defaultdict
 from fractions import Fraction
 from itertools import combinations, permutations, product
 from math import inf
 from random import Random
+from unittest.mock import patch
 
 from mastery_dag.i9.paper import (
     BLANK, EAST, SOUTH, ZERO, BudgetExceeded, Invalid, Prices, Problem, Question,
     canonical_bindings, canonical_table, idle, square, validate_library,
 )
-from mastery_dag.i9.synthesize import guided, optimize_order, residual, solve
-from mastery_dag.i9.verify import evidence, load, run, verify
+from mastery_dag.i9.synthesize import (
+    facts, fit_local, guided, optimize_order, residual, row_plan, scoped_statements, solve,
+    translated_calls, used_offsets,
+)
+from mastery_dag.i9.verify import closure, evidence, load, run, verify
 
 
 SCRATCH = (1, 1)
@@ -587,14 +591,14 @@ def measurements(data):
         ("F", "F", 20, Prices(), 55, (508, 508)),
         ("G", "GU GV", 20, Prices(c=11, gamma=100), Fraction(1579, 2), (10, 10)),
         ("2a", "mask", 10, Prices(), 3626, (1500, 1500)),
-        ("2b2", "binary", 2, Prices(), 37030, (1500, 1500)),
-        ("2b10", "decimal", 10, Prices(), 263417, (1500, 1500)),
-        ("thin", "thin", 10, Prices(), 201685, (1478, 1500)),
-        ("2c", "eq", 10, Prices(), 12496, (1500, 1500)),
-        ("2d", "cmp", 10, Prices(), 121479, (1500, 1500)),
+        ("2b2", "binary", 2, Prices(), 31278, (1500, 1500)),
+        ("2b10", "decimal", 10, Prices(), 186075, (1500, 1500)),
+        ("thin", "thin", 10, Prices(), 141938, (1478, 1500)),
+        ("2c", "eq", 10, Prices(), 9149, (1500, 1500)),
+        ("2d", "cmp", 10, Prices(), 29221, (1500, 1500)),
         ("3", "U V", 10, Prices(c=31, gamma=100), 32041, (1200, 1200)),
         ("3+", "U V X", 10, Prices(c=31, gamma=100), 78796, (1800, 1800)),
-        ("5", batch, 20, Prices(), 537425, (18640, 18640)),
+        ("5", batch, 20, Prices(), 358726, (18640, 18640)),
     ]
     for name, names, glyph_count, prices, score, unseen in runs:
         requests = {root: data[root][0] for root in names.split()}
@@ -641,6 +645,291 @@ def measurements(data):
     print("t0–t3: 4/4 exhaustive outcomes matched the independent writer and order oracle", flush=True)
 
 
+def stress_questions(kind, count, seed, seen, *, training=False):
+    random = Random(seed)
+    questions = []
+    while len(questions) < count:
+        width = random.randint(2, 6)
+
+        def row(glyphs=10):
+            return random.choices(range(glyphs), k=width)
+
+        def short(glyphs):
+            values = row(glyphs)
+            first = random.randrange(width)
+            return [BLANK] * first + values[first:]
+
+        if kind in ("A", "B"):
+            top, bottom = short(12), short(12)
+            if kind == "A":
+                output = [x if y is not BLANK and x != y else BLANK for x, y in zip(top, bottom)]
+            else:
+                top = row(12)
+                output = [
+                    x if y is BLANK else 11 if following == 0 else BLANK if x == following else following
+                    for x, y, following in zip(top, bottom[1:] + [BLANK], top[1:] + [BLANK])
+                ]
+            answer = line(0, 2, output)
+        elif kind in ("F", "I"):
+            width = random.randint(3, 7)
+            top, bottom = row(), row()
+            if random.randrange(2):
+                bottom = short(10)
+            elif kind == "F" and random.randrange(2):
+                top = short(10)
+            if top[0] == 0 or bottom[0] == 0:
+                continue
+            if kind == "F":
+                top, bottom = [BLANK] + top, [BLANK] + bottom
+                if training and any(x is BLANK and y in (3, 7) for x, y in zip(top, bottom)):
+                    continue
+            elif top < [y or 0 for y in bottom]:
+                continue
+            sign = 1 if kind == "F" else -1
+            carry, output = 0, []
+            for x, y in reversed(list(zip(top, bottom))):
+                carry, glyph = divmod((x or 0) + sign * (y or 0) + carry, 10)
+                output.append(glyph)
+            output.reverse()
+            if kind == "I":
+                for index, glyph in enumerate(output[:-1]):
+                    if glyph != 0:
+                        break
+                    output[index] = BLANK
+            elif output[0] == 0:
+                output[0] = BLANK
+            answer = line(0, 2, output)
+        elif kind in ("M", "N"):
+            top, bottom = row(), [BLANK] * width
+            bottom[random.randrange(width)] = 6
+
+            def rollover(indices):
+                state = BLANK
+                output = [0] * width
+                for index in indices:
+                    if bottom[index] is not BLANK:
+                        state = 1
+                    if state is not BLANK:
+                        state, output[index] = divmod(top[index] + state, 10)
+                return output
+
+            answer = line(0, 2, rollover(reversed(range(width))))
+            if kind == "N":
+                answer.update(line(0, 3, rollover(range(width))))
+        elif kind in ("U", "V"):
+            top, bottom = row(), row()
+            first, second = top, bottom
+            for _ in range(1 if kind == "U" else 2):
+                first, second = [(x + y) % 10 for x, y in zip(first, second)], first
+            start = 2 if kind == "U" else 4
+            answer = line(0, start, first) | line(0, start + 1, second)
+        else:
+            width = random.randint(1 if kind == "C" else 2, 5)
+            top, bottom = row(11), row(11)
+            if training and len(questions) < 110:
+                if width < 2:
+                    continue
+                left, right = divmod(len(questions), 10)
+                at = random.randrange(width - 1)
+                bottom[:at] = top[:at]
+                top[at], bottom[at] = left, right + (right >= left)
+                if top[at + 1:] == bottom[at + 1:]:
+                    continue
+            elif random.randrange(4) == 0:
+                bottom = top.copy()
+            elif random.randrange(2):
+                bottom = short(11)
+            else:
+                top = short(11)
+            verdict = next((0 if x is BLANK or y is not BLANK and x < y else 2
+                            for x, y in zip(top, bottom) if x != y), 1)
+            if kind == "D":
+                top.insert(1, 11)
+                bottom.insert(1, 11)
+            answer = {(len(top) - 1, 2): verdict}
+        key = tuple(top), tuple(bottom)
+        if key in seen:
+            continue
+        seen.add(key)
+        questions.append(sheet([top, bottom], answer))
+    return questions
+
+
+def stress_suite(name, roots, glyph_count, *, radius=3):
+    requests, held_out = {}, {}
+    for root in roots:
+        seen = set()
+        thin = root == "D" and len(roots) > 1
+        count = 80 if thin else 120 if root in ("A", "V") else 400
+        examples = []
+        if root == "I":
+            # Witness that an all-zero result retains the last glyph.
+            for operand in ([1, 2, 3], [9, 8, 7, 6]):
+                seen.add((tuple(operand), tuple(operand)))
+                examples.append(sheet([operand, operand],
+                                      line(0, 2, [BLANK] * (len(operand) - 1) + [0])))
+        requests[root] = examples + stress_questions(root, count - len(examples), ord(root), seen,
+                                                    training=not thin)
+        held_out[root] = stress_questions(root, 1000, 2000 + ord(root), seen)
+
+    problem = Problem(requests, glyphs=tuple(range(glyph_count)), window=square(radius),
+                      prices=Prices(c=5, gamma=100), max_length=3000)
+    result = solve(problem, seconds=120, residual_seconds=0)
+    assert result.incumbent is not None, (name, result)
+    _, definitions, vertices, covers, checked = result.incumbent
+    assert verify(problem, definitions, vertices, covers) == checked
+    assert vertices == requests.keys()
+
+    def hits(root, model):
+        return sum(not rejects(run, problem, model, root, q) for q in held_out[root])
+
+    counts = {root: hits(root, definitions) for root in roots}
+    assert all(count == 1000 for count in counts.values()), (name, counts, definitions)
+    bindings = {root: {(a[1], a[3]) for a, _ in scoped_statements(body) if a[0] == "R"}
+                for root, body in definitions.items()}
+    if roots in ("A", "B"):
+        assert not bindings[roots]
+
+        def depth(body):
+            return max((1 + max(map(depth, a[-2:])) for a in body if a[0] in ("I", "W")),
+                       default=0)
+
+        assert depth(definitions[roots]) == (3 if roots == "A" else 4)
+    if "F" in roots:
+        def has_missing(question):
+            return any(question.ink.get((x, 0)) is BLANK and question.ink.get((x, 1)) in (3, 7)
+                       for x in range(question.width))
+
+        assert not any(map(has_missing, requests["F"]))
+        assert sum(map(has_missing, held_out["F"])) == 100
+    if "I" in roots:
+        filter_sweep = definitions["I"][-1:]
+        assert filter_sweep[0][:2] == ("W", EAST) and not tuple(facts(filter_sweep))
+        assert (0, 2) in used_offsets(filter_sweep)
+        for left, right in ((1000, 999), (100, 98), (5, 5), (10000001, 9999999)):
+            top, bottom, difference = (digits(value, 10) for value in (left, right, left - right))
+            width = len(top)
+            bottom = [BLANK] * (width - len(bottom)) + bottom
+            expected = [BLANK] * (width - len(difference)) + difference
+            run(problem, definitions, "I", sheet([top, bottom], line(0, 2, expected)))
+
+    expected_covers = set()
+    if roots == "FIMCD":
+        expected_covers = {("M", "I"), ("I", "F")}
+        assert any(table == other and j != i and len(table) == 100
+                   for table, j in bindings["F"] for other, i in bindings["I"])
+        assert any(table == other and j != i and len(table) == 10 and (table, j) in bindings["M"]
+                   for table, j in bindings["F"] for other, i in bindings["I"])
+        calls = {a[1] for a, _ in scoped_statements(definitions["D"]) if a[0] == "K"}
+        assert bindings["C"] and ("C" in calls or bindings["C"] == bindings["D"])
+        solo = Problem({"D": requests["D"]}, glyphs=problem.glyphs, window=problem.window,
+                       prices=problem.prices, max_length=problem.max_length)
+        baseline = solve(solo, seconds=120, residual_seconds=0).incumbent
+        assert baseline is not None
+        baseline_hits = hits("D", baseline.definitions)
+        assert baseline_hits == 925, baseline_hits
+        print("I11 Suite 4 transfer: D alone 925/1000; joint D 1000/1000", flush=True)
+    if roots == "UV":
+        expected_covers = {("U", "V")}
+        assert not bindings["V"]
+        ids, _, _ = validate_library(problem, definitions)
+        for question in requests["V"]:
+            calls = run(problem, definitions, "V", question, ids=ids).calls
+            assert [(call[0], call[1][1]) for call in calls] == [("U", ZERO), ("U", (0, 2))]
+            assert calls[0][4] == calls[1][1][0]
+    assert covers == expected_covers, (name, covers)
+    ancestors = closure(vertices, covers)
+    work = evidence(problem, definitions)[2] if covers else {}
+    withdrawals = {}
+    for source, target in sorted(covers):
+        withdrawn = load(work[target], ancestors[target] - {source}, problem.prices.rho)
+        prepared = checked[3][target]
+        assert withdrawn > prepared
+        withdrawals[source, target] = (str(prepared), str(withdrawn))
+    print(f"I11 Suite {name}: J={checked[0]}, unseen={counts}, withdrawals={withdrawals}", flush=True)
+
+
+def i11_audit_controls():
+    blank = Problem({"r": [sheet([[0, 1]], line(0, 1, [BLANK, BLANK]))]}, max_length=0)
+    assert list(row_plan(blank, blank.requests["r"], (), idle, structural_only=True)) == [()]
+    assert list(guided(blank, max_sweeps=0)) == [{"r": ()}]
+    for cap in (False, True, -1, 0.5, "2"):
+        assert rejects(lambda: list(guided(blank, max_sweeps=cap)))
+
+    samples = [((0,), 0), ((1,), 1)]
+    assert fit_local(blank, samples, (ZERO,), ZERO, (), idle,
+                     max_depth=0, structural_only=True) is None
+    assert fit_local(blank, [((0,), BLANK)], (ZERO,), SOUTH, (), idle) == ()
+    table = canonical_table(((0, 1), (0, 2), (1, 0), (2, 0)), blank.glyphs)
+    local = fit_local(blank, [((0,), 1), ((1,), 0), ((2,), 0)],
+                      (ZERO,), SOUTH, (table,), idle, max_depth=0)
+    assert local is not None and tuple(facts(local)) != (table,)
+    scoped = (("A", EAST, scan(EAST, cond(("B", 1, ZERO), local))),)
+    assert used_offsets(scoped) == {(1, 1)} and tuple(facts(scoped)) == tuple(facts(local))
+
+    # Both rows need state. The first standalone proposal for row 2 spends both tracks.
+    words = list(product(range(2), repeat=3))
+    requests = []
+    for top, bottom in product(words, repeat=2):
+        gates = [a & b for a, b in zip(top, bottom)]
+        left = [sum(gates[:index + 1]) % 2 for index in range(3)]
+        right = [sum(gates[index:]) % 2 for index in range(3)]
+        requests.append(sheet([top, bottom], line(0, 2, left) | line(0, 3, right)))
+    first_row = [Question(q.ink, q.width, q.height,
+                          {cell: glyph for cell, glyph in q.answer.items() if cell[1] == 2})
+                 for q in requests]
+    for scratch in (1, 2):
+        window = tuple(port for port in square(3) if port[1] >= -scratch)
+        single = Problem({"r": first_row}, glyphs=(0, 1), window=window)
+        body = next(guided(single))["r"]
+        assert len({y for _, y in used_offsets(body) if y < 0}) == scratch
+    joint = Problem({"r": requests}, glyphs=(0, 1), window=window)
+    model = next(guided(joint))
+    verify(joint, model, {"r"}, set())
+
+    # A central equality tree fits the data but exceeds ticks. A neighbor test fits the cap.
+    requests = []
+    for top, start in product(product((BLANK, 1), repeat=3), (0, 1)):
+        bottom = [start, 1 - start, start]
+        skips = [glyph is BLANK for glyph in top[1:] + (BLANK,)]
+        witness = [glyph if skip else 1 - glyph for glyph, skip in zip(bottom, skips)]
+        output = [BLANK if skip else glyph for glyph, skip in zip(bottom, skips)]
+        requests.append(sheet([top, bottom, witness], line(0, 3, output) | line(0, 4, bottom)))
+    tight = Problem({"r": requests}, glyphs=(0, 1), window=square(4), max_ticks=48)
+    first_plan = next(row_plan(tight, requests, (), idle, structural_only=True))
+    assert any(rejects(run, tight, {"r": first_plan}, "r", q) for q in requests)
+    chosen = next(guided(tight))
+    verify(tight, chosen, {"r"}, set())
+
+    first = sheet([[0]], {SOUTH: 0})
+    second = sheet([[0]], {(0, 2): 0})
+    problem = Problem({"U": [first], "V": [second]}, window=square(2))
+    definitions = {"U": DIRECT}
+    with patch("mastery_dag.i9.synthesize.run", wraps=run) as execute:
+        calls = list(translated_calls(problem, "V", second, definitions, {"V": ()}, idle, 2))
+    attempted = [call.args[1]["V"] for call in execute.call_args_list]
+    chain = (("K", "U"), ("A", SOUTH, (("K", "U"),)))
+    assert chain in calls
+    assert rejects(run, problem, definitions | {"V": chain[:1]}, "V", second)
+    run(problem, definitions | {"V": chain[:1]}, "V", second, judge=False)
+    blocked = (("A", (0, -1), (("K", "U"),)),)
+    assert rejects(run, problem, definitions | {"V": blocked}, "V", second, judge=False)
+    assert blocked in attempted
+    assert not any(len(body) > 1 and body[:1] == blocked for body in attempted)
+    print("I11 audit controls: caps, blank fits, self-copy, ambiguous fibers, scoped writes, "
+          "one scratch track, row backtracking under tick caps, and call prefixes", flush=True)
+
+
+def i11_stress():
+    for name, roots, glyphs in (
+        ("1a", "A", 12), ("1b", "B", 12), ("2a", "F", 10), ("2b", "I", 10),
+        ("2c", "M", 10), ("2d", "N", 10), ("3a", "C", 12), ("3b", "D", 12),
+        ("4", "FIMCD", 12), ("5 square(3)", "UV", 10),
+    ):
+        stress_suite(name, roots, glyphs)
+    stress_suite("5 square(5)", "UV", 10, radius=5)
+
+
 def main():
     audit_controls()
     data = cases()
@@ -649,6 +938,8 @@ def main():
     general_inputs()
     sharing()
     measurements(data)
+    i11_audit_controls()
+    i11_stress()
     print("I9 verification passed: all experiments and controls", flush=True)
 
 

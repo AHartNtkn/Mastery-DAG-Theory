@@ -123,85 +123,144 @@ def functional(rows):
     return mapping
 
 
-def fit(problem, rows, ports, destination, split=True, *, poll=idle):
-    """Fit one local write from observed (input tuple, output glyph) rows."""
-    order = sorted(range(len(ports)), key=ports.__getitem__)
-    ports = tuple(ports[index] for index in order)
-    rows = list(dict.fromkeys((tuple(inputs[index] for index in order), output)
-                              for inputs, output in rows))
-    if not rows or functional(rows) is None:
-        return None
-    rank = {glyph: index for index, glyph in enumerate((BLANK,) + problem.glyphs)}
+def local_tests(problem, ports, frame_probes=(), *, equality_first=False):
+    """Pair each available guard with its test on a local observation."""
+    equalities = [
+        (("E", 1, ports[i], ports[j]), lambda x, i=i, j=j: x[i] == x[j])
+        for i, j in combinations(range(len(ports)), 2)
+    ]
+    if equality_first:
+        yield from equalities
+    for i, port in enumerate(ports):
+        yield ("B", 1, port), lambda x, i=i: x[i] is BLANK
+    for i, port in enumerate(frame_probes, len(ports)):
+        yield ("F", 1, port), lambda x, i=i: x[i]
+    if not equality_first:
+        yield from equalities
+    for i, port in enumerate(ports):
+        for glyph in problem.glyphs:
+            yield ("L", 1, port, glyph), lambda x, i=i, glyph=glyph: x[i] == glyph
 
-    def leaf(samples):
-        if not samples:
-            return None
-        outputs = {output for _, output in samples}
-        if outputs == {BLANK}:
-            return ()
-        for index, port in enumerate(ports):
-            if all(inputs[index] == output for inputs, output in samples):
-                return (("C", port, destination),)
-        if len(outputs) == 1:
-            return (("P", next(iter(outputs)), destination),)
+
+def fit_local(problem, samples, ports, target, pool, poll, *,
+              max_depth=3, structural_only=False, frame_probes=()):
+    """Fit a minimum-depth structural tree, then try sparse relational leaves."""
+    mapping = functional(samples)
+    if not mapping:
+        return None
+    observations = tuple(mapping.items())
+    all_samples = (1 << len(observations)) - 1
+
+    def mask(matches):
+        return sum(1 << i for i, (inputs, output) in enumerate(observations)
+                   if matches(inputs, output))
+
+    leaves = [(mask(lambda x, y: y is BLANK), ())]
+    leaves.extend((mask(lambda x, y: x[i] == y), (("C", port, target),))
+                  for i, port in enumerate(ports) if port != target)
+    leaves.extend((mask(lambda x, y: y == glyph), (("P", glyph, target),))
+                  for glyph in problem.glyphs)
+    guards = []
+    for guard, test in local_tests(problem, ports, frame_probes):
+        truth = mask(lambda x, y: test(x))
+        if truth and truth != all_samples:
+            guards.append((guard, truth))
+
+    @cache
+    def leaf(active):
+        return next((body for coverage, body in leaves if active & coverage == active), None)
+
+    @cache
+    def plain(active, depth):
+        poll()
+        body = leaf(active)
+        if body is not None or depth == 0:
+            return body
+        for guard, truth in guards:
+            yes = active & truth
+            if not yes or yes == active:
+                continue
+            left = plain(yes, depth - 1)
+            if left is not None:
+                right = plain(active ^ yes, depth - 1)
+                if right is not None:
+                    return (("I", guard, left, right),)
         return None
 
-    def projection(samples):
-        simple = leaf(samples)
-        if simple is not None:
-            return simple
-        for arity in range(1, min(len(ports) + 1, problem.max_arity)):
-            choices = []
-            for indices in combinations(range(len(ports)), arity):
+    projections = tuple(i for i, port in enumerate(ports) if port != target)
+
+    @cache
+    def mixed(active, depth):
+        poll()
+        body = leaf(active)
+        if body is not None:
+            return body
+        rows = [row for i, row in enumerate(observations) if active & (1 << i)]
+        for table in pool:
+            arity = len(table[0])
+            if arity > problem.max_arity or len(table) > problem.max_rows:
+                continue
+            for destination in range(arity):
+                fibers = defaultdict(list)
+                for row in table:
+                    fibers[row[:destination] + row[destination + 1:]].append(row[destination])
+                for indices in permutations(projections, arity - 1):
+                    poll()
+                    if all(fibers.get(tuple(inputs[i] for i in indices)) == [output]
+                           for inputs, output in rows):
+                        binding = tuple(ports[i] for i in indices)
+                        binding = binding[:destination] + (target,) + binding[destination:]
+                        return (("R", table, binding, destination),)
+
+        best = None
+        for arity in range(1, min(len(projections) + 1, problem.max_arity)):
+            for indices in combinations(projections, arity):
                 poll()
-                mapping = functional((tuple(inputs[index] for index in indices), output)
-                                     for inputs, output in samples)
-                if mapping and len(mapping) <= problem.max_rows:
-                    choices.append((len(mapping), indices, mapping))
-            if choices:
-                _, indices, mapping = min(choices)
-                table = [inputs + (output,) for inputs, output in mapping.items()]
-                binding = tuple(ports[index] for index in indices) + (destination,)
-                return (canonical_bindings(table, binding, arity, problem.glyphs, poll=poll)[0],)
+                projection = functional((tuple(inputs[i] for i in indices), output)
+                                        for inputs, output in rows)
+                if projection and len(projection) <= problem.max_rows:
+                    choice = len(projection), indices, projection
+                    if best is None or choice[:2] < best[:2]:
+                        best = choice
+            if best is not None:
+                break
+
+        if depth:
+            splits = [(guard, active & truth) for guard, truth in guards]
+            splits.sort(key=lambda split: -split[1].bit_count())
+            for guard, yes in splits:
+                if not yes or yes == active:
+                    continue
+                left = leaf(yes)
+                if left is None:
+                    continue
+                no = active ^ yes
+                if best is not None and guard[0] != "B":
+                    complement = [row for i, row in enumerate(observations) if no & (1 << i)]
+                    if not any(
+                        functional((tuple(inputs[i] for i in indices), output)
+                                   for inputs, output in complement) is not None
+                        for indices in combinations(projections, len(best[1]) - 1)
+                    ):
+                        continue
+                right = mixed(no, depth - 1)
+                if right is not None:
+                    return (("I", guard, left, right),)
+
+        if best is not None:
+            _, indices, projection = best
+            table = [inputs + (output,) for inputs, output in projection.items()]
+            binding = tuple(ports[i] for i in indices) + (target,)
+            return canonical_bindings(table, binding, len(indices), problem.glyphs, poll=poll)[:1]
         return None
 
-    def cost(body):
-        return 2 * body_length(body) + sum(
-            len(action[1]) * len(action[2]) for action in body if action[0] == "R"
-        )
-
-    simple = leaf(rows)
-    if simple is not None:
-        return simple
-    choices = []
-    direct = projection(rows)
-    if direct is not None:
-        choices.append((cost(direct), direct))
-    if split:
-        for index, port in enumerate(ports):
-            for other in range(index + 1, len(ports)):
-                yes = leaf([(inputs, output) for inputs, output in rows
-                            if inputs[index] == inputs[other]])
-                no = leaf([(inputs, output) for inputs, output in rows
-                           if inputs[index] != inputs[other]])
-                if yes is not None and no is not None and yes != no:
-                    code = (("I", ("E", 1, port, ports[other]), yes, no),)
-                    if yes == () or no == ():
-                        return code
-                    choices.append((cost(code), code))
-            for glyph in sorted({inputs[index] for inputs, _ in rows}, key=rank.__getitem__):
-                matching = [row for row in rows if row[0][index] == glyph]
-                differing = [row for row in rows if row[0][index] != glyph]
-                if not differing:
-                    continue
-                yes, no = projection(matching), projection(differing)
-                if yes is not None and no is not None:
-                    guard = ("B", 1, port) if glyph is BLANK else ("L", 1, port, glyph)
-                    code = (("I", guard, yes, no),)
-                    choices.append((2 * (1 + guard_cost(guard)) + cost(yes) + cost(no), code))
-    if choices:
-        return min(choices, key=lambda choice: choice[0])[1]
-    return None
+    for depth in range(max_depth + 1):
+        body = plain(all_samples, depth)
+        if body is not None:
+            return body
+    if structural_only:
+        return None
+    return mixed(all_samples, max_depth)
 
 
 def solve_labels(domains, gates, poll=idle, *, key=None):
@@ -315,7 +374,7 @@ def at(offset, body, window):
 _ABSENT = object()
 
 
-def terminal(problem, words, ports, base_port, state_port, predecessor, rank, poll):
+def terminal(problem, words, ports, base_port, state_port, predecessor, rank, pool, poll):
     seeds = functional((word[0][0], word[0][1]) for word in words if len(word) == 1)
     keys = {inputs for word in words for inputs, _ in word}
     raw = {inputs: inputs for inputs in keys}
@@ -340,7 +399,7 @@ def terminal(problem, words, ports, base_port, state_port, predecessor, rank, po
         if not outputs or not set(feature.values()) <= outputs.keys():
             continue
         base = {inputs: outputs[feature[inputs]] for inputs in keys}
-        classify = fit(problem, base.items(), ports, base_port, poll=poll)
+        classify = fit_local(problem, base.items(), ports, base_port, pool, poll)
         if classify is None:
             continue
         colors = sorted(set(base.values()), key=rank.__getitem__)
@@ -358,109 +417,298 @@ def terminal(problem, words, ports, base_port, state_port, predecessor, rank, po
                 continue
             rows = [((BLANK if first else labels[state], base), labels[next_state])
                     for state, base, next_state, first in trace]
-            transition = fit(problem, rows, (predecessor, base_port), state_port, poll=poll)
+            transition = fit_local(problem, rows, (predecessor, base_port), state_port, pool, poll)
             if transition is not None:
                 yield classify + transition
 
 
-def full_track(problem, words, ports, target, base_port, state_port, predecessor, direction, rank, poll):
-    for states in range(2, min(3, len(problem.glyphs) + 1) + 1):
-        domains, gates, trace = [], [], []
-        for word in words:
-            state = node(domains, [BLANK])
-            for position, (inputs, output) in enumerate(word):
-                gates.append((("emit", inputs), (state,), node(domains, [output])))
-                successor = None
-                if position + 1 < len(word):
-                    successor = node(domains, (BLANK,) + problem.glyphs[:states - 1])
-                    gates.append((("advance", inputs), (state,), successor))
-                trace.append((state, inputs, output, successor))
-                state = successor
-        labels = next(solve_labels(domains, gates, poll, key=rank.__getitem__), None)
-        if labels is None:
-            continue
-        base = functional((inputs, output) for state, inputs, output, _ in trace
-                          if labels[state] is BLANK)
-        if not base:
-            continue
-        # Complete missing base labels from observed blank-slice copies or unique inverses.
-        for _, inputs, _, _ in trace:
+def opposite(direction):
+    return sub(ZERO, direction)
+
+
+def columns(question, direction):
+    indices = range(question.width)
+    return indices if direction == EAST else reversed(indices)
+
+
+def read_ports(question, column, ports, frame_probes=()):
+    focus = (column, 0)
+    return (tuple(question.ink.get(add(focus, port), BLANK) for port in ports)
+            + tuple(question.inside(add(focus, probe)) for probe in frame_probes))
+
+
+def horizontal_sweep(direction, body, final=()):
+    sweep = scan(direction, body, final)
+    return sweep if direction == EAST else scan(EAST, (), sweep)
+
+
+def state_bases(observations, states):
+    """Complete observed state slices using blank-slice copies and unique inverses."""
+    for chosen in states:
+        base = {inputs: output for inputs, output, state in observations if state == chosen}
+        witnesses = tuple(base.items())
+        for inputs, _, _ in observations:
             if inputs in base:
                 continue
+            inferred = set()
             for index, glyph in enumerate(inputs):
                 if glyph is not BLANK:
                     continue
-                examples = [(key, output) for key, output in base.items() if key[index] is BLANK]
-                copies = [port for port in range(len(inputs)) if examples and
-                          all(key[port] == output for key, output in examples)]
-                if copies:
-                    base[inputs] = inputs[copies[0]]
+                examples = [(key, output) for key, output in witnesses if key[index] is BLANK]
+                if examples:
+                    inferred.update(inputs[port] for port in range(len(inputs))
+                                    if all(key[port] == output for key, output in examples))
+            if len(inferred) == 1:
+                base[inputs] = next(iter(inferred))
         inverses = defaultdict(set)
-        for state, inputs, output, _ in trace:
+        for inputs, output, state in observations:
             if inputs in base:
-                inverses[labels[state], output].add(base[inputs])
-        for state, inputs, output, _ in trace:
-            inverse = inverses[labels[state], output]
+                inverses[state, output].add(base[inputs])
+        for inputs, output, state in observations:
+            inverse = inverses[state, output]
             if inputs not in base and len(inverse) == 1:
                 base[inputs] = next(iter(inverse))
-        if any(inputs not in base for _, inputs, _, _ in trace):
+        if all(inputs in base for inputs, _, _ in observations) and not any(
+            all(inputs[index] == output for inputs, output in base.items())
+            for index in range(len(observations[0][0]))
+        ):
+            yield base
+    yield None
+
+
+def suppression_filter(problem, items, ports, target, raw, fill, direction, poll):
+    """Fit an inline filter or a reverse sweep using the preceding public glyph."""
+    probes = tuple(probe for probe in (WEST, EAST) if probe in problem.window)
+    neighbors = tuple(port for port in problem.window
+                      if abs(port[0]) == 1 and (0, port[1]) in ports)
+    cells = [(question, column, question.answer[column, target[1]])
+             for question in items for column in range(question.width)]
+
+    inline = fit_local(
+        problem,
+        [(((fill if output is BLANK else output),)
+          + read_ports(question, column, neighbors, probes), output)
+         for question, column, output in cells],
+        (raw,) + neighbors, target, (), poll, structural_only=True, frame_probes=probes,
+    )
+    if inline is not None:
+        return inline, ()
+
+    reverse = opposite(direction)
+    previous = sub(target, reverse)
+    if reverse not in problem.window or previous not in problem.window or previous in (raw, target):
+        return None
+    step = fit_local(
+        problem,
+        [(((fill if output is BLANK else output),
+           question.answer.get(add((column, 0), previous), BLANK))
+          + read_ports(question, column, (), probes), output)
+         for question, column, output in cells],
+        (raw, previous), target, (), poll, structural_only=True, frame_probes=probes,
+    )
+    if step is not None:
+        return (), horizontal_sweep(reverse, step)
+    return None
+
+
+def fit_stateful_track(problem, items, ports, target, direction, state_port, free,
+                       pool, poll, *, max_states=3):
+    """Infer initial-blank state tracks and optionally filter a latent output row."""
+    predecessor = sub(state_port, direction)
+    alphabet = (BLANK,) + problem.glyphs
+    rank = {glyph: i for i, glyph in enumerate(alphabet)}
+    words = [[(read_ports(question, column, ports), question.answer[column, target[1]])
+              for column in columns(question, direction)] for question in items]
+    has_blanks = any(output is BLANK for word in words for _, output in word)
+
+    for fill in rank:
+        if fill is not BLANK and (not has_blanks or not free):
             continue
-        classify = fit(problem, base.items(), ports, base_port, poll=poll)
-        emit = fit(problem, [((base[inputs], labels[state]), output)
-                             for state, inputs, output, _ in trace],
-                   (base_port, predecessor), target, poll=poll)
-        advance = fit(problem, [(inputs + (base[inputs], labels[state]), labels[successor])
-                                for state, inputs, _, successor in trace if successor is not None],
-                      ports + (base_port, predecessor), state_port, poll=poll)
-        if classify is not None and emit is not None and advance is not None:
-            yield classify + emit + (("I", ("F", 1, direction), advance, ()),)
-
-
-def sequential(problem, items, poll=idle):
-    """Propose horizontal state tracks in both directions."""
-    if any(question.answer is None for question in items):
-        return
-    rank = {glyph: index for index, glyph in enumerate((BLANK,) + problem.glyphs)}
-    occupied_rows = {y for ink, _, _, answer in items for _, y in ink.keys() | answer.keys()}
-    printed_rows = {y for ink, _, _, _ in items for _, y in ink}
-    ports = tuple(port for port in problem.window if port[0] == 0 and port[1] in printed_rows)
-    for direction in (EAST, WEST):
-        if direction not in problem.window or EAST not in problem.window:
+        outputs = [(target, (), ())] if fill is BLANK else []
+        if fill is not BLANK:
+            for raw in free:
+                filters = suppression_filter(problem, items, ports, target, raw, fill, direction, poll)
+                if filters is not None:
+                    outputs.append((raw, *filters))
+        if not outputs:
             continue
-        available = [port for port in problem.window if port[0] == 0 and
-                     port[1] not in occupied_rows and sub(port, direction) in problem.window]
-        if len(available) < 2:
-            continue
-        base_port, state_port = available[:2]
-        predecessor = sub(state_port, direction)
-
-        def wrap(code, final=()):
-            sweep = scan(direction, code, final)
-            return sweep if direction == EAST else scan(EAST, (), sweep)
-
-        for target in problem.window:
+        for count in range(2, min(len(alphabet), max_states) + 1):
             poll()
-            if target[0]:
+            states = alphabet[:count]
+            domains, gates, trace = [], [], []
+            for word in words:
+                state = node(domains, [BLANK])
+                for index, (inputs, output) in enumerate(word):
+                    latent = fill if output is BLANK else output
+                    gates.append((("emit", inputs), (state,), node(domains, [latent])))
+                    successor = None
+                    if index + 1 < len(word):
+                        successor = node(domains, states)
+                        gates.append((("advance", inputs), (state,), successor))
+                    trace.append((inputs, latent, state, successor))
+                    state = successor
+            labels = next(solve_labels(domains, gates, poll, key=rank.__getitem__), None)
+            if labels is None:
                 continue
-            words = [[(tuple(ink.get(add((column, 0), port), BLANK) for port in ports),
-                       answer.get((column, target[1]), _ABSENT))
-                      for column in (range(width) if direction == EAST else reversed(range(width)))]
-                     for ink, width, _, answer in items]
-            if any(word[-1][1] is _ABSENT for word in words):
-                continue
-            if all(len(answer) == 1 for _, _, _, answer in items):
-                for code in terminal(problem, words, ports, base_port, state_port, predecessor, rank, poll):
-                    yield wrap(code, (("C", state_port, target),))
-            if all(len(answer) == width for _, width, _, answer in items) and all(
-                output is not _ABSENT for word in words for _, output in word
-            ):
-                for code in full_track(problem, words, ports, target, base_port, state_port,
-                                       predecessor, direction, rank, poll):
-                    yield wrap(code)
+            observed = [(inputs, latent, labels[state]) for inputs, latent, state, _ in trace]
+            for raw, post, followup in outputs:
+                base_ports = tuple(port for port in free if port != raw)
+                for base in state_bases(observed, states if base_ports else ()):
+                    emissions = [((inputs if base is None else (base[inputs],)) + (state,), latent)
+                                 for inputs, latent, state in observed]
+                    transitions = [
+                        (inputs + (() if base is None else (base[inputs],)) + (labels[state],),
+                         labels[successor])
+                        for inputs, _, state, successor in trace if successor is not None
+                    ]
+                    placements = (None,) if base is None else base_ports
+                    for base_port in placements:
+                        if base_port is None:
+                            classify, extra_ports, emit_ports = (), (), ports
+                        else:
+                            extra_ports = emit_ports = (base_port,)
+                            classify = fit_local(problem, base.items(), ports, base_port, pool, poll)
+                            if classify is None:
+                                continue
+                        emit = fit_local(problem, emissions, emit_ports + (predecessor,), raw, pool, poll)
+                        if emit is None:
+                            continue
+                        advance = fit_local(problem, transitions, ports + extra_ports + (predecessor,),
+                                            state_port, pool, poll) if transitions else ()
+                        if advance is not None:
+                            update = (("I", ("F", 1, direction), advance, ()),) if advance else ()
+                            yield horizontal_sweep(direction, classify + emit + post + update) + followup
 
 
-def aligned(problem, items, poll=idle):
-    """Fit a local rule for each public output row."""
+def endpoint_verdicts(problem, words, ports, target, direction, endpoint, state, free,
+                      pool, poll, *, structural_only):
+    """Latch the first non-neutral classification, then write at the endpoint."""
+    previous = sub(state, direction)
+    for guard, test in local_tests(problem, ports, equality_first=True):
+        for polarity in (1, 0):
+            poll()
+            decisive, defaults = [], set()
+            for word, output in words:
+                for inputs in word:
+                    if test(inputs) != polarity:
+                        decisive.append((inputs, output))
+                        break
+                else:
+                    defaults.add(output)
+            if len(defaults) != 1 or any(output is BLANK for _, output in decisive):
+                continue
+            classify = fit_local(problem, decisive, ports, state, pool, poll,
+                                 structural_only=structural_only)
+            if classify is None:
+                continue
+            skip = (guard[0], polarity, *guard[2:])
+            first = (("I", skip, (), classify),)
+            step = (("I", ("B", 1, previous), first, (("C", previous, state),)),)
+            default = next(iter(defaults))
+            otherwise = () if default is BLANK else (("P", default, target),)
+
+            if endpoint == direction:
+                finish = (("I", ("B", 1, state), otherwise, (("C", state, target),)),)
+                yield horizontal_sweep(direction, step, finish)
+            elif endpoint in problem.window:
+                for return_port in free:
+                    next_port = add(return_port, endpoint)
+                    if next_port not in problem.window:
+                        continue
+                    carry = (("C", return_port, next_port),)
+                    deliver = (("I", ("B", 1, return_port), otherwise, (("C", return_port, target),)),)
+                    finish = (("C", state, return_port),) + scan(
+                        endpoint, (("I", ("F", 1, endpoint), carry, ()),), deliver,
+                    )
+                    yield horizontal_sweep(direction, step, finish)
+
+
+def row_plan(problem, items, pool, poll, *, structural_only=False):
+    """Backtrack over complete row programs with disjoint scratch tracks."""
+    if EAST not in problem.window or any(question.answer is None for question in items):
+        return
+    rows = sorted({y for question in items for _, y in question.answer})
+    printed_rows = {y for question in items for _, y in question.ink}
+    ports = tuple(port for port in problem.window if port[0] == 0 and port[1] in printed_rows)
+    extended = ports + tuple(port for port in problem.window
+                             if abs(port[0]) == 1 and (0, port[1]) in ports)
+    probes = tuple(probe for probe in (WEST, EAST) if probe in problem.window)
+    free = tuple(port for port in problem.window
+                 if port[0] == 0 and all(not question.inside(port) for question in items))
+    rank = {glyph: i for i, glyph in enumerate((BLANK,) + problem.glyphs)}
+
+    def candidates(target, free):
+        _, row = target
+        full = all(all((column, row) in q.answer for column in range(q.width)) for q in items)
+        if full:
+            for local_ports in dict.fromkeys((ports, extended)):
+                samples = [(read_ports(q, column, local_ports, probes), q.answer[column, row])
+                           for q in items for column in range(q.width)]
+                local = fit_local(problem, samples, local_ports, target, pool, poll,
+                                  structural_only=True, frame_probes=probes)
+                if local is not None:
+                    yield scan(EAST, local) if local else ()
+            if not structural_only:
+                samples = [(read_ports(q, column, ports), q.answer[column, row])
+                           for q in items for column in range(q.width)]
+                local = fit_local(problem, samples, ports, target, pool, poll)
+                if local is not None:
+                    yield scan(EAST, local) if local else ()
+
+        terminal_tracks = []
+        for state, direction in product(free, (EAST, WEST)):
+            if direction not in problem.window or sub(state, direction) not in problem.window:
+                continue
+            remaining = tuple(port for port in free if port != state)
+            if full:
+                if not structural_only:
+                    yield from fit_stateful_track(problem, items, ports, target, direction,
+                                                  state, remaining, pool, poll)
+                continue
+            if not all(sum(y == row for _, y in q.answer) == 1 for q in items):
+                continue
+            for endpoint in (direction, opposite(direction)):
+                ends = [(q.width - 1 if endpoint == EAST else 0, row) for q in items]
+                if not all(cell in q.answer for q, cell in zip(items, ends)):
+                    continue
+                inputs = [[read_ports(q, column, ports) for column in columns(q, direction)]
+                          for q in items]
+                verdicts = [(word, q.answer[cell]) for word, q, cell in zip(inputs, items, ends)]
+                yield from endpoint_verdicts(problem, verdicts, ports, target, direction,
+                                             endpoint, state, remaining, pool, poll,
+                                             structural_only=structural_only)
+                if not structural_only and endpoint == direction:
+                    words = [list(zip(word, [_ABSENT] * (len(word) - 1) + [output]))
+                             for word, output in verdicts]
+                    terminal_tracks.extend((direction, state, base, words) for base in remaining)
+        for direction, state, base, words in terminal_tracks:
+            for step in terminal(problem, words, ports, base, state, sub(state, direction),
+                                 rank, pool, poll):
+                yield horizontal_sweep(direction, step, (("C", state, target),))
+
+    def assemble(index, available):
+        poll()
+        if index == len(rows):
+            yield ()
+            return
+        target = (0, rows[index])
+        if target not in problem.window or target in ports:
+            return
+        seen = set()
+        for body in candidates(target, available):
+            if body in seen:
+                continue
+            seen.add(body)
+            written_rows = {y for _, y in used_offsets(body)}
+            remaining = tuple(port for port in available if port[1] not in written_rows)
+            for tail in assemble(index + 1, remaining):
+                yield body + tail
+
+    yield from assemble(0, free)
+
+
+def aligned(problem, items, poll=idle, *, structural_only=False, pool=()):
+    """Try shallow local rules on aligned, fully printed input spans."""
     if any(question.answer is None for question in items):
         return None
     rows = sorted({y for _, _, _, answer in items for _, y in answer})
@@ -486,8 +734,10 @@ def aligned(problem, items, poll=idle):
                    for index, column in enumerate(span)]
         ports = tuple(port for port in problem.window if port != destination and
                       all(add(focus, port) in ink for ink, focus, _ in samples))
-        local = fit(problem, [(tuple(ink[add(focus, port)] for port in ports), output)
-                              for ink, focus, output in samples], ports, destination, poll=poll)
+        inputs = [(tuple(ink[add(focus, port)] for port in ports), output)
+                  for ink, focus, output in samples]
+        local = fit_local(problem, inputs, ports, destination, pool, poll,
+                          max_depth=1, structural_only=structural_only)
         if local is None:
             return None
         if single or local == ():
@@ -636,8 +886,8 @@ def rays(problem, items, pool, poll=idle, *, max_sweeps=None):
                             continue
                         samples = [(tuple(labels[i] for i in inputs), labels[output])
                                    for _, inputs, output in gates]
-                        action = fit(problem, samples, tuple((i, 0) for i in range(span)),
-                                     advance, poll=poll)
+                        action = fit_local(problem, samples, tuple((i, 0) for i in range(span)),
+                                           advance, (), poll)
                         if action is not None:
                             inner = (("W", EAST, ("B", 1, (span, 0)), action, ()),)
                             loop = (("W", advance, ("B", 1, probe), (("K", name),), ()),)
@@ -646,25 +896,100 @@ def rays(problem, items, pool, poll=idle, *, max_sweeps=None):
                                 yield prefix + shifted, {name: inner}
 
 
+def scoped_statements(body, origin=ZERO):
+    """Traverse statements with their lexical offsets relative to the walk focus."""
+    for action in body:
+        yield action, origin
+        if action[0] in ("I", "W"):
+            yield from scoped_statements(action[-2], origin)
+            yield from scoped_statements(action[-1], origin)
+        elif action[0] == "A":
+            yield from scoped_statements(action[2], add(origin, action[1]))
+
+
+def used_offsets(body):
+    writes = set()
+    for action, origin in scoped_statements(body):
+        if action[0] in ("P", "C"):
+            writes.add(add(origin, action[2]))
+        elif action[0] == "R":
+            writes.add(add(origin, action[2][action[3]]))
+    return writes
+
+
+def facts(body):
+    return (action[1] for action, _ in scoped_statements(body) if action[0] == "R")
+
+
+def translated_calls(problem, root, question, definitions, pending, poll, limit):
+    if not definitions or not limit:
+        return
+    calls = []
+    for name in definitions:
+        for origin in problem.window:
+            poll()
+            body = at(origin, (("K", name),), problem.window)
+            if body is not None:
+                calls.append((body, body_length(body)))
+
+    length = validate_library(problem, pending | definitions, poll=poll)[1]
+    remaining = problem.max_length - length
+    answer = question.answer or {}
+    queue = [((), 0, 0)]
+    for prefix, depth, prefix_length in queue:
+        for call, call_length in calls:
+            poll()
+            length = prefix_length + call_length
+            if length > remaining:
+                continue
+            body = prefix + call
+            try:
+                paper = run(problem, definitions | {root: body}, root, question, poll,
+                            judge=False).paper
+            except Invalid:
+                continue
+            # Later calls cannot replace ink that has already reached an answer cell.
+            if any(cell in paper and paper[cell] != glyph for cell, glyph in answer.items()):
+                continue
+            if depth + 1 < limit:
+                queue.append((body, depth + 1, length))
+            if all(paper.get(cell, BLANK) == glyph for cell, glyph in answer.items()):
+                yield body
+
+
 def guided(problem, poll=idle, *, max_sweeps=None):
+    require(max_sweeps is None or type(max_sweeps) is int and max_sweeps >= 0,
+            "invalid guidance sweep cap")
+    max_calls = 2
+    call_limit = max_calls if max_sweeps is None else min(max_calls, max_sweeps)
     definitions = {}
     pending = dict(problem.requests)
     while pending:
+        stubs = dict.fromkeys(pending, ())
+        pool = tuple(dict.fromkeys(table for body in definitions.values() for table in facts(body)))
         for root, items in pending.items():
             poll()
 
             def candidates():
                 yield from rays(problem, items, definitions, poll, max_sweeps=max_sweeps)
-                local = aligned(problem, items, poll)
+                local = aligned(problem, items, poll, structural_only=True)
                 if local is not None:
                     yield local, {}
-                for body in sequential(problem, items, poll):
+                for body in row_plan(problem, items, pool, poll, structural_only=True):
                     yield body, {}
+                for body in translated_calls(problem, root, items[0], definitions, stubs, poll,
+                                             call_limit):
+                    yield body, {}
+                for body in row_plan(problem, items, pool, poll):
+                    yield body, {}
+                local = aligned(problem, items, poll, pool=pool)
+                if local is not None and any(facts(local)):
+                    yield local, {}
 
             for body, auxiliary in candidates():
                 trial = definitions | auxiliary | {root: body}
                 try:
-                    validate_library(problem, {name: () for name in pending} | trial, poll=poll)
+                    validate_library(problem, stubs | trial, poll=poll)
                     for question in items:
                         run(problem, trial, root, question, poll)
                 except Invalid:

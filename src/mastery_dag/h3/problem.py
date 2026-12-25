@@ -1,19 +1,19 @@
 """Frozen inputs, admission and image-independent parameter policies."""
 
-from dataclasses import dataclass, fields, is_dataclass
+from dataclasses import dataclass, fields
 from fractions import Fraction
 from math import isfinite
 
 from .. import h1
+from ..i1 import canonical as i1_canonical, codec as i1_codec, syntax as i1_syntax
+from ..i1.pricing import DEFAULT_WEIGHTS
 from ..h1.codec import _Reader
 from ..h1.syntax import (
     _clause_types, _guards, _strata, _validate, box_types, constructors, ordinal, require,
 )
-from ..h2.model import TaskSpec, normalize, prompt_key
-from .exact import rational
+from ..h2.model import TaskSpec, normalize
 
-
-WEIGHT_NAMES = frozenset(("ENTRY", "ROW", *(op.name for op in h1.Op)))
+H1_WEIGHTS = frozenset(("ENTRY", "ROW", *(op.name for op in h1.Op)))
 
 
 def number(value):
@@ -104,11 +104,19 @@ def rooted_arity(blob):
     return len(heads[0])
 
 
-def table_arity(key):
+def table_arity(key, signature=None):
     require(type(key) is tuple and len(key) == 2, "invalid table key")
-    sizes, rows = key
-    require(type(sizes) is tuple and 1 <= len(sizes) <= 5 and
-            all(ordinal(n, 11) and n > 0 for n in sizes) and
+    columns, rows = key
+    require(type(columns) is tuple, "invalid table columns")
+    sizes = []
+    for column in columns:
+        if signature is not None and column == ("Label", i1_syntax.label_codes(signature)):
+            require(0 < len(column[1]) <= 16, "invalid Label alphabet")
+            sizes.append(len(column[1]))
+        else:
+            require(ordinal(column, 11) and column > 0, "invalid Enum cardinality")
+            sizes.append(column)
+    require(1 <= len(sizes) <= 5 and
             type(rows) is tuple and 1 <= len(rows) <= 200 and
             all(type(row) is tuple and len(row) == len(sizes) and
                 all(ordinal(a, n) for a, n in zip(row, sizes)) for row in rows),
@@ -124,12 +132,11 @@ def cap_key(key, shape):
     require(type(kind) is str and kind in ("def", "table") and
             ordinal(mask, 256 if kind == "def" else 32),
             "invalid cap kind or mask")
-    if shape == 3:
-        arity = rooted_arity(key[1]) if kind == "def" else table_arity(key[1])
-        require(mask < 1 << arity, "cap mask exceeds structural arity")
 
 
 def policy(value, weights):
+    if weights and value is None:
+        return None
     if not isinstance(value, (tuple, list)):
         if weights:
             value = number(value)
@@ -143,7 +150,7 @@ def policy(value, weights):
         require(type(pair) in (list, tuple) and len(pair) == 2, "invalid policy pair")
         key, amount = pair
         if weights:
-            require(type(key) is str and key in WEIGHT_NAMES, "invalid weight key")
+            require(type(key) is str and key in (H1_WEIGHTS | DEFAULT_WEIGHTS.keys()), "invalid weight key")
             amount = number(amount)
             require(amount >= 0, "negative weight")
         else:
@@ -153,7 +160,7 @@ def policy(value, weights):
             require(ordinal(amount, None), "invalid cap")
         require(key not in result, "duplicate policy key")
         result[key] = amount
-    return tuple(sorted(result.items()))
+    return tuple(result.items())
 
 
 @dataclass(frozen=True)
@@ -162,7 +169,7 @@ class Parameters:
     alpha: object = 0
     rho: object = Fraction(1, 8)
     auto_cap: object = 32
-    w_j: object = 1
+    w_j: object = None
     w_stage: object = 1
     w_edge: object = Fraction(1, 8)
     c: object = 8
@@ -197,6 +204,7 @@ class Problem:
     parameters: Parameters
     test_ids: tuple
     profile: h1.Profile = h1.Profile()
+    dialect: str = "h1"
 
     def __post_init__(self):
         for name in ("public_sorts", "tasks", "pool", "test_ids"):
@@ -204,41 +212,60 @@ class Problem:
         object.__setattr__(self, "test_ids", tuple(tuple(ids) for ids in self.test_ids))
         require(isinstance(self.parameters, Parameters) and isinstance(self.profile, h1.Profile),
                 "invalid parameters or profile")
+        require(self.dialect in ("h1", "i1"), "unknown H3 dialect")
+        semantic = self.dialect == "i1"
+        require(isinstance(self.signature, i1_syntax.PublicSignature) if semantic else
+                isinstance(self.signature, h1.PublicSignature), "invalid public signature")
+        weights = self.parameters.w_j
+        if semantic and weights is not None:
+            require(isinstance(weights, tuple), "I1 requires named weights")
+            prices = dict(weights)
+            require(prices.get("ROW", 1) == 1 and all(
+                name in DEFAULT_WEIGHTS and amount > 0 for name, amount in weights),
+                "invalid I1 weight policy")
+            deliberate = min((amount for name, amount in weights if DEFAULT_WEIGHTS[name] == 1),
+                             default=1)
+            require(all(amount < min(1, deliberate) for name, amount in weights
+                        if DEFAULT_WEIGHTS[name] < 1), "invalid I1 perceptual weight")
+        elif isinstance(weights, tuple):
+            require(dict(weights).keys() <= H1_WEIGHTS, "invalid H1 weight key")
+        caps = self.parameters.auto_cap
+        if isinstance(caps, tuple):
+            for key, _ in caps:
+                if len(key) == 3:
+                    kind, structural, mask = key
+                    if kind == "table":
+                        arity = table_arity(structural, self.signature if semantic else None)
+                    elif semantic:
+                        require(type(structural) is bytes, "definition key must be bytes")
+                        rooted = i1_codec._decode(structural, self.signature, rooted=True)
+                        require(i1_canonical.canonical_skill(rooted, 0) == structural,
+                                "noncanonical definition key")
+                        arity = len(rooted.definitions[0].sorts)
+                    else:
+                        arity = rooted_arity(structural)
+                    require(mask < 1 << arity, "cap mask exceeds structural arity")
         require(self.pool and all(type(blob) is bytes for blob in self.pool) and
                 len(set(self.pool)) == len(self.pool), "expected distinct frozen byte images")
         require(self.tasks and len(self.tasks) == len(self.test_ids) and
                 all(isinstance(task, TaskSpec) and len(task.rows) == len(ids) and
                     all(type(i) in (str, bytes, int) for i in ids)
-                    for task, ids in zip(self.tasks, self.test_ids)), "invalid task/test manifest")
+                    for task, ids in zip(self.tasks, self.test_ids)), "invalid tasks or occurrence IDs")
         require(len({t.task_id for t in self.tasks}) == len(self.tasks), "duplicate task ID")
         require(all(row.prompt.signature == self.signature for t in self.tasks for row in t.rows),
                 "occurrence signature mismatch")
 
     def admit(self, blob):
+        if self.dialect == "i1":
+            lib = i1_codec.decode(blob, self.signature, L=self.profile.L)
+            require(lib.sorts[:len(self.public_sorts)] == self.public_sorts,
+                    "image has the wrong public sort prefix")
+            require(i1_codec.encode(lib, self.signature, L=self.profile.L) == blob,
+                    "image did not round trip")
+            return lib
         lib = h1.decode(blob, self.signature, L=self.profile.L)
         normalized = normalize(lib, self.signature, self.public_sorts)
         require(h1.encode(normalized, self.signature, L=self.profile.L) == blob and
                 h1.encode(lib, self.signature, L=self.profile.L) == blob,
                 "image is not normalized or did not round trip")
         return lib
-
-    def manifest(self, weights, caps, *, prompts=None):
-        def encode(value):
-            if isinstance(value, Fraction):
-                return rational(value)
-            if is_dataclass(value):
-                return type(value).__name__, tuple(encode(getattr(value, f.name)) for f in fields(value))
-            if type(value) is frozenset:
-                return tuple(sorted(map(encode, value)))
-            if type(value) is tuple:
-                return tuple(map(encode, value))
-            return value
-
-        return (encode(self.signature), encode(self.public_sorts), encode(self.profile),
-                tuple((task.task_id, tuple(
-                    (prompt_key(row.prompt) if prompts is None else prompts[t, r], test_id)
-                    for r, (row, test_id) in enumerate(zip(task.rows, ids))))
-                    for t, (task, ids) in enumerate(zip(self.tasks, self.test_ids))), self.pool,
-                tuple((f.name, encode(getattr(self.parameters, f.name)))
-                      for f in fields(self.parameters)),
-                encode(tuple(sorted(weights.items()))), tuple(sorted(caps.items())))

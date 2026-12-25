@@ -3,15 +3,16 @@
 from collections import Counter, OrderedDict, defaultdict
 from dataclasses import dataclass
 from functools import lru_cache
-from pickle import dumps, loads
 from fractions import Fraction
 from sys import getsizeof
 
-from ..h1 import run
+from ..h1 import run as run_h1
+from ..i1.runtime import run as run_i1
+from ..i1.pricing import DEFAULT_WEIGHTS
 from ..h1.syntax import require
 from ..h2.model import prompt_key
 from .exact import Sums, phase
-from .trace import Ownership, Records, Sites, Trace, pack, remap, set_bits, unpack
+from .trace import Ownership, Sites, set_bits
 
 
 FULL = "full"
@@ -69,7 +70,7 @@ class PricingCache:
 
 
 class Image:
-    def __init__(self, problem, blob, check, raw, prompts, pricing_cache):
+    def __init__(self, problem, blob, check, prompts, pricing_cache):
         self.blob = blob
         self.p = problem.parameters
         self.check = check
@@ -79,87 +80,47 @@ class Image:
         self.pricing_id = object()
         with phase(check, "admission"):
             lib = problem.admit(blob)
-            self.sites = sites = Sites(lib)
-        self.records = Records()
+            self.sites = Sites(lib, problem)
+        run = run_i1 if self.sites.semantic else run_h1
         self.prompts = prompts
+        self.records = {}
+        self.record_keys = {}
         self.meters = []
         self.names = set()
         self.modes = set()
-        indices = {}
+        distinct = {}
+        self.ownership_record = lru_cache(maxsize=16)(self.ownership_record)
+        self.workload_record = lru_cache(maxsize=128)(self.workload_record)
         for t, task in enumerate(problem.tasks):
             for r, row in enumerate(task.rows):
                 check()
-                with phase(check, "H1 runs"):
+                with phase(check, f"{problem.dialect.upper()} runs"):
                     outcome = run(lib, row.prompt, profile=problem.profile, trace_events=True)
                 with phase(check, "acceptance tests"):
                     require(outcome.status == "success" and row.accepts(outcome.output),
                             f"pool occurrence {(t, r)} failed full replay ({outcome.status})")
                 self.stats["invocations"] += len(outcome.invocations)
                 self.meters.append((outcome.ticks, outcome.peak_paper))
-                self.modes.update(("def", inv.definition, inv.mask) for inv in outcome.invocations)
-                for event in outcome.events:
-                    name, table, _ = sites.syntax[event.site]
-                    if event.kind == "row":
-                        self.stats["probes"] += 1
-                        self.names.add("ROW")
-                    else:
-                        self.stats["dequeues"] += 1
-                        self.names.add(name)
-                    if table is not None:
-                        self.modes.add(("table", table, event.mask))
-                with phase(check, "raw records" if raw else "packing"):
-                    if raw:
-                        trace = Trace(outcome.invocations, outcome.events, outcome.ticks, outcome.peak_paper)
-                        self.records[t, r] = dumps(trace)
-                    else:
-                        self.records[t, r] = pack(outcome, sites, indices)
-        self.dictionary = tuple(sorted(indices))
-        if not raw:
-            previous = tuple(sorted(indices, key=indices.get))
-            indices = {site: i for i, site in enumerate(self.dictionary)}
-            canonical = Records()
-            offsets = {}
-            for where, entry in self.records.offsets.items():
-                check()
-                if entry in offsets:
-                    canonical.offsets[where] = offsets[entry]
-                else:
-                    with phase(check, "canonical remap"):
-                        canonical[where] = remap(self.records[where], sites, previous, indices)
-                    offsets[entry] = canonical.offsets[where]
-            self.records.close()
-            self.records = canonical
-        self.stats["distinct records"] += len(set(self.records.offsets.values()))
-        self.records.finish()
+                where = t, r
+                key = distinct.setdefault((outcome.invocations, outcome.events), where)
+                self.record_keys[where] = key
+                if key == where:
+                    self.records[where] = outcome
+                    own = self.ownership(where)
+                    self.names.update(name for _, _, name, _, _ in own.events)
+                    self.modes.update(own.modes)
+        self.stats["distinct records"] += len(distinct)
         self.meters = tuple(self.meters)
         self.deployment = self.p.c_B * len(blob) + self.p.c_T * sum(t for t, _ in self.meters)
         self.deployment += self.p.c_P * max(p for _, p in self.meters)
-        self.raw = raw
-        self.ownership_record = lru_cache(maxsize=16)(self.ownership_record)
-        self.workload_record = lru_cache(maxsize=128)(self.workload_record)
         self.cached_load = lru_cache(maxsize=2048)(self.cached_load)
         self.grants = lru_cache(maxsize=512)(self.grants)
 
-    def trace(self, where):
-        record = self.records[where]
-        return loads(record) if self.raw else unpack(record, self.sites, self.dictionary)
-
     def ownership(self, where):
-        return self.ownership_record(self.records.offsets[where])
+        return self.ownership_record(self.record_keys[where])
 
-    def ownership_record(self, entry):
-        record = self.records.read(entry)
-        if self.raw:
-            return Ownership(loads(record), self.sites, raw=True)
-        return Ownership(record, self.sites, dictionary=self.dictionary)
-
-    def evidence_keys(self, name, key):
-        if key is None:
-            return ()
-        if not self.raw and name == "ROW":
-            table, _, bitmap = key
-            return (("fact", table, row) for row in set_bits(bitmap))
-        return (key,)
+    def ownership_record(self, where):
+        return Ownership(self.records[where], self.sites)
 
     def capkey(self, mode, shape):
         return self.sites.structural_mode(mode) if shape == 3 else (mode[0], mode[-1])
@@ -169,28 +130,20 @@ class Image:
         self.caps = {mode: caps[self.capkey(mode, shape)] for mode in self.modes}
         groups = defaultdict(list)
         metadata = {}
-        for where in self.records:
+        for where in self.record_keys:
             self.check()
             own = self.ownership(where)
             entry = own.modes[0]
             exposure = [set() for _ in own.modes]
             positive = [False] * len(own.modes)
-            for node, _, name, evidence in own.events:
-                if self.raw:
-                    # Independent raw event restriction by original parent links.
-                    while node is not None:
-                        if evidence:
-                            exposure[node].add(evidence)
-                        positive[node] |= bool(weights[name])
-                        node = own.parents[node]
-                else:
-                    exposure[node].update(self.evidence_keys(name, evidence))
-                    positive[node] |= bool(weights[name])
-            if not self.raw:
-                for node in reversed(range(1, len(own.modes))):
-                    parent = own.parents[node]
-                    exposure[parent].update(exposure[node])
-                    positive[parent] |= positive[node]
+            for node, _, name, evidence, _ in own.events:
+                if evidence is not None:
+                    exposure[node].add(evidence)
+                positive[node] |= bool(weights[name])
+            for node in reversed(range(1, len(own.modes))):
+                parent = own.parents[node]
+                exposure[parent].update(exposure[node])
+                positive[parent] |= positive[node]
             for node, mode in enumerate(own.modes):
                 if node and mode == entry:
                     continue
@@ -199,10 +152,6 @@ class Image:
                 groups[skill].append(witness)
                 metadata[witness] = (own.depths[node], self.prompts[where], positive[node],
                                      own.descriptions[node], frozenset(exposure[node]))
-
-        def supported(exercises):
-            return (any(metadata[x][2] for x in exercises) and
-                    len({metadata[x][1] for x in exercises}) >= 2)
 
         self.lessons = lessons = {}
         for skill, exercises in groups.items():
@@ -217,55 +166,44 @@ class Image:
                     frozenset().union(*(metadata[x][4] for x in members)))
 
             if skill[0] != "table":
-                if self.raw:
-                    threshold, kept = 0, set()
-                    maximum = max(metadata[x][0] for x in exercises)
-                    while threshold < maximum:
-                        prefix = [x for x in exercises if metadata[x][0] <= threshold]
-                        outside = [x for x in exercises if metadata[x][0] > threshold]
-                        if supported([x for x in prefix if x not in kept]) and supported(outside):
-                            add(threshold, prefix)
-                            kept = set(prefix)
-                        threshold = 2 * threshold + 1
-                else:
-                    buckets = defaultdict(list)
-                    suffix = Counter()
-                    positive_suffix = 0
-                    for x in exercises:
-                        depth, prompt, positive, *_ = metadata[x]
-                        buckets[depth].append((prompt, positive))
-                        suffix[prompt] += 1
-                        positive_suffix += positive
-                    depths = iter(sorted(buckets))
-                    depth = next(depths)
-                    increment, positive_increment = set(), False
-                    threshold, maximum = 0, max(buckets)
-                    while threshold < maximum:
-                        while depth <= threshold:
-                            for prompt, positive in buckets[depth]:
-                                increment.add(prompt)
-                                positive_increment |= positive
-                                suffix[prompt] -= 1
-                                if not suffix[prompt]:
-                                    del suffix[prompt]
-                                positive_suffix -= positive
-                            depth = next(depths)
-                        if positive_increment and len(increment) >= 2 and positive_suffix and len(suffix) >= 2:
-                            add(threshold, (x for x in exercises if metadata[x][0] <= threshold))
-                            increment, positive_increment = set(), False
-                        threshold = 2 * threshold + 1
+                buckets = defaultdict(list)
+                suffix = Counter()
+                positive_suffix = 0
+                for x in exercises:
+                    depth, prompt, positive, *_ = metadata[x]
+                    buckets[depth].append((prompt, positive))
+                    suffix[prompt] += 1
+                    positive_suffix += positive
+                depths = iter(sorted(buckets))
+                depth = next(depths)
+                increment, positive_increment = set(), False
+                threshold, maximum = 0, max(buckets)
+                while threshold < maximum:
+                    while depth <= threshold:
+                        for prompt, positive in buckets[depth]:
+                            increment.add(prompt)
+                            positive_increment |= positive
+                            suffix[prompt] -= 1
+                            if not suffix[prompt]:
+                                del suffix[prompt]
+                            positive_suffix -= positive
+                        depth = next(depths)
+                    if positive_increment and len(increment) >= 2 and positive_suffix and len(suffix) >= 2:
+                        add(threshold, (x for x in exercises if metadata[x][0] <= threshold))
+                        increment, positive_increment = set(), False
+                    threshold = 2 * threshold + 1
             add(FULL, exercises, required)
         self.vertices = ordered(lessons)
         self.max_witnesses = {}
         for vertex, lesson in lessons.items():
             first = {}
             for t, r, kind, node in lesson.exercises:
-                first.setdefault((self.records.offsets[t, r], kind, node), (t, r, kind, node))
-            self.max_witnesses[vertex] = tuple(first.values()) if not self.raw else lesson.exercises
+                first.setdefault((self.record_keys[t, r], kind, node), (t, r, kind, node))
+            self.max_witnesses[vertex] = tuple(first.values())
 
     def workload(self, witness):
         task, row, kind, index = witness
-        return self.workload_record(self.records.offsets[task, row], kind, index)
+        return self.workload_record(self.record_keys[task, row], kind, index)
 
     def workload_record(self, entry, kind, index):
         own = self.ownership_record(entry)
@@ -273,35 +211,37 @@ class Image:
         members, events = own.restrict(root)
         ranks = Counter()
         local = defaultdict(list)
-        row_sums = defaultdict(list)
+        spans = defaultdict(list)
         evidence = defaultdict(lambda: defaultdict(list))
-        for node, event_class, name, key in events:
+        attached = defaultdict(lambda: defaultdict(list))
+        for node, event_class, name, key, count in events:
             weight = self.weights[name]
             start = ranks[event_class]
-            if not self.raw and name == "ROW":
-                table, length, bitmap = key
-                ranks[event_class] += length
-                if weight:
-                    row_sums[node].append(self.a.rank_range(start, length, weight))
-                    for row in set_bits(bitmap):
-                        evidence[node]["fact", table, row].append((start + row + 1, weight))
-            else:
-                ranks[event_class] += 1
-                if weight:
+            ranks[event_class] += count
+            if weight:
+                if count == 1:
                     term = start + 1, weight
                     local[node].append(term)
-                    if key is not None:
+                else:
+                    run = self.a.rank_range(start, count, weight)
+                    spans[node].append(run)
+                if key is not None:
+                    if count == 1:
                         evidence[node][key].append(term)
+                    else:
+                        attached[node][key].append(run)
         totals = {}
         for node in reversed(members):
-            totals[node] = self.a.add(self.a.ranks(local[node]), *row_sums[node],
+            totals[node] = self.a.add(self.a.ranks(local[node]), *spans[node],
                                       *(totals[c] for c in own.children[node]))
         relevant_desc, relevant_ev = set(), set()
-        if not self.raw:
-            for node in members:
-                if self.caps[own.modes[node]] and totals[node]:
-                    relevant_desc.add(own.descriptions[node])
-                    relevant_ev.update(evidence[node])
+        for node in members:
+            evidence[node] = {key: self.a.add(self.a.ranks(evidence[node].get(key, ())),
+                                               *attached[node].get(key, ()))
+                              for key in evidence[node].keys() | attached[node].keys()}
+            if self.caps[own.modes[node]] and totals[node]:
+                relevant_desc.add(own.descriptions[node])
+                relevant_ev.update(evidence[node])
         return own, root, members, totals, evidence, frozenset(relevant_desc), frozenset(relevant_ev)
 
     def evaluate(self, witness, descriptions, exposure):
@@ -309,14 +249,13 @@ class Image:
         if self.p.rho == 1 or not (descriptions or exposure):
             _, root, _, totals, *_ = self.workload(witness)
             return totals[root]
-        if not self.raw:
-            key = self.pricing_id, witness
-            relevant = self.pricing_cache.get(key)
-            if relevant is None:
-                relevant = self.workload(witness)[-2:]
-                self.pricing_cache.put(key, relevant)
-            descriptions = descriptions & relevant[0]
-            exposure = exposure & relevant[1]
+        key = self.pricing_id, witness
+        relevant = self.pricing_cache.get(key)
+        if relevant is None:
+            relevant = self.workload(witness)[-2:]
+            self.pricing_cache.put(key, relevant)
+        descriptions = descriptions & relevant[0]
+        exposure = exposure & relevant[1]
         key = self.pricing_id, witness, descriptions, exposure
         value = self.pricing_cache.get(key)
         if value is None:
@@ -341,8 +280,7 @@ class Image:
                 automatic.add(node)
                 offer = totals[node]
             else:
-                offer = self.a.ranks(term for key, terms in evidence[node].items()
-                                     if key in exposure for term in terms)
+                offer = self.a.add(*(value for key, value in evidence[node].items() if key in exposure))
                 if mode[0] == "def":
                     offer = self.a.scale(offer, Fraction(1, 2))
             if offer:
@@ -367,7 +305,7 @@ class Image:
                 mode = own.modes[node] if node in offers else None
                 for child in own.children[node]:
                     active.update(subtree_counts.pop(child))
-                    finished = tuple(not self.raw and m != mode and active[m] == count[m]
+                    finished = tuple(m != mode and active[m] == count[m]
                                      for m in binding)
                     choices = {}
                     pairs = 0
@@ -449,21 +387,6 @@ class Image:
         families = defaultdict(set)
         if self.p.rho == 1:
             self.offers.update((v, frozenset()) for v in self.vertices)
-        elif self.raw:
-            grantors = defaultdict(set)
-            for vertex, lesson in self.lessons.items():
-                for key in lesson.descriptions | lesson.exposure:
-                    grantors[key].add(vertex)
-            for v in self.vertices:
-                incoming = set()
-                for witness in self.lessons[v].exercises:
-                    own, _, members, totals, evidence, _, _ = self.workload(witness)
-                    for node in members:
-                        if self.caps[own.modes[node]] and totals[node]:
-                            incoming.update(grantors[own.descriptions[node]])
-                            for key in evidence[node]:
-                                incoming.update(grantors[key])
-                self.offers[v] = frozenset(incoming - {v})
         else:
             grantors = defaultdict(int)
             for i, v in enumerate(self.vertices):
@@ -480,12 +403,11 @@ class Image:
                 own = self.ownership(where)
                 local = [0] * len(own.modes)
                 positive = [False] * len(own.modes)
-                for node, _, name, key in own.events:
+                for node, _, name, key, _ in own.events:
                     if self.weights[name]:
                         positive[node] = True
                         if self.caps[own.modes[node]]:
-                            for evidence in self.evidence_keys(name, key):
-                                local[node] |= grantors[evidence]
+                            local[node] |= grantors[key]
                 for node in reversed(range(len(own.modes))):
                     if positive[node] and self.caps[own.modes[node]]:
                         local[node] |= grantors[own.descriptions[node]]
@@ -532,18 +454,23 @@ def prompt_keys(problem, check):
     return prompts
 
 
-def replay(problem, check, *, raw):
+def replay(problem, check):
     images = []
     cache = PricingCache()
     prompts = prompt_keys(problem, check)
     for index, blob in enumerate(problem.pool):
         try:
-            images.append(Image(problem, blob, check, raw, prompts, cache))
+            images.append(Image(problem, blob, check, prompts, cache))
         except (ValueError, IndexError, TypeError) as error:
             raise ValueError(f"invalid H3 pool member {index}: {error}") from error
     p = problem.parameters
     names = set().union(*(image.names for image in images))
-    weights = dict(p.w_j) if isinstance(p.w_j, tuple) else dict.fromkeys(names, p.w_j)
+    if isinstance(p.w_j, tuple):
+        weights = dict(p.w_j)
+    elif problem.dialect == "i1":
+        weights = DEFAULT_WEIGHTS
+    else:
+        weights = dict.fromkeys(names, 1 if p.w_j is None else p.w_j)
     require(names <= weights.keys(), "weight policy misses observed event names")
     caps = dict(p.auto_cap) if isinstance(p.auto_cap, tuple) else {}
     shape = len(next(iter(caps))) if caps else 2
@@ -554,4 +481,4 @@ def replay(problem, check, *, raw):
     for image in images:
         with phase(check, "catalogue"):
             image.catalogue(weights, caps, shape)
-    return images, problem.manifest(weights, caps, prompts=prompts)
+    return images

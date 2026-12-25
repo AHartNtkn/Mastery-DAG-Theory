@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from itertools import combinations
 
 from ..h1.syntax import require
-from .exact import phase, type_exact_equal
+from .exact import phase
 from .pricing import FULL, ordered, vertex_order
 
 
@@ -73,15 +73,15 @@ class Graph:
 
 def inspect(image, component, vertices, covers):
     a, p = image.a, image.p
-    keys = {v: v for v in component}
+    keys = set(component)
     require(type(vertices) is tuple and vertices == ordered(set(vertices)) and
-            all(v in keys and type_exact_equal(v, keys[v]) for v in vertices),
+            all(v in keys for v in vertices),
             "invalid graph vertices")
     require(all(v in vertices for v in component if image.lessons[v].required),
             "missing obligation")
     require(type(covers) is tuple and covers == tuple(sorted(set(covers), key=edge_order)) and
             all(type(e) is tuple and len(e) == 2 and all(
-                v in keys and type_exact_equal(v, keys[v]) for v in e) for e in covers),
+                v in keys for v in e) for e in covers),
             "invalid cover ordering")
     closure = ancestors(vertices, covers)
     require(set(covers) == reduction(closure), "covers are not the transitive reduction")

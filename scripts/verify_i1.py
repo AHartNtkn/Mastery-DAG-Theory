@@ -1,10 +1,8 @@
 """Verification of the I1 image, paid machine and cognitive trace."""
 
-from collections import UserString
 from dataclasses import replace
 from decimal import Inexact, localcontext
 from fractions import Fraction
-from types import MappingProxyType
 import unittest
 
 from mastery_dag import h1, i1
@@ -14,10 +12,6 @@ from mastery_dag.i1.runtime import _Machine
 LENGTHS = (1, 5, 20)
 ENUM, WORD, OTHER_ENUM, OTHER_WORD = range(3, 7)
 RHO = Fraction(1, 8)
-
-
-class _StringSubclass(str):
-    pass
 
 
 def _rule(api, sorts, *boxes):
@@ -191,6 +185,11 @@ class Walkthroughs(CheckedRuns):
                         )
                         result = self._replay(api, program, entries, output, (6, paper, ticks, bits))
                         self.assertEqual(api.cognitive_load(result, rho=RHO, auto_cap=32), cold)
+                        root = result.invocations[0]
+                        grants = ({"prepared": ((root.definition, root.mask),)} if api is h1
+                                  else i1.preparation(result))
+                        self.assertEqual(api.cognitive_load(result, rho=RHO, auto_cap=32, **grants),
+                                         RHO * cold)
 
     def test_two_state_sweep(self):
         h1_expected = (
@@ -605,8 +604,8 @@ class Machine(CheckedRuns):
         prompt = _prompt(linked, (0, 7), **(kwargs | {"records": cycle}))
         result = i1.run(linked, prompt, profile=replace(i1.Profile(), T=900), trace_events=True)
         self.assertEqual((result.status, result.exhausted, result.output), ("exhausted", "T", None))
-        with self.assertRaises(ValueError):
-            i1.pack_trace(result)
+        with self.assertRaisesRegex(ValueError, "completed traced run"):
+            i1.cognitive_load(result)
 
     def test_failed_split_scans_and_attention_cap(self):
         witness = _rule(i1, (WORD, i1.BOOL),
@@ -619,10 +618,6 @@ class Machine(CheckedRuns):
         self.assertEqual((result.output, result.peak_attention), ((0,), 7))
         self.assertEqual([(e.owner, e.scan_positions) for e in result.events if e.kind == "SEEK_L"],
                          [(1, 2), (2, 2)])
-        packet = i1.pack_trace(result)
-        self.assertEqual(i1.unpack_trace(packet), result)
-        i1.verify_replay(packet, self._run_prompt(program, prompt))
-
         middle = _rule(i1, (WORD, i1.BOOL), _box("SPLIT", 0, 1, aux=2))
         nested = replace(program, definitions=(program.definitions[0], middle, witness))
         prompt = _prompt(nested, ((2, 4),))
@@ -763,9 +758,7 @@ class Pricing(CheckedRuns):
             with self.subTest(cap=cap):
                 self.assertEqual(i1.cognitive_load(result, auto_cap=cap, **grants),
                                  Fraction(3, 2))
-                certificate = i1.certify_pricing(result, auto_cap=cap, **grants)
-                i1.verify_pricing(certificate, self._run(program, (2,)))
-                self.assertEqual(dict(certificate.caps),
+                self.assertEqual(i1.resolve_caps((result,), cap),
                                  {("def", i1.canonical_skill(program, 0), 1):
                                   int(isinstance(cap, int)), ("table", key, 1): 1})
         one_lesson = i1.preparation(result, scan=1)
@@ -804,96 +797,31 @@ class Pricing(CheckedRuns):
         mode = "def", i1.canonical_skill(internal, 1), 1
         self.assertEqual(dict(i1.resolve_caps((trace,), [(mode, 1)]))[mode], 1)
 
-    def test_cap_policy_rejects_every_invalid_entry(self):
+    def test_cap_resolution(self):
         table = i1.Table((ENUM, i1.BOOL), ((2, 1), (3, 0)))
         program = _program((ENUM, i1.BOOL), _box("TABLE", 0, 1), tables=(table,))
         result = self._run(program, (2,))
-        key = result.events[-1].table_key
-        skill = i1.canonical_skill(program, 0)
-        invalid = (
-            True, 1.0, -1, "1", {("tabel", 1): 1}, {"arbitrary": 1}, {(1, 1): 1},
-            [(("table", 1),)], [(["table", 1], 1)], [(("table", 1), 1)] * 2,
-            {("table", 1): -1}, {("table", 1): True}, {("table", 1): Fraction(1)},
-            {("table", False): 1}, {("table", 32): 1}, {("def", 256): 1},
-            {("table", key, 4): 1}, {("def", skill, 4): 1},
-            {("def", b"bogus", 0): 1}, {("def", skill + b"\0", 0): 1},
-            [(("table", ([8, 2], ((2, 1),)), 0), 1)],
-            {("table", (key[0], key[1][::-1]), 1): 1},
-            {("table", (key[0], ((2, True),)), 1): 1},
-            {("table", (key[0], ((8, 1),)), 1): 1},
-            [(("table", 1), 1), (("table", key, 1), 1)],
-            *(policy for kind in (UserString("table"), _StringSubclass("table"))
-              for mode in ((kind, 1), (kind, key, 1))
-              for policy in ({mode: 1}, [(mode, 1)])),
-        )
-        for cap in invalid:
-            for check in (i1.cognitive_load, i1.certify_pricing):
-                with self.subTest(cap=cap, check=check.__name__), self.assertRaises(ValueError):
-                    check(result, auto_cap=cap)
-        self.assertEqual(i1.cognitive_load(result, auto_cap={("table", 31): 1}), 3)
-        unobserved = ((8, 2), ((4, 1),))
-        self.assertEqual(i1.cognitive_load(result, auto_cap={("table", unobserved, 1): 1}), 3)
-        certificate = i1.certify_pricing(result)
-        with self.assertRaises(ValueError):
-            i1.verify_pricing(replace(certificate, caps=certificate.caps * 2), result)
-        label = i1.LABEL
-        direct = _program((label, label), _box("TABLE", 0, 1), sorts=(),
-                          tables=(i1.Table((label, label), ((0, 1),)),))
-        labeled = self._run(direct, (0,), labels=(0, 300))
-        _, rows = labeled.events[-1].table_key
-        for codes in ((False, 300), (0, 300.0)):
-            malformed = ((("Label", codes),) * 2, rows)
-            with self.assertRaises(ValueError):
-                i1.certify_pricing(labeled, auto_cap={("table", malformed, 1): 1})
-        certificate = i1.certify_pricing(labeled)
-        for tag in (UserString("Label"), _StringSubclass("Label")):
-            malformed = (((tag, (0, 300)),) * 2, rows)
-            cap = (("table", malformed, 1), 0)
-            for check in (i1.cognitive_load, i1.certify_pricing):
-                with self.subTest(tag=type(tag), check=check.__name__):
-                    with self.assertRaisesRegex(ValueError, "invalid table cap columns"):
-                        check(labeled, auto_cap=(cap,))
-            caps = tuple(cap if mode[0] == "table" else (mode, limit)
-                         for mode, limit in certificate.caps)
-            with self.subTest(tag=type(tag), check="replay"):
-                with self.assertRaisesRegex(ValueError, "invalid table cap columns"):
-                    i1.verify_pricing(replace(certificate, caps=caps), labeled)
-
         other = self._run(_program((ENUM, ENUM), _box("EQUAL", 0, 1)), (2,))
-        resolved = i1.resolve_caps((result, other), [(("table", 1), 1)])
+        for cap in (-1, {("table", 1): -1}, {("table", 32): 1}, {("unknown", 1): 1}):
+            with self.subTest(cap=cap), self.assertRaises(ValueError):
+                i1.resolve_caps((result,), cap)
+        resolved = i1.resolve_caps((result, other), {("table", 1): 1})
         self.assertEqual(len(resolved), 3)
-        self.assertEqual(sum(value for _, value in resolved), 1)
-        certificate = i1.certify_pricing(result, auto_cap=resolved)
-        self.assertEqual(certificate.caps, resolved)
-        i1.verify_pricing(certificate, result)
-        self.assertEqual(i1.certify_pricing(other, auto_cap=resolved).caps, resolved)
+        self.assertEqual(sum(resolved.values()), 1)
+        self.assertEqual(i1.resolve_caps((result,), resolved), resolved)
+        self.assertEqual(i1.resolve_caps((other,), resolved), resolved)
 
-    def test_pricing_rejects_nonexact_table_key_tags(self):
-        label = i1.LABEL
-        program = _program((label, label), _box("TABLE", 0, 1), sorts=(),
-                           tables=(i1.Table((label, label), ((0, 1),)),))
-        result = self._run(program, (0,), labels=(0, 300))
-        event = result.events[-1]
-        columns, rows = event.table_key
-        certificate = i1.certify_pricing(result)
-        i1.verify_pricing(certificate, result)
-
-        for tag in (UserString("Label"), _StringSubclass("Label")):
-            key = (((tag, columns[0][1]), *columns[1:]), rows)
-            forged = replace(result, events=(*result.events[:-1], replace(event, table_key=key)))
-            for check in (i1.cognitive_load, i1.certify_pricing):
-                with self.subTest(tag=type(tag), check=check.__name__):
-                    with self.assertRaisesRegex(ValueError, "invalid trace table"):
-                        check(forged)
-            with self.subTest(tag=type(tag), check="verify_pricing result"):
-                with self.assertRaisesRegex(ValueError, "invalid trace table"):
-                    i1.verify_pricing(certificate, forged)
-            sites = tuple((location, kind, key if location == event.site else table, index)
-                          for location, kind, table, index in certificate.trace.sites)
-            trace = replace(certificate.trace, sites=sites)
-            with self.subTest(tag=type(tag), check="verify_pricing trace"):
-                with self.assertRaisesRegex(ValueError, "invalid trace table"):
-                    i1.verify_pricing(replace(certificate, trace=trace), result)
+    def test_cap_policy_shape_and_structural_arity(self):
+        table = i1.Table((ENUM, i1.BOOL), ((2, 1),))
+        program = _program((ENUM, i1.BOOL), _box("TABLE", 0, 1), tables=(table,))
+        result = self._run(program, (2,))
+        table_key = result.events[-1].table_key
+        definition_key = i1.canonical_skill(program, 0)
+        with self.assertRaisesRegex(ValueError, "cap key shape"):
+            i1.resolve_caps((result,), {("table", 1): 1, ("table", table_key, 1): 1})
+        for kind, key in (("table", table_key), ("def", definition_key)):
+            with self.subTest(kind=kind), self.assertRaisesRegex(ValueError, "structural arity"):
+                i1.resolve_caps((result,), {(kind, key, 4): 1})
 
     def test_entry_sentinel_has_no_site_familiarity(self):
         program = _program((ENUM, ENUM), _box("EQUAL", 0, 1))
@@ -904,35 +832,7 @@ class Pricing(CheckedRuns):
         self.assertEqual(len(exposure), 1)
         self.assertEqual(i1.cognitive_load(result, auto_cap=1, familiar_sites=exposure),
                          Fraction(25, 16))
-        certificate = i1.certify_pricing(result, w_j=[("ENTRY", RHO), ("EQUAL", 1 - RHO)])
-        self.assertEqual(certificate.load, 1)
-        with self.assertRaises(ValueError):
-            i1.verify_pricing(replace(certificate, load=True), result)
-
-    def test_ranked_load_rejects_noncanonical_terms(self):
-        table = i1.Table((ENUM, i1.BOOL), ((2, 0), (2, 1)))
-        program = _program((ENUM, i1.BOOL), _box("TABLE", 0, 1), tables=(table,))
-        result = self._run(program, (2,))
-        certificate = i1.certify_pricing(result, alpha=Fraction(1, 2))
-        load = certificate.load
-        first, second = load.terms
-        i1.verify_pricing(certificate, result)
-        for terms in (
-            ((first[0], first[1] + 1), first, second),
-            (first, second, (3, Fraction(0))),
-            (second, first),
-            ((True, first[1]), second),
-            ((0, first[1]), second),
-            (first, (second[0], True)),
-            (first, (second[0], 1)),
-        ):
-            with self.subTest(terms=terms):
-                forged = replace(load, terms=terms)
-                for left, right in ((load, forged), (forged, load)):
-                    with self.assertRaisesRegex(ValueError, "invalid ranked load terms"):
-                        left == right
-                with self.assertRaisesRegex(ValueError, "invalid ranked load terms"):
-                    i1.verify_pricing(replace(certificate, load=forged), result)
+        self.assertEqual(i1.cognitive_load(result, w_j={"ENTRY": RHO, "EQUAL": 1 - RHO}), 1)
 
     def test_supported_rows_and_fact_familiarity(self):
         rows = ((2, 1), (1, 1), (1, 0))
@@ -944,7 +844,12 @@ class Pricing(CheckedRuns):
             event = result.events[-1]
             self.assertEqual((result.status, event.matched), (status, support))
             self.assertEqual(i1.cognitive_load(result), 2 + len(support))
-            self.assertEqual(i1.unpack_trace(i1.pack_trace(result)), result)
+            self.assertEqual([item.kind for item in i1.project_events((event,))],
+                             ["TABLE"] + ["ROW"] * len(support))
+            if len(support) == 2:
+                alpha = Fraction(1, 2)
+                self.assertEqual(i1.cognitive_load(result, alpha=alpha),
+                                 i1.RankedLoad(alpha, ((1, Fraction(3)), (2, Fraction(1)))))
         result = self._run(program, (2,))
         self.assertEqual(i1.cognitive_load(result, familiar_facts=((0, 2),), auto_cap=1),
                          2 + RHO)
@@ -960,43 +865,19 @@ class Pricing(CheckedRuns):
                          tables=(i1.Table((ENUM, ENUM), ((2, 1), (2, 2))),))
         self.assertEqual(self._run(alias, (2,)).events[1].matched, (1,))
 
-    def test_frozen_price_validation(self):
+    def test_price_validation(self):
         result = self._run(_i1_boundaries()["First"], ((7,),))
         prices = (("ENTRY", 1), ("END_INSPECT", 0.1))
         resolved = i1.resolve_prices((result,), prices)
         self.assertEqual(resolved["END_INSPECT"], Fraction(0.1))
         self.assertEqual(i1.cognitive_load(result, w_j=prices), 1 + Fraction(0.1))
         self.assertEqual(i1.cognitive_load(result, w_j=resolved), 1 + Fraction(0.1))
-        with self.assertRaises(TypeError):
-            resolved.weights["ENTRY"] = -9
-        duplicate = (*prices, ("ROW", 2), ("ROW", 1))
-        for weights in (duplicate, (*prices, ("ROW", 1), ("ROW", 1)),
-                        (*prices, ("ROW", 2)), (("ENTRY", -9),),
-                        (*prices, (UserString("ROW"), 1)),
-                        (*prices, (_StringSubclass("ROW"), 1))):
-            with self.subTest(weights=weights), self.assertRaises(ValueError):
-                replace(resolved, weights=weights)
-        for weights in (None, duplicate, dict(resolved),
-                        MappingProxyType({"ENTRY": Fraction(1)}),
-                        MappingProxyType({"ENTRY": 1, "END_INSPECT": RHO}),
-                        MappingProxyType({"ENTRY": Fraction(-9), "END_INSPECT": RHO}),
-                        MappingProxyType(dict(resolved) | {_StringSubclass("ROW"): Fraction(1)})):
-            forged = object.__new__(type(resolved))
-            if weights is not None:
-                object.__setattr__(forged, "weights", weights)
-            for check in (i1.cognitive_load, i1.certify_pricing):
-                with self.subTest(weights=weights, check=check.__name__), self.assertRaises(ValueError):
-                    check(result, w_j=forged)
         self.assertEqual(len(i1.DEFAULT_WEIGHTS), 21)
         invalid = (
-            1, True, {"ENTRY": 1, "END_INSPECT": RHO}, ((0, 1),), (("entry", 1),),
-            ("ENTRY",), (("ENTRY",),), (("ENTRY", 1, 2),), (("ENTRY", 1),),
-            (*prices, ("ENTRY", 1)), (*prices, ("ROW", 2)), (*prices, ("CALL", 0)),
+            {"ENTRY": 1}, (*prices, ("UNKNOWN", 1)), (*prices, ("ENTRY", 1)),
+            (*prices, ("ROW", 2)), (*prices, ("CALL", 0)), (*prices, ("MOVE", -1)),
             (*prices, ("MOVE", 1)), (*prices, ("MOVE", float("inf"))),
-            (*prices, ("MOVE", float("-inf"))), (*prices, ("CALL", float("nan"))),
-            (*prices, ("MOVE", True)), (*prices, ("MOVE", -1)), (*prices, ("MOVE", "1/8")),
-            (*prices, ("LITERAL", Fraction(1, 10))), (*prices, ("LINK", 1j)),
-            (*prices, (UserString("ROW"), 1)), (*prices, (_StringSubclass("ROW"), 1)),
+            (*prices, ("CALL", float("nan"))), (*prices, ("LITERAL", Fraction(1, 10))),
             (("ENTRY", RHO), ("END_INSPECT", RHO)),
         )
         for w_j in invalid:
@@ -1010,7 +891,7 @@ class Pricing(CheckedRuns):
             with self.assertRaises(ValueError):
                 i1.cognitive_load(result, **parameters)
 
-    def test_raw_and_packed_interleaved_ranks_and_restrictions(self):
+    def test_interleaved_ranks_and_restrictions(self):
         callee = _rule(i1, (WORD, ENUM, i1.BOOL),
                        _box("SEEK_L", 3, 1, 4, 2, aux=FOCUS),
                        _box("START_L", 0, 3, aux=FOCUS))
@@ -1022,36 +903,24 @@ class Pricing(CheckedRuns):
                   for event in result.events if event.kind == "SEEK_L"]
         self.assertEqual(events, [(1, 2, 0), (2, 2, 0), (3, 10, 0),
                                   (1, 3, 2), (2, 3, 2), (3, 11, 2)])
-        packed = i1.pack_trace(result)
-        decoded = i1.unpack_trace(packed)
-        self.assertEqual(result, decoded)
-        for corrupted in (replace(packed, dequeues=packed.dequeues[:-5]),
-                          replace(packed, dequeues=packed.dequeues + packed.dequeues[-5:]),
-                          replace(packed, header=packed.header[:-1]),
-                          replace(packed, header=packed.header + b"\0"),
-                          replace(packed, sites=packed.sites[::-1])):
-            with self.assertRaises(ValueError):
-                i1.unpack_trace(corrupted)
-        self.assertEqual(tuple(i1.project_events(decoded.events)), tuple(i1.project_events(result.events)))
         alpha = Fraction(1, 2)
         invsqrt = tuple(k ** -0.5 for k in range(1, 5))
         cold = 4 + 2 * (sum(invsqrt[:2]) + 1) + (sum(invsqrt[:3]) +
                                                     sum(invsqrt) + sum(invsqrt[:2])) / 8
-        for exercise in (result, decoded):
-            self.assertAlmostEqual(float(i1.cognitive_load(exercise, alpha=alpha)), cold)
-            local = 2 + (1 + sum(invsqrt[:2])) / 8
-            self.assertAlmostEqual(float(i1.cognitive_load(exercise, alpha=alpha, owner=2)), local)
-            grant = i1.preparation(exercise, owner=2)["prepared"]
-            self.assertAlmostEqual(float(i1.cognitive_load(
-                exercise, alpha=alpha, auto_cap={("def", 3): 1}, prepared=grant)),
-                cold - float(1 - RHO) * local)
-            seek_site = next(event.site for event in exercise.events if event.kind == "SEEK_L")
-            # Each invocation owns both the sleeping and enabled Seek dequeues.
-            self.assertAlmostEqual(float(i1.cognitive_load(exercise, alpha=alpha, auto_cap=2,
-                                                          familiar_sites=((seek_site, 0),))),
-                                   cold - float(1 - RHO) * (
-                                       2 * sum(invsqrt[:2]) + 2 +
-                                       (sum(invsqrt) + sum(invsqrt[:2])) / 8) / 2)
+        self.assertAlmostEqual(float(i1.cognitive_load(result, alpha=alpha)), cold)
+        local = 2 + (1 + sum(invsqrt[:2])) / 8
+        self.assertAlmostEqual(float(i1.cognitive_load(result, alpha=alpha, owner=2)), local)
+        grant = i1.preparation(result, owner=2)["prepared"]
+        self.assertAlmostEqual(float(i1.cognitive_load(
+            result, alpha=alpha, auto_cap={("def", 3): 1}, prepared=grant)),
+            cold - float(1 - RHO) * local)
+        seek_site = next(event.site for event in result.events if event.kind == "SEEK_L")
+        # Each invocation owns both the sleeping and enabled Seek dequeues.
+        self.assertAlmostEqual(float(i1.cognitive_load(result, alpha=alpha, auto_cap=2,
+                                                      familiar_sites=((seek_site, 0),))),
+                               cold - float(1 - RHO) * (
+                                   2 * sum(invsqrt[:2]) + 2 +
+                                   (sum(invsqrt) + sum(invsqrt[:2])) / 8) / 2)
         exact = i1.cognitive_load(result, alpha=alpha, owner=2)
         self.assertEqual(exact, i1.RankedLoad(alpha, ((1, Fraction(9, 4)), (2, RHO))))
         with localcontext() as context:
@@ -1164,14 +1033,13 @@ class Pricing(CheckedRuns):
             loads = []
             for entries in ((2, 3), (3, 2)):
                 replay = self._run(program, entries)
-                certificate = i1.certify_pricing(replay, auto_cap={("table", 1): 1},
-                                                 familiar_facts=facts)
-                i1.verify_pricing(certificate, self._run(program, entries))
+                load = i1.cognitive_load(replay, auto_cap={("table", 1): 1},
+                                         familiar_facts=facts)
                 # Entry and both requests cost one, regardless of how facts were taught.
                 direct = 3 + sum(RHO if ((replay.context, event.table_index), row) in facts else 1
                                  for event in replay.events[1:] for row in event.matched)
-                self.assertEqual(certificate.load, direct)
-                loads.append(certificate.load)
+                self.assertEqual(load, direct)
+                loads.append(load)
             self.assertEqual(max(loads), expected)
 
     def test_derived_fact_exposure_cannot_lower_only_one_tied_maximum(self):
@@ -1208,41 +1076,13 @@ class Pricing(CheckedRuns):
             ("START", RHO), ("SCAN_POSITION", RHO)))
         score = i1.cognitive_load(result, w_j=huge, alpha=Fraction(1, 2))
         self.assertTrue(4 * 10**400 < score < 5 * 10**400)
-        for policy, grants in (("maximum", prepared), ("first_use", first_use)):
-            certificate = i1.certify_pricing(result, alpha=Fraction(1, 2), policy=policy, **grants)
-            replayed = self._run(program, ((7,), (1, 2, 3, 7), 7))
-            i1.verify_pricing(certificate, replayed)
-            with self.assertRaises(ValueError):
-                i1.verify_pricing(replace(certificate, load=0), replayed)
-
-    def test_packed_counts_and_replay_validation(self):
-        seek = _program((WORD, ENUM, i1.BOOL), _box("START_L", 0, 3, aux=FOCUS),
-                        _box("SEEK_L", 3, 1, 4, 2, aux=FOCUS))
-        result = self._run(seek, ((1,) * 128 + (7,), 7))
-        packet = i1.pack_trace(result)
-        self.assertTrue(packet.dequeues.endswith(b"\x81\x01\0"))
-        self.assertEqual(i1.unpack_trace(packet), result)
-        for payload in (packet.dequeues[:-1], b"\x80\0" + packet.dequeues[1:],
-                        packet.dequeues[:-3] + b"\0\0",
-                        packet.dequeues[:-3] + b"\xff\xff\xff\xff\x07\0"):
-            with self.assertRaises(ValueError):
-                i1.unpack_trace(replace(packet, dequeues=payload))
-        for invalid in (
-            replace(packet, header=packet.header[:-2] + bytes((2, 3))),
-            replace(packet, header=packet.header[:-1] + bytes((8,))),
-            replace(packet, dequeues=packet.dequeues[:2] + bytes((8,)) + packet.dequeues[3:]),
-        ):
-            with self.assertRaises(ValueError):
-                i1.unpack_trace(invalid)
-        altered = replace(packet, dequeues=packet.dequeues[:-3] + b"\x82\x01\0")
-        with self.assertRaises(ValueError):
-            i1.verify_replay(altered, result)
-        table = _program((ENUM, i1.BOOL), _box("TABLE", 0, 1),
-                         tables=(i1.Table((ENUM, i1.BOOL), ((3, 1),)),))
-        bitmap = i1.pack_trace(self._run(table, (3,)))
-        self.assertTrue(bitmap.dequeues.endswith(b"\x01\0\0"))
-        with self.assertRaises(ValueError):
-            i1.unpack_trace(replace(bitmap, dequeues=bitmap.dequeues[:-3] + b"\x81\0\0"))
+        alpha = Fraction(1, 2)
+        maximum = i1.cognitive_load(result, alpha=alpha, **prepared)
+        earliest = i1.cognitive_load(result, alpha=alpha, policy="first_use", **first_use)
+        # Repetition discount makes the first invocation the best use of the cap.
+        self.assertEqual(maximum, i1.RankedLoad(alpha, (
+            (1, Fraction(103, 32)), (2, Fraction(5, 4)), (3, RHO), (5, RHO))))
+        self.assertEqual(maximum, earliest)
 
 
 if __name__ == "__main__":

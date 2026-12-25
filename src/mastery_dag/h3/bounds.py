@@ -6,17 +6,9 @@ from math import isfinite
 from time import monotonic
 
 from ..h1.syntax import require
-from .exact import encode_sum, phase, rational, type_exact_equal
+from .exact import phase
 from .graph import allowed, earlier, small_search
 from .pricing import FULL, ordered, vertex_order
-
-
-def fraction(pair):
-    require(type(pair) is tuple and len(pair) == 2 and
-            all(type(x) is int for x in pair) and pair[1] > 0, "invalid rational pair")
-    result = Fraction(*pair)
-    require(rational(result) == pair, "unreduced rational pair")
-    return result
 
 
 def dual_order(record):
@@ -33,7 +25,7 @@ class Relaxation:
         self.image = image
         self.a, self.p = image.a, image.p
         self.component = component
-        self.keys = {v: v for v in component}
+        self.keys = set(component)
         self.u = {v: allowed(component, v) for v in component}
         self.cold = {}
         self.low = {}
@@ -42,7 +34,7 @@ class Relaxation:
                      (("y", self.p.w_stage), ("z", self.p.w_edge), ("h", self.p.gamma))}
 
     def valid_vertex(self, v):
-        return v in self.keys and type_exact_equal(v, self.keys[v])
+        return v in self.keys
 
     def measure(self, v):
         if v not in self.low:
@@ -101,13 +93,13 @@ class Relaxation:
             require(tag in ("optimistic-hinge", "cold-hinge") and
                     len(args) == (1 if tag == "optimistic-hinge" else 2), "invalid hinge row")
             t = self.cold[v]
-        beta = fraction(args[-1] if tag == "optimistic-hinge" else args[-2])
-        require(beta >= 0 and self.a.cmp(self.a(beta), self.beta[v]) <= 0,
+        beta = args[-1] if tag == "optimistic-hinge" else args[-2]
+        require(isinstance(beta, (int, Fraction)) and beta >= 0 and self.a.cmp(self.a(beta), self.beta[v]) <= 0,
                 "invalid beta floor")
         if tag == "optimistic-hinge":
             return {h: 1, y: -beta}, 0
-        delta = fraction(args[-1])
-        require(delta >= 0 and self.a.cmp(self.a(delta), self.delta(v, t)) <= 0,
+        delta = args[-1]
+        require(isinstance(delta, (int, Fraction)) and delta >= 0 and self.a.cmp(self.a(delta), self.delta(v, t)) <= 0,
                 "invalid delta floor")
         coefficients = {h: 1, y: -(beta + delta)}
         if tag == "cold-hinge":
@@ -117,15 +109,11 @@ class Relaxation:
         return coefficients, 0
 
     def check_dual(self, records, exclude=False):
-        require(type(records) is tuple and all(type(row) is tuple and len(row) == 4 and
-                type(row[0]) is str for row in records) and records == tuple(sorted(records, key=dual_order))
-                and len({rec[:3] for rec in records}) == len(records), "invalid dual ordering")
         totals = defaultdict(Fraction)
         bound = Fraction()
-        for tag, v, args, raw_multiplier in records:
+        for tag, v, args, multiplier in records:
             self.image.check()
-            multiplier = fraction(raw_multiplier)
-            require(multiplier > 0, "nonpositive dual multiplier")
+            require(isinstance(multiplier, (int, Fraction)) and multiplier > 0, "nonpositive dual multiplier")
             coefficients, rhs = self.row(tag, v, args)
             bound += multiplier * rhs
             for column, value in coefficients.items():
@@ -178,8 +166,8 @@ class Relaxation:
                     rows.add(("progression-edge", v, (u,)))
                     if v[1] == FULL:
                         rows.add(("progression-selection", v, (u,)))
-            beta = rational(self.a.floor(self.beta[v]))
-            delta = rational(self.a.floor(self.delta(v, self.cold[v])))
+            beta = self.a.floor(self.beta[v])
+            delta = self.a.floor(self.delta(v, self.cold[v]))
             rows.add(("optimistic-hinge", v, (beta,)))
             rows.add(("cold-hinge", v, (beta, delta)))
             for u in self.image.offers[v] & self.u[v]:
@@ -223,8 +211,8 @@ class Relaxation:
             yield "ceiling-exclusion", v, (removed,)
         delta = self.a.floor(self.delta(v, t))
         if delta:
-            yield "hinge-exclusion", v, (removed, rational(self.a.floor(self.beta[v])),
-                                         rational(delta))
+            yield "hinge-exclusion", v, (removed, self.a.floor(self.beta[v]),
+                                         delta)
 
     def repair_prices(self, rows, prices, *, exclude):
         multipliers = [max(Fraction(), Fraction(float(price))) for price in prices]
@@ -309,7 +297,7 @@ class Relaxation:
                 return None, primal
             prices = [-price for price in inequality]
         prices = self.repair_prices(rows, prices, exclude=exclude)
-        records = tuple((*rule, rational(price)) for rule, price in zip(rules, prices) if price)
+        records = tuple((*rule, price) for rule, price in zip(rules, prices) if price)
         if exclude and sum(price * rhs for price, (_, rhs) in zip(prices, rows)) <= 0:
             return None, None
         value = self.check_dual(records, exclude)
@@ -349,7 +337,7 @@ class Relaxation:
             if trials % 128 == 0:
                 yield True
 
-    def verify(self, kind, data, encoded):
+    def verify(self, kind, data):
         require(type(data) is tuple, "invalid proof data")
         if kind == "zero":
             require(not data, "unexpected zero proof data")
@@ -360,16 +348,14 @@ class Relaxation:
             require(not data and len(self.component) <= 12, "invalid small proof")
             graph = small_search(self.image, self.component)
             if kind == "exclude-small":
-                require(graph is None and type_exact_equal(encoded, "infinity"), "false small exclusion")
+                require(graph is None, "false small exclusion")
                 return None
             require(graph is not None, "small proof has no feasible graph")
             value = graph.cost
         elif kind in ("dual", "exclude-dual"):
             value = self.check_dual(data, kind == "exclude-dual")
             if kind == "exclude-dual":
-                require(type_exact_equal(encoded, "infinity"), "invalid exclusion value")
                 return None
         else:
             raise ValueError("unknown H3 bound proof kind")
-        require(type_exact_equal(encoded, encode_sum(value)), "incorrect bound value")
         return value

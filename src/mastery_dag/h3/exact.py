@@ -138,21 +138,3 @@ class Sums:
             return terms[0][1] if terms else Fraction()
         lower, _ = self.bounds(terms, 32)
         return max(Fraction(), Fraction(lower * (1 << 32) // 1, 1 << 32))
-
-
-def rational(value):
-    return value.numerator, value.denominator
-
-
-def encode_sum(terms):
-    return tuple((rank, 2 * c.numerator if c >= 0 else -2 * c.numerator - 1,
-                  c.denominator) for rank, c in terms)
-
-def type_exact_equal(left, right):
-    """Prevent Python numeric equality from treating booleans as record integers."""
-    if type(left) is not type(right):
-        return False
-    if type(left) is tuple:
-        return len(left) == len(right) and all(type_exact_equal(a, b) for a, b in zip(left, right))
-    return left == right
-

@@ -1,13 +1,13 @@
-"""Pool optimization and version-3 certificate production and checking."""
+"""Pool optimization and independent verification."""
 
 from collections import Counter
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from functools import cmp_to_key, lru_cache
 import os
 from math import ceil
-from pickle import dumps, loads
+from pickle import UnpicklingError, dumps, loads
 from select import POLLIN, POLLOUT, poll
 import signal
 from socket import socketpair
@@ -20,7 +20,6 @@ from time import monotonic, monotonic_ns
 
 from ..h1.syntax import require
 from .bounds import Relaxation, dual_order
-from .exact import encode_sum, type_exact_equal
 from .graph import Graph, better, edge_order, inspect, small_batches
 from .incumbent import Incumbents
 from .pricing import FULL, ordered, replay
@@ -171,9 +170,12 @@ class Budget:
             return buffer
 
         size, = read_length("!i", receive(4))
-        if not 0 <= size <= self.memory_limit - self.memory():
-            raise ResourceLimit("H3 LP response exceeds memory budget")
-        return loads(receive(size))
+        if not 0 < size <= self.memory_limit - self.memory():
+            raise EOFError("invalid LP response frame size")
+        try:
+            return loads(receive(size))
+        except (UnpicklingError, ValueError) as error:
+            raise EOFError("invalid LP response body") from error
 
     def start_worker(self):
         self.connection, child = socketpair()
@@ -242,58 +244,41 @@ class Budget:
 
 
 @dataclass(frozen=True)
+class ComponentBound:
+    component: tuple
+    kind: str
+    data: tuple
+
+
+@dataclass(frozen=True)
 class Result:
+    """Exact sums use (rank, Fraction) terms. Irrational relative gaps use None."""
+
     status: str
-    certificate: tuple | None
-    total: tuple | None
-    lower: tuple | None
-    gap: tuple | None
-    meets_target: bool
+    image: bytes | None = None
+    graph: Graph | None = None
+    total: tuple | None = None
+    lower: tuple | None = None
+    gap: Fraction | None = None
+    meets_target: bool = False
+    proof: tuple[tuple[ComponentBound, ...], ...] | None = None
 
 
-def proof_record(component, proof):
-    kind, data, value = proof
-    return component, kind, data, "infinity" if kind.startswith("exclude-") else encode_sum(value)
+def check_proof(image, bound):
+    return Relaxation(image, bound.component).verify(bound.kind, bound.data)
 
 
-def catalogue(image):
-    return tuple((v, image.lessons[v].required, image.lessons[v].exercises,
-                  tuple(sorted(image.lessons[v].descriptions))) for v in image.vertices)
-
-
-def lesson_rows(graph):
-    return tuple((v, before, encode_sum(load), witness,
-                  tuple((u, encode_sum(omitted), example) for u, omitted, example in omissions))
-                 for v, before, load, witness, omissions in graph.lessons)
-
-
-def enforce_components(graph, components):
-    component_of = {v: i for i, component in enumerate(components) for v in component}
-    require(set(graph.vertices) <= component_of.keys() and all(
-        component_of[u] == component_of[v] for u, v in graph.covers), "graph crosses components")
-
-
-def check_proof(image, group, kind, data, value):
-    return Relaxation(image, group).verify(kind, data, value)
-
-
-def bound_value(images, components, proofs, check=check_proof):
-    require(type(proofs) is tuple and len(proofs) == len(images), "missing image bounds")
+def bound_value(images, components, proofs, check):
+    require(len(proofs) == len(images), "missing image bounds")
     lower = None
-    for image, groups, records in zip(images, components, proofs):
-        require(type(records) is tuple and all(type(record) is tuple and len(record) == 4 and
-                type(record[1]) is str for record in records), "invalid component records")
-        if len(records) == 1 and records[0][1] in ("exclude-dual", "exclude-small"):
-            group, kind, data, value = records[0]
-            require(any(type_exact_equal(group, g) for g in groups),
-                    "exclusion refers to an unknown component")
-            check(image, group, kind, data, value)
+    for image, groups, bounds in zip(images, components, proofs):
+        if len(bounds) == 1 and bounds[0].kind.startswith("exclude-"):
+            require(bounds[0].component in groups, "unknown excluded component")
+            require(check(image, bounds[0]) is None, "invalid exclusion")
             continue
-        require(type_exact_equal(tuple(record[0] for record in records), groups), "missing or reordered component proof")
-        values = []
-        for group, kind, data, value in records:
-            require(type(kind) is str and not kind.startswith("exclude-"), "mixed component exclusion")
-            values.append(check(image, group, kind, data, value))
+        require(tuple(bound.component for bound in bounds) == groups, "missing component bound")
+        values = [check(image, bound) for bound in bounds]
+        require(all(value is not None for value in values), "mixed component exclusion")
         candidate = image.a.add(image.a(image.deployment), *values)
         if lower is None or image.a.cmp(candidate, lower) < 0:
             lower = candidate
@@ -301,94 +286,56 @@ def bound_value(images, components, proofs, check=check_proof):
 
 
 def comparison(image, upper, lower):
-    require(lower is not None and image.a.cmp(upper, lower) >= 0, "invalid pool lower bound")
-    delta = image.a.sub(upper, lower)
-    target = image.p.relative_gap
-    passes = image.a.cmp(image.a.scale(delta, target.denominator),
-                         image.a.scale(upper, target.numerator)) <= 0
-    return (encode_sum(delta), encode_sum(upper or image.a(1))), passes
-
-
-def recital(image, manifest, graph, components, bound):
-    enforce_components(graph, components)
     a = image.a
-    total = a.add(a(image.deployment), graph.cost)
-    prices = tuple(map(encode_sum, (a(image.deployment), a(graph.stage), a(graph.edge),
-                                    graph.hinge, total)))
-    return (3, manifest, image.blob, catalogue(image), graph.vertices, graph.covers,
-            image.meters, lesson_rows(graph), prices, bound)
+    require(lower is not None and a.cmp(upper, lower) >= 0, "invalid pool lower bound")
+    delta = a.sub(upper, lower)
+    passes = a.cmp(delta, a.scale(upper, image.p.relative_gap)) <= 0
+    if not delta:
+        return Fraction(), passes
+    # A ratio of radical sums can be irrational. Report its fraction when proportional.
+    coefficients = dict(delta)
+    gap = coefficients.get(upper[0][0], Fraction()) / upper[0][1]
+    return (gap if a.scale(upper, gap) == delta else None), passes
 
 
-def check_certificate(images, manifest, components, certificate, check=check_proof):
-    require(type(certificate) is tuple and len(certificate) in (3, 10) and
-            type_exact_equal(certificate[:2], (3, manifest)), "invalid H3 manifest")
-    if len(certificate) == 3:
-        require(bound_value(images, components, certificate[2], check) is None,
-                "not all images excluded")
-        return Result("infeasible", certificate, None, None, None, False)
-    image = next((image for image in images if image.blob == certificate[2]), None)
-    require(image is not None, "certificate image outside the pool")
-    groups = components[images.index(image)]
-    graph = inspect(image, image.vertices, certificate[4], certificate[5])
-    a = image.a
-    total = a.add(a(image.deployment), graph.cost)
-    bound = certificate[9]
-    expected = recital(image, manifest, graph, groups, bound)
-    require(type_exact_equal(certificate, expected), "certificate replay mismatch")
-    if bound is None:
-        return Result("feasible", certificate, encode_sum(total), None, None, False)
-    require(type(bound) is tuple and len(bound) == 3, "invalid bound record")
-    proofs, encoded_lower, gap = bound
-    require(not any(record[1] in ("exclude-dual", "exclude-small")
-                    for record in proofs[images.index(image)]), "chosen image excluded")
-    lower = bound_value(images, components, proofs, check)
-    require(lower is not None and type_exact_equal(encoded_lower, encode_sum(lower)),
-            "incorrect pool lower bound")
-    actual_gap, passes = comparison(image, total, lower)
-    require(type_exact_equal(gap, actual_gap), "incorrect pool gap")
-    return Result("optimal" if total == lower else "feasible", certificate, encode_sum(total),
-                  encode_sum(lower), gap, passes)
+def verify(problem, result, *, _prepare=None, _check=None):
+    """Independently replay a result and check its graph and exact bounds."""
+    if result.status == "unknown":
+        return result == Result("unknown")
 
+    def validate(images, components):
+        if result.status == "infeasible":
+            return (result == Result("infeasible", proof=result.proof) and result.proof is not None
+                    and bound_value(images, components, result.proof, check) is None)
+        i = problem.pool.index(result.image)
+        image, groups = images[i], components[i]
+        require(result.graph is not None, "missing graph")
+        graph = inspect(image, image.vertices, result.graph.vertices, result.graph.covers)
+        component_of = {v: g for g, group in enumerate(groups) for v in group}
+        require(all(v in component_of for v in graph.vertices) and
+                all(component_of[u] == component_of[v] for u, v in graph.covers),
+                "graph crosses components")
+        total = image.a.add(image.a(image.deployment), graph.cost)
+        require(result.total == total and result.graph == graph, "incorrect graph loads or cost")
+        if result.proof is None:
+            return result == Result("feasible", result.image, graph, total)
+        require(not any(bound.kind.startswith("exclude-") for bound in result.proof[i]),
+                "chosen image excluded")
+        lower = bound_value(images, components, result.proof, check)
+        gap, passes = comparison(image, total, lower)
+        status = "optimal" if not image.a.cmp(total, lower) else "within_gap" if passes else "feasible"
+        return (result.status, result.lower, result.gap, result.meets_target) == (status, lower, gap, passes)
 
-def _verified(problem, budget):
-    images, manifest = replay(problem, budget.check, raw=True)
-    return images, manifest, tuple(image.components() for image in images)
-
-
-def verify(problem, certificate):
-    """Replay against the trusted Problem, returning False for invalid evidence.
-
-    ResourceLimit is distinct from invalid evidence.
-    """
-    budget = Budget(problem.parameters.wall_clock)
+    check = _check or check_proof
     try:
+        if _prepare is not None:
+            return validate(*_prepare())
+        budget = Budget(problem.parameters.wall_clock)
         with budget.supervise():
-            check_certificate(*_verified(problem, budget), certificate)
+            images = replay(problem, budget.check)
+            return validate(images, tuple(image.components() for image in images))
     except (ValueError, TypeError, IndexError, KeyError, OverflowError):
         return False
-    return True
-
-
-def certify(problem, result_or_image, vertices=None, covers=None, *, proofs=None):
-    """Produce a certificate by raw replay of a result or explicit witness."""
-    budget = Budget(problem.parameters.wall_clock)
-    with budget.supervise():
-        images, manifest, groups = _verified(problem, budget)
-        if isinstance(result_or_image, Result):
-            require(result_or_image.certificate is not None, "search has no completed certificate")
-            return check_certificate(images, manifest, groups, result_or_image.certificate).certificate
-        blob = result_or_image
-        image = next((image for image in images if image.blob == blob), None)
-        require(image is not None, "unknown pool image")
-        graph = inspect(image, image.vertices, ordered(vertices), tuple(sorted(covers, key=edge_order)))
-        bound = None
-        if proofs is not None:
-            lower = bound_value(images, groups, proofs)
-            require(not any(record[1].startswith("exclude-") for record in proofs[images.index(image)]),
-                    "chosen image excluded")
-            gap, _ = comparison(image, image.a.add(image.a(image.deployment), graph.cost), lower)
-            bound = proofs, encode_sum(lower), gap
-        return recital(image, manifest, graph, groups[images.index(image)], bound)
 
 
 ZERO = "zero", (), ()
@@ -442,8 +389,8 @@ class Search:
             v, = component
             require(v[1] == FULL and image.lessons[v].required, "invalid singleton component")
             if relaxation.overload(image.load(v)[0]):
-                rows = tuple(sorted((("infeasible", v, (), (1, 1)),
-                                     ("obligation", v, (), (1, 1))), key=dual_order))
+                rows = tuple(sorted((("infeasible", v, (), Fraction(1)),
+                                     ("obligation", v, (), Fraction(1))), key=dual_order))
                 self.record(("exclude-dual", rows, relaxation.check_dual(rows, exclude=True)))
             else:
                 self.offer(inspect(image, component, component, ()))
@@ -797,7 +744,7 @@ class PoolSearch:
 
             if excluded is not None and not enough(total):
                 search, proof = excluded
-                records.append((proof_record(search.component, proof),))
+                records.append((ComponentBound(search.component, *proof[:2]),))
                 continue
             for i, proofs in enumerate(choices):
                 for proof in proofs:
@@ -805,10 +752,10 @@ class PoolSearch:
                     if enough(candidate):
                         total, best[i] = candidate, proof
                         break
-            records.append(tuple(proof_record(s.component, p) for s, p in zip(state.searches, best)))
+            records.append(tuple(ComponentBound(s.component, *p[:2]) for s, p in zip(state.searches, best)))
         actual = min((self.a.add(state.deployment, *(p[2] for p in best))
                       for (state, _, best, _, _), rs in zip(plans, records)
-                      if not rs or not rs[0][1].startswith("exclude-")), key=self.minimum, default=None)
+                      if not rs or not rs[0].kind.startswith("exclude-")), key=self.minimum, default=None)
         return tuple(records), actual
 
     @staticmethod
@@ -828,22 +775,33 @@ class PoolSearch:
 
 
 def solve(problem):
-    """Search packed evidence and publish only completed independent checks."""
+    """Search the pool and retain the last independently verified result."""
     budget = Budget(problem.parameters.wall_clock)
     budget.native = budget.native_lp
-    last = Result("unknown", None, None, None, None, False)
+    last = Result("unknown")
     try:
         with budget.supervise():
             started = monotonic()
-            with budget.phase("packed preparation"):
-                images, manifest = replay(problem, budget.check, raw=False)
+            with budget.phase("preparation"):
+                images = replay(problem, budget.check)
                 components = tuple(image.components() for image in images)
-            estimated_raw = monotonic() - started
+            estimated_replay = monotonic() - started
             pool = PoolSearch(images, components, budget)
             a = pool.a
-            raw = None
-            timings = {}
-            published = published_upper = published_lower = None
+            checked_images = None
+            check_time = 0.0
+            published = None
+
+            def prepare():
+                nonlocal checked_images
+                if checked_images is None:
+                    replayed = replay(problem, budget.check)
+                    checked_images = replayed, tuple(image.components() for image in replayed)
+                return checked_images
+
+            @lru_cache(maxsize=512)
+            def check(image, bound):
+                return check_proof(image, bound)
 
             def witness():
                 if pool.winner is not None:
@@ -852,94 +810,68 @@ def solve(problem):
 
             def pending():
                 return pool.lower is None or (pool.winner is not None and (
-                    witness() != published or published_lower is None or
-                    a.cmp(pool.lower, published_lower) > 0))
+                    witness() != published or last.lower is None or a.cmp(pool.lower, last.lower) > 0))
 
             def reserve():
-                check_time = max(timings.get("certificate", 0),
-                                 sum(t for kind, t in timings.items() if kind != "certificate"),
-                                 0.01, estimated_raw / 4)
-                estimate = estimated_raw + check_time
-                return estimate * 1.25 + 0.01
+                replay_time = estimated_replay if checked_images is None else 0
+                return 1.25 * (replay_time + max(check_time, estimated_replay / 4, 0.01)) + 0.01
 
-            def check_record(image, group, kind, data, value):
+            def publish(candidate):
+                nonlocal last, check_time
                 started = monotonic()
-                with budget.phase("proof " + kind):
-                    result = check_proof(image, group, kind, data, value)
-                timings[kind] = max(timings.get(kind, 0), monotonic() - started)
-                return result
+                require(verify(problem, candidate, _prepare=prepare, _check=check),
+                        "H3 search result failed verification")
+                last = candidate
+                check_time = monotonic() - started
 
-            checked = lru_cache(maxsize=512)(check_record)
-
-            def publish(strong):
-                nonlocal raw, estimated_raw, published, published_upper, published_lower, last
-                if raw is None:
-                    with budget.phase("raw preparation"):
-                        raw = _verified(problem, budget)
-                    require(type_exact_equal(manifest, raw[1]), "packed and raw manifest disagree")
-                    estimated_raw = 0
-
-                def validate(certificate):
-                    nonlocal last
-                    started = monotonic()
-                    with budget.phase("certificate checks"):
-                        last = check_certificate(*raw, certificate, checked)
-                    timings["certificate"] = monotonic() - started
-
+            def checkpoint(strong):
+                nonlocal published
                 if pool.winner is not None and witness() != published:
-                    winner = pool.winner
-                    i = pool.states.index(winner)
-                    candidate = recital(winner.image, manifest, winner.graph(), components[i], None)
-                    validate(candidate)
-                    require(type_exact_equal(last.total, encode_sum(pool.upper)),
-                            "packed and raw costs disagree")
-                    published, published_upper, published_lower = witness(), pool.upper, None
-                for compact in (True, False):
-                    if not compact and not strong:
-                        break
+                    publish(Result("feasible", pool.winner.image.blob, pool.winner.graph(), pool.upper))
+                    published = witness()
+                for compact in (True, False) if strong else (True,):
                     proofs, lower = pool.bundles(compact=compact)
                     if pool.winner is None:
                         if lower is None:
-                            validate((3, manifest, proofs))
+                            publish(Result("infeasible", proof=proofs))
                             return
                         continue
-                    if not compact and lower == published_lower:
-                        break
-                    if published_lower is not None and a.cmp(lower, published_lower) < 0:
+                    if last.lower is not None and a.cmp(lower, last.lower) <= 0:
                         continue
-                    gap, _ = comparison(pool.winner.image, pool.upper, lower)
-                    if last.certificate[9] is None or last.certificate[9][0] != proofs:
-                        validate((*last.certificate[:9], (proofs, encode_sum(lower), gap)))
-                    published_lower = lower
-                    if last.meets_target:
+                    gap, passes = comparison(pool.winner.image, pool.upper, lower)
+                    status = "optimal" if not a.cmp(pool.upper, lower) else (
+                        "within_gap" if passes else "feasible")
+                    publish(replace(last, status=status, proof=proofs, lower=lower,
+                                    gap=gap, meets_target=passes))
+                    if passes:
                         return
 
             def halved():
-                if published_lower is None or not published_upper or pool.upper is None:
+                if last.lower is None or not last.total or pool.upper is None:
                     return False
 
                 def multiply(left, right):
                     return a.ranks((i * j, x * y) for i, x in left for j, y in right)
 
-                old_gap = a.sub(published_upper, published_lower)
+                old_gap = a.sub(last.total, last.lower)
                 gap = a.sub(pool.upper, pool.lower)
-                return bool(old_gap) and a.cmp(a.scale(multiply(gap, published_upper), 2),
+                return bool(old_gap) and a.cmp(a.scale(multiply(gap, last.total), 2),
                                                multiply(old_gap, pool.upper)) <= 0
 
             budget.reserve = lambda: reserve() if pending() else 0.0
             turns = pool.turns()
             while True:
                 if pool.closed():
-                    publish(strong=True)
+                    checkpoint(strong=True)
                     return last
                 if pending() and (float(budget.remaining()) <= reserve() or
                                   pool.swept and (published is None or halved())):
-                    publish(strong=pool.swept)
+                    checkpoint(strong=pool.swept)
                     if last.meets_target:
                         return last
                 if next(turns, False) is False:
                     if pending():
-                        publish(strong=True)
+                        checkpoint(strong=True)
                     return last
     except ResourceLimit:
         return last

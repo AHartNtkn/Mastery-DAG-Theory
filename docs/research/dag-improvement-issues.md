@@ -6,11 +6,11 @@ Keep unresolved objections visible while investigating how to judge improvements
 
 | Item | Record |
 | --- | --- |
-| Branch | `explore/dag-improvement` at 5b1a55a when inventoried. The [revert][revert] stands. Task, Gaming and Decomposition are exploratory examples only. |
-| Current work | Issue inventory complete. Next decision proposed below. No active mathematical investigation, implementation or Lean assignment. No new definition has been adopted. |
-| Proposed first decision · J1 | What outcome would justify calling one supplied DAG better when the graphs have different skills? The answer must distinguish joint preparation from separate success, expose lost access and survive cosmetic edits. |
-| Why this comes first | The judgment determines what a model of mastery must measure. The capability frontier is a proposal. A counterexample ruling it out would be useful progress. Original arguments and rival approaches are welcome. |
-| Scope · O1 | The [charter][charter] still asks for a general optimal construction. The [agenda][agenda] and [README][readme] describe different earlier priorities. This branch studies improvement of supplied candidates. A local win cannot discharge the charter. The lead owns changes of goal. |
+| Branch | Merged into `main` (`329778a`); [charter][charter] updated (`00fa018`) for Lean-formalized mastery DAG improvement judgment. The earlier [revert][revert] stands. `Task`, `Gaming` and `Decomposition` remain standalone exploratory modules until integrated. |
+| Current work | **J1 settled** ([Rev 6][j1], fresh-audited `ACCEPT`). Formalizing the J1 core definitions, structural theorems and key controls in Lean 4 (`src/lean/Comparison.lean`). |
+| Settled decision · J1 | Per-view `Selected` readiness with peak-bounded reachability `Reach_e^b`, cumulative `K = (p, l, u, m)` demand-tree delivery, `Dominates` preorder, `Certified` over `Nonempty W`, and `Exposed` as the advice-aware extension (with the dual-track observation boundary). |
+| Next research decision | **T1–T3 / C1**: connect independent task contracts ([Task][task]) and a minimal, non-cheating computation & mastery-to-use interface (`Ops` realization) into Lean without hardwiring a concrete machine or allowing zero-lesson/leaked-prompt cheats. |
+| Scope · O1 | Closed for [charter][charter] (`00fa018`): judging and certifying improvements to supplied mastery DAGs in Lean is now the primary goal, with automation tools as long-term goals. [Agenda][agenda] and [README][readme] still reflect earlier priorities pending paragraph-by-paragraph approval. |
 | Responsibility | The orchestrator maintains this record and challenges conclusions. A researcher investigates one decision at a time and may challenge the framing. A fresh reviewer tries to break proposed definitions. The lead owns priority decisions. |
 | Continuity | Give each new objection an ID when it arises. Before switching questions, record what changed, the strongest remaining objection and the next decision it blocks. Close or supersede a row only with a linked reason and scope. Reopen it if a premise changes. |
 | Definition review | Record the intended distinction, rival choices with different consequences, strongest known failure case and unresolved assumptions. Hold only work that depends on an uncertain choice. Existing files confer no authority. |
@@ -21,7 +21,7 @@ Keep unresolved objections visible while investigating how to judge improvements
 
 | ID | Status and concern | What would resolve it |
 | --- | --- | --- |
-| J1 | Proposed first question. Comparing named nodes excludes rival decompositions. | Specify what an external observer must be able to do at a given preparation budget. Compare genuinely different DAGs for the same tasks. State when the judgment ties or abstains. |
+| J1 | **Settled for Lean formalization** ([Rev 6][j1], fresh-audited `ACCEPT`). Compares supplied DAGs by ordinary and peak-qualified delivery of finite external demand trees (`Selected` per-view `Ready` over `Reach_e^b`, cumulative `K=(p,l,u,m)`). | Rejects existential simulation (Empty-DAG dominance), click-count/zero-cost exhaustion (split/smooth/alternative paralysis), global `Reach_e` safety (capstone collapse, baseline empty-DAG veto, advanced-extension poisoning), and `∃ μ` minimal-sublist closure (accelerator regressions). Remaining boundary: separating an honors track from an unsafe recommendation requires observing `Show` (`Exposed`); cosmetic grouping across boundaries requires M4–M5 boundary recovery. Active proof work: `src/lean/Comparison.lean`. |
 | J2 | Open. Individual task frontiers can hide incompatible preparations. | Test a single preparation for a bundle against separate preparations for each task. Check whether progress toward one goal prevents a later extension. |
 | J3 | Open. A cheaper course can delay the first useful capability or exclude experienced learners. | Track access to individual goals, joint goals and continuations from the same starting resources. Charge for assumed background. |
 | J4 | Open. Peak difficulty, total work, breadth, space, early access, flexibility and speed can conflict. | Justify trade-offs. Distinguish dominance, incomparability and a preference conditional on prices or usage. Retain reversals as evidence. |
@@ -102,3 +102,4 @@ Keep unresolved objections visible while investigating how to judge improvements
 [i11]: responses/I11-general-sparse-and-compositional-synthesis.md
 [edit]: responses/dag-improvement.md
 [note]: responses/task-judgment.md
+[j1]: responses/J1-cross-dag-comparison-outcome.md

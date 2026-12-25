@@ -145,6 +145,7 @@ def local_tests(problem, ports, frame_probes=(), *, equality_first=False):
 def fit_local(problem, samples, ports, target, pool, poll, *,
               max_depth=3, structural_only=False, frame_probes=()):
     """Fit a minimum-depth structural tree, then try sparse relational leaves."""
+    poll()
     mapping = functional(samples)
     if not mapping:
         return None
@@ -155,46 +156,64 @@ def fit_local(problem, samples, ports, target, pool, poll, *,
         return sum(1 << i for i, (inputs, output) in enumerate(observations)
                    if matches(inputs, output))
 
-    leaves = [(mask(lambda x, y: y is BLANK), ())]
-    leaves.extend((mask(lambda x, y: x[i] == y), (("C", port, target),))
+    port_bits = {port: 1 << i for i, port in enumerate(dict.fromkeys((*ports, *frame_probes)))}
+    leaves = [(mask(lambda x, y: y is BLANK), 0, ())]
+    leaves.extend((mask(lambda x, y: x[i] == y), port_bits[port], (("C", port, target),))
                   for i, port in enumerate(ports) if port != target)
-    leaves.extend((mask(lambda x, y: y == glyph), (("P", glyph, target),))
+    leaves.extend((mask(lambda x, y: y == glyph), 0, (("P", glyph, target),))
                   for glyph in problem.glyphs)
     guards = []
     for guard, test in local_tests(problem, ports, frame_probes):
         truth = mask(lambda x, y: test(x))
         if truth and truth != all_samples:
-            guards.append((guard, truth))
+            used = port_bits[guard[2]]
+            if guard[0] == "E":
+                used |= port_bits[guard[3]]
+            guards.append((guard, truth, used))
 
     @cache
-    def leaf(active):
-        return next((body for coverage, body in leaves if active & coverage == active), None)
+    def matching_leaves(active):
+        return tuple((used, body) for coverage, used, body in leaves if active & coverage == active)
 
     @cache
-    def plain(active, depth):
+    def plain_options(active, depth):
         poll()
-        body = leaf(active)
-        if body is not None or depth == 0:
-            return body
-        for guard, truth in guards:
-            yes = active & truth
-            if not yes or yes == active:
-                continue
-            left = plain(yes, depth - 1)
-            if left is not None:
-                right = plain(active ^ yes, depth - 1)
-                if right is not None:
-                    return (("I", guard, left, right),)
-        return None
+        # Sibling arms can share ports, so keep the shortest body for each port set.
+        choices = {}
+        for used, body in matching_leaves(active):
+            choices.setdefault(used, (body_length(body), body))
+        if depth and 0 not in choices:
+            for guard, truth, used in guards:
+                poll()
+                yes = active & truth
+                if not yes or yes == active or any(bits & used == bits for bits, _ in matching_leaves(active)):
+                    continue
+                left = plain_options(yes, depth - 1)
+                if not left:
+                    continue
+                right = plain_options(active ^ yes, depth - 1)
+                for lmask, (lc, lbody) in left.items():
+                    for rmask, (rc, rbody) in right.items():
+                        ports_used = used | lmask | rmask
+                        cost = 1 + guard_cost(guard) + lc + rc
+                        if ports_used not in choices or cost < choices[ports_used][0]:
+                            choices[ports_used] = cost, (("I", guard, lbody, rbody),)
+        return {used: choice for used, choice in choices.items()
+                if not any(other != used and other & used == other and cost <= choice[0]
+                           for other, (cost, _) in choices.items())}
+
+    def plain(active, depth):
+        options = plain_options(active, depth)
+        best = min(options, key=lambda used: (used.bit_count(), options[used][0]), default=None)
+        return None if best is None else options[best][1]
 
     projections = tuple(i for i, port in enumerate(ports) if port != target)
 
     @cache
     def mixed(active, depth):
         poll()
-        body = leaf(active)
-        if body is not None:
-            return body
+        if matches := matching_leaves(active):
+            return matches[0][1]
         rows = [row for i, row in enumerate(observations) if active & (1 << i)]
         for table in pool:
             arity = len(table[0])
@@ -226,26 +245,53 @@ def fit_local(problem, samples, ports, target, pool, poll, *,
                 break
 
         if depth:
-            splits = [(guard, active & truth) for guard, truth in guards]
-            splits.sort(key=lambda split: -split[1].bit_count())
-            for guard, yes in splits:
+            splits = []
+            seen_splits = set()
+            for guard, truth, _ in guards:
+                yes = active & truth
                 if not yes or yes == active:
                     continue
-                left = leaf(yes)
-                if left is None:
-                    continue
                 no = active ^ yes
-                if best is not None and guard[0] != "B":
-                    complement = [row for i, row in enumerate(observations) if no & (1 << i)]
-                    if not any(
-                        functional((tuple(inputs[i] for i in indices), output)
-                                   for inputs, output in complement) is not None
-                        for indices in combinations(projections, len(best[1]) - 1)
-                    ):
+                blank = guard[0] == "B"
+                for polarity, arm, rest in ((1, yes, no), (0, no, yes)):
+                    # A depth-one blank arm consumes a second level of the tree.
+                    blank_slice = blank and polarity == 1
+                    if not blank_slice and arm.bit_count() < 2:
                         continue
+                    left = plain(arm, 0)
+                    nested = left is None
+                    if nested and blank_slice and depth > 1:
+                        left = plain(arm, 1)
+                    if left is not None:
+                        key = arm, blank_slice
+                        if key in seen_splits:
+                            continue
+                        seen_splits.add(key)
+                        signed = (guard[0], polarity, *guard[2:])
+                        splits.append((nested, -arm.bit_count(), signed, left, rest, blank_slice))
+            splits.sort(key=lambda split: split[:2])
+            direct_cost = (1 + (arity := len(best[1]) + 1) * (best[0] + 1)
+                           if best is not None else None)
+            fresh = None
+            for _, _, guard, left, no, blank_slice in splits:
                 right = mixed(no, depth - 1)
-                if right is not None:
-                    return (("I", guard, left, right),)
+                if right is None:
+                    continue
+                tables = set(facts(right))
+                reuse = any(table in pool for table in tables)
+                if not blank_slice and direct_cost is not None:
+                    drops_arity = all(len(table[0]) < arity for table in tables)
+                    cost = (1 + guard_cost(guard) + body_length(left) + body_length(right)
+                            + sum(len(table) * len(table[0]) for table in tables if table not in pool))
+                    if not drops_arity and (cost >= direct_cost or (arity < 4 and not reuse)):
+                        continue
+                body = (("I", guard, left, right),)
+                if not pool or reuse:
+                    return body
+                if fresh is None:
+                    fresh = body
+            if fresh is not None:
+                return fresh
 
         if best is not None:
             _, indices, projection = best
@@ -478,6 +524,7 @@ def state_bases(observations, states):
 
 def suppression_filter(problem, items, ports, target, raw, fill, direction, poll):
     """Fit an inline filter or a reverse sweep using the preceding public glyph."""
+    poll()
     probes = tuple(probe for probe in (WEST, EAST) if probe in problem.window)
     neighbors = tuple(port for port in problem.window
                       if abs(port[0]) == 1 and (0, port[1]) in ports)
@@ -507,52 +554,42 @@ def suppression_filter(problem, items, ports, target, raw, fill, direction, poll
         (raw, previous), target, (), poll, structural_only=True, frame_probes=probes,
     )
     if step is not None:
-        return (), horizontal_sweep(reverse, step)
+        return (), horizontal_sweep(reverse, step) if step else ()
     return None
 
 
-def fit_stateful_track(problem, items, ports, target, direction, state_port, free,
-                       pool, poll, *, max_states=3):
+def fit_stateful_track(problem, items, ports, target, direction, free, pool, poll, *, max_states=3):
     """Infer initial-blank state tracks and optionally filter a latent output row."""
-    predecessor = sub(state_port, direction)
+    tracks = tuple(port for port in free if sub(port, direction) in problem.window)
+    if not tracks:
+        return
     alphabet = (BLANK,) + problem.glyphs
     rank = {glyph: i for i, glyph in enumerate(alphabet)}
     words = [[(read_ports(question, column, ports), question.answer[column, target[1]])
               for column in columns(question, direction)] for question in items]
-    has_blanks = any(output is BLANK for word in words for _, output in word)
+    observed_outputs = {output for word in words for _, output in word}
+    has_blanks = BLANK in observed_outputs
 
-    for fill in rank:
-        if fill is not BLANK and (not has_blanks or not free):
-            continue
-        outputs = [(target, (), ())] if fill is BLANK else []
-        if fill is not BLANK:
-            for raw in free:
-                filters = suppression_filter(problem, items, ports, target, raw, fill, direction, poll)
-                if filters is not None:
-                    outputs.append((raw, *filters))
-        if not outputs:
-            continue
-        for count in range(2, min(len(alphabet), max_states) + 1):
-            poll()
-            states = alphabet[:count]
-            domains, gates, trace = [], [], []
-            for word in words:
-                state = node(domains, [BLANK])
-                for index, (inputs, output) in enumerate(word):
-                    latent = fill if output is BLANK else output
-                    gates.append((("emit", inputs), (state,), node(domains, [latent])))
-                    successor = None
-                    if index + 1 < len(word):
-                        successor = node(domains, states)
-                        gates.append((("advance", inputs), (state,), successor))
-                    trace.append((inputs, latent, state, successor))
-                    state = successor
-            labels = next(solve_labels(domains, gates, poll, key=rank.__getitem__), None)
-            if labels is None:
-                continue
-            observed = [(inputs, latent, labels[state]) for inputs, latent, state, _ in trace]
+    class AttemptLimit(Exception):
+        pass
+
+    max_csp_nodes = 4000
+
+    def attempt_poll():
+        nonlocal remaining_nodes
+        poll()
+        if remaining_nodes == 0:
+            raise AttemptLimit
+        remaining_nodes -= 1
+
+    def realize(trace, states, labels, outputs, state_ports):
+        observed = [(inputs, latent, labels[state]) for inputs, latent, state, _ in trace]
+        for state_port in state_ports:
+            predecessor = sub(state_port, direction)
             for raw, post, followup in outputs:
-                base_ports = tuple(port for port in free if port != raw)
+                if raw == state_port:
+                    continue
+                base_ports = tuple(port for port in free if port not in (raw, state_port))
                 for base in state_bases(observed, states if base_ports else ()):
                     emissions = [((inputs if base is None else (base[inputs],)) + (state,), latent)
                                  for inputs, latent, state in observed]
@@ -578,6 +615,51 @@ def fit_stateful_track(problem, items, ports, target, direction, state_port, fre
                         if advance is not None:
                             update = (("I", ("F", 1, direction), advance, ()),) if advance else ()
                             yield horizontal_sweep(direction, classify + emit + post + update) + followup
+
+    deferred = []
+    fills = sorted(rank, key=lambda glyph: (glyph is not BLANK, glyph not in observed_outputs))
+    for fill in fills:
+        if fill is BLANK:
+            outputs = [(target, (), ())]
+        elif has_blanks and len(free) > 1:
+            outputs = []
+            for raw in free:
+                if not any(state != raw for state in tracks):
+                    continue
+                filters = suppression_filter(problem, items, ports, target, raw, fill, direction, poll)
+                if filters is not None:
+                    outputs.append((raw, *filters))
+        else:
+            continue
+        if not outputs:
+            continue
+        for count in range(2, min(len(alphabet), max_states) + 1):
+            poll()
+            states = alphabet[:count]
+            domains, gates, trace = [], [], []
+            for word in words:
+                state = node(domains, [BLANK])
+                for index, (inputs, output) in enumerate(word):
+                    latent = fill if output is BLANK else output
+                    gates.append((("emit", inputs), (state,), node(domains, [latent])))
+                    successor = None
+                    if index + 1 < len(word):
+                        successor = node(domains, states)
+                        gates.append((("advance", inputs), (state,), successor))
+                    trace.append((inputs, latent, state, successor))
+                    state = successor
+            remaining_nodes = min(max_csp_nodes, max(64, 250_000 // len(gates)))
+            try:
+                labels = next(solve_labels(domains, gates, attempt_poll, key=rank.__getitem__), None)
+            except AttemptLimit:
+                continue
+            if labels is None:
+                continue
+            yield from realize(trace, states, labels, outputs, tracks[:1])
+            if len(tracks) > 1:
+                deferred.append(realize(trace, states, labels, outputs, tracks[1:]))
+    for layouts in deferred:
+        yield from layouts
 
 
 def endpoint_verdicts(problem, words, ports, target, direction, endpoint, state, free,
@@ -623,7 +705,7 @@ def endpoint_verdicts(problem, words, ports, target, direction, endpoint, state,
                     yield horizontal_sweep(direction, step, finish)
 
 
-def row_plan(problem, items, pool, poll, *, structural_only=False):
+def row_plan(problem, items, pool, poll, *, structural_only=False, directions=(EAST, WEST)):
     """Backtrack over complete row programs with disjoint scratch tracks."""
     if EAST not in problem.window or any(question.answer is None for question in items):
         return
@@ -655,16 +737,17 @@ def row_plan(problem, items, pool, poll, *, structural_only=False):
                 if local is not None:
                     yield scan(EAST, local) if local else ()
 
+                for direction in directions:
+                    if direction in problem.window:
+                        yield from fit_stateful_track(problem, items, ports, target, direction,
+                                                      free, pool, poll)
+            return
+
         terminal_tracks = []
-        for state, direction in product(free, (EAST, WEST)):
+        for state, direction in product(free, directions):
             if direction not in problem.window or sub(state, direction) not in problem.window:
                 continue
             remaining = tuple(port for port in free if port != state)
-            if full:
-                if not structural_only:
-                    yield from fit_stateful_track(problem, items, ports, target, direction,
-                                                  state, remaining, pool, poll)
-                continue
             if not all(sum(y == row for _, y in q.answer) == 1 for q in items):
                 continue
             for endpoint in (direction, opposite(direction)):
@@ -921,7 +1004,19 @@ def facts(body):
     return (action[1] for action, _ in scoped_statements(body) if action[0] == "R")
 
 
-def translated_calls(problem, root, question, definitions, pending, poll, limit):
+def reachable_library(problem, definitions):
+    reachable = set(problem.requests)
+    pending = list(problem.requests)
+    while pending:
+        name = pending.pop()
+        for action, _ in scoped_statements(definitions[name]):
+            if action[0] == "K" and action[1] not in reachable:
+                reachable.add(action[1])
+                pending.append(action[1])
+    return {name: body for name, body in definitions.items() if name in reachable}
+
+
+def translated_calls(problem, root, question, definitions, pending, poll, limit, *, below=None):
     if not definitions or not limit:
         return
     calls = []
@@ -932,8 +1027,14 @@ def translated_calls(problem, root, question, definitions, pending, poll, limit)
             if body is not None:
                 calls.append((body, body_length(body)))
 
-    length = validate_library(problem, pending | definitions, poll=poll)[1]
-    remaining = problem.max_length - length
+    calls.sort(key=lambda call: call[1])
+    library = pending | definitions
+    if below is not None:
+        library = reachable_library(problem, library)
+    length = validate_library(problem, library, poll=poll)[1]
+    ceiling = problem.max_length if below is None else min(problem.max_length, below - 1)
+    remaining = ceiling - length
+    attempts_left = 2048 if below is not None else None
     answer = question.answer or {}
     queue = [((), 0, 0)]
     for prefix, depth, prefix_length in queue:
@@ -942,6 +1043,10 @@ def translated_calls(problem, root, question, definitions, pending, poll, limit)
             length = prefix_length + call_length
             if length > remaining:
                 continue
+            if attempts_left is not None:
+                if attempts_left == 0:
+                    return
+                attempts_left -= 1
             body = prefix + call
             try:
                 paper = run(problem, definitions | {root: body}, root, question, poll,
@@ -964,9 +1069,120 @@ def guided(problem, poll=idle, *, max_sweeps=None):
     call_limit = max_calls if max_sweeps is None else min(max_calls, max_sweeps)
     definitions = {}
     pending = dict(problem.requests)
+
+    def tables(library):
+        return tuple(dict.fromkeys(table for body in library.values() for table in facts(body)))
+
+    def check(root, items, trial, stubs):
+        try:
+            length = validate_library(problem, stubs | trial, poll=poll)[1]
+            ticks = run(problem, trial, root, items[0], poll).ticks
+            for question in items[1:]:
+                run(problem, trial, root, question, poll)
+        except Invalid:
+            return None
+        return length, ticks
+
+    def check_refinement(root, trial, below):
+        def replay(library):
+            ids, length, unused = validate_library(problem, library, poll=poll)
+            ticks = None
+            for name, items in problem.requests.items():
+                for index, question in enumerate(items):
+                    result = run(problem, library, name, question, poll, ids=ids)
+                    unused.difference_update(fact for _, _, fact, _, _ in result.trace)
+                    if name == root and index == 0:
+                        ticks = result.ticks
+            return length, ticks, unused
+
+        def trim(body):
+            for action in body:
+                if action[0] == "R" and action[1] in replacements:
+                    _, table, ports, destination = action
+                    yield canonical_bindings(replacements[table], ports, destination,
+                                             problem.glyphs, poll=poll)[0]
+                elif action[0] in ("I", "W"):
+                    yield (*action[:-2], tuple(trim(action[-2])), tuple(trim(action[-1])))
+                elif action[0] == "A":
+                    yield (*action[:2], tuple(trim(action[2])))
+                else:
+                    yield action
+
+        try:
+            length, ticks, unused = replay(trial)
+            if unused:
+                # Removing rows can change the canonical column order.
+                replacements = {table: tuple(row for row in table if (table, row) not in unused)
+                                for table in {table for table, _ in unused}}
+                if not all(replacements.values()):
+                    return None
+                trial = {name: tuple(trim(body)) for name, body in trial.items()}
+                length, ticks, unused = replay(trial)
+        except Invalid:
+            return None
+        return (length, ticks, trial) if not unused and length < below else None
+
+    def best_rows(root, items, others, stubs, pool, *, below=None):
+        class BatchLimit(Exception):
+            pass
+
+        batch_nodes = 240_000
+
+        def batch_poll():
+            nonlocal remaining
+            poll()
+            if remaining is not None:
+                if remaining == 0:
+                    raise BatchLimit
+                remaining -= 1
+
+        seen = set()
+        best = None
+        best_score = None
+        fixed = stubs | others | {root: ()}
+        if below is not None:
+            fixed = reachable_library(problem, fixed)
+        fixed_length = validate_library(problem, fixed, poll=poll)[1]
+        # Refinement gives each sweep direction its own search budget.
+        batches = ((EAST, WEST),) if below is None else ((EAST,), (WEST,))
+        for directions in batches:
+            remaining = None if below is None else batch_nodes // 20
+            valid = 0
+            try:
+                for body in row_plan(problem, items, pool, batch_poll, directions=directions):
+                    if body in seen:
+                        continue
+                    seen.add(body)
+                    new_tables = set(facts(body)).difference(pool)
+                    delta = body_length(body) + sum(len(t) * len(t[0]) for t in new_tables)
+                    if below is not None and fixed_length + delta >= below:
+                        continue
+                    trial = others | {root: body}
+                    if below is not None:
+                        trial = reachable_library(problem, trial)
+                        checked = check_refinement(root, trial, below)
+                    else:
+                        checked = check(root, items, trial, stubs)
+                        if checked is not None:
+                            checked = (*checked, trial)
+                    if checked is None:
+                        continue
+                    length, ticks, trial = checked
+                    score = length, len(new_tables), ticks
+                    if best_score is None or score < best_score:
+                        best, best_score = (length, trial), score
+                    if valid == 0 and remaining is None:
+                        remaining = batch_nodes
+                    valid += 1
+                    if valid == 8:
+                        break
+            except BatchLimit:
+                pass
+        return best
+
     while pending:
         stubs = dict.fromkeys(pending, ())
-        pool = tuple(dict.fromkeys(table for body in definitions.values() for table in facts(body)))
+        pool = tables(definitions)
         for root, items in pending.items():
             poll()
 
@@ -980,29 +1196,64 @@ def guided(problem, poll=idle, *, max_sweeps=None):
                 for body in translated_calls(problem, root, items[0], definitions, stubs, poll,
                                              call_limit):
                     yield body, {}
-                for body in row_plan(problem, items, pool, poll):
-                    yield body, {}
-                local = aligned(problem, items, poll, pool=pool)
-                if local is not None and any(facts(local)):
-                    yield local, {}
 
             for body, auxiliary in candidates():
                 trial = definitions | auxiliary | {root: body}
-                try:
-                    validate_library(problem, stubs | trial, poll=poll)
-                    for question in items:
-                        run(problem, trial, root, question, poll)
-                except Invalid:
-                    continue
-                definitions = trial
-                break
+                if check(root, items, trial, stubs) is not None:
+                    break
             else:
-                continue
+                row = best_rows(root, items, definitions, stubs, pool)
+                if row is not None:
+                    _, trial = row
+                else:
+                    local = aligned(problem, items, poll, pool=pool)
+                    if local is None or not any(facts(local)):
+                        continue
+                    trial = definitions | {root: local}
+                    if check(root, items, trial, stubs) is None:
+                        continue
+            definitions = trial
             del pending[root]
             break
         else:
             return
     yield definitions
+
+    if len(definitions) <= 1:
+        return
+    initial = definitions
+    length = validate_library(problem, definitions, poll=poll)[1]
+    for root, items in problem.requests.items():
+        others = {name: body for name, body in definitions.items() if name != root}
+        pool = tables(others)
+        # A call to a transitive caller of root would close a cycle.
+        callers = {root}
+        while True:
+            added = {name for name, body in others.items() if name not in callers
+                     and any(a[0] == "K" and a[1] in callers for a, _ in scoped_statements(body))}
+            if not added:
+                break
+            callers.update(added)
+        callees = {name: body for name, body in others.items() if name not in callers}
+        stubs = {name: body for name, body in others.items() if name in callers} | {root: ()}
+
+        candidates = []
+        for body in translated_calls(problem, root, items[0], callees, stubs, poll, call_limit,
+                                     below=length):
+            trial = reachable_library(problem, others | {root: body})
+            checked = check_refinement(root, trial, length)
+            if checked is not None:
+                candidates.append((checked[0], checked[2]))
+                break
+        row = best_rows(root, items, others, {}, pool, below=length)
+        if row is not None:
+            candidates.append(row)
+
+        if candidates:
+            length, definitions = min(candidates, key=lambda candidate: candidate[0])
+
+    if definitions != initial:
+        yield definitions
 
 
 def residual(problem, poll=idle):
@@ -1127,7 +1378,8 @@ class SolveResult:
 def solve(problem, *, seconds=60, residual_seconds=2, nodes=None, max_sweeps=None):
     start = perf_counter()
     deadline = start + seconds
-    incumbent = first = None
+    incumbent = None
+    proposals = []
     evaluated = visited = 0
     prices = problem.prices
     questions = [question for items in problem.requests.values() for question in items]
@@ -1152,8 +1404,8 @@ def solve(problem, *, seconds=60, residual_seconds=2, nodes=None, max_sweeps=Non
             for definitions in candidates:
                 poll()
                 if stream is guided:
-                    first = definitions
-                elif definitions == first:
+                    proposals.append(definitions)
+                elif definitions in proposals:
                     continue
                 evaluated += 1
                 try:

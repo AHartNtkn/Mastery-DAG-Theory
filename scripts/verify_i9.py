@@ -8,11 +8,12 @@ from random import Random
 from unittest.mock import patch
 
 from mastery_dag.i9.paper import (
-    BLANK, EAST, SOUTH, ZERO, BudgetExceeded, Invalid, Prices, Problem, Question,
+    BLANK, EAST, SOUTH, WEST, ZERO, BudgetExceeded, Invalid, Prices, Problem, Question,
     canonical_bindings, canonical_table, idle, square, validate_library,
 )
 from mastery_dag.i9.synthesize import (
-    facts, fit_local, guided, optimize_order, residual, row_plan, scoped_statements, solve,
+    facts, fit_local, fit_stateful_track, guided, optimize_order, residual, row_plan,
+    scoped_statements, solve,
     translated_calls, used_offsets,
 )
 from mastery_dag.i9.verify import closure, evidence, load, run, verify
@@ -591,14 +592,14 @@ def measurements(data):
         ("F", "F", 20, Prices(), 55, (508, 508)),
         ("G", "GU GV", 20, Prices(c=11, gamma=100), Fraction(1579, 2), (10, 10)),
         ("2a", "mask", 10, Prices(), 3626, (1500, 1500)),
-        ("2b2", "binary", 2, Prices(), 31278, (1500, 1500)),
+        ("2b2", "binary", 2, Prices(), 27626, (1500, 1500)),
         ("2b10", "decimal", 10, Prices(), 186075, (1500, 1500)),
         ("thin", "thin", 10, Prices(), 141938, (1478, 1500)),
         ("2c", "eq", 10, Prices(), 9149, (1500, 1500)),
         ("2d", "cmp", 10, Prices(), 29221, (1500, 1500)),
         ("3", "U V", 10, Prices(c=31, gamma=100), 32041, (1200, 1200)),
         ("3+", "U V X", 10, Prices(c=31, gamma=100), 78796, (1800, 1800)),
-        ("5", batch, 20, Prices(), 358726, (18640, 18640)),
+        ("5", batch, 20, Prices(), 355074, (18640, 18640)),
     ]
     for name, names, glyph_count, prices, score, unseen in runs:
         requests = {root: data[root][0] for root in names.split()}
@@ -755,7 +756,7 @@ def stress_questions(kind, count, seed, seen, *, training=False):
     return questions
 
 
-def stress_suite(name, roots, glyph_count, *, radius=3):
+def stress_suite(name, roots, glyph_count, *, radius=3, storage_price=1):
     requests, held_out = {}, {}
     for root in roots:
         seen = set()
@@ -773,11 +774,11 @@ def stress_suite(name, roots, glyph_count, *, radius=3):
         held_out[root] = stress_questions(root, 1000, 2000 + ord(root), seen)
 
     problem = Problem(requests, glyphs=tuple(range(glyph_count)), window=square(radius),
-                      prices=Prices(c=5, gamma=100), max_length=3000)
+                      prices=Prices(b=storage_price, c=5, gamma=100), max_length=3000)
     result = solve(problem, seconds=120, residual_seconds=0)
     assert result.incumbent is not None, (name, result)
-    _, definitions, vertices, covers, checked = result.incumbent
-    assert verify(problem, definitions, vertices, covers) == checked
+    objective, definitions, vertices, covers, checked = result.incumbent
+    assert verify(problem, definitions, vertices, covers) == checked and objective == checked[0]
     assert vertices == requests.keys()
 
     def hits(root, model):
@@ -814,12 +815,13 @@ def stress_suite(name, roots, glyph_count, *, radius=3):
             run(problem, definitions, "I", sheet([top, bottom], line(0, 2, expected)))
 
     expected_covers = set()
-    if roots == "FIMCD":
+    if {"F", "I", "M"} <= requests.keys():
         expected_covers = {("M", "I"), ("I", "F")}
         assert any(table == other and j != i and len(table) == 100
                    for table, j in bindings["F"] for other, i in bindings["I"])
         assert any(table == other and j != i and len(table) == 10 and (table, j) in bindings["M"]
                    for table, j in bindings["F"] for other, i in bindings["I"])
+    if {"C", "D"} <= requests.keys():
         calls = {a[1] for a, _ in scoped_statements(definitions["D"]) if a[0] == "K"}
         assert bindings["C"] and ("C" in calls or bindings["C"] == bindings["D"])
         solo = Problem({"D": requests["D"]}, glyphs=problem.glyphs, window=problem.window,
@@ -829,7 +831,7 @@ def stress_suite(name, roots, glyph_count, *, radius=3):
         baseline_hits = hits("D", baseline.definitions)
         assert baseline_hits == 925, baseline_hits
         print("I11 Suite 4 transfer: D alone 925/1000; joint D 1000/1000", flush=True)
-    if roots == "UV":
+    if set(roots) == {"U", "V"}:
         expected_covers = {("U", "V")}
         assert not bindings["V"]
         ids, _, _ = validate_library(problem, definitions)
@@ -916,8 +918,184 @@ def i11_audit_controls():
     assert rejects(run, problem, definitions | {"V": blocked}, "V", second, judge=False)
     assert blocked in attempted
     assert not any(len(body) > 1 and body[:1] == blocked for body in attempted)
+
+    glyphs = (0, 1, 2)
+    requests = {
+        "V": [reduce_word(word, 2, 3, 2) for word in product((0, 1), repeat=4)],
+        "U": [reduce_word(word, 1, 3, 1) for word in product(glyphs, repeat=4)],
+    }
+    problem = Problem(requests, glyphs=glyphs, window=square(3))
+    initial, refined = guided(problem)
+    assert {a[1] for a, _ in scoped_statements(initial["V"]) if a[0] == "K"} == {"@0"}
+    assert refined.keys() == requests.keys()
+    assert [a[1] for a, _ in scoped_statements(refined["V"]) if a[0] == "K"] == ["U", "U"]
+    evidence(problem, refined)
     print("I11 audit controls: caps, blank fits, self-copy, ambiguous fibers, scoped writes, "
-          "one scratch track, row backtracking under tick caps, and call prefixes", flush=True)
+          "one scratch track, row backtracking under tick caps, call prefixes and auxiliary pruning", flush=True)
+
+
+def local_refinements():
+    target = (0, 2)
+    central = (ZERO, SOUTH)
+    neighbors = ((1, 0), (1, 1), (1, 2), (1, 3))
+    glyphs = tuple(range(12))
+
+    def example(x, y, flags):
+        values = (x, 3 + y) + tuple(11 if flag else BLANK for flag in flags)
+        output = 5 + 3 * y + x
+        ink = {port: value for port, value in zip(central + neighbors, values) if value is not BLANK}
+        return (values, output), Question(ink, 2, 4, {target: output})
+
+    training = [
+        example(x, y, (x == 0, y if x == 0 else n, x == 2 if x else n, y if x else m))
+        for x, y, n, m in product(range(3), range(2), range(2), range(2))
+    ]
+    training_samples, questions = zip(*training)
+    problem = Problem({"r": questions}, glyphs=glyphs, window=square(3))
+    neighbor_samples = [(values[2:], output) for values, output in training_samples]
+    assert fit_local(problem, neighbor_samples, neighbors, target, (), idle,
+                     max_depth=2, structural_only=True) is None
+    neighbor_body = fit_local(problem, neighbor_samples, neighbors, target, (), idle)
+    assert {a[1][2] for a, _ in scoped_statements(neighbor_body) if a[0] == "I"} == set(neighbors)
+    body = fit_local(problem, training_samples, central + neighbors, target, (), idle)
+    assert {a[1][2] for a, _ in scoped_statements(body) if a[0] == "I"} == set(central)
+    for q in questions:
+        run(problem, {"r": neighbor_body}, "r", q)
+    held_out = [example(x, y, (1 - y, 0, 0, 0))[1] for x, y in product(range(3), range(2))]
+    assert any(rejects(run, problem, {"r": neighbor_body}, "r", q) for q in held_out)
+    for q in (*questions, *held_out):
+        run(problem, {"r": body}, "r", q)
+
+    glyphs = tuple(range(14))
+
+    def pair(x, y):
+        output = (6 if y == 0 else 7) if x is BLANK else 8 + (x + y) % 6
+        return sheet([[x], [y]], {target: output})
+
+    ink = list(product(range(6), repeat=2))
+    thin = [(x, y) for x, y in ink if x != y]
+    blanks = [(BLANK, 0), (BLANK, 1)]
+    problem = Problem({"plain": [pair(*key) for key in ink],
+                       "sliced": [pair(*key) for key in thin + blanks]}, glyphs=glyphs)
+    model = next(guided(problem))
+    shared, = set(facts(model["plain"]))
+    assert set(facts(model["sliced"])) == {shared}
+    assert any(a[0] == "I" and a[1][:2] == ("B", 1) and a[2][0][0] == "I"
+               for a, _ in scoped_statements(model["sliced"]))
+    solo = Problem({"sliced": problem.requests["sliced"]}, glyphs=glyphs)
+    baseline = next(guided(solo))
+    missing = [pair(x, x) for x in range(6)]
+    assert all(rejects(run, solo, baseline, "sliced", q) for q in missing)
+    for q in missing + [pair(BLANK, y) for y in range(2, 6)]:
+        run(problem, model, "sliced", q)
+    verify(problem, model, set(problem.requests), set())
+
+    shared = tuple((x, x + 8) for x in range(1, 6))
+    samples = [((x, y), x + 8 if x else 7) for x, y in product(range(6), repeat=2)]
+    body = fit_local(problem, samples, central, target, (shared,), idle, max_depth=1)
+    assert set(facts(body)) == {shared}
+    assert body[0][:2] == ("I", ("L", 1, ZERO, 0))
+    for (x, y), output in samples:
+        run(problem, {"sliced": body}, "sliced", sheet([[x], [y]], {target: output}))
+
+    ports = (ZERO, SOUTH, (0, 2))
+    destination = (0, 3)
+    modes = list(product(range(5), range(5), range(5, 9)))
+    samples = [((x, y, mode), 9 if mode == 5 else x if mode == 6 else 10 + (x + y + mode) % 5)
+               for x, y, mode in modes]
+    problem = Problem({"r": [sheet([[0], [0], [5]], {destination: 9})]},
+                      glyphs=tuple(range(15)), window=square(3))
+    body = fit_local(problem, samples, ports, destination, (), idle)
+    assert body[0][:2] == ("I", ("L", 1, (0, 2), 5))
+    assert any(a[:2] == ("I", ("L", 1, (0, 2), 6)) for a, _ in scoped_statements(body))
+    table, = set(facts(body))
+    assert len(table[0]) == 4 and len(table) == 50
+    for (x, y, mode), output in samples:
+        run(problem, {"r": body}, "r", sheet([[x], [y], [mode]], {destination: output}))
+
+    samples = [((x, y, mode), 9 if mode != 5 else 10 + (x + y) % 5)
+               for x, y, mode in modes]
+    body = fit_local(problem, samples, ports, destination, (), idle)
+    assert body[0][:2] == ("I", ("L", 0, (0, 2), 5))
+    for (x, y, mode), output in samples:
+        run(problem, {"r": body}, "r", sheet([[x], [y], [mode]], {destination: output}))
+
+
+def stateful_refinements():
+    glyphs = tuple(range(13))
+    target = (0, 3)
+    keys = list(product(range(5), repeat=2))
+
+    def table(x, y):
+        return 8 + (x + y) % 5
+
+    donor = [sheet([[x], [y]], {(0, 2): table(x, y)}) for x, y in keys]
+    words = []
+    for (x, y), previous, marker in product(keys, range(5, 8), range(5, 8)):
+        base = table(x, y)
+        public = 8 + (base - 8 + (previous == 7)) % 5
+        if previous == 5 and y == 0 and base == 8:
+            public = BLANK
+        words.append(sheet([[x, x], [y, y], [previous, marker]], {(0, 3): base, (1, 3): public}))
+    problem = Problem({"base": donor, "track": words}, glyphs=glyphs, window=square(3), max_length=1000)
+    model = next(guided(problem))
+    shared, = set(facts(model["base"]))
+    pool = (shared,)
+    direct = next(body for body in row_plan(problem, words, pool, idle)
+                  if any(len(t[0]) == 4 for t in facts(body)))
+    candidate = model["track"]
+    assert shared in facts(candidate) and all(len(t[0]) < 4 for t in facts(candidate))
+    writes = {y for _, y in used_offsets(candidate)}
+    assert len(writes - {3}) == 3  # Base, hidden state and latent output.
+    assert candidate in fit_stateful_track(
+        problem, words, (ZERO, SOUTH, (0, 2)), target, EAST,
+        ((0, -3), (0, -2), (0, -1)), pool, idle, max_states=2,
+    )
+    for q in words:
+        run(problem, model | {"track": direct}, "track", q)
+    selected_cost = validate_library(problem, model)[1]
+    direct_cost = validate_library(problem, model | {"track": direct})[1]
+    assert selected_cost < direct_cost
+    verify(problem, model, set(problem.requests), set())
+
+    words = [sheet([word], line(0, 1, word[1:] + (0,)))
+             for word in product(range(2), repeat=3)]
+    problem = Problem({"r": words}, glyphs=(0, 1))
+    polls = []
+
+    def unconstrained(domains, gates, poll, *, key):
+        calls = 0
+        try:
+            while calls < 5000:
+                calls += 1
+                poll()
+        finally:
+            polls.append(calls)
+        yield []
+
+    def track(direction, poll=idle):
+        return fit_stateful_track(problem, words, (ZERO,), SOUTH, direction, ((0, -1),), (), poll)
+
+    with patch("mastery_dag.i9.synthesize.solve_labels", side_effect=unconstrained):
+        assert list(track(EAST)) == []
+    assert len(polls) == 2 and polls[0] == polls[1] < 5000
+    west = next(track(WEST))
+    for q in words:
+        run(problem, {"r": west}, "r", q)
+
+    def expired():
+        raise BudgetExceeded
+
+    for fit in (lambda: next(track(EAST, expired)),
+                lambda: fit_local(None, (), (), ZERO, (), expired)):
+        try:
+            fit()
+        except BudgetExceeded:
+            pass
+        else:
+            raise AssertionError("global budget must propagate")
+    print("I11 synthesis refinements: minimum ports, blank slicing, marginal storage and CSP caps",
+          flush=True)
 
 
 def i11_stress():
@@ -927,6 +1105,10 @@ def i11_stress():
         ("4", "FIMCD", 12), ("5 square(3)", "UV", 10),
     ):
         stress_suite(name, roots, glyphs)
+    stress_suite("4 comparison reversed", "DC", 12, storage_price=40)
+    stress_suite("4 stateful reversed", "MIF", 12)
+    stress_suite("4 reversed", "DCMIF", 12, storage_price=40)
+    stress_suite("5 reversed", "VU", 10)
     stress_suite("5 square(5)", "UV", 10, radius=5)
 
 
@@ -939,6 +1121,8 @@ def main():
     sharing()
     measurements(data)
     i11_audit_controls()
+    local_refinements()
+    stateful_refinements()
     i11_stress()
     print("I9 verification passed: all experiments and controls", flush=True)
 

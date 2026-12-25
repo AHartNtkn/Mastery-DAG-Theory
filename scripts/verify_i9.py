@@ -387,6 +387,12 @@ def controls(data):
     print("Diagnostics: marks 1, 11, 00; exact 4/9-tick walk bypasses; blank sweep; ink allowance; budgets; deep calls and scopes", flush=True)
 
 
+def witness_g(data):
+    definitions = {"GU": xor_sweep(), "GV": scan(EAST, DIRECT) + (("A", SOUTH, (("K", "GU"),)),)}
+    requests = {v: data[v][0] for v in definitions}
+    return requests, definitions
+
+
 def witnesses(data):
     inputs = [reduce_word(tuple(map(int, f"{251 * i:012b}")), 11, 2, 11) for i in range(16)]
     problem = Problem({"C": inputs}, prices=Prices(c=24, gamma=256))
@@ -426,8 +432,7 @@ def witnesses(data):
         assert (len(board), ticks, footprint) == (2 * width, 13 * width - 3, 2 * (width + 2))
     print("F right-to-left witness: widths 1–8, J=81", flush=True)
 
-    definitions = {"GU": xor_sweep(), "GV": scan(EAST, DIRECT) + (("A", SOUTH, (("K", "GU"),)),)}
-    requests = {v: data[v][0] for v in definitions}
+    requests, definitions = witness_g(data)
     problem = Problem(requests, prices=Prices(c=11, gamma=100))
     covers = {("GU", "GV")}
     result = verify(problem, definitions, set(definitions), covers, idle)

@@ -2,7 +2,8 @@
 
 from dataclasses import replace
 from fractions import Fraction as F
-from itertools import product
+from itertools import combinations, product
+from time import perf_counter
 
 from mastery_dag.i5 import (
     BlankTest, Board, Caps, CellEqTest, Exit, FrameTest, Guard, LitEqTest, Prices,
@@ -529,10 +530,361 @@ def deep_schedule():
     assert result.solution.J == F(17113, 8)
 
 
+def scaling_search(tasks, caps, prices, space, seconds):
+    start = perf_counter()
+    result = synthesize(tasks, caps, prices, space)
+    elapsed = perf_counter() - start
+    assert verify(tasks, result.solution, caps, prices, space.practice_lengths), (result, elapsed)
+    assert elapsed < seconds, elapsed
+    if space.track_distinct:
+        assert verify(tasks, result.distinct_solution, caps, prices, space.practice_lengths)
+    return result.solution
+
+
+def delayed_ports():
+    def stacked(a, b):
+        empty = "." * (len(a)+1)
+        expected = f"{int(a, 2)+int(b, 2):0{len(empty)}b}"
+        return case(Board.from_strings("." + a, "." + b, empty, empty),
+                    ((3, j) for j in range(len(empty))), expected)
+
+    carry = TaskSpec("sum", "stack", "NE", tuple(
+        stacked(a, b) for n in (1, 2) for a, b in product(binary(n), repeat=2)))
+    caps = Caps((0, 3, -1, 0))
+    prices = Prices()
+    space = SearchSpace(max_writes=4, max_sweeps=1, max_guards=1, allow_exits=True,
+                        guard_tests=(FrameTest,), write_arities=((1, 4, 4, 2),), time_budget=0.95)
+    solution = scaling_search((carry,), caps, prices, space, 3)
+    for n in (3, 4, 5):
+        for a, b in product(binary(n), repeat=2):
+            trial = stacked(a, b)
+            trace = run(solution.schedules[carry.signature], trial.board, carry.start_corner, caps)
+            assert trace.error is None and trial.accepts(trace.board)
+
+    def rectangle(height, width):
+        board = Board.from_strings(*("".join(str((i+j+i*j) % 2) + "." for j in range(width))
+                                     for i in range(height)))
+        answers = tuple((i, 2*j+1) for i, j in product(range(height), range(width)))
+        return case(board, answers, (board.rows[i][j-1] for i, j in answers))
+
+    copy = TaskSpec("copy", "rectangle", "NW", tuple(
+        rectangle(m, n) for m, n in product((1, 2, 7), (1, 3, 8))))
+    caps = Caps((0, 0, -1, 0), 2)
+    space = SearchSpace(max_writes=1, max_sweeps=3, max_guards=1, max_nesting=2,
+                        guard_tests=(BlankTest,), time_budget=0.95)
+    solution = scaling_search((copy,), caps, prices, space, 3)
+    trial = rectangle(3, 6)
+    trace = run(solution.schedules[copy.signature], trial.board, copy.start_corner, caps)
+    assert trace.error is None and trial.accepts(trace.board)
+
+
+def one_answer(inputs, expected):
+    return case(Board.from_strings(inputs + ".."), ((0, len(inputs)+1),), (str(expected),))
+
+
+def profile_fitting():
+    marker = TaskSpec("marked operation", "dispatch", "NW", tuple(
+        one_answer(m + str(x) + str(y), x ^ y ^ (m == "B"))
+        for m, x, y in product("AB", range(2), range(2))))
+    prices = Prices()
+    caps = Caps((0, 0, 0, 4), 3)
+    space = SearchSpace(max_writes=3, max_guards=1, guard_tests=(LitEqTest,),
+                        write_arities=((3, 2, 2),), track_distinct=True, time_budget=0.25)
+    solution = scaling_search((marker,), caps, prices, space, 1)
+    assert solution.J == F(807, 4)
+    scratch, dispatch = solution.schedules[marker.signature]
+    assert isinstance(dispatch.test, LitEqTest) and dispatch.test.offset == (0, 0)
+    assert scratch.relation == relation(("000", "011", "101", "110"))
+    assert all(arm[0].ports[:-1] == scratch.ports[-1:]
+               for arm in (dispatch.then_block, dispatch.else_block))
+
+    modular = TaskSpec("modular sum", "sum", "NW", tuple(
+        one_answer(f"{x}{y}{z}", (x+3*y+z) % 10) for x, y, z in product(range(10), repeat=3)))
+    space = SearchSpace(max_writes=2, write_arities=((3, 3),), time_budget=0.48)
+    solution = scaling_search((modular,), caps, prices, space, 2)
+    assert all(len(op.relation.rows) == 100 for op in solution.schedules[modular.signature])
+
+
+def predicate_request(name, width, sites, answers):
+    return TaskSpec(name, name, "NW", tuple(
+        one_answer(x, answers[int("".join(x[i] for i in sites), 2)])
+        for x in reversed(binary(width))))
+
+
+def incompatible_sharing():
+    caps = Caps((0, 0, 0, 4), alphabet=frozenset("01"))
+    space = SearchSpace(max_writes=2, inputs_first=True, write_arities=((4,), (3, 3)),
+                        time_budget=0.45)
+    prices = Prices(s=35, t=F(1, 4), gamma=0, H=F(35, 8))
+    tasks = tuple(predicate_request(name, 3, (0, 1, 2), answers) for name, answers in (
+        ("question p", "01101001"), ("question t", "00000001"), ("question r", "00011110")))
+    for count, expected in ((2, (298, 2, 2)), (3, (397, 2, 4))):
+        solution = scaling_search(tasks[:count], caps, prices, space, 1)
+        assert (solution.J, len(solution.practices), len(solution.edges)) == expected
+
+    caps = replace(caps, window=(0, 0, 0, 6))
+    prices = replace(prices, H=F(9, 2), gamma=48)
+    triples = tuple(combinations(range(5), 3))
+    tables = ("01101001", "00000001", "01111111")
+    tasks = tuple(predicate_request(f"question {(17*i+13) % 31}", 5, sites, answers)
+                  for i, (sites, answers) in enumerate(
+                      [(triples[0], "00001000"), *product(triples[:6], tables),
+                       (triples[0], "11110111")]))
+    solution = scaling_search(tasks, caps, prices, replace(space, time_budget=1.7), 2)
+    assert (solution.J, len(solution.practices), len(solution.edges)) == (5069, 3, 18)
+    assert all(len(block) == 1 for block in solution.schedules.values())
+    tasks = tuple(predicate_request(f"predicate {i}", 5, (a, b, c), "00001000")
+                  for i, (a, b, c) in enumerate((a, b, c) for a in range(5)
+                      for b, c in combinations(sorted(set(range(5)) - {a}), 2)))
+    prices = replace(prices, H=F(35, 8))
+    batch = perf_counter()
+    solution = scaling_search(tasks, caps, prices, replace(space, time_budget=2.4), 3)
+    start = perf_counter()
+    fixed = optimal_dag(tasks, solution.schedules, caps, prices)
+    elapsed = perf_counter() - start
+    assert verify(tasks, fixed, caps, prices) and not fixed.exact
+    assert elapsed < 0.1, elapsed
+    assert perf_counter() - batch < 3
+
+
+def mixed_sharing():
+    sites = tuple(combinations(range(5), 3))
+    predicates = ("01101001", "00000001", "01111111")
+    tasks = tuple(predicate_request(f"question {(17*i+13) % 31}", 5, ports, answers)
+                  for i, (ports, answers) in enumerate(
+                      [(sites[0], "00010111"), *product(sites[:6], predicates),
+                       (sites[0], "11101000")]))
+    caps = Caps((0, 0, 0, 6), alphabet=frozenset("01"))
+    prices = Prices(b=100, t=F(1, 4), gamma=0, H=F(9, 2))
+    space = SearchSpace(max_writes=2, inputs_first=True, write_arities=((4,), (3, 3)),
+                        time_budget=2)
+    start = perf_counter()
+    direct = synthesize(tasks, caps, prices, replace(space, max_writes=1, time_budget=0.4)).solution
+    assert verify(tasks, direct, caps, prices)
+    # Every input of each ternary function is essential, forcing its sorted ports and rows.
+    # Cold work fits the ceiling and extra stages and covers can only increase this price.
+    assert all(len(block) == 1 for block in direct.schedules.values())
+    assert not direct.edges and not direct.practices
+    result = synthesize(tasks, caps, prices, space)
+    solution = result.solution
+    assert verify(tasks, solution, caps, prices)
+    assert solution.J < direct.J
+    factored = {sig for sig, block in solution.schedules.items() if len(block) == 2}
+    assert factored and len(factored) < len(tasks)
+    assert all(len(block) in (1, 2) for block in solution.schedules.values())
+    clusters = [{sig for sig in factored if (practice, sig) in solution.edges}
+                for practice in solution.practices]
+    assert len(clusters) >= 2 and all(len(cluster) >= 2 for cluster in clusters)
+    assert sum(map(len, clusters)) == len(factored) and set.union(*clusters) == factored
+    for (_, a, hole_a), (_, b, hole_b) in combinations(solution.practices, 2):
+        assert hole_a == hole_b == 2 and a.arity == b.arity == 3
+        assert any(x[:-1] == y[:-1] and x[-1] != y[-1] for x in a.rows for y in b.rows)
+    print(f"  mixed J={solution.J}, direct J={direct.J}, "
+          f"clusters={sorted(map(len, clusters))}, {perf_counter() - start:.4f}s", flush=True)
+
+
+def unary_search_budgets():
+    tasks = tuple(TaskSpec(str(i), str(i), "NW", (
+        case(Board.from_strings("."), ((0, 0),), "0"),)) for i in range(10))
+    caps = Caps((0, 0, 0, 0), 1)
+    space = SearchSpace(max_writes=1, practice_lengths=())
+    prices = Prices(b=0, t=0, gamma=0, alpha=0)
+    start = perf_counter()
+    result = synthesize(tasks, caps, prices, space)
+    assert verify(tasks, result.solution, caps, prices, ())
+    assert not result.solution.exact and not result.exhausted
+    print(f"  provenance J={result.solution.J}, exact={result.solution.exact}, "
+          f"exhausted={result.exhausted}, {perf_counter() - start:.4f}s", flush=True)
+
+    prices = Prices()
+    start = perf_counter()
+    batch = tasks[:8]
+    result = synthesize(batch, caps, prices, replace(space, node_budget=100, time_budget=0.2))
+    assert result.solution is not None and verify(batch, result.solution, caps, prices, ())
+    assert result.solution.J <= F(6007, 64)
+    assert not result.exhausted and result.nodes <= 100
+    print(f"  anytime J={result.solution.J}, nodes={result.nodes}, "
+          f"{perf_counter() - start:.4f}s", flush=True)
+
+    block = (Write(((0, 0),), relation(("0",))),)
+    start = perf_counter()
+    repaired = optimal_dag(tasks, {task.signature: block for task in tasks}, caps, prices, ())
+    assert not repaired.exact and verify(tasks, repaired, caps, prices, ())
+    assert repaired.J <= F(7465, 64)
+    print(f"  repair J={repaired.J}, covers={len(repaired.edges)}, "
+          f"{perf_counter() - start:.4f}s", flush=True)
+
+
+def directional_and_control_limits():
+    from mastery_dag.i5.synthesize import _admissible
+
+    tasks = (TaskSpec("edge deposit", "edge", "NW", (
+        case(Board.from_strings("."), ((0, 0),), "a"),
+        case(Board.from_strings(".."), ((0, 0),), (None,)),
+    )),)
+    caps = Caps((0, 0, 0, 0), 1)
+    space = SearchSpace(max_writes=1, max_guards=1, guard_tests=(FrameTest,), directions=("E",))
+    start = perf_counter()
+    allowed = synthesize(tasks, caps, Prices(), space)
+    assert allowed.exhausted and verify(tasks, allowed.solution, caps, Prices())
+    guard, = allowed.solution.schedules["edge"]
+    assert guard.test == FrameTest("E")
+    restricted = replace(space, directions=())
+    assert not _admissible(tasks, allowed.solution.schedules, caps, restricted, None)
+    result = synthesize(tasks, caps, Prices(), restricted)
+    assert result.exhausted and result.solution is None
+    print(f"  FrameTest(E) J={allowed.solution.J}, empty directions infeasible, "
+          f"{perf_counter() - start:.4f}s", flush=True)
+
+    wide = SearchSpace(max_writes=24, max_steps=24, max_sweeps=24, max_guards=24, time_budget=0.01)
+    start = perf_counter()
+    result = synthesize(tasks, caps, Prices(), wide)
+    elapsed = perf_counter() - start
+    assert not result.exhausted and elapsed < 0.08, elapsed
+    print(f"  control shells {elapsed:.4f}s, nodes={result.nodes}", flush=True)
+
+    impossible = replace(restricted, max_writes=0, max_guards=24, node_budget=100)
+    result = synthesize(tasks, caps, Prices(), impossible)
+    assert result.exhausted and result.solution is None and result.nodes < 100
+
+    many_ports = (TaskSpec("wide write", "wide", "NW", (
+        case(Board.from_strings("0" * 22 + "."), ((0, 22),), "0"),)),)
+    caps = Caps((0, 0, 0, 22), 11)
+    start = perf_counter()
+    result = synthesize(many_ports, caps, Prices(),
+                        SearchSpace(max_writes=1, write_arities=((11,),), time_budget=0.02))
+    assert perf_counter() - start < 0.12 and verify(many_ports, result.solution, caps, Prices())
+
+
+def residual_grammar():
+    def check(cases, caps, space, score):
+        tasks = (TaskSpec("prompt", "prompt", "NW", tuple(cases)),)
+        result = synthesize(tasks, caps, Prices(), space)
+        assert result.exhausted
+        assert verify(tasks, result.solution, caps, Prices(), space.practice_lengths) == (score is not None)
+        if score is None:
+            assert result.solution is None and result.distinct_solution is None
+            return
+        assert result.solution.J == score, result.solution
+        return result.solution.schedules["prompt"]
+
+    changing_holes = tuple(case(Board.from_strings(board), ((0, 0), (0, 1)), "00")
+                           for board in ("0.", ".0"))
+    caps = Caps((0, 0, 0, 1), 2)
+    space = SearchSpace(max_writes=1, write_arities=((2,),), track_distinct=True)
+    tasks = (TaskSpec("two directions", "prompt", "NW", changing_holes),)
+    result = synthesize(tasks, caps, Prices(), space)
+    assert result.exhausted and result.solution.J == result.distinct_solution.J == F(97, 4)
+    assert all(verify(tasks, solution, caps, Prices())
+               for solution in (result.solution, result.distinct_solution))
+    restricted = synthesize(tasks, caps, Prices(), replace(space, inputs_first=True))
+    assert restricted.exhausted and restricted.solution is restricted.distinct_solution is None
+    caps = Caps((0, 0, 0, 0), 1)
+    space = SearchSpace(max_writes=1, max_sweeps=1, directions=("S",), write_arities=((1,),))
+    incidental = case(Board.from_strings(".", "."), ((1, 0),), "1")
+    tasks = (TaskSpec("incidental deposit", "prompt", "NW", (incidental,)),)
+    schedule = {"prompt": (Sweep("S", True, (Write(((0, 0),), relation(("1",))),)),)}
+    witness = optimal_dag(tasks, schedule, caps, Prices())
+    assert verify(tasks, witness, caps, Prices()) and witness.J == F(205, 8)
+    # The longer prompt forces a sweep with an incidental first deposit.
+    mandatory = case(Board.from_strings(".", ".", "."), ((1, 0), (2, 0)), "11")
+    schedule = check((mandatory,), caps, space, 35)
+    assert len(run(schedule, mandatory.board, "NW", caps).positions) == 8
+
+    caps = Caps((0, 0, 0, 1), 2)
+    scratch = case(Board.from_strings(".."), ((0, 1),), "0")
+    tasks = (TaskSpec("scratch", "prompt", "NW", (scratch,)),)
+    seed = Write(((0, 0),), relation(("0",)))
+    copy = Write(((0, 0), (0, 1)), relation(("00",)))
+    for test, score in ((BlankTest((0, 0)), F(67, 2)),
+                        (CellEqTest((0, 0), (0, 1)), F(285, 8))):
+        candidate = optimal_dag(tasks, {"prompt": (seed, Guard(test, (), (copy,)))}, caps, Prices())
+        assert verify(tasks, candidate, caps, Prices()) and candidate.J == score
+
+    stripe = case(Board.from_strings("...."), ((0, i) for i in range(4)), (None, "1", None, "1"))
+    stripe_task = (TaskSpec("alternating deposits", "prompt", "NW", (stripe,)),)
+    stripe_space = SearchSpace(max_writes=1, max_sweeps=1, max_guards=1, directions=("E",),
+                               guard_tests=(BlankTest,), write_arities=((1,),))
+    result = synthesize(stripe_task, caps, Prices(), stripe_space)
+    assert result.exhausted and verify(stripe_task, result.solution, caps, Prices())
+    trace = run(result.solution.schedules["prompt"], stripe.board, "NW", caps)
+    assert [event.data[0] for event in trace.events if event.kind == "deposit"] == [(0, 1), (0, 3)]
+
+    caps = Caps((0, 0, 0, 2), 1)
+    copies = tuple(case(Board.from_strings(bit + ".."), ((0, 2),), bit) for bit in "01")
+    copy_space = SearchSpace(max_writes=3, max_guards=1, guard_tests=(CellEqTest,),
+                             write_arities=((1, 1, 1),))
+    tasks = (TaskSpec("compare against scratch", "prompt", "NW", copies),)
+    result = synthesize(tasks, caps, Prices(), copy_space)
+    assert result.exhausted and verify(tasks, result.solution, caps, Prices())
+    for trial in copies:
+        trace = run(result.solution.schedules["prompt"], trial.board, "NW", caps)
+        comparison, = (position for position in trace.positions if position.shape[0] == "guard")
+        assert None not in comparison.pattern[1]
+
+    prompt = (case(Board.from_strings("0."), ((0, 1),), "0"),)
+    caps = Caps((0, 0, -1, 0), 2)
+    space = SearchSpace(max_writes=1, directions=("E",), write_arities=((2,),), track_distinct=True)
+    assert check(prompt, caps, replace(space, max_steps=1), F(155, 8))[0] == Step("E")
+    check(prompt, caps, space, None)
+
+    # An unresolved scratch comparison inside a sweep must yield or merge equivalent states.
+    long = case(Board.from_strings("." * 22), ((0, 21),), "a")
+    tasks = (TaskSpec("scratch guard", "prompt", "NW", (long,)),)
+    caps = Caps((0, 0, 0, 0), 1, max_nodes=3, alphabet=frozenset("ab"))
+    space = SearchSpace(max_writes=1, max_sweeps=1, max_guards=1, directions=("E",),
+                        guard_tests=(LitEqTest,), write_arities=((1,),), practice_lengths=(2,),
+                        time_budget=0.05)
+    start = perf_counter()
+    result = synthesize(tasks, caps, Prices(), space)
+    assert perf_counter() - start < 0.3
+    if result.solution is not None:
+        assert verify(tasks, result.solution, caps, Prices(), space.practice_lengths)
+
+    small = case(Board.from_strings("."), ((0, 0),), "a")
+    tasks = (TaskSpec("wide window", "prompt", "NW", (small,)),)
+    start = perf_counter()
+    result = synthesize(tasks, Caps((0, 0, -250, 250), 1), Prices(),
+                        SearchSpace(max_writes=1, max_guards=1, time_budget=0.001))
+    assert not result.exhausted and perf_counter() - start < 0.05
+
+
+def global_practice_bridge():
+    tasks = tuple(TaskSpec(bit, bit, "NW", (
+        case(Board.from_strings(bit + ".."), ((0, 2),), bit),
+    )) for bit in "01")
+    caps = Caps((0, 0, 0, 2), 2)
+    prices = Prices(s=60, gamma=0, H=F(17, 4))
+    copy = relation(("00", "11"))
+    block = (Write(((0, 0), (0, 1)), copy), Write(((0, 1), (0, 2)), copy))
+    schedules = {task.signature: block for task in tasks}
+    execution = joint_execution(tasks, schedules, caps)
+    assert not execution.tasks["0"].facts & execution.tasks["1"].facts
+    solution = optimal_dag(tasks, schedules, caps, prices)
+    assert verify(tasks, solution, caps, prices) and solution.exact
+    practice, = solution.practices
+    assert solution.J == 232 and solution.edges == {(practice, "0"), (practice, "1")}
+
+    # Exercise reuse must retain both prompts and check original ink outside the sampled window.
+    prompts = tuple(case(Board.from_strings("0.." + mark), ((0, 2), (0, 3)), "0" + mark)
+                    for mark in "ab")
+    extended = (replace(tasks[0], cases=prompts),)
+    block = tuple(replace(op, relation=relation(("00",))) for op in block)
+    candidate = optimal_dag(extended, {"0": block}, caps, prices)
+    assert verify(extended, candidate, caps, prices)
+    replay = joint_execution(extended, candidate.schedules, caps)
+    assert replay.ticks == sum(run(block, p.board, "NW", caps).ticks for p in prompts)
+    assert len(replay.tasks["0"].exercises) == 2
+    wrong = (replace(extended[0], cases=(prompts[0], replace(prompts[1], expected=("0", "a")))),)
+    assert not verify(wrong, candidate, caps, prices)
+
+
 def main():
     for check in (copy_rectangles, binary_multiplication, control_and_failures, demo_a,
                   three_way_comparison, scoring, demo_b, demo_c, parity_sweep, guarded_sweep,
-                  synthesis_boundaries, practice_budget, deep_schedule):
+                  synthesis_boundaries, practice_budget, deep_schedule, delayed_ports,
+                  profile_fitting, incompatible_sharing, mixed_sharing, unary_search_budgets,
+                  directional_and_control_limits, residual_grammar, global_practice_bridge):
         check()
         print(f"{check.__name__} passed", flush=True)
 

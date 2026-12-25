@@ -3,9 +3,10 @@
 from collections import defaultdict
 from fractions import Fraction
 from math import isfinite
+from time import monotonic
 
 from ..h1.syntax import require
-from .exact import encode_sum, rational, type_exact_equal
+from .exact import encode_sum, phase, rational, type_exact_equal
 from .graph import allowed, earlier, small_search
 from .pricing import FULL, ordered, vertex_order
 
@@ -45,15 +46,18 @@ class Relaxation:
 
     def measure(self, v):
         if v not in self.low:
-            self.cold[v] = self.image.load(v)[0]
-            self.low[v] = self.image.load(v, self.u[v])[0]
+            if v not in self.cold:
+                self.cold[v] = self.image.load(v)[0]
+            with phase(self.image.check, "optimistic loads"):
+                self.low[v] = self.image.load(v, self.u[v])[0]
             self.beta[v] = self.a.excess(self.low[v], self.p.c)
 
     def overload(self, load):
         return self.a.cmp(load, self.a(self.p.H)) > 0
 
     def exclusion(self, v, removed):
-        return self.image.load(v, self.u[v] - frozenset(removed))[0]
+        with phase(self.image.check, "exclusion loads"):
+            return self.image.load(v, self.u[v] - frozenset(removed))[0]
 
     def delta(self, v, t):
         return self.a.sub(self.a.excess(t, self.p.c), self.beta[v])
@@ -113,7 +117,8 @@ class Relaxation:
         return coefficients, 0
 
     def check_dual(self, records, exclude=False):
-        require(type(records) is tuple and records == tuple(sorted(records, key=dual_order))
+        require(type(records) is tuple and all(type(row) is tuple and len(row) == 4 and
+                type(row[0]) is str for row in records) and records == tuple(sorted(records, key=dual_order))
                 and len({rec[:3] for rec in records}) == len(records), "invalid dual ordering")
         totals = defaultdict(Fraction)
         bound = Fraction()
@@ -143,16 +148,21 @@ class Relaxation:
         hinges = []
         edges = 0
         for v in ordered(forced):
-            self.measure(v)
-            edges += self.overload(self.cold[v]) or any(earlier(u, v) for u in forced)
-            hinges.append(self.beta[v])
+            cold = self.cold.get(v)
+            if cold is None:
+                cold = self.cold[v] = image.load(v)[0]
+            edges += self.overload(cold) or any(earlier(u, v) for u in forced)
+            if p.gamma and a.cmp(cold, a(p.c)) > 0:
+                self.measure(v)
+                hinges.append(self.beta[v])
         return a.add(a(p.w_stage * len(forced) + p.w_edge * edges),
                      a.scale(a.add(*hinges), p.gamma))
 
-    def seed(self):
+    def seed_batches(self):
         rows = set()
         forced = {v for v in self.component if self.image.lessons[v].required}
-        singleton = defaultdict(list)
+        incidence = defaultdict(list)
+        singleton = defaultdict(set)
         for v in self.component:
             self.image.check()
             self.measure(v)
@@ -172,19 +182,39 @@ class Relaxation:
             delta = rational(self.a.floor(self.delta(v, self.cold[v])))
             rows.add(("optimistic-hinge", v, (beta,)))
             rows.add(("cold-hinge", v, (beta, delta)))
-            for u in ordered(self.image.offers[v] & self.u[v]):
+            for u in self.image.offers[v] & self.u[v]:
+                incidence[u].append(v)
+
+        def evidence():
+            reached = set(forced)
+            pending = list(ordered(forced))
+            result = []
+            for v in pending:
+                for u in ordered(singleton[v]):
+                    if u not in reached:
+                        result.append((v, u))
+                        reached.add(u)
+                        pending.append(u)
+            return tuple(result)
+
+        trials = sum(map(len, incidence.values()))
+        if trials > 128:
+            yield rows, ()
+        count = 0
+        for u in sorted(incidence, key=lambda u: (-len(incidence[u]), vertex_order(u))):
+            for v in incidence[u]:
                 rows.update(self.separate(v, (u,)))
                 if ("ceiling-exclusion", v, ((u,),)) in rows:
-                    singleton[v].append(u)
-        evidence = []
-        pending = list(ordered(forced))
-        for v in pending:
-            for u in singleton[v]:
-                if u not in forced:
-                    evidence.append((v, u))
-                    forced.add(u)
-                    pending.append(u)
-        return rows, tuple(evidence)
+                    singleton[v].add(u)
+                count += 1
+                if count % 128 == 0 and count < trials:
+                    yield rows, evidence()
+        yield rows, evidence()
+
+    def seed(self):
+        for rows, evidence in self.seed_batches():
+            pass
+        return rows, evidence
 
     def separate(self, v, removed):
         self.image.check()
@@ -220,9 +250,13 @@ class Relaxation:
     def lp(self, rules, seconds):
         if seconds <= 0:
             return None, None
-        from scipy.optimize import linprog
         from scipy.sparse import csr_matrix, vstack
 
+        native = getattr(getattr(self.image.check, "__self__", None), "native", None)
+        if native is None:
+            from scipy.optimize import linprog
+
+        deadline = monotonic() + float(seconds)
         rules = tuple(sorted(rules, key=dual_order))
         rows = [self.row(*rule) for rule in rules]
         indices = {column: i for i, column in enumerate(self.fees)}
@@ -234,37 +268,57 @@ class Relaxation:
                 data.append(float(coefficient))
         matrix = csr_matrix((data, (row_ids, col_ids)), shape=(len(rows), len(indices)))
         rhs = [rhs for _, rhs in rows]
-        opts = {"time_limit": float(seconds)}
-        result = linprog(list(map(float, self.fees.values())), A_ub=-matrix,
-                         b_ub=[-b for b in rhs], method="highs-ds", options=opts)
+        def propose(objective, matrix, rhs, share):
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                return None
+            if native is not None:
+                return native(objective, A_ub=matrix, b_ub=rhs, method="highs-ds",
+                              deadline=deadline, share=share)
+            return linprog(objective, A_ub=matrix, b_ub=rhs, method="highs-ds",
+                           options={"time_limit": remaining * share})
+
+        result = propose(list(map(float, self.fees.values())), -matrix, [-b for b in rhs], 0.5)
         self.image.check()
+        if result is None:
+            return None, None
+
+        def finite_vector(values, size):
+            return values is not None and len(values) == size and all(isfinite(float(v)) for v in values)
+
+        primal = None
         exclude = result.status == 2
         if exclude:
-            alternative = linprog([-b for b in rhs],
-                                  A_ub=vstack((matrix.T, csr_matrix([[1.] * len(rows)]))),
-                                  b_ub=[0] * len(indices) + [1], method="highs-ds", options=opts)
+            alternative = propose([-b for b in rhs],
+                                  vstack((matrix.T, csr_matrix([[1.] * len(rows)]))),
+                                  [0] * len(indices) + [1], 1)
             self.image.check()
-            if not alternative.success or alternative.x is None:
+            if (alternative is None or not alternative.success
+                    or not finite_vector(alternative.x, len(rows))):
                 return None, None
             prices = alternative.x
         else:
-            if (not result.success or result.ineqlin is None or result.ineqlin.marginals is None
-                    or result.x is None or not all(isfinite(float(x)) for x in result.x)):
+            x = getattr(result, "x", None)
+            if not finite_vector(x, len(indices)):
                 return None, None
-            prices = -result.ineqlin.marginals
-        if not all(isfinite(float(price)) for price in prices):
-            return None, None
+            primal = {column: Fraction(float(x[i])) for column, i in indices.items()}
+            inequality = getattr(getattr(result, "ineqlin", None), "marginals", None)
+            lower = getattr(getattr(result, "lower", None), "marginals", None)
+            if (not result.success or not finite_vector(inequality, len(rows))
+                    or not finite_vector(lower, len(indices))):
+                return None, primal
+            prices = [-price for price in inequality]
         prices = self.repair_prices(rows, prices, exclude=exclude)
         records = tuple((*rule, rational(price)) for rule, price in zip(rules, prices) if price)
         if exclude and sum(price * rhs for price, (_, rhs) in zip(prices, rows)) <= 0:
             return None, None
         value = self.check_dual(records, exclude)
         proof = ("exclude-dual" if exclude else "dual", records, value)
-        primal = None if exclude else {column: Fraction(float(result.x[i]))
-                                      for column, i in indices.items()}
         return proof, primal
 
     def additions(self, rules, primal):
+        trials = 0
+
         def add(v, removed):
             for rule in self.separate(v, ordered(removed)):
                 coefficients, rhs = self.row(*rule)
@@ -277,6 +331,9 @@ class Relaxation:
             removed = {u for u in candidates if primal["y", u] <= 0}
             for u in (*[u for u in candidates if u not in removed], None):
                 add(v, removed)
+                trials += 1
+                if trials % 128 == 0:
+                    yield True
                 if u is not None:
                     removed.add(u)
             removed = set(candidates)
@@ -284,7 +341,13 @@ class Relaxation:
                 smaller = removed - {u}
                 if self.overload(self.exclusion(v, smaller)):
                     removed = smaller
+                trials += 1
+                if trials % 128 == 0:
+                    yield True
             add(v, removed)
+            trials += 1
+            if trials % 128 == 0:
+                yield True
 
     def verify(self, kind, data, encoded):
         require(type(data) is tuple, "invalid proof data")
@@ -297,14 +360,14 @@ class Relaxation:
             require(not data and len(self.component) <= 12, "invalid small proof")
             graph = small_search(self.image, self.component)
             if kind == "exclude-small":
-                require(graph is None and encoded == "infinity", "false small exclusion")
+                require(graph is None and type_exact_equal(encoded, "infinity"), "false small exclusion")
                 return None
             require(graph is not None, "small proof has no feasible graph")
             value = graph.cost
         elif kind in ("dual", "exclude-dual"):
             value = self.check_dual(data, kind == "exclude-dual")
             if kind == "exclude-dual":
-                require(encoded == "infinity", "invalid exclusion value")
+                require(type_exact_equal(encoded, "infinity"), "invalid exclusion value")
                 return None
         else:
             raise ValueError("unknown H3 bound proof kind")

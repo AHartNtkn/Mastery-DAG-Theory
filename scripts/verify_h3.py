@@ -3,9 +3,13 @@
 from dataclasses import replace
 from fractions import Fraction as F
 from hashlib import sha256
+from itertools import combinations
+from os import write
+from socket import socketpair
+from struct import pack as frame_length
 from time import monotonic
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import warnings
 
 from mastery_dag.h1 import (
@@ -17,10 +21,13 @@ from mastery_dag.h1.codec import _image
 from mastery_dag.h2.model import TaskRow, TaskSpec, checked_image
 from mastery_dag.h3 import Parameters, Problem, certify, solve, verify
 from mastery_dag.h3.bounds import Relaxation, dual_order
-from mastery_dag.h3.engine import Budget, comparison, proof_record
+from mastery_dag.h3 import engine
+from mastery_dag.h3.engine import Budget, ResourceLimit, comparison, proof_record
+from mastery_dag.h3.graph import allowed, edge_order, inspect
+from mastery_dag.h3.incumbent import Incumbents
 from mastery_dag.h3.exact import Sums, encode_sum
-from mastery_dag.h3.pricing import FULL, replay
-from mastery_dag.h3.trace import Ownership, unpack
+from mastery_dag.h3.pricing import FULL, Lesson, replay
+from mastery_dag.h3.trace import Ownership, Records, pack, unpack
 
 
 def clause(*boxes, kind=G.TRUE, wires=(), aux=0):
@@ -171,6 +178,32 @@ def layered():
     p = problem(signature, sorts, (library,), tasks, H=F(41, 8), c=F(41, 8),
                 w_stage=1, w_edge=2, auto_cap=caps, wall_clock=10)
     return replace(p, parameters=replace(p.parameters, relative_gap=F(1, 20)))
+
+
+def replay_pool():
+    signature = PublicSignature(entries=(3,), answer=3)
+    sorts = (EnumDecl(8),)
+    libraries = []
+    for i in range(24):
+        table = Table((3, 3), (*((v, v) for v in range(7)), (7, i // 3)))
+        leaf = Def((3, 3), (clause(box(Op.TABLE, 0, 1)),))
+        chain = tuple(Def((3, 3), (clause(box(Op.CALL, 0, 1, aux=j + 1)),))
+                      for j in range(2 + i % 3))
+        libraries.append(Library(sorts, (table,), (*chain, leaf), 0))
+    tasks = tuple((str(t), tuple((Prompt(signature, (), (v,)), (v,))
+                                for r in range(64 + (t != 6)) for v in ((t + r) % 7,)))
+                  for t in range(7))
+    return problem(signature, sorts, libraries, tasks, H=100, c=100, wall_clock=60)
+
+
+def repeated_layers():
+    p = layered()
+    tasks = tuple(replace(task, rows=task.rows * (8 - (i >= 55)))
+                  for i, task in enumerate(p.tasks))
+    test_ids = tuple(tuple(f"{i}/{j}" for j in range(len(task.rows))) for i, task in enumerate(tasks))
+    return replace(p, tasks=tasks, test_ids=test_ids,
+                   parameters=replace(p.parameters, H=F(49, 8), c=F(49, 8),
+                                      wall_clock=30, relative_gap=F(1, 100)))
 
 
 def images(p, raw=False):
@@ -328,6 +361,496 @@ class Walkthroughs(unittest.TestCase):
                 previous = current
 
 
+class LoadOracle:
+    """A separate object per replay with exact, configurable synthetic lessons."""
+
+    def __init__(self, blob, p, check, deployment, size, cold=2, warm=1, chain=False):
+        self.blob, self.p, self.check = blob, p, check
+        self.deployment, self.cold, self.warm = deployment, cold, warm
+        self.a = Sums(p.alpha, check)
+        self.vertices = tuple((("task", i), FULL) for i in range(size))
+        self.lessons = {v: Lesson(True, ((i, 0, "def", 0),), frozenset(), frozenset())
+                        for i, v in enumerate(self.vertices)}
+        self.offers = {v: frozenset(self.vertices) - {v} for v in self.vertices}
+        if chain:
+            self.offers = {v: frozenset(self.vertices[max(0, i - 1):i])
+                           for i, v in enumerate(self.vertices)}
+        self.meters = ((1, 1),) * size
+
+    def components(self):
+        return (self.vertices,)
+
+    def load(self, vertex, prepared=frozenset()):
+        self.check()
+        prepared = prepared & self.offers[vertex]
+        cold = self.cold[vertex[0][1]] if isinstance(self.cold, tuple) else self.cold
+        return self.a(self.warm if prepared else cold), self.lessons[vertex].exercises[0]
+
+    def loads(self, vertex, prepared):
+        yield self.load(vertex, prepared)
+
+
+def oracle_pool(specs, **parameters):
+    p = Parameters(**parameters)
+    blobs = tuple(bytes([i]) for i in range(len(specs)))
+    problem = replace(walkthrough_a(), pool=blobs, parameters=p)
+    replays = []
+
+    def make(problem, check, *, raw):
+        images = [LoadOracle(blob, problem.parameters, check, *spec)
+                  for blob, spec in zip(problem.pool, specs)]
+        replays.append((raw, images))
+        return images, ("oracle", problem.pool, problem.parameters.relative_gap.as_integer_ratio())
+
+    return problem, replays, patch.object(engine, "replay", side_effect=make)
+
+
+class I3Checks(unittest.TestCase):
+    def test_packed_raw_prices_and_certificate(self):
+        a = walkthrough_a(1, alpha=F(1, 2))
+        b = walkthrough_b(alpha=F(1, 2), auto_cap=1)
+        for p in (walkthrough_a(), walkthrough_b(), a, b, layered(),
+                  mode_example(True, 1), mode_example(False, 1)):
+            packed, manifest = replay(p, Budget(30).check, raw=False)
+            raw, raw_manifest = replay(p, Budget(30).check, raw=True)
+            self.assertEqual(manifest, raw_manifest)
+            for encoded, direct in zip(packed, raw):
+                self.assertEqual(encoded.meters, direct.meters)
+                self.assertEqual(encoded.deployment, direct.deployment)
+                self.assertEqual(encoded.lessons, direct.lessons)
+                groups = encoded.components()
+                self.assertEqual(groups, direct.components())
+                self.assertEqual(encoded.offers, direct.offers)
+                sites = {site: i for i, site in enumerate(encoded.dictionary)}
+                for where in encoded.records:
+                    independent = direct.trace(where)
+                    self.assertEqual(encoded.trace(where), independent)
+                    self.assertEqual(encoded.records[where], pack(independent, direct.sites, sites))
+                for group in groups:
+                    for vertex in group:
+                        grants = allowed(group, vertex)
+                        preparations = (frozenset(), grants, *(grants - {u} for u in encoded.offers[vertex] & grants))
+                        for prepared in preparations:
+                            self.assertEqual(tuple(encoded.loads(vertex, prepared)),
+                                             tuple(direct.loads(vertex, prepared)))
+                            self.assertEqual(encoded.load(vertex, prepared), direct.load(vertex, prepared))
+            result = solve(p)
+            self.assertTrue(result.meets_target)
+            original = result.certificate
+            i = p.pool.index(original[2])
+            image = packed[i]
+            graph = inspect(image, image.vertices, original[4], original[5])
+            self.assertEqual(engine.recital(image, manifest, graph, image.components(), original[9]),
+                             certify(p, result))
+            self.assertTrue(verify(p, original))
+
+    def test_pool_lp_closes_without_small_batches(self):
+        p, replays, mocked = oracle_pool(
+            [(100 + i % 4, 10 + i % 3) for i in range(24)],
+            H=2, c=1, w_stage=1, w_edge=1, gamma=1, relative_gap=0, wall_clock=10)
+        start = monotonic()
+        with mocked, patch.object(engine, "small_batches", side_effect=AssertionError("enumeration")):
+            with warnings.catch_warnings(record=True) as emitted:
+                warnings.simplefilter("always")
+                result = solve(p)
+                self.assertEqual(result.status, "optimal")
+                self.assertEqual(rational_cost(result.total), 120)
+                self.assertEqual(result.lower, result.total)
+                proofs = {record[1] for rs in result.certificate[9][0] for record in rs}
+                self.assertIn("dual", proofs)
+                self.assertLessEqual(proofs, {"dual", "floor", "zero"})
+                self.assertEqual(certify(p, result), result.certificate)
+                self.assertTrue(verify(p, result.certificate))
+            self.assertEqual(emitted, [])
+        self.assertEqual([raw for raw, _ in replays], [False, True, True, True])
+        self.assertEqual(len({id(images[0]) for _, images in replays}), 4)
+        self.assertLess(monotonic() - start, 10)
+
+    def test_full_replay_timing_shapes(self):
+        for p, expected in ((replay_pool(), {10, 11, 12}), (repeated_layers(), {60})):
+            with self.subTest(images=len(p.pool)):
+                self.assertEqual(sum(len(task.rows) for task in p.tasks), 454)
+                packed = images(p)
+                self.assertEqual({len(group) for image in packed for group in image.components()}, expected)
+                with patch.object(engine, "small_batches", side_effect=AssertionError("enumeration")):
+                    result = solve(p)
+                self.assertTrue(result.meets_target)
+                if len(p.pool) > 1:
+                    self.assertEqual(result.status, "optimal")
+                self.assertEqual(certify(p, result), result.certificate)
+                self.assertTrue(verify(p, result.certificate))
+
+    def test_matching_floor_chain(self):
+        p, _, mocked = oracle_pool([(100, 60, (1,) + (2,) * 59, 1, True)],
+                                   H=1, c=1, w_stage=1, w_edge=1, gamma=1,
+                                   relative_gap=0, wall_clock=10)
+        with mocked, patch.object(engine, "small_batches", side_effect=AssertionError("enumeration")):
+            result = solve(p)
+            self.assertEqual(result.status, "optimal")
+            self.assertEqual(rational_cost(result.total), 219)
+            self.assertEqual(len(result.certificate[5]), 59)
+            self.assertTrue(verify(p, certify(p, result)))
+
+    def test_barrier_and_small_proof_match_exhaustive_graphs(self):
+        p, replays, mocked = oracle_pool([(100, 2, 4, 1), (101, 3, 4, 1), (500, 3)],
+                                        H=4, c=1, w_stage=1, w_edge=1, gamma=1,
+                                        relative_gap=0, wall_clock=10)
+        priced, separated, enumerated = set(), set(), set()
+        attempts = []
+        lp, additions, small = Relaxation.lp, Relaxation.additions, engine.small_batches
+
+        def weak(relaxation, *args):
+            blob = relaxation.image.blob
+            attempts.append(blob)
+            if blob == p.pool[1] and attempts.count(blob) == 1:
+                self.assertIn(p.pool[0], priced)
+                return None, None
+            _, primal = lp(relaxation, *args)
+            self.assertIsNotNone(primal)
+            priced.add(blob)
+            return engine.ZERO, primal
+
+        def separate(relaxation, *args):
+            yield from additions(relaxation, *args)
+            separated.add(relaxation.image.blob)
+
+        def enumerate_after_barrier(image, *args):
+            self.assertGreaterEqual(attempts.count(p.pool[1]), 2)
+            self.assertEqual(priced, set(p.pool[:2]))
+            self.assertEqual(separated, priced)
+            self.assertIn(image.blob, priced)
+            enumerated.add(image.blob)
+            return small(image, *args)
+
+        with (mocked, patch.object(Relaxation, "lp", weak), patch.object(Relaxation, "additions", separate),
+              patch.object(engine, "small_batches", enumerate_after_barrier)):
+            result = solve(p)
+            self.assertEqual(result.status, "optimal")
+            self.assertTrue(enumerated)
+            self.assertTrue(verify(p, certify(p, result)))
+        prices = []
+        for image in replays[0][1]:
+            edges = sorted(((u, v) for u in image.vertices for v in image.vertices if u != v), key=edge_order)
+            for size in range(len(edges) + 1):
+                for covers in combinations(edges, size):
+                    try:
+                        graph = inspect(image, image.vertices, image.vertices, covers)
+                    except ValueError:
+                        continue
+                    prices.append(image.deployment + dict(graph.cost)[1])
+        self.assertEqual(rational_cost(result.total), min(prices))
+
+    def test_no_lp_share_keeps_exact_behind_barrier(self):
+        p, _, mocked = oracle_pool([(100, 2, 4, 1)], H=4, c=1, w_stage=1, w_edge=1,
+                                   gamma=1, relative_gap=0, wall_clock=10)
+        budget = Budget(10)
+        with mocked:
+            images, _ = engine.replay(p, budget.check, raw=False)
+        pool = engine.PoolSearch(images, tuple(image.components() for image in images), budget)
+        search, = pool.states[0].searches
+        with (patch.object(budget, "spendable", return_value=0),
+              patch.object(Relaxation, "lp", side_effect=AssertionError("unfunded LP")),
+              patch.object(engine, "small_batches", side_effect=AssertionError("early exact search"))):
+            list(pool.sweep())
+            self.assertFalse(pool.enumerate_turn(search))
+        with patch.object(Relaxation, "lp", return_value=(engine.ZERO, None)) as lp:
+            list(pool.sweep())
+            lp.assert_called_once()
+        self.assertTrue(pool.barrier_clear())
+
+    def test_lp_primal_separates_before_small_batches_without_duals(self):
+        native, additions, small = Budget.native_lp, Relaxation.additions, engine.small_batches
+        for missing in (True, False):
+            with self.subTest(missing=missing):
+                p, _, mocked = oracle_pool([(100, 2, 4, 1)], H=4, c=1, w_stage=1, w_edge=1,
+                                           gamma=1, relative_gap=0, wall_clock=10)
+                events = []
+
+                def incomplete_duals(budget, *args, **kwargs):
+                    result = native(budget, *args, **kwargs)
+                    self.assertTrue(result.success)
+                    if missing:
+                        result.ineqlin.marginals = None
+                    else:
+                        result.lower.marginals[0] = float("nan")
+                    return result
+
+                def separate(relaxation, rules, primal):
+                    yield from additions(relaxation, rules, primal)
+                    events.append("separated")
+
+                def enumerate_after_separation(*args):
+                    self.assertIn("separated", events)
+                    events.append("enumerated")
+                    return small(*args)
+
+                with (mocked, patch.object(Budget, "native_lp", incomplete_duals),
+                      patch.object(Relaxation, "additions", separate),
+                      patch.object(Relaxation, "check_dual", side_effect=AssertionError("dual bound")),
+                      patch.object(engine, "small_batches", enumerate_after_separation)):
+                    result = solve(p)
+                    self.assertEqual(result.status, "optimal")
+                    self.assertIn("enumerated", events)
+                    self.assertTrue(verify(p, certify(p, result)))
+
+    def test_parked_exact_resumes_after_polish_stalls(self):
+        for other_wins in (False, True):
+            with self.subTest(other_wins=other_wins):
+                # Image 0 controls the open gap, but its heuristic starts stall.
+                # Image 1 parks at its first upper. Image 2 parks on deployment.
+                specs = [(162, 13, 1, 1), (180, 2, 10, 9 if other_wins else 1)]
+                if other_wins:
+                    specs.append((181, 2, 10, 1))
+                p, _, mocked = oracle_pool(specs, H=10, c=1, w_stage=1, w_edge=2,
+                                           gamma=1, relative_gap=F(1, 10), wall_clock=10)
+                events = []
+                repair = Incumbents.repair_trials
+
+                def stalled_repair(incumbents, *args, **kwargs):
+                    if incumbents.image.blob != b"\x00":
+                        return (yield from repair(incumbents, *args, **kwargs))
+                    yield None
+
+                def stalled_polish(incumbents, graph):
+                    events.append(("polish", incumbents.image.blob))
+                    yield None
+
+                exact = engine.small_batches
+
+                def delayed_exact(image, component, graph):
+                    for _ in range(2):
+                        events.append(("exact", image.blob))
+                        yield graph
+                    return (yield from exact(image, component, graph))
+
+                with (mocked, patch.object(Incumbents, "repair_trials", stalled_repair),
+                      patch.object(Incumbents, "polish_trials", stalled_polish),
+                      patch.object(engine, "small_batches", delayed_exact)):
+                    result = solve(p)
+                    self.assertTrue(result.meets_target)
+                    expected = bytes([2 if other_wins else 1])
+                    self.assertEqual(result.certificate[2], expected)
+                    self.assertLess(rational_cost(result.total), 200)
+                    self.assertGreaterEqual(events.count(("exact", expected)), 2)
+                    self.assertLess(events.index(("polish", expected)), events.index(("exact", expected)))
+                    kinds = {record[1] for rs in result.certificate[9][0] for record in rs}
+                    self.assertLessEqual(kinds, {"zero", "floor", "dual", "exclude-dual"})
+                    self.assertTrue(verify(p, certify(p, result)))
+
+    def test_parked_improvement_yields_to_open_exact_rounds(self):
+        p, _, mocked = oracle_pool([(162, 2, 1, 1), (180, 2, 10, 9), (181, 2, 10, 9)],
+                                   H=10, c=1, w_stage=1, w_edge=2, gamma=1,
+                                   relative_gap=F(1, 10), wall_clock=10)
+        open_blob, *parked_blobs = p.pool
+        events = []
+        repair = Incumbents.repair_trials
+        exact = engine.small_batches
+
+        def stalled_open_repair(incumbents, *args, **kwargs):
+            if incumbents.image.blob != open_blob:
+                return (yield from repair(incumbents, *args, **kwargs))
+            yield None
+
+        def slow_polish(incumbents, graph):
+            for _ in range(4):
+                events.append(incumbents.image.blob)
+                yield from (None for _ in range(engine.TRIALS))
+
+        def delayed_exact(image, component, graph):
+            self.assertEqual(image.blob, open_blob)
+            for _ in range(24):
+                events.append(open_blob)
+                yield graph
+            return (yield from exact(image, component, graph))
+
+        with (mocked, patch.object(Relaxation, "lp", return_value=(engine.ZERO, None)),
+              patch.object(Incumbents, "repair_trials", stalled_open_repair),
+              patch.object(Incumbents, "polish_trials", slow_polish),
+              patch.object(engine, "small_batches", delayed_exact)):
+            result = solve(p)
+            self.assertTrue(result.meets_target)
+            self.assertEqual(result.certificate[2], open_blob)
+            self.assertTrue(verify(p, result.certificate))
+        parked_visits = [blob for blob in events if blob in parked_blobs]
+        self.assertCountEqual(parked_visits[:2], parked_blobs)
+        self.assertEqual(parked_visits[:4], parked_visits[:2] * 2)
+        self.assertFalse(any(a in parked_blobs and b in parked_blobs
+                             for a, b in zip(events, events[1:])), events)
+
+    def test_feasible_survives_interruption_after_certificate_check(self):
+        p = walkthrough_a()
+        check = engine.check_certificate
+        for phase in ("bookkeeping", "bound check"):
+            with self.subTest(phase=phase):
+                checked = []
+                interrupted = []
+
+                def check_then_interrupt(images, manifest, components, certificate, *args):
+                    if certificate[9] is not None:
+                        self.assertEqual(phase, "bound check")
+                        self.assertEqual(len(checked), 1)
+                        interrupted.append(phase)
+                        raise ResourceLimit("bound check interrupted")
+                    result = check(images, manifest, components, certificate, *args)
+                    checked.append(result)
+                    return result
+
+                def interrupt_bookkeeping():
+                    if phase == "bookkeeping" and checked and not interrupted:
+                        interrupted.append(phase)
+                        raise ResourceLimit("post-check bookkeeping interrupted")
+                    return monotonic()
+
+                with (patch.object(engine, "check_certificate", side_effect=check_then_interrupt),
+                      patch.object(engine, "monotonic", interrupt_bookkeeping)):
+                    result = solve(p)
+                self.assertEqual(interrupted, [phase])
+                self.assertEqual(len(checked), 1)
+                self.assertIs(result, checked[0])
+                self.assertEqual(result.status, "feasible")
+                self.assertIsNone(result.lower)
+                self.assertIsNone(result.certificate[9])
+                self.assertTrue(verify(p, certify(p, result)))
+
+    def test_record_cleanup_after_temporary_file_failure(self):
+        records = Records.__new__(Records)
+        with patch("mastery_dag.h3.trace.TemporaryFile", side_effect=PermissionError):
+            with self.assertRaises(PermissionError):
+                records.__init__()
+        records.__del__()
+
+    def test_native_deadline_covers_partial_messages(self):
+        budget = Budget(2)
+        parent, worker = socketpair()
+        with parent, worker:
+            budget.connection = parent
+            parent.setblocking(False)
+            write(worker.fileno(), frame_length("!i", 100) + b"incomplete")
+            with self.assertRaises(TimeoutError):
+                budget.await_worker(monotonic() + 0.02)
+            with self.assertRaises(TimeoutError):
+                budget.send_worker(b" " * 1024**2, monotonic() + 0.02)
+
+    def test_native_partial_message_restarts_worker(self):
+        for ready in (False, True):
+            with self.subTest(ready=ready):
+                budget = Budget(10)
+                self.addCleanup(budget.close_worker)
+                parent, peer = socketpair()
+                self.addCleanup(peer.close)
+                parent.setblocking(False)
+                worker = Mock(pid=None)
+                budget.worker, budget.connection, budget.worker_ready = worker, parent, ready
+                write(peer.fileno(), frame_length("!i", 100) + b"incomplete")
+                with patch.object(engine.os, "readv", wraps=engine.os.readv) as reads:
+                    def check():
+                        if ready and reads.call_count == 2:
+                            raise ResourceLimit("H3 wall-clock budget exhausted")
+
+                    with patch.object(budget, "check", side_effect=check):
+                        if ready:
+                            with self.assertRaises(ResourceLimit):
+                                budget.native_lp([1.0], deadline=monotonic() + 1, share=1,
+                                                 method="highs-ds")
+                        else:
+                            self.assertIsNone(budget.native_lp([1.0], deadline=monotonic() + 0.05,
+                                                               share=1, method="highs-ds"))
+                    self.assertEqual(reads.call_count, 2)
+                worker.kill.assert_called_once_with()
+                worker.wait.assert_called_once_with()
+                self.assertIsNone(budget.worker)
+                self.assertIsNone(budget.connection)
+                self.assertFalse(budget.worker_ready)
+                self.assertEqual(parent.fileno(), -1)
+                result = budget.native_lp([1.0], deadline=monotonic() + 5, share=1,
+                                          method="highs-ds", bounds=[(2, None)])
+                self.assertTrue(result.success)
+                self.assertEqual(tuple(result.x), (2.0,))
+                budget.close_worker()
+
+    def test_small_proof_timeout_preserves_compact_gap(self):
+        p, _, mocked = oracle_pool([(100, 2, 4, 1)], H=4, c=1, w_stage=1, w_edge=1,
+                                   gamma=1, relative_gap=0, wall_clock=10)
+        original = engine.check_proof
+        checked = []
+
+        def interrupt(image, group, kind, data, value):
+            checked.append(kind)
+            if kind == "small":
+                self.assertIn("floor", checked[:-1])
+                raise ResourceLimit("small proof interrupted")
+            return original(image, group, kind, data, value)
+
+        with mocked:
+            with (patch.object(Relaxation, "lp", return_value=(engine.ZERO, None)),
+                  patch.object(engine, "check_proof", side_effect=interrupt)):
+                result = solve(p)
+            self.assertEqual(checked[-1], "small")
+            self.assertEqual(result.status, "feasible")
+            self.assertFalse(result.meets_target)
+            self.assertEqual(rational_cost(result.lower), 102)
+            self.assertEqual(rational_cost(result.gap[0]),
+                             rational_cost(result.total) - rational_cost(result.lower))
+            self.assertTrue(verify(p, certify(p, result)))
+
+    def test_singleton_infeasible_and_zero_upper(self):
+        p, _, mocked = oracle_pool([(0, 1, 2, 2)], H=1, relative_gap=0, wall_clock=10)
+        with mocked, patch.object(Relaxation, "lp", side_effect=AssertionError("singleton LP")):
+            result = solve(p)
+            self.assertEqual(result.status, "infeasible")
+            _, kind, rows, _ = result.certificate[2][0][0]
+            self.assertEqual(kind, "exclude-dual")
+            self.assertEqual(tuple(row[0] for row in rows), ("infeasible", "obligation"))
+            self.assertTrue(verify(p, certify(p, result)))
+
+        p, _, mocked = oracle_pool([(1, 2), (0, 1, 0, 0), (2, 3)], H=1, c=0,
+                                   w_stage=0, w_edge=0, gamma=0, relative_gap=0, wall_clock=10)
+        budgets, memory_samples = [], []
+
+        class ObservedBudget(Budget):
+            def __init__(self, seconds):
+                super().__init__(seconds)
+                budgets.append(self)
+
+            def memory(self):
+                memory = super().memory()
+                memory_samples.append(memory)
+                return memory
+
+        with (mocked, patch.object(Relaxation, "lp", side_effect=AssertionError("dominated LP")),
+              patch.object(engine, "Budget", ObservedBudget)):
+            result = solve(p)
+            budget, = budgets
+            self.assertLess(budget.checks, 256)
+            self.assertGreaterEqual(len(memory_samples), 2)
+            self.assertGreater(budget.stats["peak_bytes"], 0)
+            self.assertEqual(budget.stats["peak_bytes"], max(memory_samples))
+            self.assertEqual(result.status, "optimal")
+            self.assertEqual(result.total, ())
+            self.assertEqual(result.gap, ((), encode_sum(Sums(F(0), lambda: None)(1))))
+            self.assertTrue(verify(p, certify(p, result)))
+
+    def test_failed_first_repair_advances_round_robin(self):
+        p, _, mocked = oracle_pool([(100, 2), (101, 2), (102, 2)], H=2, c=2,
+                                   w_stage=1, relative_gap=F(1, 20), wall_clock=10)
+        visits = []
+        repair = Incumbents.repair_trials
+
+        def fail_cheapest(incumbents, *args, **kwargs):
+            blob = incumbents.image.blob
+            visits.append(blob)
+            if blob != b"\x00":
+                return (yield from repair(incumbents, *args, **kwargs))
+            yield None
+
+        with mocked, patch.object(Incumbents, "repair_trials", fail_cheapest):
+            result = solve(p)
+            self.assertEqual(visits, [b"\x00", b"\x01"])
+            self.assertTrue(result.meets_target)
+            self.assertEqual(result.certificate[2], b"\x01")
+            self.assertTrue(verify(p, certify(p, result)))
+
+
 class CertificateChecks(unittest.TestCase):
     def test_bad_parameters(self):
         cases = (dict(w_j=True), dict(w_j=(("UNKNOWN", 1),)), dict(w_j=(("ROW", float("inf")),)),
@@ -417,13 +940,20 @@ class CertificateChecks(unittest.TestCase):
         marginals = zeros(len(rules))
         nonfinite = marginals.copy()
         nonfinite[0] = float("nan")
-        feasible = dict(status=0, success=True, x=primal, ineqlin=OptimizeResult(marginals=marginals))
-        for fields in (dict(x=None), dict(x=[float("inf"), *primal[1:]]), dict(ineqlin=None),
-                       dict(ineqlin=OptimizeResult(marginals=None)),
-                       dict(ineqlin=OptimizeResult(marginals=nonfinite))):
+        feasible = dict(status=0, success=True, x=primal, ineqlin=OptimizeResult(marginals=marginals),
+                        lower=OptimizeResult(marginals=zeros(len(primal))))
+        for fields in (dict(x=None), dict(x=primal[:-1]), dict(x=[float("inf"), *primal[1:]])):
             result = OptimizeResult(feasible | fields)
             with self.subTest(fields=fields), patch("scipy.optimize.linprog", return_value=result):
                 self.assertEqual(relaxation.lp(rules, 1), (None, None))
+
+        for fields in (dict(ineqlin=None), dict(ineqlin=OptimizeResult()),
+                       dict(ineqlin=OptimizeResult(marginals=nonfinite)), dict(lower=None),
+                       dict(lower=OptimizeResult()),
+                       dict(lower=OptimizeResult(marginals=[float("inf"), *primal[1:]]))):
+            result = OptimizeResult(feasible | fields)
+            with self.subTest(fields=fields), patch("scipy.optimize.linprog", return_value=result):
+                self.assertEqual(relaxation.lp(rules, 1), (None, dict.fromkeys(relaxation.fees, F(0))))
 
         excluded = OptimizeResult(status=2, success=False)
         for prices in (None, [float("inf"), *marginals[1:]]):
@@ -520,7 +1050,7 @@ class CertificateChecks(unittest.TestCase):
         result = solve(p)
         self.assertEqual(result.status, "infeasible")
         cert = certify(p, result)
-        self.assertEqual(cert[2][0][0][1], "exclude-small")
+        self.assertEqual(cert[2][0][0][1], "exclude-dual")
         self.assertTrue(verify(p, cert))
         self.assertFalse(verify(p, replace_item(cert, 2, ((),))))
         large = layered()

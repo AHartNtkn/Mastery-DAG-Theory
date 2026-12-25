@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from itertools import combinations
 
 from ..h1.syntax import require
-from .exact import type_exact_equal
+from .exact import phase, type_exact_equal
 from .pricing import FULL, ordered, vertex_order
 
 
@@ -99,7 +99,8 @@ def inspect(image, component, vertices, covers):
         omissions = []
         for u, target in covers:
             if target == v:
-                omission, example = image.load(v, closure[v] - {u})
+                with phase(image.check, "omission loads"):
+                    omission, example = image.load(v, closure[v] - {u})
                 require(a.cmp(omission, load) > 0, "non-strict cover")
                 omissions.append((u, omission, example))
         lessons.append((v, ordered(closure[v]), load, witness, tuple(omissions)))

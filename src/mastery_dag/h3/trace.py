@@ -1,6 +1,6 @@
 """H3 trace framing and the two ownership reconstructions."""
 
-from collections import defaultdict
+from collections import defaultdict, OrderedDict
 from dataclasses import dataclass
 from tempfile import TemporaryFile
 
@@ -85,8 +85,9 @@ def pack(result, sites, indices):
             bitmap = bytearray((length + 7) // 8)
             for i in range(length):
                 row = result.events[cursor + i]
-                require(row == Event(event.owner, event.site, event.mask, "row", row.matched)
-                        and type(row.matched) is bool, "invalid H1 row sequence")
+                require(type(row) is Event and (row.owner, row.site, row.mask, row.kind) ==
+                        (event.owner, event.site, event.mask, "row") and type(row.matched) is bool,
+                        "invalid H1 row sequence")
                 bitmap[i // 8] |= row.matched << (i % 8)
             body.extend(bitmap)
             cursor += length
@@ -105,66 +106,117 @@ class Trace:
 
 
 def unpack(blob, sites, dictionary):
+    _, invocations, scan, ticks, peak = frames(blob, sites, dictionary)
+    events = []
+    for owner, site, mask, length, bitmap in scan:
+        events.append(Event(owner, site, mask, "dequeue"))
+        bits = int.from_bytes(bitmap, "little")
+        events.extend(Event(owner, site, mask, "row", bool(bits & (1 << row)))
+                      for row in range(length))
+    return Trace(tuple(invocations), tuple(events), ticks, peak)
+
+
+def frames(blob, sites, dictionary):
+    """Validate packed framing and stream dequeues with their original bitmaps."""
     reader = Reader(blob)
     n, count, ticks, peak = (reader.integer() for _ in range(4))
     require(n and count, "empty H3 trace")
     invocations = []
     for i in range(n):
-        distance, d, mask = (reader.integer() for _ in range(3))
-        require((0 < distance <= i if i else distance == d == 0)
-                and d < len(sites.defs) and mask < 1 << len(sites.defs[d].sorts),
+        distance, definition, mask = (reader.integer() for _ in range(3))
+        require((0 < distance <= i if i else distance == definition == 0)
+                and definition < len(sites.defs) and mask < 1 << len(sites.defs[definition].sorts),
                 "invalid H3 invocation")
-        invocations.append(Invocation(d, mask, i - distance if i else None))
-    events = []
-    for i in range(count):
-        owner, site, mask = (reader.integer() for _ in range(3))
-        require(owner < n and site < len(dictionary), "invalid H3 dequeue index")
-        site = dictionary[site]
-        require(site in sites.syntax and (site == SENTINEL if i == 0 else
-                site[0] == invocations[owner].definition) and (i or owner == 0),
-                "invalid H3 dequeue site")
-        _, table, width = sites.syntax[site]
-        require(mask < 1 << width, "invalid H3 dequeue mask")
-        events.append(Event(owner, site, mask, "dequeue"))
-        if table is not None:
-            length = len(sites.tables[table].rows)
-            bitmap = int.from_bytes(reader.take((length + 7) // 8), "little")
-            require(bitmap >> length == 0, "nonzero H3 bitmap padding")
-            events.extend(Event(owner, site, mask, "row", bool(bitmap & (1 << row)))
-                          for row in range(length))
-    require(reader.position == len(blob), "trailing H3 trace data")
-    return Trace(tuple(invocations), tuple(events), ticks, peak)
+        invocations.append(Invocation(definition, mask, i - distance if i else None))
+    prefix = blob[:reader.position]
+
+    def scan():
+        for i in range(count):
+            owner, index, mask = (reader.integer() for _ in range(3))
+            require(owner < n and index < len(dictionary), "invalid H3 dequeue index")
+            site = dictionary[index]
+            require(site in sites.syntax and (site == SENTINEL if i == 0 else
+                    site[0] == invocations[owner].definition) and (i or owner == 0),
+                    "invalid H3 dequeue site")
+            _, table, width = sites.syntax[site]
+            require(mask < 1 << width, "invalid H3 dequeue mask")
+            length = len(sites.tables[table].rows) if table is not None else 0
+            bitmap = reader.take((length + 7) // 8)
+            require(not length % 8 or bitmap[-1] >> (length % 8) == 0,
+                    "nonzero H3 bitmap padding")
+            yield owner, site, mask, length, bitmap
+        require(reader.position == len(blob), "trailing H3 trace data")
+
+    return prefix, invocations, scan(), ticks, peak
+
+
+def remap(record, sites, dictionary, indices):
+    prefix, _, scan, _, _ = frames(record, sites, dictionary)
+    body = bytearray(prefix)
+    for owner, site, mask, _, bitmap in scan:
+        for value in (owner, indices[site], mask):
+            put(body, value)
+        body.extend(bitmap)
+    return bytes(body)
+
+
+def set_bits(bitmap):
+    while bitmap:
+        bit = bitmap & -bitmap
+        yield bit.bit_length() - 1
+        bitmap ^= bit
 
 
 class Ownership:
     """An invocation tree with scans appended as leaf nodes."""
 
-    def __init__(self, trace, sites, *, raw=False):
-        self.n = n = len(trace.invocations)
-        self.modes = [("def", inv.definition, inv.mask) for inv in trace.invocations]
-        self.parents = [inv.parent for inv in trace.invocations]
+    def __init__(self, trace, sites, *, raw=False, dictionary=None):
+        if dictionary is None:
+            invocations = trace.invocations
+        else:
+            _, invocations, scan, _, _ = frames(trace, sites, dictionary)
+        self.n = n = len(invocations)
+        self.modes = [("def", inv.definition, inv.mask) for inv in invocations]
+        self.parents = [inv.parent for inv in invocations]
         self.events = []
         arms = [-1] * n
-        scan = None
-        for event in trace.events:
-            name, table, _ = sites.syntax[event.site]
-            owner, evidence = event.owner, None
-            if event.site != SENTINEL and arms[owner] == -1:
-                arms[owner] = event.site[1]
-            if table is not None:
-                if event.kind == "dequeue":
-                    scan, row = len(self.modes), 0
-                    self.modes.append(("table", table, event.mask))
+        if dictionary is None:
+            scan = None
+            for event in trace.events:
+                name, table, _ = sites.syntax[event.site]
+                owner, evidence = event.owner, None
+                if event.site != SENTINEL and arms[owner] == -1:
+                    arms[owner] = event.site[1]
+                if table is not None:
+                    if event.kind == "dequeue":
+                        scan, row = len(self.modes), 0
+                        self.modes.append(("table", table, event.mask))
+                        self.parents.append(owner)
+                    else:
+                        name = "ROW"
+                        if event.matched:
+                            evidence = ("fact", table, row)
+                        row += 1
+                    owner = scan
+                elif event.site != SENTINEL:
+                    evidence = ("site", event.site)
+                self.events.append((owner, event.event_class, name, evidence))
+        else:
+            for owner, site, mask, length, bitmap in scan:
+                name, table, _ = sites.syntax[site]
+                if site != SENTINEL and arms[owner] == -1:
+                    arms[owner] = site[1]
+                evidence = ("site", site) if table is None and site != SENTINEL else None
+                if table is not None:
                     self.parents.append(owner)
-                else:
-                    name = "ROW"
-                    if event.matched:
-                        evidence = ("fact", table, row)
-                    row += 1
-                owner = scan
-            elif event.site != SENTINEL:
-                evidence = ("site", event.site)
-            self.events.append((owner, event.event_class, name, evidence))
+                    owner = len(self.modes)
+                    self.modes.append(("table", table, mask))
+                self.events.append((owner, Event(0, site, mask, "dequeue").event_class,
+                                    name, evidence))
+                if length:
+                    row_class = Event(0, site, mask, "row", False).event_class
+                    self.events.append((owner, row_class, "ROW",
+                                        (table, length, int.from_bytes(bitmap, "little"))))
         children = self.children = [[] for _ in self.modes]
         for i, parent in enumerate(self.parents[1:], 1):
             children[parent].append(i)
@@ -231,21 +283,43 @@ class Records:
     """Sequential trace blocks with only offsets retained in memory."""
 
     def __init__(self):
+        self.file = None
         self.file = TemporaryFile()
+        self.interned = OrderedDict()
+        self.interned_bytes = 0
         self.offsets = {}
 
     def __iter__(self):
         return iter(self.offsets)
 
     def __getitem__(self, where):
-        offset, length = self.offsets[where]
+        return self.read(self.offsets[where])
+
+    def read(self, entry):
+        offset, length = entry
         self.file.seek(offset)
         return self.file.read(length)
 
     def __setitem__(self, where, record):
-        offset = self.file.seek(0, 2)
-        self.file.write(record)
-        self.offsets[where] = offset, len(record)
+        entry = self.interned.get(record)
+        if entry is None:
+            offset = self.file.seek(0, 2)
+            self.file.write(record)
+            entry = offset, len(record)
+            size = len(record) + 128
+            if size <= 1024**2:
+                while self.interned_bytes + size > 1024**2:
+                    old, _ = self.interned.popitem(last=False)
+                    self.interned_bytes -= len(old) + 128
+                self.interned[record] = entry
+                self.interned_bytes += size
+        else:
+            self.interned.move_to_end(record)
+        self.offsets[where] = entry
+
+    def finish(self):
+        self.interned.clear()
+        self.interned_bytes = 0
 
     def items(self):
         for where in self:
@@ -256,7 +330,9 @@ class Records:
             yield self[where]
 
     def close(self):
-        self.file.close()
+        if self.file is not None:
+            self.file.close()
+            self.file = None
 
     def __del__(self):
         self.close()

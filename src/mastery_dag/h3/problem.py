@@ -222,7 +222,7 @@ class Problem:
                 "image is not normalized or did not round trip")
         return lib
 
-    def manifest(self, weights, caps):
+    def manifest(self, weights, caps, *, prompts=None):
         def encode(value):
             if isinstance(value, Fraction):
                 return rational(value)
@@ -235,9 +235,10 @@ class Problem:
             return value
 
         return (encode(self.signature), encode(self.public_sorts), encode(self.profile),
-                tuple((task.task_id, tuple((prompt_key(row.prompt), test_id)
-                                          for row, test_id in zip(task.rows, ids)))
-                      for task, ids in zip(self.tasks, self.test_ids)), self.pool,
+                tuple((task.task_id, tuple(
+                    (prompt_key(row.prompt) if prompts is None else prompts[t, r], test_id)
+                    for r, (row, test_id) in enumerate(zip(task.rows, ids))))
+                    for t, (task, ids) in enumerate(zip(self.tasks, self.test_ids))), self.pool,
                 tuple((f.name, encode(getattr(self.parameters, f.name)))
                       for f in fields(self.parameters)),
                 encode(tuple(sorted(weights.items()))), tuple(sorted(caps.items())))

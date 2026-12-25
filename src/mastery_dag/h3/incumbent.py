@@ -28,7 +28,7 @@ class Incumbents:
         return self.a.add(*(self.a.excess(load, self.p.H)
                             for load, _ in self.image.loads(v, prepared)))
 
-    def normalize(self, selected, closure):
+    def normalize_trials(self, selected, closure):
         a, image = self.a, self.image
         pending = [(selected, closure)]
         seen = set()
@@ -44,12 +44,14 @@ class Incumbents:
             if (keep, covers) in seen:
                 continue
             seen.add((keep, covers))
+            yield
             graph = self.feasible(keep, covers)
             if graph is not None:
                 if better(image, graph, incumbent):
                     incumbent = graph
                 continue
             for u, v in sorted(covers, key=edge_order):
+                yield
                 baseline = image.load(v, closure[v])[0]
                 if a.cmp(image.load(v, closure[v] - {u})[0], baseline) > 0:
                     continue
@@ -62,7 +64,7 @@ class Incumbents:
                 break
         return incumbent
 
-    def repair(self, selected=None, arcs=frozenset(), barred=frozenset(), start=0,
+    def repair_trials(self, selected=None, arcs=frozenset(), barred=frozenset(), start=0,
                preferred=frozenset()):
         selected = self.required if selected is None else frozenset(selected)
         selected |= {(v[0], FULL) for v in selected}
@@ -79,13 +81,14 @@ class Incumbents:
             incumbent = None
             for selected, closure in beam:
                 self.image.check()
+                yield
                 target = self.worst(selected, closure)
                 if target is None:
-                    graph = self.normalize(selected, closure)
+                    graph = yield from self.normalize_trials(selected, closure)
                     if graph is not None and better(self.image, graph, incumbent):
                         incumbent = graph
                     continue
-                proposals = self.proposals(target, selected, closure, barred, preferred)
+                proposals = yield from self.proposal_trials(target, selected, closure, barred, preferred, start)
                 if not start:
                     next_beam.extend(proposals[:1])
                 else:
@@ -130,7 +133,7 @@ class Incumbents:
         return (next((order for u, v in zip(x, y) if (order := a.cmp(u, v))), 0) or
                 (tie_x > tie_y) - (tie_x < tie_y))
 
-    def proposals(self, target, selected, closure, barred, preferred):
+    def proposal_trials(self, target, selected, closure, barred, preferred, start):
         a, p, image = self.a, self.p, self.image
         covers = reduction(closure)
         candidates = ordered((image.offers[target] & self.pool) - barred - closure[target] -
@@ -171,10 +174,20 @@ class Incumbents:
             result = a.cmp(a.scale(other_gain, fee or 1), a.scale(gain, other_fee or 1))
             return result or int(other_favored) - int(favored)
 
-        proposals = [candidate for u in candidates if (candidate := attempt((u,))) is not None]
+        offset = max(0, start - 1)
+        candidates = candidates[offset:] + candidates[:offset]
+        proposals = []
+        for grantors in ((u,) for u in candidates):
+            yield
+            candidate = attempt(grantors)
+            if candidate is not None:
+                proposals.append(candidate)
         if not proposals:
-            proposals = [candidate for pair in combinations(candidates, 2)
-                         if (candidate := attempt(pair)) is not None]
+            for grantors in combinations(candidates, 2):
+                yield
+                candidate = attempt(grantors)
+                if candidate is not None:
+                    proposals.append(candidate)
         proposals.sort(key=cmp_to_key(compare))
         return [(vertices, closure) for _, _, _, vertices, closure, _ in proposals[:8]]
 
@@ -213,20 +226,16 @@ class Incumbents:
             rename = {u: v, v: u}
             yield vertices, frozenset((rename.get(x, x), rename.get(y, y)) for x, y in covers), frozenset()
 
-    def polish(self, graph):
-        """Yield after each bounded batch; restart the sweep on a strict improvement."""
+    def polish_trials(self, graph):
+        """Yield one trial at a time, restarting on a better graph."""
         while True:
-            proposals = iter(self.moves(graph))
-            consume = True
-            while consume:
-                for _ in range(8):
-                    self.image.check()
-                    move = next(proposals, None)
-                    if move is None:
-                        return
-                    proposed = self.repair(*move)
-                    if proposed is not None and better(self.image, proposed, graph):
-                        graph = proposed
-                        consume = False
-                        break
-                yield graph
+            for move in self.moves(graph):
+                self.image.check()
+                yield None
+                proposed = yield from self.repair_trials(*move)
+                if proposed is not None and better(self.image, proposed, graph):
+                    graph = proposed
+                    yield graph
+                    break
+            else:
+                return

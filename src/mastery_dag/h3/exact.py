@@ -1,9 +1,15 @@
 """Canonical sums of repetition weights and directed dyadic comparisons."""
 
 from collections import defaultdict
+from contextlib import nullcontext
 from fractions import Fraction
 from functools import lru_cache
 from math import isqrt
+
+
+def phase(check, name):
+    budget = getattr(check, "__self__", None)
+    return budget.phase(name) if hasattr(budget, "phase") else nullcontext()
 
 
 @lru_cache(maxsize=8192)
@@ -49,6 +55,11 @@ def interval(rank, alpha, bits):
     return Fraction(lower, scale), Fraction(upper, scale)
 
 
+@lru_cache(maxsize=256)
+def rank_range(alpha, start, length):
+    return Sums(alpha, lambda: None).ranks((rank, 1) for rank in range(start + 1, start + length + 1))
+
+
 class Sums:
     def __init__(self, alpha, check):
         self.alpha = alpha
@@ -64,6 +75,14 @@ class Sums:
             root, factor = rank_factor(rank, p, q)
             merged[root] += coefficient * factor
         return tuple(sorted((rank, c) for rank, c in merged.items() if c))
+
+    def rank_range(self, start, length, weight):
+        if not self.alpha:
+            return self(length * weight)
+        self.check()
+        if length > 256:
+            return self.ranks((rank, weight) for rank in range(start + 1, start + length + 1))
+        return self.scale(rank_range(self.alpha, start, length), weight)
 
     @staticmethod
     def add(*sums):

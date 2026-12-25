@@ -238,13 +238,10 @@ class Relaxation:
     def lp(self, rules, seconds):
         if seconds <= 0:
             return None, None
+        deadline = monotonic() + float(seconds)
+        from scipy.optimize import linprog
         from scipy.sparse import csr_matrix, vstack
 
-        native = getattr(getattr(self.image.check, "__self__", None), "native", None)
-        if native is None:
-            from scipy.optimize import linprog
-
-        deadline = monotonic() + float(seconds)
         rules = tuple(sorted(rules, key=dual_order))
         rows = [self.row(*rule) for rule in rules]
         indices = {column: i for i, column in enumerate(self.fees)}
@@ -256,13 +253,11 @@ class Relaxation:
                 data.append(float(coefficient))
         matrix = csr_matrix((data, (row_ids, col_ids)), shape=(len(rows), len(indices)))
         rhs = [rhs for _, rhs in rows]
+
         def propose(objective, matrix, rhs, share):
             remaining = deadline - monotonic()
             if remaining <= 0:
                 return None
-            if native is not None:
-                return native(objective, A_ub=matrix, b_ub=rhs, method="highs-ds",
-                              deadline=deadline, share=share)
             return linprog(objective, A_ub=matrix, b_ub=rhs, method="highs-ds",
                            options={"time_limit": remaining * share})
 

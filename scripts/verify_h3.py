@@ -3,12 +3,9 @@
 from dataclasses import replace
 from fractions import Fraction as F
 from itertools import combinations
-from os import write
-from socket import socketpair
-from struct import pack as frame_length
 from time import monotonic
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 import warnings
 
 from mastery_dag.h1 import (
@@ -655,15 +652,19 @@ class I3Checks(unittest.TestCase):
         self.assertTrue(pool.barrier_clear())
 
     def test_lp_primal_separates_before_small_batches_without_duals(self):
-        native, additions, small = Budget.native_lp, Relaxation.additions, engine.small_batches
+        from scipy.optimize import linprog
+
+        additions, small = Relaxation.additions, engine.small_batches
         for missing in (True, False):
             with self.subTest(missing=missing):
                 p, _, mocked = oracle_pool([(100, 2, 4, 1)], H=4, c=1, w_stage=1, w_edge=1,
                                            gamma=1, relative_gap=0, wall_clock=10)
                 events = []
 
-                def incomplete_duals(budget, *args, **kwargs):
-                    result = native(budget, *args, **kwargs)
+                def incomplete_duals(*args, **kwargs):
+                    self.assertGreater(kwargs["options"]["time_limit"], 0)
+                    self.assertLess(kwargs["options"]["time_limit"], 10)
+                    result = linprog(*args, **kwargs)
                     self.assertTrue(result.success)
                     if missing:
                         result.ineqlin.marginals = None
@@ -680,7 +681,7 @@ class I3Checks(unittest.TestCase):
                     events.append("enumerated")
                     return small(*args)
 
-                with (mocked, patch.object(Budget, "native_lp", incomplete_duals),
+                with (mocked, patch("scipy.optimize.linprog", incomplete_duals),
                       patch.object(Relaxation, "additions", separate),
                       patch.object(Relaxation, "check_dual", side_effect=AssertionError("dual bound")),
                       patch.object(engine, "small_batches", enumerate_after_separation)):
@@ -801,71 +802,6 @@ class I3Checks(unittest.TestCase):
                 self.assertIsNone(result.lower)
                 self.assertIsNone(result.proof)
                 self.assertTrue(verify(p, result))
-
-    def test_native_deadline_covers_partial_messages(self):
-        budget = Budget(2)
-        parent, worker = socketpair()
-        with parent, worker:
-            budget.connection = parent
-            parent.setblocking(False)
-            write(worker.fileno(), frame_length("!i", 100) + b"incomplete")
-            with self.assertRaises(TimeoutError):
-                budget.await_worker(monotonic() + 0.02)
-            with self.assertRaises(TimeoutError):
-                budget.send_worker(b" " * 1024**2, monotonic() + 0.02)
-
-    def test_native_partial_message_restarts_worker(self):
-        for ready in (False, True):
-            with self.subTest(ready=ready):
-                budget = Budget(10)
-                self.addCleanup(budget.close_worker)
-                parent, peer = socketpair()
-                self.addCleanup(peer.close)
-                parent.setblocking(False)
-                worker = Mock(pid=None)
-                budget.worker, budget.connection, budget.worker_ready = worker, parent, ready
-                write(peer.fileno(), frame_length("!i", 100) + b"incomplete")
-                with patch.object(engine.os, "readv", wraps=engine.os.readv) as reads:
-                    def check():
-                        if ready and reads.call_count == 2:
-                            raise ResourceLimit("H3 wall-clock budget exhausted")
-
-                    with patch.object(budget, "check", side_effect=check):
-                        if ready:
-                            with self.assertRaises(ResourceLimit):
-                                budget.native_lp([1.0], deadline=monotonic() + 1, share=1,
-                                                 method="highs-ds")
-                        else:
-                            self.assertIsNone(budget.native_lp([1.0], deadline=monotonic() + 0.05,
-                                                               share=1, method="highs-ds"))
-                    self.assertEqual(reads.call_count, 2)
-                worker.kill.assert_called_once_with()
-                worker.wait.assert_called_once_with()
-                self.assertIsNone(budget.worker)
-                self.assertIsNone(budget.connection)
-                self.assertFalse(budget.worker_ready)
-                self.assertEqual(parent.fileno(), -1)
-                result = budget.native_lp([1.0], deadline=monotonic() + 5, share=1,
-                                          method="highs-ds", bounds=[(2, None)])
-                self.assertTrue(result.success)
-                self.assertEqual(tuple(result.x), (2.0,))
-                budget.close_worker()
-
-    def test_native_framing_error_restarts_worker(self):
-        budget = Budget(10)
-        self.addCleanup(budget.close_worker)
-        parent, peer = socketpair()
-        with peer:
-            budget.connection = parent
-            budget.worker = worker = Mock(pid=None)
-            parent.setblocking(False)
-            write(peer.fileno(), frame_length("!i", -1))
-            self.assertIsNone(budget.native_lp([1.0], deadline=monotonic() + 1, share=1))
-            worker.kill.assert_called_once_with()
-            worker.wait.assert_called_once_with()
-            result = budget.native_lp([1.0], deadline=monotonic() + 5, share=1,
-                                      method="highs-ds", bounds=[(2, None)])
-            self.assertEqual(tuple(result.x), (2.0,))
 
     def test_small_proof_timeout_preserves_compact_gap(self):
         p, _, mocked = oracle_pool([(100, 2, 4, 1)], H=4, c=1, w_stage=1, w_edge=1,

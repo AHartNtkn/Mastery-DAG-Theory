@@ -6,16 +6,8 @@ from dataclasses import dataclass, replace
 from fractions import Fraction
 from functools import cmp_to_key, lru_cache
 import os
-from math import ceil
-from pickle import UnpicklingError, dumps, loads
-from select import POLLIN, POLLOUT, poll
-import signal
-from socket import socketpair
-from struct import pack as frame_length, unpack as read_length
-from subprocess import Popen
 import sys
-from resource import RLIMIT_AS, RUSAGE_SELF, getrlimit, getrusage, setrlimit
-from threading import current_thread, main_thread
+from resource import RUSAGE_SELF, getrusage
 from time import monotonic, monotonic_ns
 
 from ..h1.syntax import require
@@ -29,51 +21,6 @@ class ResourceLimit(Exception):
     """The current check or search did not finish within its resource budget."""
 
 
-def process_bytes(pid, *, private=False):
-    if sys.platform == "linux":
-        if private:
-            with open(f"/proc/{pid}/smaps_rollup") as stats:
-                return 1024 * sum(int(line.split()[1]) for line in stats
-                                  if line.startswith(("Private_Clean:", "Private_Dirty:")))
-        with open(f"/proc/{pid}/statm") as stats:
-            return int(stats.read().split()[1]) * os.sysconf("SC_PAGE_SIZE")
-    rss = getrusage(RUSAGE_SELF).ru_maxrss
-    return rss if sys.platform == "darwin" else rss * 1024
-
-
-def lp_worker(connection, allowance):
-    """Run only floating-point proposals in a killable process."""
-    from warnings import catch_warnings, filterwarnings
-
-    if sys.platform == "linux":
-        with open("/proc/self/statm") as stats:
-            virtual = int(stats.read().split()[0]) * os.sysconf("SC_PAGE_SIZE")
-        soft, hard = getrlimit(RLIMIT_AS)
-        limits = [value for value in (soft, hard, virtual + allowance) if value >= 0]
-        setrlimit(RLIMIT_AS, (min(limits), hard))
-    from scipy.optimize import OptimizeWarning, linprog
-
-    try:
-        connection.send(None)
-        while True:
-            args, kwargs = connection.recv()
-            kwargs["options"]["threads"] = 1
-            with catch_warnings():
-                # SciPy forwards this option to HiGHS.
-                filterwarnings("ignore", message="Unrecognized options detected:.*threads",
-                               category=OptimizeWarning)
-                try:
-                    outcome = linprog(*args, **kwargs)
-                except MemoryError:
-                    connection.send((False, None))
-                    return
-            connection.send((True, outcome))
-    except (BrokenPipeError, EOFError):
-        pass
-    finally:
-        connection.close()
-
-
 class Budget:
     def __init__(self, seconds):
         self.ends = monotonic_ns() + int(seconds * 10**9)
@@ -81,22 +28,18 @@ class Budget:
         self.reserve = lambda: 0.0
         self.stats = Counter()
         self.times = Counter()
-        self.native = None
-        self.worker = self.connection = None
-        self.worker_ready = False
         self.memory_limit = self.sample_memory() + 512 * 1024**2
 
     @staticmethod
     def memory():
-        return process_bytes(os.getpid())
+        if sys.platform == "linux":
+            with open("/proc/self/statm") as stats:
+                return int(stats.read().split()[1]) * os.sysconf("SC_PAGE_SIZE")
+        rss = getrusage(RUSAGE_SELF).ru_maxrss
+        return rss if sys.platform == "darwin" else rss * 1024
 
     def sample_memory(self):
         memory = self.memory()
-        if self.worker is not None and self.worker.pid is not None and sys.platform == "linux":
-            try:
-                memory += process_bytes(self.worker.pid, private=True)
-            except OSError:
-                pass
         self.stats["peak_bytes"] = max(self.stats["peak_bytes"], memory)
         return memory
 
@@ -128,119 +71,6 @@ class Budget:
         finally:
             self.times[name] += monotonic() - start
 
-    def close_worker(self):
-        self.worker_ready = False
-        if self.connection is not None:
-            self.connection.close()
-            self.connection = None
-        if self.worker is not None:
-            self.worker.kill()
-            self.worker.wait()
-            self.worker = None
-
-    def wait_io(self, deadline, *, writing=False):
-        ready = poll()
-        ready.register(self.connection, POLLOUT if writing else POLLIN)
-        while (remaining := deadline - monotonic()) > 0:
-            self.check()
-            self.check_memory()
-            if ready.poll(ceil(1000 * min(0.025, remaining))) and monotonic() < deadline:
-                return
-        raise TimeoutError
-
-    def send_worker(self, message, deadline):
-        body = dumps(message)
-        self.check_memory()
-        for chunk in (frame_length("!i", len(body)), body):
-            pending = memoryview(chunk)
-            while pending:
-                self.wait_io(deadline, writing=True)
-                pending = pending[os.write(self.connection.fileno(), pending):]
-
-    def await_worker(self, deadline):
-        def receive(size):
-            buffer = bytearray(size)
-            pending = memoryview(buffer)
-            while pending:
-                self.wait_io(deadline)
-                size = os.readv(self.connection.fileno(), [pending])
-                if size == 0:
-                    raise EOFError
-                pending = pending[size:]
-            return buffer
-
-        size, = read_length("!i", receive(4))
-        if not 0 < size <= self.memory_limit - self.memory():
-            raise EOFError("invalid LP response frame size")
-        try:
-            return loads(receive(size))
-        except (UnpicklingError, ValueError) as error:
-            raise EOFError("invalid LP response body") from error
-
-    def start_worker(self):
-        self.connection, child = socketpair()
-        self.connection.setblocking(False)
-        try:
-            allowance = max(0, self.memory_limit - self.memory())
-            code = ("import sys; from multiprocessing.connection import Connection; "
-                    "from mastery_dag.h3.engine import lp_worker; "
-                    "lp_worker(Connection(int(sys.argv[1])), int(sys.argv[2]))")
-            env = os.environ | {"PYTHONPATH": os.pathsep.join(sys.path),
-                                "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1"}
-            self.worker = Popen([sys.executable, "-B", "-W", "error", "-c", code,
-                                 str(child.fileno()), str(allowance)],
-                                pass_fds=(child.fileno(),), env=env)
-        finally:
-            child.close()
-
-    def native_lp(self, *args, deadline, share, **kwargs):
-        try:
-            if self.worker is None:
-                self.start_worker()
-            if not self.worker_ready:
-                self.await_worker(min(deadline, monotonic() + self.spendable()))
-                self.worker_ready = True
-            now = monotonic()
-            seconds = min((deadline - now) * share, self.spendable())
-            if seconds <= 0:
-                return None
-            kwargs["options"] = {"time_limit": seconds}
-            deadline = now + seconds
-            self.send_worker((args, kwargs), deadline)
-            completed, result = self.await_worker(deadline)
-            if not completed:
-                raise ResourceLimit("H3 LP worker memory budget exhausted")
-            return result
-        except TimeoutError:
-            self.stats["lp_timeouts"] += 1
-        except (EOFError, OSError):
-            self.stats["lp_worker_failures"] += 1
-        except BaseException:
-            self.close_worker()
-            raise
-        self.close_worker()
-        return None
-
-    @contextmanager
-    def supervise(self):
-        self.check()
-        can_alarm = (current_thread() is main_thread() and hasattr(signal, "setitimer")
-                     and signal.getitimer(signal.ITIMER_REAL) == (0, 0))
-        if not can_alarm:
-            yield
-            return
-
-        def alarm(*_):
-            self.check()
-            self.check_memory()
-
-        old = signal.signal(signal.SIGALRM, alarm)
-        try:
-            signal.setitimer(signal.ITIMER_REAL, min(0.05, float(self.remaining())) or 1e-6, 0.05)
-            yield
-        finally:
-            signal.setitimer(signal.ITIMER_REAL, 0)
-            signal.signal(signal.SIGALRM, old)
 
 
 @dataclass(frozen=True)
@@ -328,12 +158,16 @@ def verify(problem, result, *, _prepare=None, _check=None):
 
     check = _check or check_proof
     try:
-        if _prepare is not None:
-            return validate(*_prepare())
-        budget = Budget(problem.parameters.wall_clock)
-        with budget.supervise():
+        if _prepare is None:
+            budget = Budget(problem.parameters.wall_clock)
+            budget.check()
             images = replay(problem, budget.check)
-            return validate(images, tuple(image.components() for image in images))
+            components = tuple(image.components() for image in images)
+        else:
+            images, components = _prepare()
+        valid = validate(images, components)
+        images[0].check()
+        return valid
     except (ValueError, TypeError, IndexError, KeyError, OverflowError):
         return False
 
@@ -406,6 +240,10 @@ class Search:
         try:
             with budget.phase("LP proposals"):
                 proof, primal = self.relaxation.lp(rules, seconds)
+            budget.check()
+            budget.check_memory()
+        except MemoryError as error:
+            raise ResourceLimit("H3 LP memory budget exhausted") from error
         except (OverflowError, FloatingPointError):
             proof = primal = None
         if proof is not None:
@@ -777,106 +615,103 @@ class PoolSearch:
 def solve(problem):
     """Search the pool and retain the last independently verified result."""
     budget = Budget(problem.parameters.wall_clock)
-    budget.native = budget.native_lp
     last = Result("unknown")
     try:
-        with budget.supervise():
+        budget.check()
+        started = monotonic()
+        with budget.phase("preparation"):
+            images = replay(problem, budget.check)
+            components = tuple(image.components() for image in images)
+        estimated_replay = monotonic() - started
+        pool = PoolSearch(images, components, budget)
+        a = pool.a
+        checked_images = None
+        check_time = 0.0
+        published = None
+
+        def prepare():
+            nonlocal checked_images
+            if checked_images is None:
+                replayed = replay(problem, budget.check)
+                checked_images = replayed, tuple(image.components() for image in replayed)
+            return checked_images
+
+        @lru_cache(maxsize=512)
+        def check(image, bound):
+            return check_proof(image, bound)
+
+        def witness():
+            if pool.winner is not None:
+                return pool.winner.image.blob, tuple(s.graph for s in pool.winner.searches)
+            return None
+
+        def pending():
+            return pool.lower is None or (pool.winner is not None and (
+                witness() != published or last.lower is None or a.cmp(pool.lower, last.lower) > 0))
+
+        def reserve():
+            replay_time = estimated_replay if checked_images is None else 0
+            return 1.25 * (replay_time + max(check_time, estimated_replay / 4, 0.01)) + 0.01
+
+        def publish(candidate):
+            nonlocal last, check_time
+            budget.check()
             started = monotonic()
-            with budget.phase("preparation"):
-                images = replay(problem, budget.check)
-                components = tuple(image.components() for image in images)
-            estimated_replay = monotonic() - started
-            pool = PoolSearch(images, components, budget)
-            a = pool.a
-            checked_images = None
-            check_time = 0.0
-            published = None
+            require(verify(problem, candidate, _prepare=prepare, _check=check),
+                    "H3 search result failed verification")
+            last = candidate
+            check_time = monotonic() - started
 
-            def prepare():
-                nonlocal checked_images
-                if checked_images is None:
-                    replayed = replay(problem, budget.check)
-                    checked_images = replayed, tuple(image.components() for image in replayed)
-                return checked_images
-
-            @lru_cache(maxsize=512)
-            def check(image, bound):
-                return check_proof(image, bound)
-
-            def witness():
-                if pool.winner is not None:
-                    return pool.winner.image.blob, tuple(s.graph for s in pool.winner.searches)
-                return None
-
-            def pending():
-                return pool.lower is None or (pool.winner is not None and (
-                    witness() != published or last.lower is None or a.cmp(pool.lower, last.lower) > 0))
-
-            def reserve():
-                replay_time = estimated_replay if checked_images is None else 0
-                return 1.25 * (replay_time + max(check_time, estimated_replay / 4, 0.01)) + 0.01
-
-            def publish(candidate):
-                nonlocal last, check_time
-                started = monotonic()
-                require(verify(problem, candidate, _prepare=prepare, _check=check),
-                        "H3 search result failed verification")
-                last = candidate
-                check_time = monotonic() - started
-
-            def checkpoint(strong):
-                nonlocal published
-                if pool.winner is not None and witness() != published:
-                    publish(Result("feasible", pool.winner.image.blob, pool.winner.graph(), pool.upper))
-                    published = witness()
-                for compact in (True, False) if strong else (True,):
-                    proofs, lower = pool.bundles(compact=compact)
-                    if pool.winner is None:
-                        if lower is None:
-                            publish(Result("infeasible", proof=proofs))
-                            return
-                        continue
-                    if last.lower is not None and a.cmp(lower, last.lower) <= 0:
-                        continue
-                    gap, passes = comparison(pool.winner.image, pool.upper, lower)
-                    status = "optimal" if not a.cmp(pool.upper, lower) else (
-                        "within_gap" if passes else "feasible")
-                    publish(replace(last, status=status, proof=proofs, lower=lower,
-                                    gap=gap, meets_target=passes))
-                    if passes:
+        def checkpoint(strong):
+            nonlocal published
+            if pool.winner is not None and witness() != published:
+                publish(Result("feasible", pool.winner.image.blob, pool.winner.graph(), pool.upper))
+                published = witness()
+            for compact in (True, False) if strong else (True,):
+                proofs, lower = pool.bundles(compact=compact)
+                if pool.winner is None:
+                    if lower is None:
+                        publish(Result("infeasible", proof=proofs))
                         return
+                    continue
+                if last.lower is not None and a.cmp(lower, last.lower) <= 0:
+                    continue
+                gap, passes = comparison(pool.winner.image, pool.upper, lower)
+                status = "optimal" if not a.cmp(pool.upper, lower) else (
+                    "within_gap" if passes else "feasible")
+                publish(replace(last, status=status, proof=proofs, lower=lower,
+                                gap=gap, meets_target=passes))
+                if passes:
+                    return
 
-            def halved():
-                if last.lower is None or not last.total or pool.upper is None:
-                    return False
+        def halved():
+            if last.lower is None or not last.total or pool.upper is None:
+                return False
 
-                def multiply(left, right):
-                    return a.ranks((i * j, x * y) for i, x in left for j, y in right)
+            def multiply(left, right):
+                return a.ranks((i * j, x * y) for i, x in left for j, y in right)
 
-                old_gap = a.sub(last.total, last.lower)
-                gap = a.sub(pool.upper, pool.lower)
-                return bool(old_gap) and a.cmp(a.scale(multiply(gap, last.total), 2),
-                                               multiply(old_gap, pool.upper)) <= 0
+            old_gap = a.sub(last.total, last.lower)
+            gap = a.sub(pool.upper, pool.lower)
+            return bool(old_gap) and a.cmp(a.scale(multiply(gap, last.total), 2),
+                                           multiply(old_gap, pool.upper)) <= 0
 
-            budget.reserve = lambda: reserve() if pending() else 0.0
-            turns = pool.turns()
-            while True:
-                if pool.closed():
+        budget.reserve = lambda: reserve() if pending() else 0.0
+        turns = pool.turns()
+        while True:
+            if pool.closed():
+                checkpoint(strong=True)
+                return last
+            if pending() and (float(budget.remaining()) <= reserve() or
+                              pool.swept and (published is None or halved())):
+                checkpoint(strong=pool.swept)
+                if last.meets_target:
+                    return last
+            if next(turns, False) is False:
+                if pending():
                     checkpoint(strong=True)
-                    return last
-                if pending() and (float(budget.remaining()) <= reserve() or
-                                  pool.swept and (published is None or halved())):
-                    checkpoint(strong=pool.swept)
-                    if last.meets_target:
-                        return last
-                if next(turns, False) is False:
-                    if pending():
-                        checkpoint(strong=True)
-                    return last
+                return last
     except ResourceLimit:
         return last
     finally:
-        try:
-            budget.sample_memory()
-        finally:
-            budget.close_worker()
+        budget.sample_memory()

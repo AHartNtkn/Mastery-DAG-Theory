@@ -1,4 +1,12 @@
-# Judging mastery DAG improvements · Draft issue register
+# Improve an existing mastery DAG
+
+| Branch goal | What success looks like |
+| --- | --- |
+| Develop domain-independent mathematical criteria for judging proposed changes to a mastery DAG. | Given the same tasks and starting preparation, explain what a change makes easier, what it costs, what it puts out of reach, and whether the evidence warrants calling it an improvement. |
+| Use those criteria to improve real curricula. | Compare a credible starting curriculum with a hand-crafted or automated revision under the same computational model. Verify the methods on their declared domains, demonstrate a genuine gain and expose trade-offs. Full automation and global optimization are optional. |
+| Make the judgment trustworthy. | Formalize the mathematics in Lean. Prove which changes cannot game the criteria, exhibit failures where guarantees break down, and test the same principles across subjects. |
+
+## Open issues and remaining work
 
 Keep unresolved objections visible while investigating how to judge improvements to a supplied mastery DAG. Before committing to a definition in Lean, check what it means, what choices it locks in, and how it handles the known counterexamples. Explore alternatives and do original research wherever the definition is uncertain. Once the definitions are sound enough to use, develop the proofs directly in Lean.
 
@@ -7,7 +15,7 @@ Keep unresolved objections visible while investigating how to judge improvements
 | Item | Record |
 | --- | --- |
 | Branch | `explore/dag-improvement` at 5b1a55a when inventoried. The [revert][revert] stands. Task, Gaming and Decomposition are exploratory examples only. |
-| Current work | Issue inventory complete. Next decision proposed below. No active mathematical investigation, implementation or Lean assignment. No new definition has been adopted. |
+| Current work | Paused. The inventory below includes open definitions, proof obligations, counterexamples and validation work. No comparison criterion has been adopted. |
 | Proposed first decision · J1 | What outcome would justify calling one supplied DAG better when the graphs have different skills? The answer must distinguish joint preparation from separate success, expose lost access and survive cosmetic edits. |
 | Why this comes first | The judgment determines what a model of mastery must measure. The capability frontier is a proposal. A counterexample ruling it out would be useful progress. Original arguments and rival approaches are welcome. |
 | Scope · O1 | The [charter][charter] still asks for a general optimal construction. The [agenda][agenda] and [README][readme] describe different earlier priorities. This branch studies improvement of supplied candidates. A local win cannot discharge the charter. The lead owns changes of goal. |
@@ -58,7 +66,7 @@ Keep unresolved objections visible while investigating how to judge improvements
 | R1 | T1–T3, C1 | Establish correctness across representations and composition under explicit contracts. Refute the always-failing and constant-answer candidates for the intended tasks. |
 | R2 | M1–M3, T4, C1–C2 | Establish that pure naming, unmastered abstraction, aliases and cosmetic duplication cannot purchase savings. Identify what real changes would invalidate invariance. |
 | R3 | M4–M5, J2–J4 | Characterize break-even decomposition including all preparation, downstream savings and access changes. Exhibit wins and losses. Establish a bound on profitable subdivision or a counterexample. |
-| R4 | P1–P3 | Characterize when useful preparation is compulsory, when the graph preserves readiness and when adding mastery is monotone. Test redundant transitive edges, alternative routes, cycles and artificial dependencies. |
+| R4 | P1–P3 | For finite compulsory orders, formalize reachability of exactly the downward-closed sets and recovery of prerequisites and next choices from reachable states. Characterize when useful preparation is compulsory, when the graph preserves readiness and when adding mastery is monotone. Test redundant transitive edges, alternative routes, cycles and artificial dependencies. |
 | R5 | J1–J5, T2, C1–C2, M1 | Under independently specified goals, prove that a strict improvement cannot arise solely from gaming the measurement. Seek limits if two observationally identical candidates have different real burdens. |
 | R6 | R5, P3 | Certify individual improvements by bounds or local comparison without global synthesis. Identify when shared skills, cue competition, cross-subject transfer or distant descendants require wider recomputation. Overlapping bounds alone do not decide. |
 
@@ -85,20 +93,20 @@ Keep unresolved objections visible while investigating how to judge improvements
 
 [revert]: https://github.com/AHartNtkn/Mastery-DAG-Theory/commit/5b1a55a
 [witness]: https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/0e5a02b864ba75718f313394e6aa66e5db04d416/src/lean/WitnessG.lean
-[charter]: charter.md
-[agenda]: questions.md
-[readme]: ../../README.md
-[gaming]: ../../src/lean/Gaming.lean
-[task]: ../../src/lean/Task.lean
-[split]: ../../src/lean/Decomposition.lean
-[g4]: responses/G4-reuse-duplication-and-identity.md
-[g5]: responses/G5-acquisition-load-and-granularity.md
-[orders]: results/preservation-and-prerequisites.md
-[extensions]: results/progressive-and-cross-representation-extensions.md
-[limits]: results/modeling-boundaries.md
-[moves]: results/representational-move-slice.md
-[unified]: results/unified-completion-theorem.md
-[i9]: responses/I9-generalizing-rules-and-compositional-paper-skills.md
-[i11]: responses/I11-general-sparse-and-compositional-synthesis.md
-[edit]: responses/dag-improvement.md
-[note]: responses/task-judgment.md
+[charter]: docs/research/charter.md
+[agenda]: docs/research/questions.md
+[readme]: README.md
+[gaming]: src/lean/Gaming.lean
+[task]: src/lean/Task.lean
+[split]: src/lean/Decomposition.lean
+[g4]: docs/research/responses/G4-reuse-duplication-and-identity.md
+[g5]: docs/research/responses/G5-acquisition-load-and-granularity.md
+[orders]: docs/research/results/preservation-and-prerequisites.md
+[extensions]: docs/research/results/progressive-and-cross-representation-extensions.md
+[limits]: docs/research/results/modeling-boundaries.md
+[moves]: docs/research/results/representational-move-slice.md
+[unified]: docs/research/results/unified-completion-theorem.md
+[i9]: docs/research/responses/I9-generalizing-rules-and-compositional-paper-skills.md
+[i11]: docs/research/responses/I11-general-sparse-and-compositional-synthesis.md
+[edit]: docs/research/responses/dag-improvement.md
+[note]: docs/research/responses/task-judgment.md

@@ -4,6 +4,7 @@ What is the optimal way to compress one or more mathematically specified theorie
 
 | Start here | What it holds |
 | --- | --- |
+| **[Branch goal and remaining work](BRANCH-GOAL-AND-WORK.md)** | **Start here for `explore/dag-improvement`.** Open questions, proof obligations, counterexamples and validation work. |
 | [Research charter](docs/research/charter.md) | The object of study and the principles governing the research. |
 | [Completion standard](docs/research/completion.md) | The results needed to finish the project. |
 | [Open questions](docs/research/questions.md) | The decisions the research still needs to make. |

@@ -43,6 +43,49 @@ class Board:
         height, width = self.shape
         return 0 <= row < height and 0 <= col < width
 
+    def _ink_and_alphabet(self, alphabet, check):
+        ink = 0
+        valid = True
+        cells_until_check = 0
+        for row in self.rows:
+            for start in range(0, len(row), 256):
+                chunk = row[start:start + 256]
+                if check is not None:
+                    if cells_until_check < len(chunk):
+                        check()
+                        cells_until_check = 256
+                    cells_until_check -= len(chunk)
+                ink += len(chunk) - chunk.count(None)
+                if alphabet is not None and valid:
+                    valid = all(cell is None or cell in alphabet for cell in chunk)
+        return ink, valid
+
+    def _with_deposits(self, writes, check):
+        if not writes:
+            return self
+
+        def copy(items):
+            if check is None:
+                return list(items)
+            result = []
+            for start in range(0, len(items), 256):
+                check()
+                result.extend(items[start:start + 256])
+            return result
+
+        rows = copy(self.rows)
+        for row, deposits in writes.items():
+            cells = copy(rows[row])
+            for i, (col, mark) in enumerate(deposits.items(), 1):
+                if check is not None and i % 256 == 0:
+                    check()
+                cells[col] = mark
+            rows[row] = tuple(cells)
+        # Replay deposits valid glyphs at sampled sites, preserving the board invariant.
+        result = object.__new__(Board)
+        object.__setattr__(result, "rows", tuple(rows))
+        return result
+
 
 @dataclass(frozen=True)
 class Relation:
@@ -70,11 +113,14 @@ class Relation:
     def supports(self, observed: tuple[Cell, ...]):
         return frozenset(self._matching_rows(observed))
 
-    def _matching_rows(self, observed):
+    def _matching_rows(self, observed, check=None):
         if len(observed) != self.arity or observed.count(None) != 1:
             raise ValueError("retrieval needs one blank at the relation's arity")
-        return (row for row in self.rows
-                if all(cell is None or cell == mark for cell, mark in zip(observed, row)))
+        for i, row in enumerate(self.rows, 1):
+            if check is not None and i % 128 == 0:
+                check()
+            if all(cell is None or cell == mark for cell, mark in zip(observed, row)):
+                yield row
 
 
 @dataclass(frozen=True)

@@ -41,30 +41,50 @@ class Solution:
     exact: bool = False
 
 
-def _vertex(exercises, single_action=False):
-    patterns = frozenset(
-        exercise[0].action if single_action else tuple(pos.pattern for pos in exercise)
-        for exercise in exercises
-    )
-    facts = frozenset(
-        (pos.action[0], pos.action[2])
-        for exercise in exercises for pos in exercise if pos.action is not None
-    )
-    return Vertex(tuple(exercises), patterns, facts, single_action)
+def _vertex(exercises, single_action, check):
+    patterns = set()
+    facts = set()
+    for i, exercise in enumerate(exercises, 1):
+        if check is not None and i % 128 == 0:
+            check()
+        pattern = []
+        for j, pos in enumerate(exercise, 1):
+            if check is not None and j % 128 == 0:
+                check()
+            pattern.append(pos.pattern)
+            if pos.action is not None:
+                facts.add((pos.action[0], pos.action[2]))
+        patterns.add(exercise[0].action if single_action else tuple(pattern))
+    return Vertex(tuple(exercises), frozenset(patterns), frozenset(facts), single_action)
 
 
-def _practice_windows(shapes, actions, lengths):
+def _practice_windows(shapes, actions, lengths, *, _check_budget=None):
+    action_practice = 1 in lengths
+    spatial = sorted({length for length in lengths if length > 1})
+    units = 0
     for start, action in enumerate(actions):
-        if action is not None and 1 in lengths:
+        if _check_budget is not None and start % 128 == 127:
+            _check_budget()
+        if action is not None and action_practice:
             yield ("action", *action), start, start + 1
-        for length in lengths:
+        for length in spatial:
             end = start + length
-            if length > 1 and end <= len(shapes):
-                yield ("spatial", shapes[start:end]), start, end
+            if end > len(shapes):
+                break
+            units += length
+            if _check_budget is not None and units >= 128:
+                _check_budget()
+                units = 0
+            yield ("spatial", shapes[start:end]), start, end
 
 
-def joint_execution(tasks, schedules, caps, practice_lengths=(1,), *, _check_budget=None):
-    """Replay and collect all exercise occurrences, indexed by signature or practice shape."""
+def joint_execution(tasks, schedules, caps, practice_lengths=(1,), *, _check_budget=None,
+                    _include_single_prompt=False):
+    """Replay and collect exercises indexed by signature or practice shape.
+
+    Local proposal ranking can include one-prompt rehearsals. DAG construction
+    always applies the witness requirement to the joint workload.
+    """
     lengths = tuple(sorted(set(practice_lengths)))
     if any(length < 1 for length in lengths):
         raise ValueError("practice lengths must be positive")
@@ -81,6 +101,7 @@ def joint_execution(tasks, schedules, caps, practice_lengths=(1,), *, _check_bud
     required = defaultdict(list)
     rehearsal = defaultdict(list)
     witnesses = defaultdict(set)
+    prompts = {}
     used_rows = defaultdict(set)
     fixed_ports = {}
     for block in set(schedules.values()):
@@ -90,14 +111,14 @@ def joint_execution(tasks, schedules, caps, practice_lengths=(1,), *, _check_bud
 
     @lru_cache(maxsize=1024)
     def replay(block, board, corner):
-        return _execute(block, board, corner, caps)
+        return _execute(block, board, corner, caps, _check_budget=_check_budget)
 
     @lru_cache(maxsize=1024)
     def board_ink(board):
-        ink = tuple(value for row in board.rows for value in row if value is not None)
-        if caps.alphabet is not None and any(value not in caps.alphabet for value in ink):
+        ink, valid = board._ink_and_alphabet(caps.alphabet, _check_budget)
+        if not valid:
             raise ValueError("board glyph outside alphabet")
-        return len(ink)
+        return ink
 
     @lru_cache(maxsize=None)
     def fixed_sites(block, shape, corner):
@@ -106,17 +127,16 @@ def joint_execution(tasks, schedules, caps, practice_lengths=(1,), *, _check_bud
                          if 0 <= r+dr < shape[0] and 0 <= c+dc < shape[1])
 
     projected = {}
-    cases = 0
     for task in tasks:
         signature = task.signature
         if corners.setdefault(signature, task.start_corner) != task.start_corner:
             raise ValueError("a signature must have one starting corner")
         block = schedules[signature]
         for case in task.cases:
-            cases += 1
-            if _check_budget is not None and cases % 32 == 0:
+            if _check_budget is not None:
                 _check_budget()
             board = case.board
+            sites = None
             if block in fixed_ports:
                 # At a fixed focus only sampled cells and total ink can affect execution.
                 sites = fixed_sites(block, board.shape, task.start_corner)
@@ -124,32 +144,38 @@ def joint_execution(tasks, schedules, caps, practice_lengths=(1,), *, _check_bud
                        tuple(board.rows[r][c] for r, c in sites))
                 trace = projected.get(key)
                 if trace is None:
-                    trace = _execute(block, board, task.start_corner, caps)
+                    trace = _execute(block, board, task.start_corner, caps,
+                                     _check_budget=_check_budget)
                     if len(projected) == 1024:
                         projected.pop(next(iter(projected)))
                     projected[key] = trace
-                accepted = all((trace.board if (r, c) in sites else board).rows[r][c] == value
-                               for (r, c), value in zip(case.answer_region, case.expected))
             else:
                 trace = replay(block, board, task.start_corner)
-                accepted = case.accepts(trace.board)
             if trace.error is not None:
                 raise ValueError(trace.error)
-            if not accepted:
-                raise ValueError("answer mismatch")
+            for i, ((r, c), value) in enumerate(zip(case.answer_region, case.expected), 1):
+                if _check_budget is not None and i % 128 == 0:
+                    _check_budget()
+                result = trace.board if sites is None or (r, c) in sites else board
+                if result.rows[r][c] != value:
+                    raise ValueError("answer mismatch")
             ticks += trace.ticks
             height, width = case.board.shape
             area = max(area, height * width)
             script = trace.positions
             required[signature].append(script)
-            prompt = signature, case.board
-            for pos in script:
+            prompt = prompts.setdefault((signature, board), len(prompts))
+            shapes, actions = [], []
+            for i, pos in enumerate(script, 1):
+                if _check_budget is not None and i % 128 == 0:
+                    _check_budget()
+                shapes.append(pos.shape)
+                actions.append(pos.action[:2] if pos.action is not None else None)
                 if pos.action is not None:
                     relation, _, row = pos.action
                     used_rows[relation].add(row)
-            shapes = tuple(pos.shape for pos in script)
-            actions = tuple(pos.action[:2] if pos.action is not None else None for pos in script)
-            for key, start, end in _practice_windows(shapes, actions, lengths):
+            for key, start, end in _practice_windows(tuple(shapes), actions, lengths,
+                                                      _check_budget=_check_budget):
                 rehearsal[key].append(script[start:end])
                 witnesses[key].add(prompt)
 
@@ -157,62 +183,74 @@ def joint_execution(tasks, schedules, caps, practice_lengths=(1,), *, _check_bud
         raise ValueError("each signature requires cases")
     if any(relation.rows != used_rows[relation] for relation in tables):
         raise ValueError("a stored row is unused")
-    return Execution(
-        {key: _vertex(exercises) for key, exercises in required.items()},
-        {key: _vertex(exercises, key[0] == "action")
-         for key, exercises in rehearsal.items() if len(witnesses[key]) >= 2},
-        description, ticks, area,
-    )
+    practices = {}
+    for i, (key, exercises) in enumerate(rehearsal.items(), 1):
+        if _check_budget is not None and i % 128 == 0:
+            _check_budget()
+        if _include_single_prompt or len(witnesses[key]) >= 2:
+            practices[key] = _vertex(exercises, key[0] == "action", _check_budget)
+    return Execution({key: _vertex(exercises, False, _check_budget)
+                      for key, exercises in required.items()}, practices, description, ticks, area)
 
 
-def _coverage(exercise, grant, script=None):
+def _coverage(script, actions, grant, check):
     """Return masks for whole positions and individual support units."""
-    script = tuple(pos.pattern for pos in exercise) if script is None else script
-    return _coverage_units(script, tuple(pos.action for pos in exercise), grant)
-
-
-def _coverage_units(script, actions, grant):
     whole = facts = 0
-    if grant.single_action:
-        for i, action in enumerate(actions):
-            if action in grant.patterns:
-                whole |= 1 << i
-    else:
+    if not grant.single_action:
         for length in {len(pattern) for pattern in grant.patterns} - {0}:
             for i in range(len(script) - length + 1):
+                if check is not None and i % 128 == 127:
+                    check()
                 if script[i:i + length] in grant.patterns:
                     whole |= ((1 << length) - 1) << i
     for i, action in enumerate(actions):
+        if check is not None and i % 128 == 127:
+            check()
+        if grant.single_action and action in grant.patterns:
+            whole |= 1 << i
         if action is not None and (action[0], action[2]) in grant.facts:
             facts |= 1 << i
     return whole, facts
 
 
-def _cost(weights, cold, coverage, rho):
+def _cost(weights, cold, coverage, rho, check):
     whole, facts = coverage
     saved = 0
-    while whole:
-        bit = whole & -whole
-        saved += weights[bit.bit_length() - 1]
-        whole ^= bit
+    for i, j in enumerate(_bits(whole), 1):
+        if check is not None and i % 128 == 0:
+            check()
+        saved += weights[j]
     return cold - (1 - rho) * (saved + facts.bit_count())
 
 
-def exercise_cost(exercise, mastered, rho):
+def exercise_cost(exercise, mastered, rho, *, _check_budget=None):
     """Price one exercise body, including the deliberate entry."""
-    script = tuple(pos.pattern for pos in exercise)
-    weights = tuple(pos.cold for pos in exercise)
+    patterns, actions, weights = [], [], []
+    for i, pos in enumerate(exercise, 1):
+        if _check_budget is not None and i % 128 == 0:
+            _check_budget()
+        patterns.append(pos.pattern)
+        actions.append(pos.action)
+        weights.append(pos.cold)
+    script = tuple(patterns)
     whole = facts = 0
     for grant in mastered:
-        positions, support = _coverage(exercise, grant, script)
+        positions, support = _coverage(script, actions, grant, _check_budget)
         whole |= positions
         facts |= support
-    return _cost(weights, 1 + sum(weights), (whole, facts & ~whole), rho)
+    return _cost(weights, 1 + sum(weights), (whole, facts & ~whole), rho, _check_budget)
 
 
-def peak_load(vertex, mastered, rho):
+def peak_load(vertex, mastered, rho, *, _check_budget=None):
     grants = tuple(mastered)
-    return max(exercise_cost(exercise, grants, rho) for exercise in vertex.exercises)
+
+    def costs():
+        for i, exercise in enumerate(vertex.exercises, 1):
+            if _check_budget is not None and i % 128 == 0:
+                _check_budget()
+            yield exercise_cost(exercise, grants, rho, _check_budget=_check_budget)
+
+    return max(costs())
 
 
 def lower_bound(prices, *, description=0, ticks=0, area=0, stages=0, covers=0,
@@ -225,9 +263,10 @@ def lower_bound(prices, *, description=0, ticks=0, area=0, stages=0, covers=0,
     )
 
 
-def evaluate(tasks, solution, caps, prices, practice_lengths=(1,)):
+def evaluate(tasks, solution, caps, prices, practice_lengths=(1,), *, _check_budget=None):
     """Check a proposed order by replay and return its exact score."""
-    execution = joint_execution(tasks, solution.schedules, caps, practice_lengths)
+    execution = joint_execution(tasks, solution.schedules, caps, practice_lengths,
+                                _check_budget=_check_budget)
     vertices = dict(execution.tasks)
     for key in solution.practices:
         if key not in execution.practices:
@@ -254,11 +293,13 @@ def evaluate(tasks, solution, caps, prices, practice_lengths=(1,)):
             earlier = direct | indirect
             ancestors[key] = earlier
             vertex = vertices[key]
-            peak = peak_load(vertex, (vertices[a] for a in earlier), prices.rho)
+            peak = peak_load(vertex, (vertices[a] for a in earlier), prices.rho,
+                             _check_budget=_check_budget)
             if peak > prices.H:
                 raise ValueError("peak load exceeds ceiling")
             for parent in direct:
-                withdrawn = peak_load(vertex, (vertices[a] for a in earlier - {parent}), prices.rho)
+                withdrawn = peak_load(vertex, (vertices[a] for a in earlier - {parent}), prices.rho,
+                                      _check_budget=_check_budget)
                 if withdrawn <= peak:
                     raise ValueError("cover does not strictly improve peak load")
             peaks.append(peak)
@@ -272,12 +313,13 @@ def evaluate(tasks, solution, caps, prices, practice_lengths=(1,)):
     )
 
 
-def verify(tasks, solution, caps, prices, practice_lengths=(1,)):
+def verify(tasks, solution, caps, prices, practice_lengths=(1,), *, _check_budget=None):
     """Replay the proposed solution and check its claimed exact score."""
     if solution is None or not isinstance(solution.J, Fraction):
         return False
     try:
-        return evaluate(tasks, solution, caps, prices, practice_lengths) == solution.J
+        return evaluate(tasks, solution, caps, prices, practice_lengths,
+                        _check_budget=_check_budget) == solution.J
     except ValueError:
         return False
 
@@ -567,10 +609,11 @@ def _union(masks):
 
 
 def optimal_dag(tasks, schedules, caps, prices, practice_lengths=(1,), *, upper_bound=None,
-                _check_budget=None, _on_solution=None):
+                _check_budget=None, _check_work_budget=None, _on_solution=None):
     """Solve independent components on one execution; large components use repair."""
     search = _dag_search(tasks, schedules, caps, prices, practice_lengths,
-                         upper_bound=upper_bound, _check_budget=_check_budget, _on_solution=_on_solution)
+                         upper_bound=upper_bound, _check_budget=_check_budget,
+                         _check_work_budget=_check_work_budget, _on_solution=_on_solution)
     while True:
         try:
             next(search)
@@ -579,11 +622,14 @@ def optimal_dag(tasks, schedules, caps, prices, practice_lengths=(1,), *, upper_
 
 
 def _dag_search(tasks, schedules, caps, prices, practice_lengths, *,
-                upper_bound=None, _check_budget=None, _on_solution=None, _exhaustive=False):
+                upper_bound=None, _check_budget=None, _check_work_budget=None,
+                _on_solution=None, _exhaustive=False):
     check = _check_budget or (lambda: None)
-    check()
+    check_work = _check_work_budget or check
+    check_work()
     try:
-        execution = joint_execution(tasks, schedules, caps, practice_lengths, _check_budget=check)
+        execution = joint_execution(tasks, schedules, caps, practice_lengths,
+                                    _check_budget=check_work)
     except ValueError:
         return None
     names = tuple(chain(execution.tasks, execution.practices))
@@ -602,9 +648,15 @@ def _dag_search(tasks, schedules, caps, prices, practice_lengths, *,
     patterns, actions_by_row, facts_by_row = (defaultdict(int) for _ in range(3))
     for j, grant in enumerate(vertices):
         index = actions_by_row if grant.single_action else patterns
-        for pattern in grant.patterns:
+        if j % 128 == 127:
+            check_work()
+        for n, pattern in enumerate(grant.patterns, 1):
+            if n % 128 == 0:
+                check_work()
             index[pattern] |= 1 << j
-        for fact in grant.facts:
+        for n, fact in enumerate(grant.facts, 1):
+            if n % 128 == 0:
+                check_work()
             facts_by_row[fact] |= 1 << j
     lengths = sorted({len(pattern) for pattern in patterns} - {0})
 
@@ -614,15 +666,19 @@ def _dag_search(tasks, schedules, caps, prices, practice_lengths, *,
         whole = [0] * len(vertices)
         facts = [0] * len(vertices)
         for i, action in enumerate(actions):
+            if i % 128 == 127:
+                check_work()
             for j in _bits(actions_by_row.get(action, 0)):
                 whole[j] |= 1 << i
             if action is not None:
                 for j in _bits(facts_by_row.get((action[0], action[2]), 0)):
                     facts[j] |= 1 << i
-            for length in lengths:
+            for n, length in enumerate(lengths, 1):
                 end = i + length
                 if end > len(script):
                     break
+                if n % 128 == 0:
+                    check_work()
                 for j in _bits(patterns.get(script[i:end], 0)):
                     whole[j] |= ((1 << length) - 1) << i
         return weights, 8 + sum(weights), tuple(zip(whole, facts))
@@ -632,14 +688,20 @@ def _dag_search(tasks, schedules, caps, prices, practice_lengths, *,
     for i, vertex in enumerate(vertices):
         check()
         exercises = set()
-        for exercise in vertex.exercises:
-            for pos in exercise:
+        for j, exercise in enumerate(vertex.exercises, 1):
+            if j % 128 == 0:
+                check_work()
+            for n, pos in enumerate(exercise, 1):
+                if n % 128 == 0:
+                    check_work()
                 if pos.shape not in weights_by_shape:
                     weights_by_shape[pos.shape] = int(8 * pos.cold)
             exercises.add((tuple(pos.pattern for pos in exercise), tuple(pos.action for pos in exercise)))
         prepared = set()
         parents = 0
-        for script, actions in exercises:
+        for j, (script, actions) in enumerate(exercises, 1):
+            if j % 128 == 0:
+                check_work()
             weights, cold, covers = exercise_data(script, actions)
             positive = sum(1 << j for j, cost in enumerate(weights) if cost)
             parents |= sum(1 << j for j, (whole, facts) in enumerate(covers)
@@ -652,7 +714,9 @@ def _dag_search(tasks, schedules, caps, prices, practice_lengths, *,
     def peak(i, ancestors):
         grants = tuple(_bits(ancestors & possible[i]))
         maximum = 0
-        for weights, cold, covers in data[i]:
+        for n, (weights, cold, covers) in enumerate(data[i], 1):
+            if n % 128 == 0:
+                check_work()
             whole = facts = 0
             for j in grants:
                 positions, support = covers[j]

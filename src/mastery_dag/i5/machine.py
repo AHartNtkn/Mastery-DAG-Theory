@@ -65,24 +65,30 @@ def run(schedule: Block, board: Board, start_corner: str, caps: Caps):
     return _execute(schedule, board, start_corner, caps)
 
 
-def _execute(schedule: Block, board: Board, start_corner: str, caps: Caps, lookup=None):
+def _execute(schedule: Block, board: Board, start_corner: str, caps: Caps, lookup=None, *,
+             _check_budget=None):
     if start_corner not in CORNERS:
         raise ValueError("unknown starting corner")
     height, width = board.shape
     bottom, right = CORNERS[start_corner]
     start = focus = (height - 1 if bottom else 0, width - 1 if right else 0)
-    sheet = [list(row) for row in board.rows]
-    occupied = sum(cell is not None for row in sheet for cell in row)
+    area = height * width
+    writes: dict[int, dict[int, str]] = {}
+    occupied = 0
+    limit_ink = caps.max_ink < area
     events = []
     positions = []
     ticks = 0
 
     def trace(error=None):
-        return RunTrace(Board(tuple(map(tuple, sheet))), start, tuple(events), tuple(positions), error)
+        result = board._with_deposits(writes, _check_budget)
+        return RunTrace(result, start, tuple(events), tuple(positions), error)
 
     def emit(kind, elapsed, cost, data=(), support=0):
         nonlocal ticks
         events.append(Event(kind, elapsed, cost, data, support))
+        if _check_budget is not None and len(events) % 128 == 0:
+            _check_budget()
         ticks += elapsed
         if ticks > caps.max_ticks:
             raise _Failure("tick cap")
@@ -96,7 +102,8 @@ def _execute(schedule: Block, board: Board, start_corner: str, caps: Caps, looku
             emit("sample", 1, _SMALL, (site,))
             raise _Failure("sample outside board")
         row, col = site
-        value = sheet[row][col]
+        deposits = writes.get(row)
+        value = board.rows[row][col] if deposits is None else deposits.get(col, board.rows[row][col])
         emit("sample", 1, _SMALL, (site, value))
         return value
 
@@ -129,16 +136,17 @@ def _execute(schedule: Block, board: Board, start_corner: str, caps: Caps, looku
         relation = instruction.relation if lookup is None else lookup(instruction, observed, target)
         count = 0
         row = None
-        for match in relation._matching_rows(observed):
+        for match in relation._matching_rows(observed, _check_budget):
             count += 1
             row = match if count == 1 else None
         emit("retrieval", 1 + len(relation.rows), _ONE + count, (relation, hole, row), count)
         if count != 1:
             raise _Failure("retrieval needs exactly one support")
         emit("deposit", 1, _ONE, (target, row[hole]))
-        if occupied == caps.max_ink:
+        if limit_ink and occupied == caps.max_ink:
             raise _Failure("ink cap")
-        sheet[target[0]][target[1]] = row[hole]
+        r, c = target
+        writes.setdefault(r, {})[c] = row[hole]
         occupied += 1
         record(begin, ("write", relation, instruction.ports, hole), observed, (relation, hole, row))
 
@@ -189,13 +197,14 @@ def _execute(schedule: Block, board: Board, start_corner: str, caps: Caps, looku
 
     try:
         emit("entry", 1, _ONE, (start,))
-        if height * width > caps.max_area:
+        if area > caps.max_area:
             raise _Failure("area cap")
-        if occupied > caps.max_ink:
-            raise _Failure("ink cap")
-        if caps.alphabet is not None and any(
-                cell is not None and cell not in caps.alphabet for row in sheet for cell in row):
-            raise _Failure("board glyph outside alphabet")
+        if limit_ink or caps.alphabet is not None:
+            occupied, valid = board._ink_and_alphabet(caps.alphabet, _check_budget)
+            if occupied > caps.max_ink:
+                raise _Failure("ink cap")
+            if not valid:
+                raise _Failure("board glyph outside alphabet")
         block(schedule)
     except _Failure as failure:
         return trace(str(failure))

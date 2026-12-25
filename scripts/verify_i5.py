@@ -295,6 +295,7 @@ def scoring():
 
 
 def demo_b():
+    start = perf_counter()
     answers = ("00001000", "00001101")
     tasks = tuple(TaskSpec(name, name, "NW", tuple(
         case(Board.from_strings(a, b, ".", c, "."), ((4, 0),), (value,))
@@ -323,6 +324,9 @@ def demo_b():
         uses = tuple(write.relation for block in joint.solution.schedules.values() for write in block)
         assert len(uses) == 4 and len(set(uses)) == 1
         assert uses[0] == relation(("000", "010", "101", "110"))
+        print(f"  alpha={alpha}, J={joint.solution.J}, direct J={direct.solution.J}, "
+              f"isolated J={sum(result.solution.J for result in isolated)}", flush=True)
+    print(f"  demo B total {perf_counter() - start:.4f}s", flush=True)
 
 
 def demo_c():
@@ -619,8 +623,11 @@ def incompatible_sharing():
     tasks = tuple(predicate_request(name, 3, (0, 1, 2), answers) for name, answers in (
         ("question p", "01101001"), ("question t", "00000001"), ("question r", "00011110")))
     for count, expected in ((2, (298, 2, 2)), (3, (397, 2, 4))):
+        start = perf_counter()
         solution = scaling_search(tasks[:count], caps, prices, space, 1)
         assert (solution.J, len(solution.practices), len(solution.edges)) == expected
+        print(f"  {count} tasks J={solution.J}, practices={len(solution.practices)}, "
+              f"edges={len(solution.edges)}, {perf_counter() - start:.4f}s", flush=True)
 
     caps = replace(caps, window=(0, 0, 0, 6))
     prices = replace(prices, H=F(9, 2), gamma=48)
@@ -630,9 +637,12 @@ def incompatible_sharing():
                   for i, (sites, answers) in enumerate(
                       [(triples[0], "00001000"), *product(triples[:6], tables),
                        (triples[0], "11110111")]))
+    start = perf_counter()
     solution = scaling_search(tasks, caps, prices, replace(space, time_budget=1.7), 2)
     assert (solution.J, len(solution.practices), len(solution.edges)) == (5069, 3, 18)
     assert all(len(block) == 1 for block in solution.schedules.values())
+    print(f"  {len(tasks)} tasks J={solution.J}, practices={len(solution.practices)}, "
+          f"edges={len(solution.edges)}, {perf_counter() - start:.4f}s", flush=True)
     tasks = tuple(predicate_request(f"predicate {i}", 5, (a, b, c), "00001000")
                   for i, (a, b, c) in enumerate((a, b, c) for a in range(5)
                       for b, c in combinations(sorted(set(range(5)) - {a}), 2)))
@@ -645,6 +655,8 @@ def incompatible_sharing():
     assert verify(tasks, fixed, caps, prices) and not fixed.exact
     assert elapsed < 0.1, elapsed
     assert perf_counter() - batch < 3
+    print(f"  {len(tasks)} tasks J={solution.J}, replayed J={fixed.J}, "
+          f"{perf_counter() - batch:.4f}s total, {elapsed:.4f}s DAG", flush=True)
 
 
 def mixed_sharing():
@@ -668,7 +680,7 @@ def mixed_sharing():
     result = synthesize(tasks, caps, prices, space)
     solution = result.solution
     assert verify(tasks, solution, caps, prices)
-    assert solution.J < direct.J
+    assert solution.J <= 28689 and direct.J == 28740
     factored = {sig for sig, block in solution.schedules.items() if len(block) == 2}
     assert factored and len(factored) < len(tasks)
     assert all(len(block) in (1, 2) for block in solution.schedules.values())
@@ -681,6 +693,63 @@ def mixed_sharing():
         assert any(x[:-1] == y[:-1] and x[-1] != y[-1] for x in a.rows for y in b.rows)
     print(f"  mixed J={solution.J}, direct J={direct.J}, "
           f"clusters={sorted(map(len, clusters))}, {perf_counter() - start:.4f}s", flush=True)
+
+
+def motion_sharing():
+    sites = tuple(combinations(range(5), 3))[:3]
+    predicates = (("parity", "01101001"), ("conjunction", "00000001"), ("disjunction", "01111111"))
+    tasks = tuple(predicate_request(f"{name} {i}", 5, ports, answers)
+                  for i, ports in enumerate(sites) for name, answers in predicates)
+    moving = TaskSpec("moving copy", "moving copy", "NW", tuple(
+        case(Board.from_strings("." + bit + "." * 6), ((0, 7),), bit) for bit in "01"
+    ))
+    tasks = (*tasks, moving)
+    caps = Caps((0, 0, 0, 6), 5, alphabet=frozenset("01"))
+    space = SearchSpace(max_writes=2, max_steps=1, directions=("E",), inputs_first=True,
+                        write_arities=((2,), (4,), (3, 3)), node_budget=30_000)
+    for ceiling, bound in ((F(35, 8), 13130), (F(37, 8), 20644)):
+        prices = Prices(b=100, t=F(1, 4), gamma=0, H=ceiling)
+        start = perf_counter()
+        result = synthesize(tasks, caps, prices, space)
+        elapsed = perf_counter() - start
+        solution = result.solution
+        assert verify(tasks, solution, caps, prices), (ceiling, result, elapsed)
+        assert solution.J <= bound and result.nodes <= space.node_budget
+        if ceiling == F(35, 8):
+            assert len(solution.practices) == 3
+        step, write = solution.schedules[moving.signature]
+        assert step == Step("E") and isinstance(write, Write)
+        print(f"  H={ceiling}, J={solution.J}, practices={len(solution.practices)}, "
+              f"nodes={result.nodes}, {elapsed:.4f}s", flush=True)
+
+
+def sweep_sharing():
+    sweep = TaskSpec("fill along row", "sweep", "NW", tuple(
+        case(Board.from_strings("." * width), ((0, c) for c in range(width)), "1" * width)
+        for width in (3, 4)
+    ))
+    straight = TaskSpec("fill across window", "straight", "NW", (
+        case(Board.from_strings(".."), ((0, 0), (0, 1)), "11"),
+    ))
+    tasks = sweep, straight
+    caps = Caps((0, 0, 0, 1), 1)
+    prices = Prices(H=F(35, 8))
+    space = SearchSpace(max_writes=2, max_sweeps=1, directions=("E",),
+                        write_arities=((1,), (1, 1)), node_budget=2000)
+    start = perf_counter()
+    result = synthesize(tasks, caps, prices, space)
+    elapsed = perf_counter() - start
+    solution = result.solution
+    assert verify(tasks, solution, caps, prices)
+    fill, = solution.schedules[sweep.signature]
+    assert isinstance(fill, Sweep)
+    practice = ("action", relation(("1",)), 0)
+    assert solution.practices == {practice}
+    assert solution.edges == {(practice, task.signature) for task in tasks}
+    assert all(isinstance(op, Write) and op.relation == practice[1]
+               for op in (*fill.body, *solution.schedules[straight.signature]))
+    print(f"  shared relation J={solution.J}, edges={len(solution.edges)}, "
+          f"nodes={result.nodes}, {elapsed:.4f}s", flush=True)
 
 
 def unary_search_budgets():
@@ -849,6 +918,280 @@ def residual_grammar():
     assert not result.exhausted and perf_counter() - start < 0.05
 
 
+def conditional_write_arities():
+    tasks = (TaskSpec("guarded copy", "copy", "NW", tuple(
+        case(Board.from_strings(row), ((0, 1), (0, 2)), answer)
+        for row, answer in (("10.", "00"), ("1.1", "11"), ("001", "01"))
+    )),)
+    caps = Caps((0, 0, 0, 2), 2)
+    prices = Prices()
+    for arities in ((2,), ((2,),), ()):
+        space = SearchSpace(max_writes=1, max_guards=1, guard_tests=(LitEqTest,),
+                            write_arities=arities, inputs_first=False, track_distinct=True)
+        start = perf_counter()
+        result = synthesize(tasks, caps, prices, space)
+        elapsed = perf_counter() - start
+        verified = verify(tasks, result.solution, caps, prices)
+        assert result.exhausted and verified and result.solution.J == F(331, 8), result
+        print(f"  guarded copy arities={arities}, J={result.solution.J}, "
+              f"exhausted={result.exhausted}, verified={verified}, nodes={result.nodes}, "
+              f"{elapsed:.6f}s", flush=True)
+
+    tasks = (TaskSpec("unary dispatch", "dispatch", "NW", tuple(
+        case(Board.from_strings(bit + "."), ((0, 1),), bit) for bit in "01"
+    )),)
+    caps = Caps((0, 0, 0, 1), 1, max_nodes=3)
+    space = SearchSpace(max_writes=2, max_steps=25, directions=("S",), max_guards=1,
+                        guard_tests=(LitEqTest,), inputs_first=True, write_arities=(1,))
+    start = perf_counter()
+    result = synthesize(tasks, caps, prices, space)
+    elapsed = perf_counter() - start
+    verified = verify(tasks, result.solution, caps, prices)
+    assert result.exhausted and verified and result.solution.J == F(129, 4), result
+    print(f"  unary dispatch J={result.solution.J}, exhausted={result.exhausted}, "
+          f"verified={verified}, nodes={result.nodes}, {elapsed:.6f}s", flush=True)
+
+
+def preparation_budgets():
+    dense = TaskSpec("large prompts", "dense", "NW", tuple(
+        case(Board.from_strings("." + format(i, "09000b")), ((0, 0),), "1")
+        for i in range(64)
+    ))
+    fill = TaskSpec("wide window fill", "fill", "NW", tuple(
+        case(Board.from_strings("." * width), ((0, c) for c in range(width)), "1" * width)
+        for width in (500, 501)
+    ))
+    space = SearchSpace(max_writes=1, write_arities=((1,),), node_budget=10, time_budget=0.01)
+    prices = Prices()
+    for task, caps, grammar in (
+        (dense, Caps((0, 0, 0, 0), 1), space),
+        (fill, Caps((0, 0, 0, 1999), 1), replace(
+            space, max_sweeps=1, directions=("E",), practice_lengths=tuple(range(1, 21)))),
+    ):
+        start = perf_counter()
+        result = synthesize((task,), caps, prices, grammar)
+        elapsed = perf_counter() - start
+        assert not result.exhausted and result.nodes <= 10 and elapsed < 0.05, (elapsed, result)
+        if result.solution is not None:
+            assert verify((task,), result.solution, caps, prices, grammar.practice_lengths)
+        score = None if result.solution is None else result.solution.J
+        print(f"  {task.name} J={score}, exhausted={result.exhausted}, nodes={result.nodes}, "
+              f"{elapsed:.6f}s", flush=True)
+
+
+def long_case_budgets():
+    one = TaskSpec("one large prompt", "one", "NW", (
+        case(Board.from_strings("." + "1" * 9000), ((0, 0),), "1"),
+    ))
+    caps = Caps((0, 0, 0, 0), 1)
+    prices = Prices()
+    space = SearchSpace(max_writes=1, write_arities=((1,),), node_budget=10, time_budget=0.01)
+    start = perf_counter()
+    result = synthesize((one,), caps, prices, space)
+    elapsed = perf_counter() - start
+    assert elapsed < 0.05 and result.nodes <= 10, (elapsed, result)
+    assert verify((one,), result.solution, caps, prices), result
+    print(f"  9000 occupied cells J={result.solution.J}, nodes={result.nodes}, {elapsed:.4f}s", flush=True)
+
+    fill = TaskSpec("fill wide rows", "fill", "NW", tuple(
+        case(Board.from_strings("." * width), ((0, c) for c in range(width)), "1" * width)
+        for width in (500, 501)
+    ))
+    lengths = tuple(range(1, 21))
+    space = SearchSpace(max_writes=1, max_sweeps=1, directions=("E",), write_arities=((1,),),
+                        practice_lengths=lengths, time_budget=0.01)
+    start = perf_counter()
+    result = synthesize((fill,), caps, prices, space)
+    elapsed = perf_counter() - start
+    assert not result.exhausted and elapsed < 0.08, (elapsed, result)
+    if result.solution is not None:
+        assert verify((fill,), result.solution, caps, prices, lengths)
+    score = None if result.solution is None else result.solution.J
+    print(f"  wide synthesis J={score}, nodes={result.nodes}, {elapsed:.4f}s", flush=True)
+
+    class Deadline(Exception):
+        pass
+
+    def check():
+        if perf_counter() - start >= space.time_budget:
+            raise Deadline
+
+    block = (Sweep("E", True, (Write(((0, 0),), relation(("1",))),)),)
+    for prompt in fill.cases:
+        trace = run(block, prompt.board, fill.start_corner, caps)
+        assert trace.error is None and prompt.accepts(trace.board)
+    start = perf_counter()
+    try:
+        optimal_dag((fill,), {fill.signature: block}, caps, prices, lengths, _check_budget=check)
+    except Deadline:
+        elapsed = perf_counter() - start
+        assert elapsed < 0.08, elapsed
+        print(f"  wide replay and DAG interrupted in {elapsed:.4f}s", flush=True)
+    else:
+        raise AssertionError("wide DAG search did not observe the deadline")
+
+    tall = TaskSpec("fill tall columns", "tall", "NW", tuple(
+        case(Board.from_strings(".", *format(i, "09000b")), ((0, 0),), "1")
+        for i in range(64)
+    ))
+    guarded = (Guard(BlankTest((0, 0)), (
+        Write(((0, 0),), Relation.from_strings("1")),
+    ), ()),)
+    schedules = {tall.signature: guarded}
+    start = perf_counter()
+    try:
+        optimal_dag((tall,), schedules, caps, prices, _check_budget=check)
+    except Deadline:
+        elapsed = perf_counter() - start
+        assert elapsed < 0.03, elapsed
+        print(f"  tall guarded replay interrupted in {elapsed:.4f}s", flush=True)
+    else:
+        raise AssertionError("tall guarded replay did not observe the deadline")
+    solution = optimal_dag((tall,), schedules, caps, prices)
+    assert solution.J == F(1841, 4) and verify((tall,), solution, caps, prices), solution
+
+
+def port_budgets():
+    caps = Caps((0, 0, 0, 19), 10)
+    prices = Prices()
+    space = SearchSpace(max_writes=1, write_arities=((10,),), node_budget=10)
+    blank = TaskSpec("blank window", "blank", "NW", (
+        case(Board.from_strings("." * 20), ((0, 19),), "1"),
+    ))
+    start = perf_counter()
+    result = synthesize((blank,), caps, prices, space)
+    elapsed = perf_counter() - start
+    assert result.exhausted and result.solution is None and result.nodes <= 10
+    assert elapsed < 0.02, elapsed
+    print(f"  blank window nodes={result.nodes}, {elapsed:.4f}s", flush=True)
+
+    dense = TaskSpec("ten-port parity", "dense", "NW", tuple(
+        case(Board.from_strings("0" * 10 + bits + "."), ((0, 19),), str(bits.count("1") % 2))
+        for bits in ("0" * 9, *("0" * i + "1" + "0" * (8 - i) for i in range(9)))
+    ))
+    start = perf_counter()
+    result = synthesize((dense,), caps, prices, space)
+    elapsed = perf_counter() - start
+    assert result.nodes <= 10 and elapsed < 0.05, (result, elapsed)
+    if result.solution is not None:
+        assert verify((dense,), result.solution, caps, prices)
+    print(f"  dense window nodes={result.nodes}, exhausted={result.exhausted}, {elapsed:.4f}s",
+          flush=True)
+
+    changing = TaskSpec("incompatible nine-port windows", "changing", "NW", (
+        case(Board.from_strings("1" * 8 + ".."), ((0, 8), (0, 9)), ("1", None)),
+        case(Board.from_strings("1" * 7 + ".1."), ((0, 7), (0, 9)), (None, "1")),
+    ))
+    caps = Caps((0, 0, 0, 9), 9)
+    space = SearchSpace(max_writes=1, write_arities=((9,),), node_budget=30, time_budget=0.01)
+    start = perf_counter()
+    result = synthesize((changing,), caps, prices, space)
+    elapsed = perf_counter() - start
+    assert result.solution is None and result.nodes <= 30 and elapsed < 0.05, (result, elapsed)
+    print(f"  incompatible windows nodes={result.nodes}, {elapsed:.4f}s", flush=True)
+
+
+def terminal_exit():
+    from mastery_dag.i5.synthesize import _forms, _schedules
+
+    def exits(block):
+        count = 0
+        for i, op in enumerate(block):
+            if isinstance(op, Exit):
+                assert i == len(block) - 1, block
+                count += 1
+            elif isinstance(op, Guard):
+                count += exits(op.then_block) + exits(op.else_block)
+            elif isinstance(op, Sweep):
+                count += exits(op.body)
+        return count
+
+    start = perf_counter()
+    directions = ("E", "S")
+    grammar = SearchSpace(max_writes=1, max_steps=1, max_sweeps=1, max_guards=1, allow_exits=True,
+                          directions=directions, guard_tests=(BlankTest,), write_arities=((1,),),
+                          node_budget=100)
+    caps = Caps((0, 0, 0, 0), 1, max_nodes=5)
+    prompt = case(Board.from_strings(".."), ((0, 0),), (None,))
+    bare = tuple(block for block, _, _ in _forms(
+        {1: ((1,),)}, 1, 1, 1, directions, (BlankTest((0, 0)),), 1, True, lambda: None, lambda: None
+    ))
+    residual = tuple(block for block in _schedules(
+        (prompt,), "NW", caps, grammar, ((0, 0),), {1: Relation(frozenset(), 1)}, ("1",),
+        lambda: None, lambda: None
+    ) if isinstance(block, tuple))
+    assert sum(map(exits, bare)) > 0 and sum(map(exits, residual)) > 0
+
+    prefix = TaskSpec("fill to the first break", "prefix", "NW", tuple(
+        case(Board.from_strings(row, "..."), ((1, 0), (1, 1), (1, 2)), output)
+        for row, output in (("0.0", ("1", None, None)), ("000", ("1", "1", "1")))
+    ))
+    caps = Caps((0, 1, 0, 0), 1)
+    result = synthesize((prefix,), caps, Prices(), grammar)
+    elapsed = perf_counter() - start
+    assert result.nodes <= 100 and elapsed < 0.1, (result, elapsed)
+    if result.solution is not None:
+        assert verify((prefix,), result.solution, caps, Prices())
+        assert exits(result.solution.schedules[prefix.signature])
+    print(f"  terminal exits across {len(bare)} control and {len(residual)} residual candidates, "
+          f"nodes={result.nodes}, {elapsed:.4f}s", flush=True)
+    start = perf_counter()
+    result = synthesize((prefix,), caps, Prices(), replace(grammar, node_budget=750))
+    elapsed = perf_counter() - start
+    assert verify((prefix,), result.solution, caps, Prices()), result
+    assert exits(result.solution.schedules[prefix.signature])
+    print(f"  verified early stop J={result.solution.J}, nodes={result.nodes}, {elapsed:.4f}s", flush=True)
+
+
+def guarded_exit():
+    from mastery_dag.i5.synthesize import _forms, _rewrite, _schedules
+
+    start = perf_counter()
+    test = BlankTest((0, 0))
+    exit_both = Guard(test, (Exit(),), (Exit(),))
+    exits = (Guard(test, (Exit(),), ()), Guard(test, (), (Exit(),)))
+    ports = ((0, 1),)
+    write = Write(ports, relation(("1",)))
+    dummy = Relation(frozenset(), 1)
+    caps = Caps((0, 0, 0, 1), 1, max_nodes=5)
+    grammar = SearchSpace(max_writes=1, max_sweeps=1, max_guards=1, directions=("S",),
+                          allow_exits=True, guard_tests=(BlankTest,), write_arities=(1,))
+
+    def noop():
+        pass
+
+    bare = set()
+    for block, sites, _ in _forms({0: ((),), 1: (((1,),),)}, 0, 1, 1, ("S",),
+                                  (test,), 1, True, noop, noop):
+        bare.add(_rewrite(block, {id(site): Write(ports, dummy) for site in sites}))
+    prompts = tuple(case(Board.from_strings(row), (), ()) for row in ("..", "0."))
+    residual = {block for block in _schedules(
+        prompts, "NW", caps, grammar, ((0, 0), (0, 1)), {1: dummy}, ("0", "1"), noop, noop
+    ) if isinstance(block, tuple)}
+    for candidates in (bare, residual):
+        assert (Sweep("S", True, (exit_both,)),) in candidates
+        for block in candidates:
+            for op in block:
+                if isinstance(op, Sweep) and exit_both in op.body:
+                    assert op.body[-1] == exit_both, block
+        for guard in exits:
+            assert (Sweep("S", True, (guard, Write(ports, dummy))),) in candidates
+
+    prices = Prices()
+    scores = []
+    for guard, answers in zip(exits, ((None, "1"), ("1", None))):
+        tasks = (TaskSpec("conditional exit", "exit", "NW", tuple(
+            case(prompt.board, ports, (answer,)) for prompt, answer in zip(prompts, answers)
+        )),)
+        block = (Sweep("S", True, (guard, write)),)
+        solution = optimal_dag(tasks, {"exit": block}, caps, prices)
+        assert verify(tasks, solution, caps, prices)
+        scores.append(solution.J)
+    print(f"  guarded exits across {len(bare)} control and {len(residual)} residual candidates, "
+          f"both single-arm schedules verified with J={tuple(map(str, scores))}, "
+          f"{perf_counter() - start:.6f}s", flush=True)
+
+
 def global_practice_bridge():
     tasks = tuple(TaskSpec(bit, bit, "NW", (
         case(Board.from_strings(bit + ".."), ((0, 2),), bit),
@@ -878,13 +1221,69 @@ def global_practice_bridge():
     wrong = (replace(extended[0], cases=(prompts[0], replace(prompts[1], expected=("0", "a")))),)
     assert not verify(wrong, candidate, caps, prices)
 
+    tasks = tuple(TaskSpec(name, name, "NW", (
+        case(Board.from_strings(board), ((0, 1), (0, 4)), "11"),
+    )) for name, board in (("A", "1.0.."), ("B", "2.1..")))
+    caps = Caps((0, 0, 0, 4), 2)
+    prices = Prices(H=F(17, 4))
+    space = SearchSpace(max_writes=2, write_arities=((2, 2),), inputs_first=True, node_budget=100)
+    start = perf_counter()
+    result = synthesize(tasks, caps, prices, space)
+    elapsed = perf_counter() - start
+    solution = result.solution
+    assert verify(tasks, solution, caps, prices), result
+    assert solution.J == F(415, 8) and result.nodes <= 100
+    practice = ("action", relation(("11",)), 1)
+    assert solution.practices == {practice}
+    assert solution.edges == {(practice, task.signature) for task in tasks}
+    print(f"  shared prompt practice J={solution.J}, edges={len(solution.edges)}, "
+          f"nodes={result.nodes}, {elapsed:.4f}s", flush=True)
+
+
+def sharing_without_practice():
+    from mastery_dag.i5.dag import _dag_search
+    from mastery_dag.i5.synthesize import _negotiate
+
+    prompt = case(Board.from_strings("1.1"), ((0, 1),), "1")
+    tasks = tuple(TaskSpec(sig, sig, "NW", (prompt,)) for sig in ("left", "right"))
+    caps = Caps((0, 0, 0, 2), 2)
+    prices = Prices(e=0)
+    table = relation(("11",))
+    blocks = tuple((Write(((0, col), (0, 1)), table),) for col in (0, 2))
+    options = {
+        task.signature: [(block, frozenset({table}),
+                          joint_execution((task,), {task.signature: block}, caps, ()))
+                         for block in order]
+        for task, order in zip(tasks, (blocks, blocks[::-1]))
+    }
+    scores = []
+
+    def score(schedules):
+        solution = yield from _dag_search(tasks, schedules, caps, prices, ())
+        if solution is not None:
+            scores.append(solution)
+        return solution
+
+    start = perf_counter()
+    for _ in _negotiate(options, prices, score, lambda: None):
+        pass
+    solution = min(scores, key=lambda item: item.J)
+    assert verify(tasks, solution, caps, prices, ())
+    assert scores[0].J == F(253, 8) and solution.J == F(949, 32)
+    assert len(solution.edges) == 1
+    print(f"  task transfer J={solution.J}, initial J={scores[0].J}, "
+          f"{perf_counter() - start:.4f}s", flush=True)
+
 
 def main():
     for check in (copy_rectangles, binary_multiplication, control_and_failures, demo_a,
                   three_way_comparison, scoring, demo_b, demo_c, parity_sweep, guarded_sweep,
                   synthesis_boundaries, practice_budget, deep_schedule, delayed_ports,
-                  profile_fitting, incompatible_sharing, mixed_sharing, unary_search_budgets,
-                  directional_and_control_limits, residual_grammar, global_practice_bridge):
+                  profile_fitting, incompatible_sharing, mixed_sharing, motion_sharing,
+                  sweep_sharing, unary_search_budgets, directional_and_control_limits,
+                  residual_grammar, conditional_write_arities, preparation_budgets,
+                  long_case_budgets, port_budgets, terminal_exit, guarded_exit,
+                  global_practice_bridge, sharing_without_practice):
         check()
         print(f"{check.__name__} passed", flush=True)
 

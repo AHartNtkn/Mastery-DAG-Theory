@@ -3,14 +3,16 @@ from collections import defaultdict, deque
 from dataclasses import dataclass, replace
 from fractions import Fraction
 from functools import lru_cache
-from itertools import combinations, permutations, product
+from itertools import chain, combinations, permutations, product
+from math import comb
 from time import monotonic
 
 from .board import (
     CORNERS, DIRECTIONS, BlankTest, CellEqTest, Exit, FrameTest, Guard,
-    LitEqTest, Relation, Step, Sweep, TaskSpec, Write, _footprint,
+    LitEqTest, Relation, Step, Sweep, TaskSpec, Write, _footprint, description_units,
 )
-from .dag import Solution, _dag_search, _practice_windows, lower_bound, verify
+from .dag import (Solution, _dag_search, _practice_windows, joint_execution, lower_bound,
+                  peak_load, verify)
 from .machine import UnresolvedWrite, _execute
 
 
@@ -21,7 +23,8 @@ class SearchSpace:
     Without a configured alphabet, search uses the glyphs on the input and answer boards.
     Inputs-first writes sort inputs by offset and put the hole last on every visit.
     Shortest walks restrict consecutive explicit steps to shortest walks and omit
-    final top-level steps. The two sweep axes give a maximum nesting depth of two.
+    final top-level steps. Exit is terminal within its block. The two sweep axes
+    give a maximum nesting depth of two.
     """
     max_writes: int = 2
     max_steps: int = 0
@@ -80,9 +83,13 @@ def _axis(direction):
     return 0 if direction in ("N", "S") else 1
 
 
-def _sites(caps):
+def _sites(caps, check):
     top, bottom, left, right = caps.window
-    return tuple(product(range(top, bottom + 1), range(left, right + 1)))
+    for row in range(top, bottom + 1):
+        for i, col in enumerate(range(left, right + 1)):
+            if i % 128 == 0:
+                check()
+            yield row, col
 
 
 def _traverse(root):
@@ -114,31 +121,94 @@ def _walk(block):
             stack.pop()
 
 
+def _always_exits(block):
+    if not block:
+        return False
+    last = block[-1]
+    return isinstance(last, Exit) or (
+        isinstance(last, Guard) and _always_exits(last.then_block) and _always_exits(last.else_block)
+    )
+
+
 def _corner(board, corner):
     return tuple((size - 1) * at_end
                  for size, at_end in zip(board.shape, CORNERS[corner]))
 
 
-def _ink(board):
-    return frozenset((r, c) for r, row in enumerate(board.rows)
-                     for c, mark in enumerate(row) if mark is not None)
+def _checked(items, check):
+    for i, item in enumerate(items):
+        if i % 256 == 0:
+            check()
+        yield item
 
 
-def _dependencies(cases, occupied):
+def _occupied(board, check):
+    for r, row in enumerate(board.rows):
+        for c, mark in _checked(enumerate(row), check):
+            if mark is not None:
+                yield (r, c), mark
+
+
+def _example(case, check):
+    givens = dict(_occupied(case.board, check))
+    answers = {}
+    required, forbidden = set(), set()
+    for site, mark in _checked(zip(case.answer_region, case.expected), check):
+        if site in givens and givens[site] != mark:
+            return None
+        answers[site] = mark
+        if mark is None:
+            forbidden.add(site)
+        elif site not in givens:
+            required.add(site)
+    return givens, answers, frozenset(required), frozenset(forbidden)
+
+
+def _dependencies(cases, occupied, check):
     """A one-glyph change with an answer change certifies a necessary input."""
-    expected = [dict(zip(case.answer_region, case.expected)) for case in cases]
-    inputs = tuple(sorted(occupied))
-    values = [tuple(case.board.rows[r][c] for r, c in inputs) for case in cases]
+    if len(cases) <= 1:
+        return frozenset()
+    # Both callers group cases by shape and occupied sites.
+    expected = [dict(_checked(zip(case.answer_region, case.expected), check))
+                for case in _checked(cases, check)]
+    inputs = []
+    columns = []
+    for i, (r, c) in enumerate(occupied):
+        if i % 64 == 0:
+            check()
+        marks = tuple(case.board.rows[r][c] for case in _checked(cases, check))
+        if any(mark != marks[0] for mark in marks):
+            inputs.append((r, c))
+            columns.append(marks)
+
+    def refine(classes, marks):
+        ids = {}
+        return tuple(ids.setdefault(key, len(ids)) for key in _checked(zip(classes, marks), check))
+
+    empty = (0,) * len(cases)
+    suffix = empty
+    suffixes = []
+    for marks in reversed(columns):
+        check()
+        suffixes.append(suffix)
+        suffix = refine(suffix, marks)
+
+    prefix = empty
     necessary = defaultdict(set)
-    for i, site in enumerate(inputs):
+    for site, marks, suffix in zip(inputs, columns, reversed(suffixes)):
+        check()
         groups = defaultdict(dict)
-        for ink, answer in zip(values, expected):
-            known = groups[ink[:i] + ink[i + 1:]]
-            for target, glyph in answer.items():
+        for left, right, mark, answer in zip(prefix, suffix, marks, expected):
+            check()
+            known = groups[left, right]
+            for j, (target, glyph) in enumerate(answer.items()):
+                if j % 64 == 0:
+                    check()
                 earlier = known.setdefault(target, {})
-                if any(mark != ink[i] and value != glyph for mark, value in earlier.items()):
+                if any(other != mark and value != glyph for other, value in earlier.items()):
                     necessary[target].add(site)
-                earlier[ink[i]] = glyph
+                earlier[mark] = glyph
+        prefix = refine(prefix, marks)
     return necessary
 
 
@@ -161,6 +231,7 @@ def _forms(arities, steps, sweeps, guards, directions, tests, depth, exits, visi
         if not (w or m or s or g):
             yield ()
             if inside and exits:
+                # The tail is the only place an unconditional Exit can occur.
                 yield (Exit(),)
             return
         if w:
@@ -187,10 +258,15 @@ def _forms(arities, steps, sweeps, guards, directions, tests, depth, exits, visi
             for a, b, c, d in product(range(w+1), range(m+1), range(s+1), range(g)):
                 for yes in blocks(a, b, c, d, moves, depth, inside):
                     for e, f, h, i in product(range(w-a+1), range(m-b+1), range(s-c+1), range(g-d)):
-                        if not (yes or e or f or h or i):
-                            continue
                         for no in blocks(e, f, h, i, moves, depth, inside):
-                            for tail in blocks(w-a-e, m-b-f, s-c-h, g-d-i-1, moves, depth, inside):
+                            if not (yes or no):
+                                continue
+                            rest = w-a-e, m-b-f, s-c-h, g-d-i-1
+                            if _always_exits(yes) and _always_exits(no):
+                                tails = () if any(rest) else ((),)
+                            else:
+                                tails = blocks(*rest, moves, depth, inside)
+                            for tail in tails:
                                 for test in tests:
                                     yield (Guard(test, yes, no), *tail)
 
@@ -213,10 +289,11 @@ def _forms(arities, steps, sweeps, guards, directions, tests, depth, exits, visi
                 yield block, tuple(op for op in _walk(block) if isinstance(op, Write)), arities[w]
 
 
-def _visits(block, board, corner):
+def _visits(block, board, corner, check_budget):
     """Trace a control proposal with tests on initial ink."""
     focus = _corner(board, corner)
     writes = []
+    iterations = 0
 
     def cell(offset):
         r, c = _add(focus, offset)
@@ -225,7 +302,7 @@ def _visits(block, board, corner):
         return board.rows[r][c]
 
     def walk(block):
-        nonlocal focus
+        nonlocal focus, iterations
         for op in block:
             match op:
                 case Write():
@@ -238,6 +315,9 @@ def _visits(block, board, corner):
                     return True
                 case Sweep(direction, check, body):
                     while not walk(body):
+                        iterations += 1
+                        if iterations % 128 == 0:
+                            check_budget()
                         moved = _add(focus, DIRECTIONS[direction])
                         if not board.contains(moved):
                             if not check:
@@ -262,16 +342,15 @@ def _visits(block, board, corner):
     return tuple(writes)
 
 
-def _layouts(paths, sites, offsets, arities, visit, needs):
+def _layouts(paths, sites, offsets, arities, visit, check_budget, needs):
     """Intersect deposit and source domains, then try backward-live input selections."""
     ids = tuple(map(id, sites))
     domains = dict(zip(ids, arities))
-    offset_set = frozenset(offsets)
+    offset_set = frozenset(_checked(offsets, check_budget))
 
     groups = defaultdict(list)
-    for path, board, givens, answers, required in paths:
-        forbidden = frozenset(p for p, v in answers.items() if v is None)
-        groups[path, board.shape, frozenset(givens), required, forbidden].append((givens, answers))
+    for path, shape, occupied, givens, answers, required, forbidden in _checked(paths, check_budget):
+        groups[path, shape, occupied, required, forbidden].append((givens, answers))
 
     expansions = 0
 
@@ -282,19 +361,22 @@ def _layouts(paths, sites, offsets, arities, visit, needs):
         if expansions % 64 == 0:
             yield _PAUSE
         layouts = []
-        for (path, (height, width), givens, required, forbidden), rows in groups.items():
-            ink = {p: p for p in givens}
+        for (path, (height, width), givens, required, forbidden), rows in _checked(groups.items(), check_budget):
+            deposits = {}
             uses = []
             missing = set(required)
             for i, (site, focus) in enumerate(path):
+                if i % 128 == 127:
+                    check_budget()
                 if len(missing) > len(path)-i:
                     return
-                sources = {o: ink[p] for o in offsets if (p := _add(focus, o)) in ink}
+                sources = {o: deposits.get(p, p) for o in _checked(offsets, check_budget)
+                           if (p := _add(focus, o)) in givens or p in deposits}
                 available[site] = available[site].intersection(sources)
                 if len(available[site]) + 1 < min(domains[site]):
                     return
                 if site not in holes:
-                    legal = [(o, p) for o in offsets if o not in sources
+                    legal = [(o, p) for o in _checked(offsets, check_budget) if o not in sources
                              and 0 <= (p := _add(focus, o))[0] < height
                              and 0 <= p[1] < width and p not in forbidden]
                     for o, _ in sorted(legal, key=lambda item: item[1] not in missing):
@@ -304,7 +386,7 @@ def _layouts(paths, sites, offsets, arities, visit, needs):
                 if (holes[site] in sources or not (0 <= p[0] < height and 0 <= p[1] < width)
                         or p in forbidden):
                     return
-                ink[p] = i
+                deposits[p] = i
                 missing.discard(p)
                 uses.append((site, sources, p))
             if missing:
@@ -332,7 +414,8 @@ def _layouts(paths, sites, offsets, arities, visit, needs):
             selected = dict(zip(ids, ports))
             templates = []
             for uses, required, rows in layouts:
-                keys = [tuple(sources[o] for o in selected[site][:-1]) for site, sources, _ in uses]
+                keys = [tuple(sources[o] for o in selected[site][:-1])
+                        for site, sources, _ in _checked(uses, check_budget)]
                 if needs:
                     dependencies = []
                     for key in keys:
@@ -355,7 +438,7 @@ def _layouts(paths, sites, offsets, arities, visit, needs):
                         start = len(calls)
                         calls.extend((site, tuple(start+v if isinstance(v, int) else givens[v]
                                                   for v in key), answers.get(p))
-                                     for (site, _, p), key in zip(uses, keys))
+                                     for (site, _, p), key in _checked(zip(uses, keys), check_budget))
                 yield selected, calls
 
     yield from place({}, dict.fromkeys(ids, offset_set))
@@ -488,7 +571,7 @@ def _guard_tests(space, offsets, alphabet, check_budget):
     return tuple(tests)
 
 
-def _admissible(tasks, schedules, caps, space, observed):
+def _admissible(tasks, schedules, caps, space, observed, check=None):
     """Check configured syntax and dynamic inputs-first independently of generation."""
     for block in schedules.values():
         counts = defaultdict(int)
@@ -496,7 +579,7 @@ def _admissible(tasks, schedules, caps, space, observed):
 
         def allowed(sequence, depth):
             dr = dc = steps = 0
-            for op in sequence:
+            for i, op in enumerate(sequence):
                 counts[type(op)] += 1
                 if isinstance(op, (Step, Sweep)) and op.direction not in space.directions:
                     return False
@@ -508,6 +591,8 @@ def _admissible(tasks, schedules, caps, space, observed):
                     continue
                 dr = dc = steps = 0
                 if isinstance(op, Exit) and not space.allow_exits:
+                    return False
+                if i < len(sequence) - 1 and _always_exits((op,)):
                     return False
                 if isinstance(op, Write):
                     arities.append(len(op.ports))
@@ -546,7 +631,10 @@ def _admissible(tasks, schedules, caps, space, observed):
         try:
             for task in tasks:
                 for case in task.cases:
-                    trace = _execute(schedules[task.signature], case.board, task.start_corner, caps, lookup)
+                    if check is not None:
+                        check()
+                    trace = _execute(schedules[task.signature], case.board, task.start_corner,
+                                     caps, lookup, _check_budget=check)
                     if trace.error:
                         return False
         except _Inconsistent:
@@ -564,32 +652,61 @@ def _schedules(cases, corner, caps, space, offsets, dummy, alphabet, visit, chec
     limits = (space.max_writes, space.max_steps, space.max_sweeps, space.max_guards, caps.max_nodes)
     examples = {}
     for case in cases:
-        givens = {(r, c): value for r, row in enumerate(case.board.rows)
-                  for c, value in enumerate(row) if value is not None}
-        answers = dict(zip(case.answer_region, case.expected))
-        if any(p in givens and givens[p] != value for p, value in answers.items()):
+        check_budget()
+        example = _example(case, check_budget)
+        if example is None:
             return
+        givens, answers, required, forbidden = example
         if len(givens) > caps.max_ink or case.board.shape[0] * case.board.shape[1] > caps.max_area:
             return
-        required = {p for p, value in answers.items() if value is not None and p not in givens}
-        forbidden = {p for p, value in answers.items() if value is None}
-        key = (case.board.shape, frozenset(givens), frozenset(required), frozenset(forbidden))
-        if space.max_guards:
-            key = case
+        key = case if space.max_guards else (case.board.shape, frozenset(givens), required, forbidden)
         examples.setdefault(key, (case.board, givens, answers, required, forbidden))
 
     examples = tuple(examples.values())
-    starts = tuple((i, _corner(board, corner), {p: {p} for p in givens})
+    starts = tuple((i, _corner(board, corner), {p: {p} for p in _checked(givens, check_budget)})
                    for i, (board, givens, _, _, _) in enumerate(examples))
     required_cases = set(range(len(examples)))
     needs = {}
     if not space.max_guards and len(examples) == 1:
-        needs = _dependencies(cases, starts[0][2])
+        needs = _dependencies(cases, starts[0][2], check_budget)
+
+    def port_sets(states, arity, unconditional):
+        # A body or arm may first be reached after writes change the board.
+        if not unconditional:
+            yield from combinations(offsets, arity)
+            return
+        feasible = {}
+        for i, focus, ink in _checked(states, check_budget):
+            if len(ink) == caps.max_ink:
+                continue
+            board, _, _, _, forbidden = examples[i]
+            blanks, inputs = [], []
+            for j, offset in enumerate(offsets):
+                if j % 64 == 0:
+                    check_budget()
+                site = _add(focus, offset)
+                if site in ink:
+                    inputs.append(offset)
+                elif site not in forbidden and board.contains(site):
+                    blanks.append(offset)
+            if blanks and len(inputs) >= arity - 1:
+                feasible.setdefault(i, []).append((blanks, inputs))
+        if feasible.keys() != required_cases:
+            return
+        witness = min(feasible.values(), key=lambda states: sum(
+            len(blanks) * comb(len(inputs), arity - 1) for blanks, inputs in states
+        ))
+        for blanks, inputs in witness:
+            for group in combinations(inputs, arity - 1):
+                for blank in blanks:
+                    yield tuple(sorted((*group, blank)))
 
     def deposit(states, ports):
         after = []
         holes = set()
-        for i, focus, ink in states:
+        for index, (i, focus, ink) in enumerate(states):
+            if index % 64 == 0:
+                check_budget()
             board, _, _, _, forbidden = examples[i]
             sites = tuple(_add(focus, p) for p in ports)
             gaps = tuple(j for j, site in enumerate(sites) if site not in ink)
@@ -600,7 +717,7 @@ def _schedules(cases, corner, caps, space, offsets, dummy, alphabet, visit, chec
             if target in forbidden or not board.contains(target):
                 continue
             sources = set().union(*(ink[p] for p in sites if p != target))
-            if not needs.get(target, set()) <= sources:
+            if needs and not needs.get(target, set()) <= sources:
                 continue
             after.append(((i, focus, {**ink, target: sources}), hole))
             holes.add(hole)
@@ -608,12 +725,12 @@ def _schedules(cases, corner, caps, space, offsets, dummy, alphabet, visit, chec
 
     def advance(states, direction):
         delta = DIRECTIONS[direction]
-        return tuple((i, moved, ink) for i, focus, ink in states
+        return tuple((i, moved, ink) for i, focus, ink in _checked(states, check_budget)
                      if examples[i][0].contains(moved := _add(focus, delta)))
 
     def split(states, test):
         arms = [], []
-        for state in states:
+        for state in _checked(states, check_budget):
             i, focus, ink = state
             board, givens, answers, _, _ = examples[i]
 
@@ -630,19 +747,24 @@ def _schedules(cases, corner, caps, space, offsets, dummy, alphabet, visit, chec
                 case FrameTest(direction):
                     outcomes = (board.contains(_add(focus, DIRECTIONS[direction])),)
                 case BlankTest(offset):
-                    outcomes = {value is None for value in values(offset)}
+                    options = values(offset)
+                    outcomes = (options[0] is None,) if options else ()
                 case LitEqTest(offset, literal):
-                    outcomes = {value == literal for value in values(offset)}
+                    outcomes = {value == literal for value in _checked(values(offset), check_budget)}
                 case CellEqTest(a, b):
-                    outcomes = ({True} if a == b and values(a) else
-                                {x == y for x, y in product(values(a), values(b))})
+                    outcomes = set()
+                    for x, y in _checked(product(values(a), values(b)), check_budget):
+                        outcomes.add(a == b or x == y)
+                        if len(outcomes) == 2 or a == b:
+                            break
             for outcome in outcomes:
                 arms[not outcome].append(state)
         return tuple(map(tuple, arms))
 
     def unite(left, right):
-        return tuple({(i, focus, frozenset((p, frozenset(sources)) for p, sources in ink.items())):
-                      (i, focus, ink) for i, focus, ink in (*left, *right)}.values())
+        return tuple({(i, focus, frozenset((p, frozenset(sources)) for p, sources in
+                                          _checked(ink.items(), check_budget))): (i, focus, ink)
+                      for i, focus, ink in _checked(chain(left, right), check_budget)}.values())
 
     def replay(block, states):
         exited = ()
@@ -702,12 +824,12 @@ def _schedules(cases, corner, caps, space, offsets, dummy, alphabet, visit, chec
 
     expansions = 0
 
-    def extend(states, remaining, written, axes=(), branch=False, block=(), exited=(),
+    def extend(states, remaining, written, axes=(), unconditional=True, block=(), exited=(),
                walk=(), finish=None):
         nonlocal expansions
-        if finish is None and {i for i, _, _ in states} != required_cases:
-            return
         visit()
+        if unconditional and {i for i, _, _ in states} != required_cases:
+            return
         expansions += 1
         if expansions % 128 == 0:
             yield ()
@@ -716,7 +838,7 @@ def _schedules(cases, corner, caps, space, offsets, dummy, alphabet, visit, chec
             yield block, states, written
         else:
             yield from finish(block, states, exited, remaining, written)
-        if not nodes or (not states and not branch):
+        if not nodes or _always_exits(block):
             return
         moves = tuple(d for d in space.directions if _axis(d) not in axes)
 
@@ -728,55 +850,59 @@ def _schedules(cases, corner, caps, space, offsets, dummy, alphabet, visit, chec
                     continue
                 after = advance(states, d)
                 yield extend(after, (writes, steps-1, sweeps, guards, nodes-1), written,
-                             axes, branch, (*block, Step(d)), exited, path, finish)
+                             axes, unconditional, (*block, Step(d)), exited, path, finish)
         if writes:
             for arity in arities:
                 prefix = (*written, arity)
                 if exact and not any(pattern[:len(prefix)] == prefix for pattern in exact):
                     continue
-                for ports in combinations(offsets, arity):
-                    check_budget()
+                tried = set()
+                for ports in port_sets(states, arity, unconditional):
+                    visit()
+                    if ports in tried:
+                        continue
+                    tried.add(ports)
                     after, holes = deposit(states, ports)
-                    if not after and not branch:
+                    if unconditional and {i for (i, _, _), _ in after} != required_cases:
                         continue
                     if space.inputs_first:
                         orders = ((*tuple(p for p in ports if p != ports[hole]), ports[hole])
-                                  for hole in (range(arity) if branch else sorted(holes)))
+                                  for hole in (sorted(holes) if unconditional else range(arity)))
                     else:
                         orders = permutations(ports)
                     for order in orders:
                         feasible = tuple(state for state, hole in after
                                          if not space.inputs_first or ports[hole] == order[-1])
                         yield extend(feasible, (writes-1, steps, sweeps, guards, nodes-1),
-                                     prefix, axes, branch, (*block, Write(order, dummy[arity])),
+                                     prefix, axes, unconditional, (*block, Write(order, dummy[arity])),
                                      exited, finish=finish)
         if sweeps and len(axes) < space.max_nesting:
             for direction in moves:
                 def finish_body(body, after, stopped, left, prefix):
                     for check in (True, False):
                         moved = replay_sweep(states, direction, check, body, (after, stopped))
-                        yield extend(moved, left, prefix, axes, branch,
+                        yield extend(moved, left, prefix, axes, unconditional,
                                      (*block, Sweep(direction, check, body)), exited, finish=finish)
 
                 yield extend(states, (writes, steps, sweeps-1, guards, nodes-1), written,
-                             (*axes, _axis(direction)), True, finish=finish_body)
+                             (*axes, _axis(direction)), False, finish=finish_body)
         if guards:
             for test in tests:
                 yes, no = split(states, test)
 
                 def finish_then(then, after, stopped, left, prefix):
                     def finish_else(otherwise, more, also_stopped, rest, arity_prefix):
-                        yield extend(unite(after, more), rest, arity_prefix, axes, branch,
+                        yield extend(unite(after, more), rest, arity_prefix, axes, unconditional,
                                      (*block, Guard(test, then, otherwise)),
                                      exited + stopped + also_stopped, finish=finish)
 
-                    yield extend(no, left, prefix, axes, branch or bool(exact), finish=finish_else)
+                    yield extend(no, left, prefix, axes, False, finish=finish_else)
 
                 yield extend(yes, (writes, steps, sweeps, guards-1, nodes-1), written, axes,
-                             branch or bool(exact), finish=finish_then)
+                             False, finish=finish_then)
         if axes and space.allow_exits:
             yield extend((), (writes, steps, sweeps, guards, nodes-1), written, axes,
-                         bool(exact), (*block, Exit()), exited + states, finish=finish)
+                         unconditional, (*block, Exit()), exited + states, finish=finish)
 
     for item in _traverse(extend(starts, limits, ())):
         if not item:
@@ -816,7 +942,7 @@ def _install(block, slots, tables):
                             for op in _walk(block) if isinstance(op, Write)})
 
 
-def _relaxed_run(block, case, corner, caps, slots, unknown):
+def _relaxed_run(block, case, corner, caps, slots, unknown, check_budget):
     """Replay with all one-row retrievals and unconstrained scratch glyphs."""
     writes = []
     answers = dict(zip(case.answer_region, case.expected))
@@ -827,7 +953,7 @@ def _relaxed_run(block, case, corner, caps, slots, unknown):
         glyph = answers.get(target) or unknown
         return Relation(frozenset({query[:hole] + (glyph,) + query[hole+1:]}))
 
-    trace = _execute(block, case.board, corner, caps, lookup)
+    trace = _execute(block, case.board, corner, caps, lookup, _check_budget=check_budget)
     if any(pos.shape[0] == "guard" and isinstance(pos.shape[1], (CellEqTest, LitEqTest))
            and unknown in pos.pattern[1] for pos in trace.positions):
         return None
@@ -835,7 +961,7 @@ def _relaxed_run(block, case, corner, caps, slots, unknown):
         raise _Inconsistent
     actions = iter(writes)
     path = []
-    for pos in trace.positions:
+    for pos in _checked(trace.positions, check_budget):
         shape = pos.shape
         key = None
         if pos.action is not None:
@@ -858,12 +984,12 @@ def _preparation_bounds(paths, lengths, prices, check_budget):
         by_task[sig].add(shapes)
         tables[sig].update(key[0] for _, key, _ in path if key is not None)
         actions = tuple(action for _, action, _ in path)
-        for key, start, end in _practice_windows(shapes, actions, lengths):
+        for key, start, end in _practice_windows(shapes, actions, lengths, _check_budget=check_budget):
             fragment = path[start:end]
             witnesses[key].add((sig, board))
             loads[key] = max(loads[key], 1 + sum(part[2] for part in fragment))
             fragments[key] = frozenset(part[1][0] for part in fragment if part[1] is not None)
-    eligible = tuple(key for key, prompts in witnesses.items() if len(prompts) >= 2)
+    eligible = tuple(key for key, prompts in _checked(witnesses.items(), check_budget) if len(prompts) >= 2)
 
     profiles = []
     for sig, path in dict.fromkeys((sig, path) for sig, _, path in paths):
@@ -871,19 +997,20 @@ def _preparation_bounds(paths, lengths, prices, check_budget):
         shapes = tuple(shape for shape, _, _ in path)
         task_facts = set().union(*(items for other, items in tables.items() if other != sig))
         coverage = {}
-        for key in eligible:
+        for key in _checked(eligible, check_budget):
             if key[0] == "action":
-                coverage[key] = {i for i, (_, action, _) in enumerate(path) if action == key[1:]}
+                coverage[key] = {i for i, (_, action, _) in _checked(enumerate(path), check_budget)
+                                 if action == key[1:]}
             else:
                 pattern = key[1]
-                coverage[key] = {j for i in range(len(path) - len(pattern) + 1)
+                coverage[key] = {j for i in _checked(range(len(path) - len(pattern) + 1), check_budget)
                                  if shapes[i:i+len(pattern)] == pattern
                                  for j in range(i, i+len(pattern))}
         whole = set()
         for other, patterns in by_task.items():
             if other != sig:
                 for pattern in patterns - {()}:
-                    for i in range(len(path) - len(pattern) + 1):
+                    for i in _checked(range(len(path) - len(pattern) + 1), check_budget):
                         if shapes[i:i+len(pattern)] == pattern:
                             whole.update(range(i, i+len(pattern)))
         profiles.append((sig, path, coverage, whole, task_facts))
@@ -895,7 +1022,7 @@ def _preparation_bounds(paths, lengths, prices, check_budget):
             fluent = whole.union(*(coverage[key] for key in selected))
             facts = task_facts | practice_facts
             peak = Fraction(1)
-            for i, (_, action, cost) in enumerate(path):
+            for i, (_, action, cost) in _checked(enumerate(path), check_budget):
                 if i in fluent:
                     peak += prices.rho * cost
                 elif action is not None and action[0] in facts:
@@ -917,16 +1044,16 @@ def _preparation_bounds(paths, lengths, prices, check_budget):
 
 
 def _fast_blocks(group, caps, space, offsets, alphabet, dummy, visit, check_budget, alternatives):
-    cases = tuple(case for task in group for case in task.cases)
+    cases = tuple(_checked((case for task in group for case in task.cases), check_budget))
     examples = []
     for case in cases:
-        givens = {p: case.board.rows[p[0]][p[1]] for p in _ink(case.board)}
-        answers = dict(zip(case.answer_region, case.expected))
-        if any(p in answers and answers[p] != v for p, v in givens.items()):
+        check_budget()
+        example = _example(case, check_budget)
+        if example is None:
             return
-        required = frozenset(p for p, v in answers.items() if v is not None and p not in givens)
-        examples.append((case.board, givens, answers, required))
-    shapes = {(board.shape, frozenset(givens)) for board, givens, _, _ in examples}
+        givens, answers, required, forbidden = example
+        examples.append((case.board, frozenset(givens), givens, answers, required, forbidden))
+    shapes = {(board.shape, occupied) for board, occupied, *_ in _checked(examples, check_budget)}
     exact = space.write_arities and isinstance(space.write_arities[0], tuple)
     arities = defaultdict(list)
     if exact:
@@ -941,10 +1068,24 @@ def _fast_blocks(group, caps, space, offsets, alphabet, dummy, visit, check_budg
     tests = _guard_tests(space, offsets, alphabet, check_budget) if space.max_guards else ()
     # Value tests can distinguish equal-occupancy boards. Frame and blank tests can reuse paths.
     corner = group[0].start_corner
-    needs = _dependencies(cases, examples[0][1]) if not tests and len(shapes) == 1 else {}
+    needs = _dependencies(cases, examples[0][1], check_budget) if not tests and len(shapes) == 1 else {}
     forms = _forms(arities, min(space.max_steps, caps.max_nodes),
                    min(space.max_sweeps, caps.max_nodes), min(space.max_guards, caps.max_nodes),
                    space.directions, tests, space.max_nesting, space.allow_exits, visit, check_budget)
+    r0, r1, c0, c1 = caps.window
+
+    def reaches(path, required):
+        if not required:
+            return True
+        if len(offsets) < len(path):
+            focuses = {focus for _, focus in _checked(path, check_budget)}
+            return all(any((tr - dr, tc - dc) in focuses
+                           for dr, dc in _checked(offsets, check_budget))
+                       for tr, tc in required)
+        return all(any(r0 <= tr - fr <= r1 and c0 <= tc - fc <= c1
+                       for _, (fr, fc) in _checked(path, check_budget))
+                   for tr, tc in required)
+
     for count, (block, sites, patterns) in enumerate(forms, 1):
         if count % 64 == 0:
             yield _PAUSE
@@ -952,23 +1093,21 @@ def _fast_blocks(group, caps, space, offsets, alphabet, dummy, visit, check_budg
             continue
         paths = []
         paths_by_board = {}
-        reachable = {}
         value_tests = any(isinstance(op, Guard) and isinstance(op.test, (LitEqTest, CellEqTest))
                           for op in _walk(block))
         try:
-            for board, givens, answers, required in examples:
-                key = board if value_tests else (board.shape, frozenset(givens))
+            for board, occupied, givens, answers, required, forbidden in examples:
+                check_budget()
+                key = board if value_tests else (board.shape, occupied)
                 if key not in paths_by_board:
-                    path = _visits(block, board, corner)
-                    paths_by_board[key] = path
-                    reachable[key] = {_add(focus, offset) for _, focus in path for offset in offsets}
+                    paths_by_board[key] = _visits(block, board, corner, check_budget)
                 path = paths_by_board[key]
-                if len(path) < len(required) or key in reachable and not required <= reachable[key]:
+                if len(path) < len(required) or not reaches(path, required):
                     break
-                paths.append((path, board, givens, answers, required))
+                paths.append((path, board.shape, occupied, givens, answers, required, forbidden))
             else:
                 for pattern in patterns:
-                    for layout in _layouts(paths, sites, offsets, pattern, visit, needs):
+                    for layout in _layouts(paths, sites, offsets, pattern, visit, check_budget, needs):
                         if layout is _PAUSE:
                             yield _PAUSE
                             continue
@@ -1016,167 +1155,200 @@ def _rewrite(block, writes):
     return tuple(writes.get(id(op), op) for op in block)
 
 
-def _shared_edits(schedules):
-    """Join compatible final-hole projections across all users of the joined tables."""
+def _shared_edits(schedules, check):
+    """Propose joined tables across all users of either relation."""
     tables = dict.fromkeys(op.relation for block in schedules.values() for op in _walk(block)
                           if isinstance(op, Write))
     for left, right in combinations(tables, 2):
+        check()
         if left.arity != right.arity:
             continue
-        union = left.rows | right.rows
-        if len({row[:-1] for row in union}) != len(union):
-            continue
-        shared = Relation(union, left.arity)
+        shared = Relation(left.rows | right.rows, left.arity)
         yield {sig: _rewrite(block, {id(op): replace(op, relation=shared)
                                      for op in _walk(block) if isinstance(op, Write)
                                      and op.relation in (left, right)})
                for sig, block in schedules.items()}
 
 
-def _negotiate(options, groups, prices, evaluate, check):
-    """Propose practice openings and reassign signatures to compatible local fits."""
-    profiles = {}
-    opening = {}
-    for sig, blocks in options.items():
-        choices = []
-        for block in blocks:
-            if not all(isinstance(op, Write) for op in block):
-                continue
-            actions = frozenset(op.relation for op in block)
-            loads = [Fraction(3) + Fraction(len(op.ports), 8) for op in block]
-            cold = 1 + sum(loads)
-            fluent = 1 + prices.rho * sum(loads)
-            count = sum(len(task.cases) for task in groups[sig])
-            syntax = sum(len(op.ports)+1 for op in block)
-            ticks = count * (1 + sum(len(op.ports)+2+len(op.relation.rows) for op in block))
-            # A fixed-hole straight-line fit visits every site on every prompt.
-            # These estimates rank proposals; the global replay prices all breadth and transfer.
-            breadth = max((len(op.relation.rows) for op in block), default=1)
-            facts = sum(len(r.rows) for r in actions)
-            cost = lower_bound(prices, description=syntax, ticks=ticks, stages=1, breadth=breadth+facts)
-            choices.append((block, actions, cold, fluent, cost))
-            for op, load in zip(block, loads):
-                r = op.relation
-                opening[r] = lower_bound(prices, description=r.arity * len(r.rows),
-                                         stages=1, breadth=2*len(r.rows), peaks=(1+load,))
-        profiles[sig] = choices
-    if any(not choices for choices in profiles.values()):
-        return
+def _negotiate(options, prices, evaluate, check):
+    """Use local replay to order proposals, then price each map with the joint DAG search."""
+    @lru_cache(maxsize=None)
+    def storage(tables):
+        return prices.b * description_units((), tables)
+
+    @lru_cache(maxsize=None)
+    def local(sig, index, taught):
+        _, tables, execution = options[sig][index]
+        vertex = execution.tasks[sig]
+        peak = peak_load(vertex, (execution.practices[key] for key in taught),
+                         prices.rho, _check_budget=check)
+        cost = lower_bound(prices, ticks=execution.ticks, stages=1, breadth=vertex.breadth,
+                           peaks=(peak,))
+        return peak, cost + prices.b * execution.description - storage(tables)
 
     def assignment(pool):
         selected, taught, stored = {}, set(), set()
         violations = excess = cost = 0
-        for sig, choices in profiles.items():
+        for sig, choices in options.items():
             check()
 
-            def rank(choice):
-                _, actions, cold, fluent, base = choice
-                practice = bool(actions) and actions <= pool
-                peak = fluent if practice else cold
-                new = actions - stored - pool
-                storage = sum(r.arity * len(r.rows) for r in new)
-                amount = base + prices.e * len(actions) * practice + prices.b * storage
-                amount += prices.gamma * max(0, peak-prices.c)
-                return peak > prices.H, max(0, peak-prices.H), amount
+            def rank(index):
+                _, tables, execution = choices[index]
+                grants = pool.intersection(execution.practices)
+                peak, base = local(sig, index, grants)
+                return peak > prices.H, max(0, peak-prices.H), base + storage(tables - stored)
 
-            choice = min(choices, key=rank)
-            bad, amount, charge = rank(choice)
-            block, actions, *_ = choice
+            index = min(range(len(choices)), key=rank)
+            bad, amount, charge = rank(index)
+            block, tables, execution = choices[index]
             selected[sig] = block
-            stored.update(actions)
-            if actions <= pool:
-                taught.update(actions)
+            stored.update(tables)
+            taught.update(pool.intersection(execution.practices))
             violations += bad
             excess += amount
             cost += charge
-        return (violations, excess, cost + sum(opening[r] for r in taught)), selected, frozenset(taught)
+        return (violations, excess, cost), selected, frozenset(taught)
 
-    moves = tuple(dict.fromkeys(actions for choices in profiles.values()
-                                for _, actions, _, _, _ in choices))
+    moves = tuple(dict.fromkeys(frozenset(execution.practices) for choices in options.values()
+                                for _, _, execution in choices))
+    keys = tuple(dict.fromkeys(key for choices in options.values()
+                               for _, _, execution in choices for key in execution.practices))
     current = assignment(frozenset())
-    score = (yield from evaluate(current[1])) if not current[0][0] else None
+    score = yield from evaluate(current[1])
     yield
     while True:
         check()
         rank, _, pool = current
-        proposals = {pool | move for move in moves if not move <= pool}
-        proposals.update(pool - {r} for r in pool)
-        ordered = sorted(proposals, key=lambda proposal: tuple(sorted(r.key for r in proposal)))
-        trials = sorted((assignment(proposal) for proposal in ordered), key=lambda t: t[0])
-        advanced = False
-        for trial in trials[:4]:
-            candidate_rank, schedules, _ = trial
-            if candidate_rank[0]:
-                if rank[0] and candidate_rank < rank:
-                    current = trial
-                    advanced = True
-                    break
-                continue
-            candidate = yield from evaluate(schedules)
+        proposals = dict.fromkeys(pool | move for move in moves if not move <= pool)
+        proposals.update(dict.fromkeys(pool - {key} for key in keys if key in pool))
+        trials = sorted((assignment(proposal) for proposal in proposals), key=lambda t: t[0])
+        for trial in trials:
+            candidate = yield from evaluate(trial[1])
             yield
             if candidate is not None and (score is None or candidate.J < score.J):
                 current, score = trial, candidate
-                advanced = True
                 break
-        if not advanced:
-            if score is not None:
-                for schedules in _shared_edits(score.schedules):
-                    candidate = yield from evaluate(schedules)
-                    yield
-                    if candidate is not None and candidate.J < score.J:
-                        score = candidate
-            return
+            if score is None and trial[0] < rank:
+                # An infeasible trial can still suggest which rehearsal to try next.
+                current = trial
+                break
+        else:
+            break
         yield
+
+    profiles = {sig: {block: execution for block, _, execution in choices}
+                for sig, choices in options.items()}
+
+    def alternatives(schedules):
+        for sig, choices in profiles.items():
+            for block in choices:
+                if block == schedules[sig]:
+                    continue
+                check()
+                amended = {**schedules, sig: block}
+                if score is not None and all(block in profiles[key] for key, block in amended.items()):
+                    executions = [profiles[key][block] for key, block in amended.items()]
+                    if lower_bound(
+                        prices, description=description_units(amended),
+                        ticks=sum(execution.ticks for execution in executions),
+                        area=max(execution.area for execution in executions), stages=len(amended),
+                        breadth=sum(execution.tasks[key].breadth
+                                    for key, execution in zip(amended, executions)),
+                    ) >= score.J:
+                        continue
+                yield amended
+
+    while True:
+        schedules = current[1] if score is None else score.schedules
+        for proposal in chain(_shared_edits(schedules, check), alternatives(schedules)):
+            check()
+            candidate = yield from evaluate(proposal)
+            yield
+            if candidate is not None and (score is None or candidate.J < score.J):
+                score = candidate
+                break
+        else:
+            return
 
 
 def synthesize(tasks, caps, prices, space=SearchSpace()):
     """Return exact optima within the grammar when exhausted, else incumbents."""
-    tasks = tuple(tasks)
+    started = monotonic()
+    deadline = None if space.time_budget is None else started + space.time_budget
+
+    def check_time():
+        if deadline is not None and monotonic() >= deadline:
+            raise _BudgetReached
+
     groups = defaultdict(list)
-    for task in tasks:
-        groups[task.signature].append(task)
-    if any(len({task.start_corner for task in group}) != 1 for group in groups.values()):
-        raise ValueError("one entry corner per signature")
-    if not tasks:
-        raise ValueError("search needs at least one required task")
-    if (any(d not in DIRECTIONS for d in space.directions)
-            or min(space.max_steps, space.max_writes, space.max_sweeps, space.max_guards,
-                   space.max_nesting, *space.practice_lengths) < 0
-            or 0 in space.practice_lengths):
-        raise ValueError("invalid search grammar")
-    marks = {mark for task in tasks for case in task.cases
-             for mark in (*case.expected, *(c for row in case.board.rows for c in row))
-             if mark is not None}
-    alphabet = tuple(sorted(marks if caps.alphabet is None else caps.alphabet))
-    if not marks <= set(alphabet):
-        raise ValueError("prompt or answer outside configured alphabet")
-    caps = replace(caps, alphabet=frozenset(alphabet))
-    unknown = "?"
-    while unknown in alphabet:
-        unknown += "?"
-    offsets = _sites(caps)
-    dummy = {k: Relation(frozenset(), k) for k in range(1, min(len(offsets), caps.k) + 1)}
-    allowed = {FrameTest, BlankTest, CellEqTest, LitEqTest}
-    if not set(space.guard_tests) <= allowed:
-        raise ValueError("unknown guard test")
-    kinds = {isinstance(spec, tuple) for spec in space.write_arities}
-    if len(kinds) > 1 or any(
-        a < 1 for spec in space.write_arities for a in (spec if isinstance(spec, tuple) else (spec,))
-    ):
-        raise ValueError("write arities must be positive and use one convention")
+    marks = set()
+    area = 0
+    cases = []
+    try:
+        if (any(d not in DIRECTIONS for d in _checked(space.directions, check_time))
+                or min(space.max_steps, space.max_writes, space.max_sweeps, space.max_guards,
+                       space.max_nesting) < 0
+                or any(length <= 0 for length in _checked(space.practice_lengths, check_time))):
+            raise ValueError("invalid search grammar")
+        tasks = tuple(_checked(tasks, check_time))
+        if not tasks:
+            raise ValueError("search needs at least one required task")
+        for task in _checked(tasks, check_time):
+            group = groups[task.signature]
+            if group and group[0].start_corner != task.start_corner:
+                raise ValueError("one entry corner per signature")
+            group.append(task)
+        for task in _checked(tasks, check_time):
+            for case in task.cases:
+                check_time()
+                for row in case.board.rows:
+                    for start in range(0, len(row), 256):
+                        check_time()
+                        marks.update(row[start:start+256])
+                answers = dict(_checked(zip(case.answer_region, case.expected), check_time))
+                marks.update(_checked(answers.values(), check_time))
+                h, w = case.board.shape
+                area = max(area, h * w)
+                cases.append((task.signature, task.start_corner, case, answers))
+        marks.discard(None)
+        offsets = tuple(_sites(caps, check_time))
+        dummy = {}
+        for k in range(1, min(len(offsets), caps.k) + 1):
+            if k % 128 == 0:
+                check_time()
+            dummy[k] = Relation(frozenset(), k)
+        glyphs = frozenset(marks if caps.alphabet is None else _checked(caps.alphabet, check_time))
+        if not marks <= glyphs:
+            raise ValueError("prompt or answer outside configured alphabet")
+        alphabet = tuple(sorted(_checked(glyphs, check_time)))
+        caps = replace(caps, alphabet=glyphs)
+        unknown = "?"
+        while unknown in glyphs:
+            check_time()
+            unknown += "?"
+        allowed = {FrameTest, BlankTest, CellEqTest, LitEqTest}
+        if any(test not in allowed for test in _checked(space.guard_tests, check_time)):
+            raise ValueError("unknown guard test")
+        kinds = set()
+        for spec in _checked(space.write_arities, check_time):
+            pattern = isinstance(spec, tuple)
+            kinds.add(pattern)
+            if len(kinds) > 1 or any(a < 1 for a in _checked(spec if pattern else (spec,), check_time)):
+                raise ValueError("write arities must be positive and use one convention")
+    except _BudgetReached:
+        return SearchResult(None, (), False, 0)
 
     best = distinct = None
     best_tasks = distinct_tasks = ()
     nodes = 0
-    started = monotonic()
-    deadline = None if space.time_budget is None else started + space.time_budget
     trial_deadline = None if deadline is None else started + space.time_budget * 0.85
     trial_nodes = 0
     trial_limit = min(42_000, 3 * space.node_budget // 4) if space.node_budget is not None else 42_000
 
     def trial_check():
         check_budget()
-        if trial_nodes >= trial_limit or trial_deadline is not None and monotonic() >= trial_deadline:
+        if trial_nodes >= trial_limit or (best is None and trial_deadline is not None
+                                          and monotonic() >= trial_deadline):
             raise _TrialReached
 
     def trial_visit():
@@ -1184,14 +1356,13 @@ def synthesize(tasks, caps, prices, space=SearchSpace()):
         trial_check()
         trial_nodes += 1
         visit()
-    area = max(h * w for task in tasks for case in task.cases
-               for h, w in (case.board.shape,))
+
     signatures = tuple(groups)
 
     def check_budget():
-        if (space.node_budget is not None and nodes >= space.node_budget
-                or deadline is not None and monotonic() >= deadline):
+        if space.node_budget is not None and nodes >= space.node_budget:
             raise _BudgetReached
+        check_time()
 
     def visit():
         nonlocal nodes
@@ -1205,8 +1376,9 @@ def synthesize(tasks, caps, prices, space=SearchSpace()):
     def accept(solution, distinct_fit=None):
         nonlocal best, best_tasks, distinct, distinct_tasks
         observed = set() if space.track_distinct and distinct_fit is None else None
-        if (not _admissible(tasks, solution.schedules, caps, space, observed)
-                or not verify(tasks, solution, caps, prices, space.practice_lengths)):
+        if (not _admissible(tasks, solution.schedules, caps, space, observed, check_time)
+                or not verify(tasks, solution, caps, prices, space.practice_lengths,
+                              _check_budget=check_time)):
             return False
         if observed is not None:
             distinct_fit = len(observed) > 1
@@ -1226,7 +1398,7 @@ def synthesize(tasks, caps, prices, space=SearchSpace()):
         if key not in fast_scores:
             fast_scores[key] = yield from _dag_search(
                 tasks, schedules, caps, prices, space.practice_lengths,
-                _check_budget=trial_visit, _on_solution=accept,
+                _check_budget=trial_visit, _check_work_budget=trial_check, _on_solution=accept,
             )
         return fast_scores[key]
 
@@ -1255,31 +1427,53 @@ def synthesize(tasks, caps, prices, space=SearchSpace()):
         streams = {sig: _fast_blocks(group, caps, space, offsets, alphabet, dummy,
                                      trial_visit, trial_check, True) for sig, group in groups.items()}
         options = {sig: [] for sig in signatures}
+
+        def profile(sig, block):
+            trial_check()
+            if not _admissible(groups[sig], {sig: block}, caps, space, None, trial_check):
+                return None
+            try:
+                execution = joint_execution(groups[sig], {sig: block}, caps,
+                                            space.practice_lengths, _check_budget=trial_check,
+                                            _include_single_prompt=True)
+            except ValueError:
+                return None
+            return block, frozenset(_footprint(block)[2]), execution
+
         for sig, stream in streams.items():
             for block in stream:
                 if block is not _PAUSE:
-                    options[sig].append(block)
-                    break
-                yield
+                    choice = profile(sig, block)
+                    if choice is not None:
+                        options[sig].append(choice)
+                        break
+                else:
+                    yield
             else:
                 return
-        yield from evaluate_fast({sig: blocks[0] for sig, blocks in options.items()})
+        yield from evaluate_fast({sig: choices[0][0] for sig, choices in options.items()})
         yield
-        for sig, stream in streams.items():
-            unique = {frozenset(op.relation for op in _walk(options[sig][0])
-                                if isinstance(op, Write))}
-            for block in stream:
-                if block is _PAUSE:
-                    yield
-                    continue
-                key = frozenset(op.relation for op in _walk(block) if isinstance(op, Write))
-                if key not in unique:
-                    unique.add(key)
-                    options[sig].append(block)
-                if len(unique) >= 32:
+        seen = {sig: {choices[0][0]} for sig, choices in options.items()}
+        while streams:
+            changed = False
+            for _ in range(8):
+                for sig, stream in tuple(streams.items()):
+                    block = next(stream, None)
+                    if block is None:
+                        del streams[sig]
+                    elif block is not _PAUSE and block not in seen[sig]:
+                        seen[sig].add(block)
+                        choice = profile(sig, block)
+                        if choice is not None:
+                            options[sig].append(choice)
+                            changed = True
+                            if len(options[sig]) == 32:
+                                del streams[sig]
+                if not streams:
                     break
-            yield
-        yield from _negotiate(options, groups, prices, evaluate_fast, trial_check)
+                yield
+            if changed or not streams:
+                yield from _negotiate(options, prices, evaluate_fast, trial_check)
 
     @lru_cache(maxsize=1024)
     def relation(rows):
@@ -1293,10 +1487,6 @@ def synthesize(tasks, caps, prices, space=SearchSpace()):
             indexed[query] = () if query in indexed else row
         return indexed
 
-    cases = [(task.signature, task.start_corner, case,
-              dict(zip(case.answer_region, case.expected)))
-             for task in tasks for case in task.cases]
-
     def fit(arities, slots, skeletons, syntax, value_guards):
         rows = tuple(frozenset() for _ in arities)
         paths = []
@@ -1304,10 +1494,12 @@ def synthesize(tasks, caps, prices, space=SearchSpace()):
         relaxed = {}
         complete = True
         for sig, corner, case, _ in cases:
-            key = sig, case if sig in value_guards else (case.board.shape, _ink(case.board))
+            check_budget()
+            key = sig, case if sig in value_guards else (
+                case.board.shape, frozenset(site for site, _ in _occupied(case.board, check_budget)))
             if key not in relaxed:
                 try:
-                    relaxed[key] = _relaxed_run(skeletons[sig], case, corner, caps, slots, unknown)
+                    relaxed[key] = _relaxed_run(skeletons[sig], case, corner, caps, slots, unknown, check_budget)
                 except _Inconsistent:
                     return
             result = relaxed[key]
@@ -1372,6 +1564,7 @@ def synthesize(tasks, caps, prices, space=SearchSpace()):
             facts = {sig: set(items) for sig, items in facts.items()}
             peaks = peaks.copy()
             for i in range(index, len(cases)):
+                check_budget()
                 sig, corner, case, answers = cases[i]
                 tick_floor, cold_floor = floors[i]
 
@@ -1394,7 +1587,8 @@ def synthesize(tasks, caps, prices, space=SearchSpace()):
                     return relation(rows)
 
                 try:
-                    trace = _execute(skeletons[sig], case.board, corner, caps, lookup)
+                    trace = _execute(skeletons[sig], case.board, corner, caps, lookup,
+                                     _check_budget=check_budget)
                 except _Inconsistent:
                     return
                 except _Need as request:
@@ -1437,7 +1631,8 @@ def synthesize(tasks, caps, prices, space=SearchSpace()):
             cutoff = (max(solution.J for solution in candidates)
                       if all(solution is not None for solution in candidates) else None)
             for _ in _dag_search(tasks, schedules, caps, prices, space.practice_lengths,
-                                 upper_bound=cutoff, _check_budget=visit, _exhaustive=True,
+                                 upper_bound=cutoff, _check_budget=visit,
+                                 _check_work_budget=check_budget, _exhaustive=True,
                                  _on_solution=lambda solution: accept(solution, distinct_fit)):
                 yield _PAUSE
 
@@ -1465,7 +1660,7 @@ def synthesize(tasks, caps, prices, space=SearchSpace()):
             return
         sig = signatures[index]
         group = groups[sig]
-        group_cases = tuple(case for task in group for case in task.cases)
+        group_cases = tuple(_checked((case for task in group for case in task.cases), check_budget))
         candidates = _schedules(group_cases, group[0].start_corner, caps, space, offsets, dummy,
                                 alphabet, visit, check_budget)
         for block in candidates:

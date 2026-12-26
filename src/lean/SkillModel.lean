@@ -168,14 +168,13 @@ private theorem sum_map_mono {Item : Type} (items : List Item) {lower upper : It
   | nil => simp
   | cons item rest ih => simpa using Nat.add_le_add (below item) ih
 
-/-- Growing mastery cannot increase work or live load on a fixed trace. -/
-theorem measure_antitone {earlier later : MasteryState Program}
-    (grows : ∀ program, earlier program → later program) (trace : Trace Key) :
+/-- Pointwise lower deliberate demand cannot increase work or live load on a fixed trace. -/
+theorem measure_le_of_cold_le {earlier later : MasteryState Program}
+    (coldBelow : ∀ key, cold computation later key ≤ cold computation earlier key)
+    (trace : Trace Key) :
     (measure computation weights later trace).work ≤ (measure computation weights earlier trace).work ∧
     (measure computation weights later trace).live ≤ (measure computation weights earlier trace).live := by
   classical
-  have coldBelow := computation.antitone (earlier := easy computation earlier)
-    (later := easy computation later) (fun _ => easy_mono computation grows)
   have workBelow (moment : Moment Key) :
       momentWork computation weights later moment ≤ momentWork computation weights earlier moment := by
     unfold momentWork
@@ -183,7 +182,7 @@ theorem measure_antitone {earlier later : MasteryState Program}
     apply Nat.mul_le_mul_left
     cases direct : moment.direct with
     | none => simp
-    | some key => simpa [cold] using coldBelow key
+    | some key => simpa [direct] using coldBelow key
   have liveBelow (moment : Moment Key) :
       momentLive computation weights later moment ≤ momentLive computation weights earlier moment := by
     unfold momentLive
@@ -197,6 +196,14 @@ theorem measure_antitone {earlier later : MasteryState Program}
     have below := liveBelow moment
     simp only [measure, List.foldr_cons] at ih ⊢
     omega
+
+/-- Growing mastery cannot increase work or live load on a fixed trace. -/
+theorem measure_antitone {earlier later : MasteryState Program}
+    (grows : ∀ program, earlier program → later program) (trace : Trace Key) :
+    (measure computation weights later trace).work ≤ (measure computation weights earlier trace).work ∧
+    (measure computation weights later trace).live ≤ (measure computation weights earlier trace).live :=
+  measure_le_of_cold_le computation weights
+    (computation.antitone (fun _ => easy_mono computation grows)) trace
 
 /-- The trace peak fits exactly when every interval fits. -/
 theorem live_le_iff (mastered : MasteryState Program) (trace : Trace Key) (bound : Nat) :

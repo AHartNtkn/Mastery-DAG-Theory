@@ -99,19 +99,19 @@ def rule : Ink.Table limits :=
 /-- The shared inference as a standalone lesson. -/
 def localRule : Ink.Code limits := .inferAt rule .stop
 
-/-- One column sweep body: apply the parity rule twice and advance east. -/
+/-- Each sweep iteration applies the parity rule twice and advances east. -/
 def body : Ink.Code limits :=
   .inferAt rule (.move south (.move south
     (.inferAt rule (.move north (.move north (.move east .stop))))))
 
 /-- Sweep the occupied columns, applying the same rule at two heights in each column. -/
-def whole : Ink.Code limits := .sweep here body .stop
+def whole : Ink.Code limits := .sweep (.occupied here) body .stop
 
 private theorem local_ne_whole : localRule ≠ whole := by simp [localRule, whole]
 private theorem whole_ne_local : whole ≠ localRule := Ne.symm local_ne_whole
 
 /-- The 2D ink machine specialized to the binary parity limits. -/
-abbrev machine := Ink.machine limits
+noncomputable abbrev machine := Ink.machine limits
 /-- The mastery state of a learner in the parity model. -/
 abbrev State := MasteryState (Ink.Code limits)
 
@@ -126,60 +126,65 @@ def afterAlone : State := gain emptyState whole
 def afterStaged : State := gain afterLocal whole
 
 /-- Offer the whole sweep as the only lesson. -/
-def alone : MasteryDAG machine where
+def alone : Curriculum (Code limits) Unit where
   vertices := [whole]
-  nonempty := by simp [machine, Ink.machine, whole, Ink.tokens]
+  nodup := by simp
   before := fun _ _ => False
   ends := by simp
   irrefl := by simp
   trans := by simp
+  indexed := fun _ program => program = whole
+  indexed_mem := by simp
 
 /-- Offer both lessons independently. -/
-def bag : MasteryDAG machine where
+def bag : Curriculum (Code limits) Unit where
   vertices := [localRule, whole]
-  nonempty := by
-    intro program member
-    rcases List.mem_cons.mp member with rfl | member
-    · simp [machine, Ink.machine, localRule, Ink.tokens]
-    · exact alone.nonempty program member
+  nodup := by simp [local_ne_whole]
   before := fun _ _ => False
   ends := by simp
   irrefl := by simp
   trans := by simp
+  indexed := fun _ program => program = whole
+  indexed_mem := by simp
 
 /-- Require the local inference before offering the sweep. -/
-def staged : MasteryDAG machine where
+def staged : Curriculum (Code limits) Unit where
   vertices := bag.vertices
-  nonempty := bag.nonempty
+  nodup := bag.nodup
   before := fun first second => first = localRule ∧ second = whole
   ends := by rintro _ _ ⟨rfl, rfl⟩; simp [bag]
   irrefl := by rintro _ ⟨rfl, equal⟩; exact local_ne_whole equal
   trans := fun _ _ _ first second => ⟨first.1, second.2⟩
+  indexed := bag.indexed
+  indexed_mem := bag.indexed_mem
 
 /-- Singleton task family containing the unbounded parity problem. -/
 def tasks (_ : Unit) : Task Input Output := problem
 /-- Singleton port family projecting the parity problem onto the ink board. -/
 def ports (tag : Unit) : Port (tasks tag) (Board limits) (Board limits) := paper
-/-- Shared candidate method menu for the parity task. -/
-def menu (_ : Unit) : List (Code limits) := [whole]
+/-- Permit assessment as soon as the method is available. -/
+def final (_ : Unit) : Bool := false
+
+/-- Attempt the sweep once with no fallback. -/
+def sweepMethod : Method (Code limits) := [[whole]]
 /-- Shared empty starting mastery state. -/
 def init (_ : Unit) : State := emptyState
 
 /-- A compiled curriculum at the singleton parity port. -/
 abbrev Candidate :=
-  PortCandidate SkillCost ports Unit (Code limits) State (fun _ => Code limits)
+  PortCandidate SkillCost ports Unit (Code limits) State (fun _ => Method (Code limits))
 
 /-- Compile the one-lesson curriculum at the shared parity port. -/
 noncomputable def aloneCandidate (weights : Weights) : Candidate :=
-  toPortCandidate weights alone menu ports init
+  toPortCandidate machine weights alone id final ports init
 
 /-- Compile the edgeless two-lesson curriculum at the shared parity port. -/
 noncomputable def bagCandidate (weights : Weights) : Candidate :=
-  toPortCandidate weights bag menu ports init
+  toPortCandidate machine weights bag id final ports init
 
 /-- Compile the prerequisite curriculum at the shared parity port. -/
 noncomputable def stagedCandidate (weights : Weights) : Candidate :=
-  toPortCandidate weights staged menu ports init
+  toPortCandidate machine weights staged id final ports init
 
 private theorem bit_cases (glyph : Bit) : glyph = 0 ∨ glyph = 1 := by
   have bound := glyph.isLt
@@ -199,7 +204,7 @@ private theorem fill_rule (board : Board limits) (first second : Bit)
   have ports_eq : rule.inputs = [here, below] := rfl
   unfold fill
   rw [blank, ports_eq]
-  simp only [List.map_cons, firstSeen, secondSeen, List.map_nil]
+  simp only [List.mapM_cons, firstSeen, secondSeen]
   rcases bit_cases first with rfl | rfl <;> rcases bit_cases second with rfl | rfl <;> rfl
 
 private theorem board_sample (columns : Input) (index : Nat) :
@@ -209,7 +214,7 @@ private theorem board_sample (columns : Input) (index : Nat) :
 
 private theorem body_runs (columns : Input) (index : Nat) (column : Bit × Bit × Bit)
     (present : columns[index]? = some column) :
-    eval 8 body (boardAt columns index) = some (boardAt columns (index + 1), outline body) := by
+    eval 8 body (boardAt columns index) = some ((boardAt columns (index + 1), true), outline body) := by
   rcases column with ⟨first, second, third⟩
   let upper := deposit (boardAt columns index) (index, 2) (parity first second)
   let lower : Board limits := { upper with pos := (index, 2) }
@@ -223,7 +228,8 @@ private theorem body_runs (columns : Input) (index : Nat) (column : Bit × Bit �
   have moved : shift (shift upper.pos south.val) south.val = lower.pos := by
     simp [upper, lower, deposit, boardAt, shift, south]
   have samePosition :
-      shift (shift (shift (deposit lower (index, 4) (parity (parity first second) third)).pos north.val) north.val) east.val = (boardAt columns (index + 1)).pos := by
+      shift (shift (shift (deposit lower (index, 4) (parity (parity first second) third)).pos north.val) north.val) east.val =
+        (boardAt columns (index + 1)).pos := by
     simp [deposit, lower, boardAt, shift, north, east]
   have sameInk : (deposit lower (index, 4) (parity (parity first second) third)).ink =
       (boardAt columns (index + 1)).ink := by
@@ -241,32 +247,33 @@ private theorem body_runs (columns : Input) (index : Nat) (column : Bit × Bit �
   simp only [eval, bind, Option.bind, pure, upperFill, outline]
   rw [moved]
   rw [lowerFill]
-  change some (({ ink := _, pos := _ } : Board limits), _) = _
+  change some ((({ ink := _, pos := _ } : Board limits), true), _) = _
   rw [sameInk, samePosition]
 
 private def sweepTrace (count : Nat) : Trace (Code limits) :=
   match count with
-  | 0 => [test here body]
-  | count + 1 => test here body :: (inside here body (outline body) ++ resumeAt here body :: sweepTrace count)
+  | 0 => [test (.occupied here) body]
+  | count + 1 => test (.occupied here) body ::
+    (inside (.occupied here) body (outline body) ++ resumeAt (.occupied here) body :: sweepTrace count)
 
 private theorem sweep_runs (columns : Input) (count index : Nat) (remaining : index + count = columns.length) :
     eval (count + 9) whole (boardAt columns index) =
-      some (boardAt columns columns.length, sweepTrace count) := by
+      some ((boardAt columns columns.length, true), sweepTrace count) := by
   induction count generalizing index with
   | zero =>
     have endIndex : index = columns.length := by omega
     subst index
-    simp [whole, eval, board_sample, sweepTrace]
-  | succ count ih =>
+    simp [whole, eval, sees, board_sample, sweepTrace]
+  | succ count inductionStep =>
     have within : index < columns.length := by omega
     have present := List.getElem?_eq_getElem within
     have ran := eval_stable (enough := show 8 ≤ count + 9 by omega)
       (body_runs columns index columns[index] present)
-    have rest := ih (index + 1) (by omega)
-    change eval ((count + 9) + 1) (.sweep here body .stop) _ = _
+    have rest := inductionStep (index + 1) (by omega)
+    change eval ((count + 9) + 1) (.sweep (.occupied here) body .stop) _ = _
     rw [eval]
-    simp only [board_sample, present, Option.map_some, Option.isSome_some, ite_true, bind, Option.bind, pure, ran]
-    change eval (count + 9) (.sweep here body .stop) (boardAt columns (index + 1)) = _ at rest
+    simp only [sees, board_sample, present, Option.map_some, Option.isSome_some, ite_true, bind, Option.bind, pure, ran]
+    change eval (count + 9) (.sweep (.occupied here) body .stop) (boardAt columns (index + 1)) = _ at rest
     rw [rest]
     rfl
 
@@ -284,9 +291,12 @@ private theorem final_readout (columns : Input) :
     rcases column with ⟨first, second, third⟩
     simp [paper, boardAt, expected, within]
 
+private theorem cold_rule_empty : cold machine emptyState localRule = 4 := by
+  exact shattered (easy machine emptyState) rule (by simp [easy, emptyState]) (by decide)
 
-private theorem cold_empty (key : Code limits) : cold machine emptyState key = 1 := by
-  simp [cold, easy, emptyState]
+private theorem cold_sweep_empty : cold machine emptyState whole = 1 := by
+  change Ink.demand (easy machine emptyState) (.sweep (.occupied here) body .stop) = 1
+  simp [Ink.demand, easy, emptyState]
 
 private theorem easy_local (key : Code limits) :
     easy machine afterLocal key ↔ key = localRule := by
@@ -297,17 +307,18 @@ private theorem easy_whole (key : Code limits) :
   simp [easy, afterAlone, gain, emptyState, machine, Ink.machine, whole, body, localRule,
     outline, test, inside, suspend, resumeAt, lookup, walk, eq_comm]
 
-private theorem cold_local : cold machine afterLocal localRule = 0 := by
-  simp [cold, easy_local]
+private theorem cold_local : cold machine afterLocal localRule = 0 :=
+  cold_eq_zero_of_easy machine ((easy_local _).mpr rfl)
 
 private theorem cold_whole_after_local : cold machine afterLocal whole = 1 := by
-  simp [cold, easy_local, whole_ne_local]
+  change Ink.demand (easy machine afterLocal) (.sweep (.occupied here) body .stop) = 1
+  simp [Ink.demand, easy_local, localRule]
 
-private theorem cold_local_after_whole : cold machine afterAlone localRule = 0 := by
-  simp [cold, easy_whole]
+private theorem cold_local_after_whole : cold machine afterAlone localRule = 0 :=
+  cold_eq_zero_of_easy machine ((easy_whole _).mpr (Or.inr rfl))
 
-private theorem cold_whole : cold machine afterAlone whole = 0 := by
-  simp [cold, easy_whole]
+private theorem cold_whole : cold machine afterAlone whole = 0 :=
+  cold_eq_zero_of_easy machine ((easy_whole _).mpr (Or.inl rfl))
 
 private theorem singleton_dedup {Element : Type} [BEq Element] (element : Element) :
     [element].eraseDups = [element] := rfl
@@ -323,14 +334,18 @@ private theorem measure_cons (weights : Weights) (mastered : State)
           (SkillModel.measure machine weights mastered tail).work,
         max (weights.slot * moment.shared + weights.focus *
           (moment.attention.map fun frame => (frame.eraseDups.map (cold machine mastered)).sum).sum)
-          (SkillModel.measure machine weights mastered tail).live, 0⟩ := rfl
+          (SkillModel.measure machine weights mastered tail).live,
+        moment.marks + (SkillModel.measure machine weights mastered tail).marks⟩ := rfl
 
-/-- The standalone rule charges one binding and holds its three ports during inference. -/
+/-- The cold XOR rule coordinates four rows, holds three ports and writes one glyph. -/
 theorem study_localRule_empty (weights : Weights) :
     study machine weights emptyState localRule =
-      ⟨16 * weights.tick + weights.bind, 3 * weights.slot + weights.focus, 0⟩ := by
+      ⟨4 * weights.tick + 4 * weights.bind, 3 * weights.slot + 4 * weights.focus, 1⟩ := by
   change SkillModel.measure machine weights emptyState [lookup rule] = _
-  simp [measure_cons, measure_nil, lookup, rule, binaryTable, cold_empty, singleton_dedup] <;> omega
+  simp only [measure_cons, measure_nil, lookup, show Code.inferAt rule .stop = localRule from rfl,
+    singleton_dedup, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
+    Option.map_some, Option.getD_some, cold_rule_empty]
+  simp [rule, binaryTable] <;> omega
 
 private theorem body_outline :
     outline body = [lookup rule, walk, walk, lookup rule, walk, walk, walk] := rfl
@@ -338,38 +353,37 @@ private theorem body_outline :
 private theorem study_sweep (weights : Weights) (mastered : State)
     (guardCold : cold machine mastered whole = 1) :
     study machine weights mastered whole =
-      ⟨40 * weights.tick + weights.bind + 2 * (weights.bind * cold machine mastered localRule),
-        4 * weights.slot + weights.focus + weights.focus * cold machine mastered localRule, 0⟩ := by
-  have guardKey : Code.sweep here body .stop = whole := rfl
+      ⟨16 * weights.tick + weights.bind + 2 * (weights.bind * cold machine mastered localRule),
+        4 * weights.slot + weights.focus + weights.focus * cold machine mastered localRule, 2⟩ := by
+  have guardKey : Code.sweep (.occupied here) body .stop = whole := rfl
   have ruleKey : Code.inferAt rule .stop = localRule := rfl
   unfold study
-  change SkillModel.measure machine weights mastered (outline (.sweep here body .stop)) = _
+  change SkillModel.measure machine weights mastered (outline (.sweep (.occupied here) body .stop)) = _
   simp only [outline, body_outline, inside, suspend, List.map_cons, List.map_nil, List.cons_append, List.nil_append,
     measure_cons, measure_nil, test, lookup, walk, resumeAt, Option.map_some, Option.map_none,
     Option.getD_some, Option.getD_none, List.sum_cons, List.sum_nil, guardKey, ruleKey, guardCold]
   congr 1 <;> simp [rule, binaryTable, singleton_dedup, guardCold, Nat.mul_add] <;> omega
 
-/-- The cold sweep charges two table bindings and the sweep binding. -/
+/-- The cold sweep charges two four-row bindings and the sweep binding. -/
 theorem study_whole_empty (weights : Weights) :
     study machine weights emptyState whole =
-      ⟨40 * weights.tick + 3 * weights.bind, 4 * weights.slot + 2 * weights.focus, 0⟩ := by
-  rw [study_sweep weights emptyState (cold_empty _), cold_empty]
+      ⟨16 * weights.tick + 9 * weights.bind, 4 * weights.slot + 5 * weights.focus, 2⟩ := by
+  rw [study_sweep weights emptyState cold_sweep_empty, cold_rule_empty]
   congr 1 <;> omega
 
 /-- Prior local-rule mastery removes both table bindings from sweep study. -/
 theorem study_whole_after_localRule (weights : Weights) :
     study machine weights (gain emptyState localRule) whole =
-      ⟨40 * weights.tick + weights.bind, 4 * weights.slot + weights.focus, 0⟩ := by
+      ⟨16 * weights.tick + weights.bind, 4 * weights.slot + weights.focus, 2⟩ := by
   change study machine weights afterLocal whole = _
   rw [study_sweep weights afterLocal cold_whole_after_local, cold_local]
   simp
 
-
 private theorem trace_ticks (count : Nat) :
-    ((sweepTrace count).map Moment.ticks).sum = 40 * count + 2 := by
+    ((sweepTrace count).map Moment.ticks).sum = 16 * count + 2 := by
   induction count with
   | zero => rfl
-  | succ count ih =>
+  | succ count inductionStep =>
     simp only [sweepTrace, inside, body_outline, suspend, List.map_cons, List.map_nil,
       List.cons_append, List.nil_append, List.sum_cons, test, lookup, walk, resumeAt, rule, binaryTable] at *
     simp only [List.length_cons, List.length_nil] at *
@@ -377,27 +391,27 @@ private theorem trace_ticks (count : Nat) :
 
 private theorem trace_measure (weights : Weights) (count : Nat) :
     SkillModel.measure machine weights afterAlone (sweepTrace count) =
-      ⟨(40 * count + 2) * weights.tick, if count = 0 then weights.slot else 4 * weights.slot, 0⟩ := by
-  have guardKey : Code.sweep here body .stop = whole := rfl
+      ⟨(16 * count + 2) * weights.tick, if count = 0 then weights.slot else 4 * weights.slot, 2 * count⟩ := by
+  have guardKey : Code.sweep (.occupied here) body .stop = whole := rfl
   have ruleKey : Code.inferAt rule .stop = localRule := rfl
   induction count with
   | zero =>
     simp [sweepTrace, test, measure_cons, measure_nil, guardKey, cold_whole, singleton_dedup] <;> omega
-  | succ count ih =>
+  | succ count inductionStep =>
     have tailLoad : (if count = 0 then weights.slot else 4 * weights.slot) ≤ 4 * weights.slot := by
       split <;> omega
     simp only [sweepTrace, inside, body_outline, suspend, List.map_cons, List.map_nil,
       List.cons_append, List.nil_append, measure_cons, test, lookup, walk, resumeAt, guardKey, ruleKey,
       singleton_dedup, List.sum_cons, List.sum_nil, Option.map_some, Option.map_none, Option.getD_some,
-      Option.getD_none, cold_whole, cold_local_after_whole, ih]
+      Option.getD_none, cold_whole, cold_local_after_whole, inductionStep]
     congr 1 <;> simp [rule, binaryTable, Nat.mul_add, Nat.add_mul] <;> omega
 
 private theorem trace_keys {moment : Event limits} (member : moment ∈ outline whole)
     {key : Code limits} (used : moment.direct = some key ∨ key ∈ moment.attention.flatten) :
     key = whole ∨ key = localRule := by
-  have guardKey : Code.sweep here body .stop = whole := rfl
+  have guardKey : Code.sweep (.occupied here) body .stop = whole := rfl
   have ruleKey : Code.inferAt rule .stop = localRule := rfl
-  change moment ∈ outline (.sweep here body .stop) at member
+  change moment ∈ outline (.sweep (.occupied here) body .stop) at member
   simp only [outline, inside, body_outline, suspend, List.map_cons, List.map_nil, List.cons_append,
     List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at member
   rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
@@ -405,12 +419,12 @@ private theorem trace_keys {moment : Event limits} (member : moment ∈ outline 
 
 /-- The sweep returns the required rows at every width, with exact ticks, load, and automatic bindings. -/
 theorem whole_eval (weights : Weights) (columns : Input) :
-    ∃ output trace, Ink.eval (columns.length + 9) whole (mount columns) = some (output, trace) ∧
+    ∃ output trace, Ink.eval (columns.length + 9) whole (mount columns) = some ((output, true), trace) ∧
       paper.readout output = expected columns ∧
-      (trace.map Moment.ticks).sum = 40 * columns.length + 2 ∧
+      (trace.map Moment.ticks).sum = 16 * columns.length + 2 ∧
       SkillModel.measure machine weights (gain emptyState whole) trace =
-        ⟨(40 * columns.length + 2) * weights.tick,
-          if columns = [] then weights.slot else 4 * weights.slot, 0⟩ ∧
+        ⟨(16 * columns.length + 2) * weights.tick,
+          if columns = [] then weights.slot else 4 * weights.slot, 2 * columns.length⟩ ∧
       ∀ moment ∈ trace, ∀ key, (moment.direct = some key ∨ key ∈ moment.attention.flatten) →
         cold machine (gain emptyState whole) key = 0 := by
   have ran := sweep_runs columns columns.length 0 (Nat.zero_add _)
@@ -421,22 +435,51 @@ theorem whole_eval (weights : Weights) (columns : Input) :
     · exact cold_whole
     · exact cold_local_after_whole
 
+private theorem play_sweep {columns : Input} {output : Board limits} {trace : Trace (Code limits)}
+    (ran : eval (columns.length + 9) whole (mount columns) = some ((output, true), trace)) :
+    play machine sweepMethod (mount columns) = some (output, trace, [whole]) := by
+  have fired := (fire_iff machine (Ink.lawful limits) whole (mount columns) (output, true) trace).mpr ⟨_, ran⟩
+  simp [sweepMethod, play, attempt, fired]
+
 /-- The whole sweep solves parity on every finite input strip. -/
-theorem whole_solves : Solves machine problem paper whole := by
+theorem whole_solves : Solves machine problem paper sweepMethod := by
   intro columns
-  exact ⟨_, _, ⟨_, mount_eq columns ▸ sweep_runs columns columns.length 0 (Nat.zero_add _)⟩, final_readout columns⟩
+  have ran := sweep_runs columns columns.length 0 (Nat.zero_add _)
+  rw [← mount_eq] at ran
+  exact ⟨_, _, _, play_sweep ran, final_readout columns⟩
+
+/-- Each observed row gains exactly one fresh glyph per column and none beyond the strip. -/
+theorem fresh_per_row (columns : Input) :
+    ∃ output trace, eval (columns.length + 9) whole (mount columns) = some ((output, true), trace) ∧
+      ∀ row : Int, row = 2 ∨ row = 4 → ∀ index : Nat,
+        ((mount columns).ink (index, row) = none ∧ (output.ink (index, row)).isSome) ↔
+          index < columns.length := by
+  have ran := sweep_runs columns columns.length 0 (Nat.zero_add _)
+  rw [← mount_eq] at ran
+  refine ⟨_, _, ran, ?_⟩
+  intro row observed index
+  by_cases within : index < columns.length
+  · rcases observed with rfl | rfl <;> simp [mount, boardAt, within]
+  · simp [boardAt, within]
 
 /-- The local inference cannot run on the empty strip, where its operands are blank. -/
-theorem localRule_not_solves : ¬ Solves machine problem paper localRule := by
+theorem localRule_not_solves : ¬ Solves machine problem paper [[localRule]] := by
   intro solves
-  obtain ⟨output, trace, ⟨fuel, ran⟩, _⟩ := solves []
-  have blankFill : fill rule (mount []) = none := rfl
-  change eval fuel localRule (mount []) = some (output, trace) at ran
-  cases fuel <;> simp [eval, localRule, blankFill] at ran
+  obtain ⟨output, trace, visits, played, _⟩ := solves []
+  have stuck : fire machine localRule (mount []) = none := by
+    cases fired : fire machine localRule (mount []) with
+    | none => rfl
+    | some result =>
+      obtain ⟨answer, events⟩ := result
+      obtain ⟨fuel, ran⟩ := (fire_iff machine (Ink.lawful limits) _ _ _ _).mp fired
+      have blankFill : fill rule (mount []) = none := rfl
+      cases fuel <;> simp [eval, localRule, blankFill] at ran
+  change play machine [[localRule]] (mount []) = _ at played
+  simp [play, attempt, stuck] at played
 
 /-- On every nonempty strip the local inference leaves the second output row blank. -/
 theorem localRule_fails_nonempty (column : Bit × Bit × Bit) (rest : Input) :
-    ¬ ∃ output trace, machine.run localRule (mount (column :: rest)) output trace ∧
+    ¬ ∃ output trace, machine.run localRule (mount (column :: rest)) (output, true) trace ∧
       problem.accepts (column :: rest) (paper.readout output) := by
   rcases column with ⟨first, second, third⟩
   let columns : Input := (first, second, third) :: rest
@@ -444,11 +487,12 @@ theorem localRule_fails_nonempty (column : Bit × Bit × Bit) (rest : Input) :
   have filled : fill rule (mount columns) = some written := by
     apply fill_rule
     all_goals rfl
-  have ran : machine.run localRule (mount columns) written [lookup rule] := by
+  have ran : machine.run localRule (mount columns) (written, true) [lookup rule] := by
     refine ⟨2, ?_⟩
     simp only [localRule, eval, bind, Option.bind, pure, filled]
   rintro ⟨output, trace, otherRun, accepted⟩
-  obtain ⟨rfl, _⟩ := (Ink.lawful limits).unique localRule (mount columns) output trace written _ otherRun ran
+  obtain ⟨equal, _⟩ := (Ink.lawful limits).unique localRule (mount columns) (output, true) trace (written, true) _ otherRun ran
+  cases equal
   have rowFour := congrArg (fun readout : Output => (readout 0).2) accepted
   change none = some (parity (parity first second) third) at rowFour
   contradiction
@@ -461,58 +505,65 @@ theorem constant_not_solves (output : Output) :
   change (none, none) = (some (parity 0 0), some (parity (parity 0 0) 0)) at different
   contradiction
 
-private theorem no_initial_mastery (dag : MasteryDAG machine) : Ideal dag emptyState :=
+private theorem no_initial_mastery (dag : MasteryDAG (Code limits)) : Ideal dag emptyState :=
   ⟨fun _ known => known.elim, fun _ _ _ known => known.elim⟩
 
-private theorem alone_ideal : Ideal alone afterAlone := by
+private theorem alone_ideal : Ideal alone.toMasteryDAG afterAlone := by
   simp [Ideal, alone, afterAlone, gain, emptyState]
 
-private theorem staged_ideal : Ideal staged afterStaged := by
+private theorem staged_ideal : Ideal staged.toMasteryDAG afterStaged := by
   constructor
   · simp [afterStaged, afterLocal, gain, emptyState, staged, bag]
   · rintro _ _ ⟨rfl, rfl⟩ _
     exact Or.inl (Or.inr rfl)
 
-private theorem local_fluent_after_alone : fluent machine afterAlone localRule := by
-  let rest : Code limits :=
-    .move south (.move south (.inferAt rule (.move north (.move north (.move east .stop)))))
-  exact ⟨by decide, whole, Or.inr rfl, [Token.enter here], tokens rest ++ [Token.leave], rfl⟩
+private theorem alone_count : rivalCount alone () afterAlone = 1 := by
+  simp [rivalCount, rivals, alone, afterAlone, gain]
 
-private theorem same_fluent (program : Code limits) :
-    fluent machine afterAlone program ↔ fluent machine afterStaged program := by
-  constructor
-  · exact fluent_mono machine (fun candidate known => Or.inr (known.resolve_left id))
-  · rintro ⟨nonempty, carrier, (known | rfl), prefixTokens, suffixTokens, spelling⟩
-    · have equal := known.resolve_left id
-      subst carrier
-      exact fluent_trans machine nonempty spelling local_fluent_after_alone
-    · exact ⟨nonempty, whole, Or.inr rfl, prefixTokens, suffixTokens, spelling⟩
+private theorem bag_count : rivalCount bag () afterAlone = 1 := by
+  simp [rivalCount, rivals, bag, afterAlone, gain, local_ne_whole]
 
-/-- Both terminal ideals induce the same fluent closure, costs, and interpreter behavior. -/
-theorem terminal_fluency_identical (weights : Weights) :
-    (∀ program, fluent machine afterAlone program ↔ fluent machine afterStaged program) ∧
-    (∀ key, easy machine afterAlone key ↔ easy machine afterStaged key) ∧
-    (∀ trace, SkillModel.measure machine weights afterAlone trace = SkillModel.measure machine weights afterStaged trace) ∧
-    (∀ program, study machine weights afterAlone program = study machine weights afterStaged program) ∧
-    (∀ methods program trace,
-      assessCost machine weights methods afterAlone program trace =
-        assessCost machine weights methods afterStaged program trace) ∧
-    (aloneCandidate weights).interp.use afterAlone = (stagedCandidate weights).interp.use afterStaged ∧
-    (aloneCandidate weights).interp.run afterAlone = (stagedCandidate weights).interp.run afterStaged := by
-  obtain ⟨automatic, measured, studied, _, assessed, interpreter⟩ :=
-    ideal_fluency_invariance weights (Ink.lawful limits) alone_ideal staged_ideal same_fluent
-  exact ⟨same_fluent, automatic, measured, studied, assessed, interpreter menu ports⟩
+/-- The unindexed lesson adds no competition, and both terminal states price every replay equally. -/
+theorem terminal_assessment_identical (weights : Weights) :
+    rivalCount alone () afterAlone = 1 ∧ rivalCount staged () afterStaged = 1 ∧
+    ∀ trace visits, assessCost machine weights alone () afterAlone trace visits =
+      assessCost machine weights staged () afterStaged trace visits := by
+  have automatic : easy machine afterStaged = easy machine afterAlone := by
+    funext key
+    apply propext
+    rw [easy_whole]
+    simp [easy, afterStaged, afterLocal, gain, emptyState, machine, Ink.machine, whole, body, localRule,
+      outline, test, inside, suspend, resumeAt, lookup, walk, eq_comm]
+    grind
+  have grows : ∀ program, afterAlone program → afterStaged program :=
+    fun _ known => Or.inr (known.resolve_left id)
+  have hidden : ∀ program, afterStaged program → ¬ afterAlone program → ¬ bag.indexed () program :=
+    fun _ _ missing indexed => missing (Or.inr indexed)
+  have neutral := SkillModel.helpers_neutral (computation := machine) weights grows hidden
+  refine ⟨alone_count, (neutral [] []).1.symm.trans bag_count, ?_⟩
+  intro trace visits
+  have sameLoad : (SkillModel.measure machine weights afterAlone trace).live =
+      (SkillModel.measure machine weights afterStaged trace).live := by
+    simp only [SkillModel.measure, momentLive, cold, automatic]
+  exact Eq.trans (by simp only [assessCost, alone_count, bag_count])
+    ((neutral trace visits).2.2.mpr sameLoad)
 
 /-- The edgeless bag has the same terminal ideal and interpreter as the prerequisite curriculum. -/
 theorem bag_terminal_identical (weights : Weights) :
-    Ideal bag afterStaged ∧
+    Ideal bag.toMasteryDAG afterStaged ∧
     (bagCandidate weights).interp.use afterStaged = (stagedCandidate weights).interp.use afterStaged ∧
-    (bagCandidate weights).interp.run afterStaged = (stagedCandidate weights).interp.run afterStaged :=
-  ⟨⟨staged_ideal.1, fun _ _ before _ => before.elim⟩, rfl, rfl⟩
+    (bagCandidate weights).interp.run afterStaged = (stagedCandidate weights).interp.run afterStaged := by
+  have bagIdeal : Ideal bag.toMasteryDAG afterStaged := ⟨staged_ideal.1, fun _ _ before _ => before.elim⟩
+  refine ⟨bagIdeal, ?_, rfl⟩
+  funext tag method
+  apply propext
+  simp only [bagCandidate, stagedCandidate, toPortCandidate, toInterpreter, Licensed, bagIdeal, staged_ideal]
+  rfl
 
 /-- The enabling cap for the prerequisite curriculum. -/
-def stagedPeak (weights : Weights) : Nat := 4 * weights.slot + weights.focus
-private def alonePeak (weights : Weights) := 4 * weights.slot + 2 * weights.focus
+def stagedPeak (weights : Weights) : Nat :=
+  max (3 * weights.slot + 4 * weights.focus) (4 * weights.slot + weights.focus)
+private def alonePeak (weights : Weights) := 4 * weights.slot + 5 * weights.focus
 
 private theorem prior_whole : (fun program => staged.before program whole) = afterLocal := by
   funext program
@@ -528,19 +579,20 @@ private theorem without_local :
   simp [staged, emptyState]
 
 private theorem enabling_at (weights : Weights) :
-    Cover staged localRule whole ∧ Fits machine weights afterLocal whole (stagedPeak weights) ∧
+    Cover staged.toMasteryDAG localRule whole ∧ Fits machine weights afterLocal whole (stagedPeak weights) ∧
     ¬ Fits machine weights emptyState whole (stagedPeak weights) ∧
     Fits machine weights emptyState localRule (stagedPeak weights) := by
   have positive := weights.positive.2.2.2.1
+  have slotPositive := weights.positive.2.2.1
   refine ⟨⟨⟨rfl, rfl⟩, ?_⟩, ?_, ?_, ?_⟩
   · rintro ⟨middle, ⟨_, equalWhole⟩, ⟨equalLocal, _⟩⟩
     exact whole_ne_local (equalWhole.symm.trans equalLocal)
-  · simp [Fits, afterLocal, study_whole_after_localRule, stagedPeak]
-  · simp [Fits, study_whole_empty, stagedPeak]; omega
-  · simp [Fits, study_localRule_empty, stagedPeak]; omega
+  · simp [Fits, afterLocal, study_whole_after_localRule, stagedPeak] <;> omega
+  · simp [Fits, study_whole_empty, stagedPeak] <;> omega
+  · simp [Fits, study_localRule_empty, stagedPeak] <;> omega
 
 /-- The local lesson enables the whole sweep at the staged peak for every positive price vector. -/
-theorem staged_enables_peak (weights : Weights) : EnablesPeak weights staged localRule whole := by
+theorem staged_enables_peak (weights : Weights) : EnablesPeak machine weights staged.toMasteryDAG localRule whole := by
   obtain ⟨cover, fits, fails, localFits⟩ := enabling_at weights
   refine ⟨cover, stagedPeak weights, ?_, ?_, ?_⟩
   · rwa [prior_whole]
@@ -548,36 +600,26 @@ theorem staged_enables_peak (weights : Weights) : EnablesPeak weights staged loc
   · rintro _ ⟨rfl, _⟩
     rwa [prior_local]
 
-private theorem staged_front_fits (weights : Weights) {mastered : State} {program : Code limits}
-    (frontier : Front staged mastered program) :
-    Fits machine weights mastered program (stagedPeak weights) := by
+private theorem after_local_ideal : Ideal staged.toMasteryDAG afterLocal := by
+  simp [Ideal, staged, bag, afterLocal, gain, emptyState, whole_ne_local]
+
+private theorem staged_cone_fits (weights : Weights) (program : Code limits)
+    (member : program ∈ staged.vertices) :
+    Fits machine weights (fun prior => staged.before prior program) program (stagedPeak weights) := by
   obtain ⟨_, wholeFits, _, localFits⟩ := enabling_at weights
-  rcases (show program = localRule ∨ program = whole from by simpa [staged, bag] using frontier.1) with rfl | rfl
-  · have grows : ∀ item, emptyState item → mastered item := fun _ impossible => impossible.elim
-    exact Nat.le_trans (measure_antitone machine weights grows (outline localRule)).2 localFits
-  · have grows : ∀ item, afterLocal item → mastered item := by
-      intro item known
-      exact frontier.2.2 item ⟨known.resolve_left id, rfl⟩
-    exact Nat.le_trans (measure_antitone machine weights grows (outline whole)).2 wholeFits
+  rcases (show program = localRule ∨ program = whole from by simpa [staged, bag] using member) with rfl | rfl
+  · rwa [prior_local]
+  · rwa [prior_whole]
 
 /-- At the exhibited enabling cap, the prerequisite and terminal ideals are both reachable. -/
 theorem staged_cap_reachable (weights : Weights) :
-    let step := fun mastered program => Front staged mastered program ∧ Fits machine weights mastered program (stagedPeak weights)
-    Attain step afterLocal ∧ Attain step afterStaged := by
-  obtain ⟨cap, _, _, _, _, priorReached, terminalReached⟩ :=
-    enablesPeak_reachable weights staged (staged_enables_peak weights)
-  -- The generic theorem supplies paths whose steps also fit at the exhibited cap.
-  have atExhibitedCap (mastered : State)
-      (reached : Attain (fun state program => Front staged state program ∧ Fits machine weights state program cap) mastered) :
-      Attain (fun state program => Front staged state program ∧
-        Fits machine weights state program (stagedPeak weights)) mastered := by
-    induction reached with
-    | start => exact .start
-    | step _ transition ih => exact .step ih ⟨transition.1, staged_front_fits weights transition.1⟩
-  have prior := atExhibitedCap _ priorReached
-  have terminal := atExhibitedCap _ terminalReached
-  rw [prior_whole] at prior terminal
-  exact ⟨prior, terminal⟩
+    let step := fun mastered program =>
+      Front staged.toMasteryDAG mastered program ∧ Fits machine weights mastered program (stagedPeak weights)
+    Attain step afterLocal ∧ Attain step afterStaged :=
+  ⟨attain_fits_of_cone_fits machine weights staged.toMasteryDAG after_local_ideal
+      (fun item known => staged_cone_fits weights item (after_local_ideal.1 item known)),
+    attain_fits_of_cone_fits machine weights staged.toMasteryDAG staged_ideal
+      (fun item known => staged_cone_fits weights item (staged_ideal.1 item known))⟩
 
 /-- A limit on the charges and input histories of a parity test. -/
 abbrev TestLimit {Continuation : Type} (demand : Demand Unit Continuation) :=
@@ -604,86 +646,77 @@ private noncomputable def stagedCharge (weights : Weights) :=
   SkillCost.add (localCharge weights) (warmCharge weights)
 
 private theorem alone_charge (weights : Weights) :
-    aloneCharge weights = ⟨40 * weights.tick + 3 * weights.bind, alonePeak weights, 0, 0, 0⟩ := by
+    aloneCharge weights = ⟨16 * weights.tick + 9 * weights.bind, alonePeak weights, 0, 0, 0⟩ := by
   simp [aloneCharge, SkillCost.studyCharge, study_whole_empty, alonePeak]
 
 private theorem staged_charge (weights : Weights) :
-    stagedCharge weights = ⟨56 * weights.tick + 2 * weights.bind, stagedPeak weights, 0, 0, 0⟩ := by
+    stagedCharge weights = ⟨20 * weights.tick + 5 * weights.bind, stagedPeak weights, 0, 0, 0⟩ := by
   simp [stagedCharge, localCharge, warmCharge, afterLocal, study_localRule_empty,
-    study_whole_after_localRule, SkillCost.studyCharge, SkillCost.add, stagedPeak]
-  omega
+    study_whole_after_localRule, SkillCost.studyCharge, SkillCost.add, stagedPeak] <;> omega
 
-private theorem local_only_not_whole : ¬ fluent machine afterLocal whole := by
-  rintro ⟨_, carrier, known, prefixTokens, suffixTokens, spelling⟩
-  have equal := known.resolve_left id
-  subst carrier
-  have lengths := congrArg List.length spelling
-  change (tokens localRule).length = (prefixTokens ++ tokens whole ++ suffixTokens).length at lengths
-  have localLength : (tokens localRule).length = 1 := rfl
-  have wholeLength : (tokens whole).length = 9 := rfl
-  simp only [List.length_append, localLength, wholeLength] at lengths
-  omega
-
-private theorem no_call_without_whole {dag : MasteryDAG machine} {weights : Weights}
-    {mastered : State} {method : Code limits} {input : Input} {charge : SkillCost}
-    (known : ∀ program, mastered program → program = localRule)
-    (called : (compile (toPortCandidate weights dag menu ports init)).call mastered () method input = some charge) :
+private theorem no_call_without_whole {dag : Curriculum (Code limits) Unit} {weights : Weights}
+    {mastered : State} {method : Method (Code limits)} {input : Input} {charge : SkillCost}
+    (onlySweep : ∀ program, dag.indexed () program → program = whole)
+    (missing : ¬ mastered whole)
+    (called : (compile (toPortCandidate machine weights dag id final ports init)).call mastered () method input = some charge) :
     False := by
-  obtain ⟨_, ⟨offered, fluentMethod, _⟩, _⟩ :=
-    (exact_toPortCandidate_call weights dag menu ports init (Ink.lawful limits)).mp called
-  have equal : method = whole := List.mem_singleton.mp offered
-  subst method
-  exact local_only_not_whole (fluent_mono machine (fun program member => Or.inr (known program member)) fluentMethod)
+  obtain ⟨⟨_, _, nonempty, available⟩, _⟩ :=
+    (exact_toPortCandidate_call machine weights dag id final ports init).mp called
+  obtain ⟨queue, queued⟩ := List.exists_mem_of_ne_nil method nonempty
+  obtain ⟨populated, usable⟩ := available queue queued
+  obtain ⟨program, member⟩ := List.exists_mem_of_ne_nil queue populated
+  obtain ⟨known, indexed⟩ := usable program member
+  exact missing (onlySweep program indexed ▸ known)
 
-/-- The terminal states of the whole-only and staged curricula charge the same exact assessment work, load, and zero fan. -/
+/-- Each parity column requires two fresh writes, one in each observed row. -/
 theorem terminal_assessment_charge (weights : Weights) (columns : Input) :
-    let charge : SkillCost := ⟨0, 0, (40 * columns.length + 2) * weights.tick,
-      if columns = [] then weights.slot else 4 * weights.slot, 0⟩
-    (compile (aloneCandidate weights)).call afterAlone () whole columns = some charge ∧
-    (compile (stagedCandidate weights)).call afterStaged () whole columns = some charge := by
-  obtain ⟨output, trace, ran, accepted, _, measured, _⟩ := whole_eval weights columns
-  have licensed := ideal_mastered_fluent alone alone_ideal (program := whole) (Or.inr rfl)
-  have assessed : assessCost machine weights (menu ()) afterAlone whole trace =
-      ⟨(40 * columns.length + 2) * weights.tick, if columns = [] then weights.slot else 4 * weights.slot, 0⟩ := by
+    let charge : SkillCost := ⟨0, 0, (16 * columns.length + 2) * weights.tick,
+      if columns = [] then weights.slot else 4 * weights.slot, 2 * columns.length⟩
+    (compile (aloneCandidate weights)).call afterAlone () sweepMethod columns = some charge ∧
+    (compile (stagedCandidate weights)).call afterStaged () sweepMethod columns = some charge := by
+  obtain ⟨output, trace, ran, accepted, ticks, measured, _⟩ := whole_eval weights columns
+  have assessed : assessCost machine weights alone () afterAlone trace [whole] =
+      ⟨0, 0, (16 * columns.length + 2) * weights.tick,
+        if columns = [] then weights.slot else 4 * weights.slot, 2 * columns.length⟩ := by
     change SkillModel.measure machine weights afterAlone trace = _ at measured
-    simp [assessCost, menu, singleton_dedup, measured]
-  refine ⟨(exact_toPortCandidate_call weights alone menu ports init (Ink.lawful limits)).mpr
-      ⟨_, ⟨List.mem_singleton.mpr rfl, licensed, output, trace, ⟨_, ran⟩, accepted, assessed.symm⟩, rfl⟩,
-    (exact_toPortCandidate_call weights staged menu ports init (Ink.lawful limits)).mpr
-      ⟨_, ⟨List.mem_singleton.mpr rfl, (same_fluent whole).mp licensed, output, trace, ⟨_, ran⟩, accepted,
-        assessed.symm.trans ((terminal_fluency_identical weights).2.2.2.2.1 _ _ _)⟩, rfl⟩⟩
+    have marks : (trace.map Moment.marks).sum = 2 * columns.length := congrArg Effort.marks measured
+    simp [assessCost, alone_count, measured, ticks, marks, Nat.mul_comm]
+  refine ⟨(exact_toPortCandidate_call machine weights alone id final ports init).mpr
+      ⟨⟨alone_ideal, by simp [final], ?_⟩, output, trace, _, play_sweep ran, accepted, assessed.symm⟩,
+    (exact_toPortCandidate_call machine weights staged id final ports init).mpr
+      ⟨⟨staged_ideal, by simp [final], ?_⟩, output, trace, _, play_sweep ran, accepted,
+        assessed.symm.trans ((terminal_assessment_identical weights).2.2 _ _)⟩⟩
+  · simp [Available, sweepMethod, alone, afterAlone, gain]
+  · simp [Available, sweepMethod, staged, bag, afterStaged, gain]
 
 private theorem already_whole_calls (weights : Weights) (columns : Input) :
-    ∃ charge, (compile (aloneCandidate weights)).call afterAlone () whole columns = some charge ∧
-      (compile (stagedCandidate weights)).call afterStaged () whole columns = some charge ∧
+    ∃ charge, (compile (aloneCandidate weights)).call afterAlone () sweepMethod columns = some charge ∧
+      (compile (stagedCandidate weights)).call afterStaged () sweepMethod columns = some charge ∧
       charge.investment = 0 ∧ charge.peak = 0 := by
   exact ⟨_, (terminal_assessment_charge weights columns).1, (terminal_assessment_charge weights columns).2, rfl, rfl⟩
 
-private theorem learn_eq (weights : Weights) (dag : MasteryDAG machine) {mastered : State}
-    {program : Code limits} (ideal : Ideal dag mastered) (frontier : Front dag mastered program) :
-    (compile (toPortCandidate weights dag menu ports init)).learn mastered program =
+private theorem learn_eq (weights : Weights) (dag : Curriculum (Code limits) Unit) {mastered : State}
+    {program : Code limits} (ideal : Ideal dag.toMasteryDAG mastered) (frontier : Front dag.toMasteryDAG mastered program) :
+    (compile (toPortCandidate machine weights dag id final ports init)).learn mastered program =
       some (gain mastered program, SkillCost.studyCharge (study machine weights mastered program)) :=
-  (exact_toPortCandidate_learn weights dag menu ports init).mpr
+  (exact_toPortCandidate_learn machine weights dag id final ports init).mpr
     ⟨_, ⟨ideal, frontier, rfl, rfl⟩, rfl⟩
 
-private theorem alone_front : Front alone emptyState whole := by
+private theorem alone_front : Front alone.toMasteryDAG emptyState whole := by
   simp [Front, alone, emptyState]
 
-private theorem staged_front_local : Front staged emptyState localRule := by
+private theorem staged_front_local : Front staged.toMasteryDAG emptyState localRule := by
   simp [Front, staged, bag, emptyState, local_ne_whole]
 
-private theorem staged_front_whole : Front staged afterLocal whole := by
+private theorem staged_front_whole : Front staged.toMasteryDAG afterLocal whole := by
   simp [Front, staged, bag, afterLocal, gain, emptyState, whole_ne_local]
-
-private theorem after_local_ideal : Ideal staged afterLocal := by
-  simp [Ideal, staged, bag, afterLocal, gain, emptyState, whole_ne_local]
 
 private theorem study_alone_block (weights : Weights) (charge : SkillCost) :
     courseStudy (aloneCandidate weights) [whole] emptyState charge =
       some (afterAlone, SkillCost.add charge (aloneCharge weights)) := by
   unfold courseStudy
   rw [study_cons]
-  have learned := learn_eq weights alone (no_initial_mastery alone) alone_front
+  have learned := learn_eq weights alone (no_initial_mastery alone.toMasteryDAG) alone_front
   change (compile (aloneCandidate weights)).learn emptyState whole = _ at learned
   rw [learned]
   rfl
@@ -691,7 +724,7 @@ private theorem study_alone_block (weights : Weights) (charge : SkillCost) :
 private theorem study_staged_block (weights : Weights) (charge : SkillCost) :
     courseStudy (stagedCandidate weights) [localRule, whole] emptyState charge =
       some (afterStaged, SkillCost.add charge (stagedCharge weights)) := by
-  have localStep := learn_eq weights staged (no_initial_mastery staged) staged_front_local
+  have localStep := learn_eq weights staged (no_initial_mastery staged.toMasteryDAG) staged_front_local
   have wholeStep := learn_eq weights staged after_local_ideal staged_front_whole
   change (compile (stagedCandidate weights)).learn emptyState localRule = _ at localStep
   change (compile (stagedCandidate weights)).learn afterLocal whole = _ at wholeStep
@@ -704,28 +737,31 @@ private theorem study_staged_block (weights : Weights) (charge : SkillCost) :
 
 private theorem staged_ready {Continuation : Type} (weights : Weights) (cap : Nat)
     (enough : stagedPeak weights ≤ cap) (entry : Unit) (demand : Demand Unit Continuation)
-    (plan : Prescription (Code limits) (fun _ => Code limits) demand) :
+    (plan : Prescription (Code limits) (fun _ => Method (Code limits)) demand) :
     Ready SkillCost.orderedCost SkillCost.peakBound (compile (stagedCandidate weights)) entry cap demand plan := by
-  apply (ready_iff_front_fits weights staged menu ports init entry (no_initial_mastery staged) cap demand plan).mpr
+  apply (ready_iff_front_fits machine weights staged id final ports init entry
+    (no_initial_mastery staged.toMasteryDAG) cap demand plan).mpr
   intro program mastered _ _ frontier
-  exact Nat.le_trans (staged_front_fits weights frontier) enough
+  exact Nat.le_trans (front_fits_of_prior_fits machine weights staged.toMasteryDAG frontier
+    (staged_cone_fits weights program frontier.1)) enough
 
 private def leafPlan {Continuation : Type} (lessons : List (Code limits)) :
-    Prescription (Code limits) (fun _ => Code limits) (Demand.terminal (Continuation := Continuation) ()) :=
-  (lessons, fun _ _ => whole, fun _ _ _ impossible => impossible.elim)
+    Prescription (Code limits) (fun _ => Method (Code limits)) (Demand.terminal (Continuation := Continuation) ()) :=
+  (lessons, fun _ _ => sweepMethod, fun _ _ _ impossible => impossible.elim)
 
 private theorem terminal_pass {Continuation : Type} {candidate : Candidate}
     {mastered : State} {lessons : List (Code limits)} {investment : SkillCost} {cohort : Unit → Prop}
     {limit : TestLimit (Demand.terminal (Continuation := Continuation) ())} {peakLimit : Option Nat}
     (initial : candidate.init = init)
     (studied : courseStudy candidate lessons emptyState SkillCost.zero = some (mastered, investment))
-    (calls : ∀ columns, ∃ charge, (compile candidate).call mastered () whole columns = some charge ∧
+    (calls : ∀ columns, ∃ charge, (compile candidate).call mastered () sweepMethod columns = some charge ∧
       charge.investment = 0 ∧ charge.peak = 0)
     (accept : ∀ columns charge, charge.investment = investment.investment → charge.peak = investment.peak →
       limit .root [⟨(), columns⟩] charge)
     (peakFits : ∀ bound, peakLimit = some bound → investment.peak ≤ bound)
     (ready : ∀ entry bound, peakLimit = some bound →
-      Ready SkillCost.orderedCost SkillCost.peakBound (compile candidate) entry bound (Demand.terminal (Continuation := Continuation) ()) (leafPlan lessons)) :
+      Ready SkillCost.orderedCost SkillCost.peakBound (compile candidate) entry bound
+        (Demand.terminal (Continuation := Continuation) ()) (leafPlan lessons)) :
     Passes candidate cohort (Demand.terminal ()) limit peakLimit := by
   intro observation occupied
   refine ⟨leafPlan lessons, ?_⟩
@@ -757,55 +793,51 @@ theorem staged_passes_at_staged_peak {Continuation : Type} (weights : Weights) :
   · cases equal
     exact staged_ready weights _ (Nat.le_refl _) entry _ _
 
-
-private theorem learned_fields {weights : Weights} {dag : MasteryDAG machine}
+private theorem learned_fields {weights : Weights} {dag : Curriculum (Code limits) Unit}
     {mastered successor : State} {program : Code limits} {charge : SkillCost}
-    (learned : (compile (toPortCandidate weights dag menu ports init)).learn mastered program = some (successor, charge)) :
-    Front dag mastered program ∧ successor = gain mastered program ∧
+    (learned : (compile (toPortCandidate machine weights dag id final ports init)).learn mastered program = some (successor, charge)) :
+    Front dag.toMasteryDAG mastered program ∧ successor = gain mastered program ∧
       charge = SkillCost.studyCharge (study machine weights mastered program) := by
   obtain ⟨_, ⟨_, frontier, state, rfl⟩, cost⟩ :=
-    (exact_toPortCandidate_learn weights dag menu ports init).mp learned
+    (exact_toPortCandidate_learn machine weights dag id final ports init).mp learned
   exact ⟨frontier, state, cost⟩
 
-private theorem study_member {weights : Weights} {dag : MasteryDAG machine}
+private theorem study_member {weights : Weights} {dag : Curriculum (Code limits) Unit}
     {lessons : List (Code limits)} {mastered result : State} {charge total : SkillCost}
-    (studied : courseStudy (toPortCandidate weights dag menu ports init) lessons mastered charge = some (result, total))
+    (studied : courseStudy (toPortCandidate machine weights dag id final ports init) lessons mastered charge = some (result, total))
     {program : Code limits} (known : result program) :
     mastered program ∨ (program ∈ lessons ∧ program ∈ dag.vertices) := by
   induction lessons generalizing mastered charge with
   | nil =>
     cases Option.some.inj studied
     exact Or.inl known
-  | cons lesson lessons ih =>
+  | cons lesson lessons inductionStep =>
     unfold courseStudy at studied
     rw [study_cons] at studied
-    cases learned : (compile (toPortCandidate weights dag menu ports init)).learn mastered lesson with
+    cases learned : (compile (toPortCandidate machine weights dag id final ports init)).learn mastered lesson with
     | none => simp [learned] at studied
     | some step =>
       obtain ⟨successor, stepCharge⟩ := step
       rw [learned] at studied
       obtain ⟨frontier, rfl, _⟩ := learned_fields learned
-      obtain (prior | equal) | ⟨inTail, vertex⟩ := ih studied
+      obtain (prior | equal) | ⟨inTail, vertex⟩ := inductionStep studied
       · exact Or.inl prior
       · subst lesson
         exact Or.inr ⟨List.mem_cons_self, frontier.1⟩
       · exact Or.inr ⟨List.mem_cons_of_mem _ inTail, vertex⟩
 
-private theorem used_whole {weights : Weights} {dag : MasteryDAG machine}
-    (vertices : ∀ program ∈ dag.vertices, program = localRule ∨ program = whole)
-    {lessons : List (Code limits)} {mastered : State} {charge stepCharge : SkillCost} {method : Code limits}
-    (studied : courseStudy (toPortCandidate weights dag menu ports init) lessons emptyState SkillCost.zero = some (mastered, charge))
-    (called : (compile (toPortCandidate weights dag menu ports init)).call mastered () method [] = some stepCharge) :
+private theorem used_whole {weights : Weights} {dag : Curriculum (Code limits) Unit}
+    (onlySweep : ∀ program, dag.indexed () program → program = whole)
+    {lessons : List (Code limits)} {mastered : State} {charge stepCharge : SkillCost} {method : Method (Code limits)}
+    (studied : courseStudy (toPortCandidate machine weights dag id final ports init) lessons emptyState SkillCost.zero =
+      some (mastered, charge))
+    (called : (compile (toPortCandidate machine weights dag id final ports init)).call mastered () method [] = some stepCharge) :
     whole ∈ lessons := by
-  classical
-  by_cases used : whole ∈ lessons
-  · exact used
-  · exfalso
-    apply no_call_without_whole (called := called)
-    intro program known
-    obtain impossible | ⟨member, vertex⟩ := study_member studied known
-    · exact impossible.elim
-    · exact (vertices program vertex).resolve_right (fun equal => used (equal ▸ member))
+  apply Classical.byContradiction
+  intro missing
+  apply no_call_without_whole onlySweep _ called
+  intro known
+  exact (study_member studied known).elim (fun impossible => impossible.elim) (fun found => missing found.1)
 
 private theorem root_witness {Continuation : Type} {candidate : Candidate} {cohort : Unit → Prop}
     {demand : Demand Unit Continuation} {limit : TestLimit demand} {peakLimit : Option Nat}
@@ -833,17 +865,18 @@ private theorem root_witness {Continuation : Type} {candidate : Candidate} {coho
       fun _ member => Or.inl member, studied, called, accepted, fits, ready⟩
 
 private theorem fails_at_staged_peak {Continuation : Type} (weights : Weights)
-    (dag : MasteryDAG machine)
-    (vertices : ∀ program ∈ dag.vertices, program = localRule ∨ program = whole)
-    (frontier : Front dag emptyState whole)
+    (dag : Curriculum (Code limits) Unit)
+    (onlySweep : ∀ program, dag.indexed () program → program = whole)
+    (frontier : Front dag.toMasteryDAG emptyState whole)
     (cohort : Unit → Prop) (inhabited : ∃ entry, cohort entry) (demand : Demand Unit Continuation)
     (limit : TestLimit demand) :
-    ¬ Passes (toPortCandidate weights dag menu ports init) cohort demand limit (some (stagedPeak weights)) := by
+    ¬ Passes (toPortCandidate machine weights dag id final ports init) cohort demand limit (some (stagedPeak weights)) := by
   intro passing
   obtain ⟨plan, lessons, _, _, _, _, uses, studied, called, _, _, ready⟩ :=
     root_witness rfl inhabited passing
-  have used := used_whole vertices studied called
-  have readyFits := (ready_iff_front_fits weights dag menu ports init () (no_initial_mastery dag)
+  have used := used_whole onlySweep studied called
+  have readyFits := (ready_iff_front_fits machine weights dag id final ports init ()
+    (no_initial_mastery dag.toMasteryDAG)
     (stagedPeak weights) demand plan).mp (ready _ rfl)
   exact (enabling_at weights).2.2.1 (readyFits whole emptyState (uses whole used) .start frontier)
 
@@ -852,7 +885,7 @@ theorem alone_fails_at_staged_peak {Continuation : Type} (weights : Weights)
     (cohort : Unit → Prop) (inhabited : ∃ entry, cohort entry) (demand : Demand Unit Continuation)
     (limit : TestLimit demand) :
     ¬ Passes (aloneCandidate weights) cohort demand limit (some (stagedPeak weights)) := by
-  exact fails_at_staged_peak weights alone (fun _ member => Or.inr (List.mem_singleton.mp member))
+  exact fails_at_staged_peak weights alone (fun _ indexed => indexed)
     alone_front cohort inhabited demand limit
 
 /-- A populated test at the staged peak rejects the bag because its cold sweep is offered at entry. -/
@@ -860,7 +893,7 @@ theorem bag_fails_at_staged_peak {Continuation : Type} (weights : Weights)
     (cohort : Unit → Prop) (inhabited : ∃ entry, cohort entry) (demand : Demand Unit Continuation)
     (limit : TestLimit demand) :
     ¬ Passes (bagCandidate weights) cohort demand limit (some (stagedPeak weights)) := by
-  exact fails_at_staged_peak weights bag (by simp [bag]) (by simp [Front, bag, emptyState])
+  exact fails_at_staged_peak weights bag (fun _ indexed => indexed) (by simp [Front, bag, emptyState])
     cohort inhabited demand limit
 
 /-- The admitted parity tests, with any optional peak cap. -/
@@ -909,28 +942,28 @@ theorem staged_strictly_dominates_bag_at_peak (weights : Weights) {Continuation 
   rintro ⟨cohort, demand, limit, cap⟩ ⟨⟨admittedTest, rfl⟩, passed⟩
   exact (bag_fails_at_staged_peak weights cohort admittedTest.1 demand limit passed).elim
 
-
 private theorem alone_bound {Continuation : Type} {weights : Weights} {cohort : Unit → Prop}
     {demand : Demand Unit Continuation} {limit : TestLimit demand} {cap : Nat}
     (inhabited : ∃ entry, cohort entry) (passing : Passes (aloneCandidate weights) cohort demand limit (some cap)) :
     alonePeak weights ≤ cap := by
   obtain ⟨plan, _, _, _, _, _, uses, studied, called, _, _, ready⟩ := root_witness rfl inhabited passing
-  have used := used_whole (dag := alone) (fun _ member => Or.inr (List.mem_singleton.mp member)) studied called
-  have fit := (ready_iff_front_fits weights alone menu ports init () (no_initial_mastery alone) cap demand plan).mp
+  have used := used_whole (dag := alone) (fun _ indexed => indexed) studied called
+  have fit := (ready_iff_front_fits machine weights alone id final ports init ()
+    (no_initial_mastery alone.toMasteryDAG) cap demand plan).mp
     (ready cap rfl) whole emptyState (uses whole used) .start alone_front
   simpa [Fits, alonePeak, study_whole_empty] using fit
 
 private def related (source target : State) : Prop :=
   (source = emptyState ∧ target = emptyState) ∨ (source = afterAlone ∧ target = afterStaged)
 
-private theorem staged_le_alone (weights : Weights) (price : 16 * weights.tick ≤ weights.bind) :
+private theorem staged_le_alone (weights : Weights) (price : weights.tick ≤ weights.bind) :
     SkillCost.le (stagedCharge weights) (aloneCharge weights) := by
   rw [staged_charge, alone_charge]
   simp [SkillCost.le, stagedPeak, alonePeak]
   omega
 
 private theorem transport_at_price {Continuation : Type} (weights : Weights)
-    (price : 16 * weights.tick ≤ weights.bind)
+    (price : weights.tick ≤ weights.bind)
     {cohort : Unit → Prop} {demand : Demand Unit Continuation} {limit : TestLimit demand}
     {cap : Option Nat} (test : Admitted SkillCost.orderedCost cohort demand limit)
     (passing : Passes (aloneCandidate weights) cohort demand limit cap) :
@@ -961,13 +994,19 @@ private theorem transport_at_price {Continuation : Type} (weights : Weights)
   · intro source target tag method input stepCharge connection called _
     cases tag
     rcases connection with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-    · exact (no_call_without_whole (dag := alone) (fun _ known => known.elim) called).elim
-    · have behavior := (terminal_fluency_identical weights).2.2.2.2.2
-      refine ⟨stepCharge, ?_, SkillCost.orderedCost.le_refl _⟩
-      change call (stagedCandidate weights).interp afterStaged () method input = some stepCharge
-      change call (aloneCandidate weights).interp afterAlone () method input = some stepCharge at called
-      simpa only [exact_call, ← behavior.1, ← behavior.2] using (exact_call _).mp called
-
+    · exact (no_call_without_whole (dag := alone) (fun _ indexed => indexed) id called).elim
+    · obtain ⟨⟨_, _, nonempty, available⟩, output, trace, visits, ran, accepted, charged⟩ :=
+        (exact_toPortCandidate_call machine weights alone id final ports init).mp called
+      refine ⟨stepCharge, (exact_toPortCandidate_call machine weights staged id final ports init).mpr
+        ⟨⟨staged_ideal, by simp [final], nonempty, ?_⟩, output, trace, visits, ran, accepted,
+          charged.trans ((terminal_assessment_identical weights).2.2 trace visits)⟩,
+        SkillCost.orderedCost.le_refl _⟩
+      intro queue queued
+      obtain ⟨populated, usable⟩ := available queue queued
+      refine ⟨populated, ?_⟩
+      intro program member
+      have indexed : program = whole := (usable program member).2
+      exact ⟨Or.inr indexed, indexed⟩
   · exact fun _ _ => Or.inl ⟨rfl, rfl⟩
   · exact SkillCost.orderedCost.le_refl _
   · intro observation occupied plan plays entry entrant observed bound equal
@@ -983,7 +1022,7 @@ private theorem transport_at_price {Continuation : Type} (weights : Weights)
 
 /-- At or above the binding-price threshold, staging strictly dominates across all admitted tests. -/
 theorem staged_dominates_alone_of_price (weights : Weights) {Continuation : Type}
-    (price : 16 * weights.tick ≤ weights.bind) :
+    (price : weights.tick ≤ weights.bind) :
     PortStrictDominates SkillCost.orderedCost SkillCost.peakBound (view := id)
       (stagedCandidate weights) (aloneCandidate weights) (admitted (Continuation := Continuation)) := by
   apply strict_from_peak weights _ _ _ (unrestricted_leaf weights)
@@ -991,16 +1030,16 @@ theorem staged_dominates_alone_of_price (weights : Weights) {Continuation : Type
   rintro ⟨cohort, demand, limit, cap⟩ ⟨valid, passing⟩
   exact ⟨valid, transport_at_price weights price valid passing⟩
 
-private theorem study_has_first {weights : Weights} {dag : MasteryDAG machine}
+private theorem study_has_first {weights : Weights} {dag : Curriculum (Code limits) Unit}
     {lesson : Code limits} {lessons : List (Code limits)} {mastered result : State} {charge total : SkillCost}
-    (studied : courseStudy (toPortCandidate weights dag menu ports init) (lesson :: lessons) mastered charge =
+    (studied : courseStudy (toPortCandidate machine weights dag id final ports init) (lesson :: lessons) mastered charge =
       some (result, total)) :
-    ∃ successor stepCharge, Front dag mastered lesson ∧ successor = gain mastered lesson ∧
-      courseStudy (toPortCandidate weights dag menu ports init) lessons successor (SkillCost.add charge stepCharge) =
+    ∃ successor stepCharge, Front dag.toMasteryDAG mastered lesson ∧ successor = gain mastered lesson ∧
+      courseStudy (toPortCandidate machine weights dag id final ports init) lessons successor (SkillCost.add charge stepCharge) =
         some (result, total) := by
   unfold courseStudy at studied
   rw [study_cons] at studied
-  cases learned : (compile (toPortCandidate weights dag menu ports init)).learn mastered lesson with
+  cases learned : (compile (toPortCandidate machine weights dag id final ports init)).learn mastered lesson with
   | none => simp [learned] at studied
   | some step =>
     obtain ⟨successor, stepCharge⟩ := step
@@ -1053,13 +1092,13 @@ private theorem alone_investment_pass {Continuation : Type} (weights : Weights) 
   exact ⟨charge, called, invest, peak⟩
 
 private theorem staged_investment_fail {Continuation : Type} (weights : Weights)
-    (price : weights.bind < 16 * weights.tick) :
+    (price : weights.bind < weights.tick) :
     ¬ Passes (stagedCandidate weights) (fun _ => True) (Demand.terminal (Continuation := Continuation) ())
       (investmentLimit (aloneCharge weights).investment) none := by
   intro passing
   obtain ⟨_, lessons, _, studiedCharge, _, callCharge, _, studied, called, accepted, _, _⟩ :=
     root_witness rfl ⟨(), trivial⟩ passing
-  have used := used_whole (dag := staged) (by simp [staged, bag]) studied called
+  have used := used_whole (dag := staged) (fun _ indexed => indexed) studied called
   have exactLessons := staged_lessons studied used
   rw [exactLessons, study_staged_block] at studied
   have total := (Prod.mk.inj (Option.some.inj studied)).2
@@ -1069,7 +1108,7 @@ private theorem staged_investment_fail {Continuation : Type} (weights : Weights)
 
 /-- Below the threshold each curriculum passes an admitted test that the other fails. -/
 theorem staged_incomparable_alone_below_price (weights : Weights) {Continuation : Type}
-    (price : weights.bind < 16 * weights.tick) :
+    (price : weights.bind < weights.tick) :
     (¬ PortDominates SkillCost.orderedCost SkillCost.peakBound (view := id)
       (stagedCandidate weights) (aloneCandidate weights) (admitted (Continuation := Continuation))) ∧
     (¬ PortDominates SkillCost.orderedCost SkillCost.peakBound (view := id)
@@ -1088,16 +1127,15 @@ theorem staged_incomparable_alone_below_price (weights : Weights) {Continuation 
     exact alone_fails_at_staged_peak weights _ ⟨(), trivial⟩ _ _ transported.2
 
 /-- Strict dominance over all admitted tests holds exactly at or above the binding-price threshold. -/
-theorem exact_price_boundary (weights : Weights) {Continuation : Type} :
+theorem priceBoundary (weights : Weights) {Continuation : Type} :
     PortStrictDominates SkillCost.orderedCost SkillCost.peakBound (view := id)
       (stagedCandidate weights) (aloneCandidate weights) (admitted (Continuation := Continuation)) ↔
-      16 * weights.tick ≤ weights.bind := by
+      weights.tick ≤ weights.bind := by
   constructor
   · intro dominates
     exact Nat.le_of_not_gt (fun below =>
       (staged_incomparable_alone_below_price weights (Continuation := Continuation) below).1 dominates.1)
   · exact staged_dominates_alone_of_price weights
-
 
 /-- A standalone east move, with no binding to reuse. -/
 def moveOnly : Code limits := .move east .stop
@@ -1108,20 +1146,19 @@ theorem study_moveOnly_empty (weights : Weights) :
   change SkillModel.measure machine weights emptyState [walk] = _
   simp [measure_cons, measure_nil, walk]
 
-private theorem cold_after_move (key : Code limits) :
-    cold machine (gain emptyState moveOnly) key = 1 := by
-  simp [cold, easy, gain, emptyState, moveOnly, machine, Ink.machine, outline, walk]
-
-/-- Studying the move separately strictly raises investment and leaves the sweep's study charge unchanged. -/
+/-- A separate move lesson adds one tick without changing sweep demand. -/
 theorem moveOnly_no_savings (weights : Weights) :
     study machine weights (gain emptyState moveOnly) whole = study machine weights emptyState whole ∧
     (study machine weights emptyState whole).work <
-      (study machine weights emptyState moveOnly).work + (study machine weights (gain emptyState moveOnly) whole).work := by
+      (study machine weights emptyState moveOnly).work +
+        (study machine weights (gain emptyState moveOnly) whole).work := by
+  have sameKeys : easy machine (gain emptyState moveOnly) = easy machine emptyState := by
+    funext key
+    simp [easy, gain, emptyState, moveOnly, machine, Ink.machine, outline, walk]
   have same : study machine weights (gain emptyState moveOnly) whole = study machine weights emptyState whole := by
-    rw [study_sweep weights _ (cold_after_move _), study_sweep weights _ (cold_empty _)]
-    simp [cold_after_move, cold_empty]
-  have positive := weights.positive.1
-  exact ⟨same, by rw [same, study_moveOnly_empty]; exact Nat.lt_add_of_pos_left positive⟩
+    unfold study SkillModel.measure momentWork momentLive cold
+    rw [sameKeys]
+  exact ⟨same, by rw [same, study_moveOnly_empty]; exact Nat.lt_add_of_pos_left weights.positive.1⟩
 
 /-- The four rows of binary AND. -/
 def andTable : Table limits :=
@@ -1151,19 +1188,50 @@ def distinctTables : List (Table limits) := [andTable, orTable, xorTable, eqTabl
 
 private theorem tables_distinct : (distinctTables.map Table.rows).Nodup := by decide
 
-private theorem study_infer (weights : Weights) (mastered : State) (table : Table limits)
-    (portsCount : table.inputs.length = 2) (rowCount : table.rows.length = 4) :
-    study machine weights mastered (inferLesson table) =
-      ⟨16 * weights.tick + weights.bind * cold machine mastered (inferLesson table),
-        3 * weights.slot + weights.focus * cold machine mastered (inferLesson table), 0⟩ := by
-  change SkillModel.measure machine weights mastered [lookup table] = _
-  simp [measure_cons, measure_nil, lookup, portsCount, rowCount, singleton_dedup, inferLesson] <;> omega
+private theorem table_sizes :
+    ∀ table ∈ distinctTables, table.inputs.length = 2 ∧ table.rows.length = 4 := by decide
 
-private theorem study_distinct (weights : Weights) (mastered : State) (temperature : Nat)
-    (bindings : ∀ table ∈ distinctTables, cold machine mastered (inferLesson table) = temperature) :
+private theorem symmetric_rows {table : Table limits} (member : table ∈ distinctTables)
+    (index : Nat) (row : Row limits) (present : row ∈ table.rows) :
+    ∃ source ∈ table.rows, turn index source = row := by
+  cases index with
+  | zero =>
+    have symmetric : ∀ item ∈ distinctTables, ∀ entry ∈ item.rows,
+        ∃ source ∈ item.rows, turn 0 source = entry := by decide
+    exact symmetric table member row present
+  | succ index =>
+    refine ⟨row, present, ?_⟩
+    have length := table.proper.2 row present
+    rw [(table_sizes table member).1] at length
+    rcases row with ⟨glyph, _ | ⟨first, _ | ⟨second, rest⟩⟩⟩ <;> simp at length
+    subst rest
+    cases index with
+    | zero => rfl
+    | succ next => cases next <;> rfl
+
+private theorem no_alignment {first second : Table limits}
+    (left : first ∈ distinctTables) (right : second ∈ distinctTables)
+    (different : first.rows ≠ second.rows) (moves : List Nat) :
+    ¬ (moves.foldl (fun rows index => rows.map (turn index)) first.rows) ⊆ second.rows := by
+  have differs : ∀ source ∈ distinctTables, ∀ target ∈ distinctTables, source.rows ≠ target.rows →
+      ∃ row ∈ source.rows, row ∉ target.rows := by decide
+  obtain ⟨row, member, absent⟩ := differs first left second right different
+  have keeps (rows : List (Row limits)) (contains : first.rows ⊆ rows) :
+      first.rows ⊆ moves.foldl (fun items index => items.map (turn index)) rows := by
+    induction moves generalizing rows with
+    | nil => exact contains
+    | cons index rest inductionStep =>
+      apply inductionStep
+      intro entry present
+      obtain ⟨source, inside, same⟩ := symmetric_rows left index entry present
+      exact List.mem_map.mpr ⟨source, contains inside, same⟩
+  exact fun subset => absent (subset (keeps first.rows (fun _ known => known) member))
+
+private theorem study_distinct (weights : Weights) (mastered : State) (units : Nat)
+    (bindings : ∀ table ∈ distinctTables, cold machine mastered (inferLesson table) = units) :
     study machine weights mastered fourDistinct =
-      ⟨67 * weights.tick + 4 * (weights.bind * temperature),
-        3 * weights.slot + weights.focus * temperature, 0⟩ := by
+      ⟨19 * weights.tick + 4 * (weights.bind * units),
+        3 * weights.slot + weights.focus * units, 4⟩ := by
   have asLesson (table : Table limits) : Code.inferAt table .stop = inferLesson table := rfl
   have coldAnd := bindings andTable (by simp [distinctTables])
   have coldOr := bindings orTable (by simp [distinctTables])
@@ -1175,12 +1243,6 @@ private theorem study_distinct (weights : Weights) (mastered : State) (temperatu
     List.sum_cons, List.sum_nil, Option.map_some, Option.map_none, Option.getD_some, Option.getD_none,
     asLesson, coldAnd, coldOr, coldXor, coldEq]
   congr 1 <;> simp [andTable, orTable, xorTable, eqTable, rule, binaryTable] <;> omega
-
-/-- The seven-interval outline pays for four rules and three moves at the peak of one inference. -/
-theorem study_fourDistinct_empty (weights : Weights) :
-    study machine weights emptyState fourDistinct =
-      ⟨67 * weights.tick + 4 * weights.bind, 3 * weights.slot + weights.focus, 0⟩ := by
-  simpa using study_distinct weights emptyState 1 (fun _ _ => cold_empty _)
 
 private def learnedRules : List (Table limits) → State
   | [] => emptyState
@@ -1208,6 +1270,26 @@ private theorem easy_learnedRule (tables : List (Table limits)) (table : Table l
     exact ⟨inferLesson table, (learnedRules_member tables _).mpr ⟨table, member, rfl⟩,
       lookup table, List.mem_cons_self, rfl⟩
 
+private theorem fresh_cost {prior : List (Table limits)} {table : Table limits}
+    (known : prior ⊆ distinctTables) (member : table ∈ distinctTables)
+    (fresh : table.rows ∉ prior.map Table.rows) :
+    cold machine (learnedRules prior) (inferLesson table) = 4 := by
+  have count := (table_sizes table member).2
+  refine (Ink.no_reuse (easy machine (learnedRules prior)) table ?_ (by omega)).trans count
+  intro other _ automatic moves
+  have previous := (easy_learnedRule prior other).mp automatic
+  exact no_alignment (known previous) member
+    (fun same => fresh (List.mem_map.mpr ⟨other, previous, same⟩)) moves
+
+/-- Four cold inferences and three moves cost nineteen ticks and sixteen deliberate bindings. -/
+theorem study_fourDistinct_empty (weights : Weights) :
+    study machine weights emptyState fourDistinct =
+      ⟨19 * weights.tick + 16 * weights.bind, 3 * weights.slot + 4 * weights.focus, 4⟩ := by
+  have coldRules : ∀ table ∈ distinctTables, cold machine emptyState (inferLesson table) = 4 :=
+    fun _ member => fresh_cost (prior := []) (by simp) member (by simp)
+  rw [study_distinct weights emptyState 4 coldRules]
+  congr 1 <;> omega
+
 private noncomputable def stageRulesFrom (weights : Weights) (prior : List (Table limits)) :
     List (Table limits) → SkillCost
   | [] => SkillCost.studyCharge (study machine weights (learnedRules prior) fourDistinct)
@@ -1221,58 +1303,59 @@ noncomputable def stageRules (weights : Weights) (tables : List (Table limits)) 
 
 private theorem stageRulesFrom_cost (weights : Weights) (prior rest : List (Table limits))
     (different : ((prior ++ rest).map Table.rows).Nodup)
-    (sizes : ∀ table ∈ rest, table.inputs.length = 2 ∧ table.rows.length = 4)
-    (complete : ∀ table ∈ distinctTables, table ∈ prior ++ rest) :
+    (complete : ∀ table, table ∈ prior ++ rest ↔ table ∈ distinctTables) :
     stageRulesFrom weights prior rest =
-      ⟨(67 + 16 * rest.length) * weights.tick + rest.length * weights.bind,
-        3 * weights.slot + (if rest = [] then 0 else weights.focus), 0, 0, 0⟩ := by
+      ⟨(19 + 4 * rest.length) * weights.tick + rest.length * (4 * weights.bind),
+        3 * weights.slot + (if rest = [] then 0 else 4 * weights.focus), 0, 0, 0⟩ := by
   induction rest generalizing prior with
   | nil =>
     have warm : ∀ table ∈ distinctTables, cold machine (learnedRules prior) (inferLesson table) = 0 := by
       intro table member
-      have known : table ∈ prior := by simpa using complete table member
-      simp [cold, easy_learnedRule, known]
+      have known : table ∈ prior := by simpa using (complete table).mpr member
+      exact cold_eq_zero_of_easy machine ((easy_learnedRule prior table).mpr known)
     simp [stageRulesFrom, study_distinct weights _ 0 warm, SkillCost.studyCharge]
-  | cons table rest ih =>
-    have fresh : table ∉ prior := by
+  | cons table rest inductionStep =>
+    have fresh : table.rows ∉ prior.map Table.rows := by
       intro known
       have nodup := different
       rw [List.map_append, List.map_cons, List.nodup_append] at nodup
-      have noCommon := nodup.2.2 _ (List.mem_map_of_mem known)
-      simp at noCommon
-    have coldRule : cold machine (learnedRules prior) (inferLesson table) = 1 := by
-      simp [cold, easy_learnedRule, fresh]
+      exact nodup.2.2 _ known _ List.mem_cons_self rfl
+    have member := (complete table).mp (List.mem_append_right _ List.mem_cons_self)
+    have priorKnown : prior ⊆ distinctTables :=
+      fun item inside => (complete item).mp (List.mem_append_left _ inside)
+    have price : study machine weights (learnedRules prior) (inferLesson table) =
+        ⟨4 * weights.tick + 4 * weights.bind, 3 * weights.slot + 4 * weights.focus, 1⟩ := by
+      have cost : Ink.demand (easy machine (learnedRules prior)) (.inferAt table .stop) = 4 :=
+        fresh_cost priorKnown member fresh
+      exact (Ink.tableStudy table (learnedRules prior) weights).trans (by
+        simp [cost, (table_sizes table member).1] <;> omega)
     have reorder : ((table :: prior ++ rest).map Table.rows).Nodup := by
-      have moved := different
-      simp only [List.map_append, List.map_cons, List.nodup_append, List.nodup_cons, List.mem_cons] at moved ⊢
+      simp only [List.map_append, List.map_cons, List.nodup_append, List.nodup_cons,
+        List.mem_cons] at different ⊢
       grind
-    have completeNext : ∀ item ∈ distinctTables, item ∈ (table :: prior) ++ rest := by
-      intro item member
-      have present := complete item member
-      simp only [List.mem_append, List.mem_cons] at present ⊢
+    have completeNext : ∀ item, item ∈ (table :: prior) ++ rest ↔ item ∈ distinctTables := by
+      intro item
+      rw [← complete]
+      simp only [List.mem_append, List.mem_cons]
       grind
-    obtain ⟨portCount, rowCount⟩ := sizes table List.mem_cons_self
-    rw [stageRulesFrom, study_infer weights _ _ portCount rowCount, coldRule,
-      ih (table :: prior) reorder (fun item member => sizes item (List.mem_cons_of_mem _ member)) completeNext]
+    rw [stageRulesFrom, price, inductionStep (table :: prior) reorder completeNext]
     simp [SkillCost.studyCharge, SkillCost.add, Nat.mul_add, Nat.add_mul]
     split <;> simp <;> omega
 
-/-- Four preliminary singleton lessons add 64 ticks of investment and preserve the peak. -/
+/-- Studying the four distinct rules separately adds sixteen ticks and preserves the peak. -/
 theorem zero_reuse_shattering (weights : Weights) :
     stageRules weights distinctTables =
-      ⟨131 * weights.tick + 4 * weights.bind, 3 * weights.slot + weights.focus, 0, 0, 0⟩ ∧
+      ⟨35 * weights.tick + 16 * weights.bind, 3 * weights.slot + 4 * weights.focus, 0, 0, 0⟩ ∧
     (stageRules weights distinctTables).investment =
-      (study machine weights emptyState fourDistinct).work + 64 * weights.tick ∧
+      (study machine weights emptyState fourDistinct).work + 16 * weights.tick ∧
     (study machine weights emptyState fourDistinct).work < (stageRules weights distinctTables).investment ∧
     (study machine weights emptyState fourDistinct).live = (stageRules weights distinctTables).peak := by
-  have stagedCost := stageRulesFrom_cost weights [] distinctTables tables_distinct
-    (by
-      intro table member
-      rcases (show table = andTable ∨ table = orTable ∨ table = xorTable ∨ table = eqTable from by
-        simpa [distinctTables] using member) with rfl | rfl | rfl | rfl <;> decide)
-    (by simp)
+  have stagedCost := stageRulesFrom_cost weights [] distinctTables tables_distinct (by simp)
   have evaluated : stageRules weights distinctTables =
-      ⟨131 * weights.tick + 4 * weights.bind, 3 * weights.slot + weights.focus, 0, 0, 0⟩ := stagedCost
+      ⟨35 * weights.tick + 16 * weights.bind, 3 * weights.slot + 4 * weights.focus, 0, 0, 0⟩ := by
+    change stageRulesFrom weights [] distinctTables = _
+    rw [stagedCost]
+    simp [distinctTables] <;> omega
   have positive := weights.positive.1
   refine ⟨evaluated, ?_⟩
   rw [evaluated, study_fourDistinct_empty]

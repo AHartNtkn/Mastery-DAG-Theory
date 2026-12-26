@@ -54,6 +54,34 @@ private theorem work_eq_tick_add_binding (weights : Weights)
     simp only [momentWork, directDemand, List.map_cons, List.sum_cons, Nat.mul_add]
     omega
 
+/-- A fixed consumer with only automatic source bindings exposes each lost binding. -/
+theorem cold_eq_zero_of_study_work_le (weights : Weights) {program : Code limits}
+    (lower : (study (machine limits) weights later program).work ≤
+      (study (machine limits) weights earlier program).work)
+    (automatic : ∀ event ∈ outline program, ∀ key,
+      event.direct = some key → easy (machine limits) earlier key)
+    {moment : Event limits} (member : moment ∈ outline program)
+    {key : Code limits} (direct : moment.direct = some key) :
+    cold (machine limits) later key = 0 := by
+  have free : ∀ event ∈ outline program, directDemand earlier event = 0 := by
+    intro event inOutline
+    cases binding : event.direct with
+    | none => simp [directDemand, binding]
+    | some bindingKey =>
+      simp [directDemand, binding,
+        cold_eq_zero_of_easy (machine limits) (automatic event inOutline bindingKey binding)]
+  have freeSum : ((outline program).map (directDemand earlier)).sum = 0 :=
+    List.sum_eq_zero_iff_forall_eq_nat.mpr (by simpa using free)
+  change (SkillModel.measure (machine limits) weights later (outline program)).work ≤
+    (SkillModel.measure (machine limits) weights earlier (outline program)).work at lower
+  rw [work_eq_tick_add_binding, work_eq_tick_add_binding, freeSum, Nat.mul_zero, Nat.add_zero] at lower
+  have zero : weights.bind * ((outline program).map (directDemand later)).sum = 0 := by
+    omega
+  have paidSum := (Nat.mul_eq_zero.mp zero).resolve_left (Nat.ne_of_gt weights.positive.2.1)
+  have freeMoment := (List.sum_eq_zero_iff_forall_eq_nat.mp paidSum) (directDemand later moment)
+    (List.mem_map_of_mem member)
+  simpa [directDemand, direct] using freeMoment
+
 /-- Work on all fixed outlines is weakly lower exactly when every formerly automatic key
 has zero deliberate demand. -/
 theorem study_work_le_iff_easy_zero (weights : Weights) :
@@ -63,25 +91,9 @@ theorem study_work_le_iff_easy_zero (weights : Weights) :
   constructor
   · intro lower key easyKey
     obtain ⟨program, mastered, moment, member, direct⟩ := easyKey
-    have free : ∀ event ∈ (machine limits).outline program, directDemand earlier event = 0 := by
-      intro event inOutline
-      cases binding : event.direct with
-      | none => simp [directDemand, binding]
-      | some bindingKey =>
-        have zero := cold_eq_zero_of_easy (machine limits)
-          (key := bindingKey) ⟨program, mastered, event, inOutline, binding⟩
-        simp [directDemand, binding, zero]
-    have freeSum : (((machine limits).outline program).map (directDemand earlier)).sum = 0 := by
-      exact List.sum_eq_zero_iff_forall_eq_nat.mpr (by simpa using free)
-    have work := lower program
-    unfold study at work
-    rw [work_eq_tick_add_binding, work_eq_tick_add_binding, freeSum, Nat.mul_zero, Nat.add_zero] at work
-    have zero : weights.bind * (((machine limits).outline program).map (directDemand later)).sum = 0 := by
-      omega
-    have paidSum := (Nat.mul_eq_zero.mp zero).resolve_left (Nat.ne_of_gt weights.positive.2.1)
-    have freeMoment := (List.sum_eq_zero_iff_forall_eq_nat.mp paidSum) (directDemand later moment)
-      (List.mem_map_of_mem member)
-    simpa [directDemand, direct] using freeMoment
+    exact cold_eq_zero_of_study_work_le weights (lower program)
+      (fun event occurs _ binding => ⟨program, mastered, event, occurs, binding⟩)
+      member direct
   · intro covered program
     exact (measure_le_of_cold_le (machine limits) weights (cold_le_of_easy_zero covered) _).1
 

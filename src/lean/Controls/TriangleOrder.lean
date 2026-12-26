@@ -1,5 +1,5 @@
 import OrderRelaxation
-import SharedRetrieval
+import Repertoire
 import Controls.TableStaging
 
 /-! Removing a redundant compulsory ordering between two addition tables. -/
@@ -234,12 +234,18 @@ private theorem compulsory_fails {Continuation : Type} :
 
 /-- Dropping the prerequisite strictly improves the curriculum for larger-first addition. -/
 theorem strict {Continuation : Type} :
-    OpenStrictlyDominates prices ports (id : Unit → Unit) Continuation
+    OrderedStrictlyDominates prices ports (id : Unit → Unit) Continuation
       independent.toMasteryDAG compulsory.toMasteryDAG := by
   refine ⟨relaxation.portDominates id ports, ?_⟩
   refine ⟨⟨fun _ => True, exam, timeLimit, some 9⟩, ⟨⟨⟨(), trivial⟩, ?_⟩, independent_passes⟩,
     fun fails => compulsory_fails fails.2⟩
   intro position log charge smaller below within
   exact Nat.le_trans below.2.2.1 within
+
+/-- With the supplied order removed, both presentations give the same repertoire operations. -/
+theorem repertoire_tie :
+    Repertoire.ops prices ports ⟨independent.vertices, independent.nodup⟩ =
+      Repertoire.ops prices ports ⟨compulsory.vertices, compulsory.nodup⟩ :=
+  Repertoire.ops_eq_of_same_members prices ports (fun _ => Iff.rfl)
 
 end TriangleOrder

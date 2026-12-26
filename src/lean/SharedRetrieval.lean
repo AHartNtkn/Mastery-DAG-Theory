@@ -144,18 +144,18 @@ variable {Tag Entrant Observation Continuation : Type}
 
 /-- Compare raw Ink mastery DAGs from empty mastery at the shared open board cue,
 over every admitted test for the continuation type. -/
-def OpenStrictlyDominates (Continuation : Type) (candidate baseline : MasteryDAG (Code limits)) : Prop :=
+def OrderedStrictlyDominates (Continuation : Type) (candidate baseline : MasteryDAG (Code limits)) : Prop :=
   PortStrictDominates SkillCost.orderedCost SkillCost.peakBound (view := view)
     (toPortCandidate (machine limits) weights (openCurriculum candidate) (fun _ => ()) ports)
     (toPortCandidate (machine limits) weights (openCurriculum baseline) (fun _ => ()) ports)
     (fun cohort (demand : Comparison.Demand Tag Continuation) limit _ =>
       Comparison.Admitted SkillCost.orderedCost cohort demand limit)
 
-/-- Reordering the vertex presentation alone cannot win an open board comparison. -/
-theorem open_no_strict_of_same_order (candidate baseline : MasteryDAG (Code limits))
+/-- Reordering the vertex presentation alone cannot win an ordered comparison. -/
+theorem ordered_no_strict_of_same_order (candidate baseline : MasteryDAG (Code limits))
     (sameVertices : ∀ program, program ∈ candidate.vertices ↔ program ∈ baseline.vertices)
     (sameOrder : ∀ prior program, candidate.before prior program ↔ baseline.before prior program) :
-    ¬ OpenStrictlyDominates weights ports view Continuation candidate baseline := by
+    ¬ OrderedStrictlyDominates weights ports view Continuation candidate baseline := by
   have sameOps := compile_eq_of_shared_retrieval (machine limits) weights
     (openCurriculum_inherits candidate) (openCurriculum_inherits baseline)
     sameVertices sameOrder (fun _ => ()) ports (fun (_ : Entrant) (_ : Code limits) => False)

@@ -1,6 +1,6 @@
-# Undecidability of open Ink strict dominance (draft)
+# Undecidability of ordered open Ink strict dominance (draft)
 
-Strict dominance of supplied finite Ink DAGs is neither recursively enumerable nor co-recursively enumerable, even when both DAGs solve every task at full mastery. This holds with fixed Ink limits, task ports and prices, one entrant, and a total prerequisite order on each side. The reduction works for any fixed continuation type, including `Empty`. This is a pen-and-paper argument about [InkMachine.lean](../../../src/lean/InkMachine.lean), [SkillModel.lean](../../../src/lean/SkillModel.lean), [SharedRetrieval.lean](../../../src/lean/SharedRetrieval.lean), and [Comparison.lean](../../../src/lean/Comparison.lean).
+This draft concerns `Ink.OrderedStrictlyDominates` with supplied prerequisite orders and optional readiness caps. Transfer of these results to `Ink.Repertoire.StrictlyDominates` remains open. Strict dominance of supplied finite Ink DAGs in the ordered comparison is neither recursively enumerable nor co-recursively enumerable, even when both DAGs solve every task at full mastery. This holds with fixed Ink limits, task ports and prices, one entrant, and a total prerequisite order on each side. The reduction works for any fixed continuation type, including `Empty`. This is a pen-and-paper argument about [InkMachine.lean](../../../src/lean/InkMachine.lean), [SkillModel.lean](../../../src/lean/SkillModel.lean), [SharedRetrieval.lean](../../../src/lean/SharedRetrieval.lean), and [Comparison.lean](../../../src/lean/Comparison.lean).
 
 ## Fixed inputs and encoded instances
 
@@ -40,7 +40,7 @@ Map each preparation vertex and method in a prescription by the vertex correspon
 
 Write `candidate(P,Q)` and `baseline(P,Q)` for the two chains. Their strict verdict satisfies
 ```text
-OpenStrictlyDominates candidate(P,Q) baseline(P,Q)
+OrderedStrictlyDominates candidate(P,Q) baseline(P,Q)
   iff PCP(P) and not PCP(Q).
 ```
 
@@ -56,7 +56,7 @@ The reduction establishes lower bounds on decision and enumeration for the all-a
 
 ## Upper bound for effective open Ink inputs
 
-Fix the effective background and vary only the supplied finite Ink DAGs, whose orders are effective. Tags are effectively enumerable with decidable equality and have uniformly computable, finite, duplicate-free, inhabited input lists. The entrant type is nonempty. The continuation type has known finite or infinite cardinality. Displays are computable boards uniformly in the tag and input. Readout and acceptance are effective uniformly on those boards after finitely many Ink edits. This section allows partial programs and uses the current open Ink comparison from empty mastery. The enumeration also works uniformly from indices for these background operations and the continuation cardinality under the promise that the hypotheses hold. Recognizing whether the indices satisfy that promise is outside the result.
+Fix the effective background and vary only the supplied finite Ink DAGs, whose orders are effective. Tags are effectively enumerable with decidable equality and have uniformly computable, finite, duplicate-free, inhabited input lists. The entrant type is nonempty. The continuation type has known finite or infinite cardinality. Displays are computable boards uniformly in the tag and input. Readout and acceptance are effective uniformly on those boards after finitely many Ink edits. This section allows partial programs and uses the ordered open Ink comparison from empty mastery. The enumeration also works uniformly from indices for these background operations and the continuation cardinality under the promise that the hypotheses hold. Recognizing whether the indices satisfy that promise is outside the result.
 
 Weak dominance failure is recursively enumerable on these inputs. It suffices to enumerate finite demand trees, with at most the continuation cardinality many children per offered tag, and test them with every optional study peak cap and every finite array of coordinatewise charge budgets indexed by position and compatible post-call history, with the limit false elsewhere. Concrete continuation names do not affect passage, so distinct child indices at each offered tag suffice. Empty mastery and a common view imply that any single passing prescription works for every entrant. The enumerator therefore tests one prescription from empty mastery. Any nonempty cohort gives the same pass and failure verdicts.
 

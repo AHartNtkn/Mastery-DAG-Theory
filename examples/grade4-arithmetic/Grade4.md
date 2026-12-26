@@ -43,7 +43,7 @@ The table reports achievable charges for these paths. The Ink study and assessme
 
 ## Joint Ink study and assessment
 
-[Suite.lean](Suite.lean) gives all 22 frozen tasks typed contracts and rejects undecodable submissions. [Joint.lean](Joint.lean) checks one study sequence for eight full-domain Ink procedures. These are the programs selected and executed by the joint assessment. The separately verified methods in [Methods.lean](Methods.lean) witness that each contract has answers.
+[Suite.lean](Suite.lean) gives all 22 frozen tasks typed contracts and rejects undecodable submissions. [Joint.lean](Joint.lean) checks one study sequence for nine full-domain tasks using eight Ink procedures. These are the programs selected and executed by the joint assessment. The separately verified methods in [Methods.lean](Methods.lean) witness that each contract has answers.
 
 The arrows show reuse in the checked study sequence. Independent steps can start without mastered programs. Each node gives its investment and study peak under unit prices.
 
@@ -58,14 +58,14 @@ flowchart LR
     A --> M["Multiplication column · 188 / 23"]
     U["Product units facts · 59 / 58"] --> M
     T["Product tens facts · 59 / 58"] --> M
-    M --> P["Multiplication · 71 / 7"]
+    M --> P["Multiplication and mixed-to-improper conversion · 71 / 7"]
     V["Place-value extraction · 29 / 25"]
     F["Fraction-to-decimal conversion · 14 / 3"]
 ```
 
 The full sequence costs **808 investment** at **peak 58**. Every assessment visits its full procedure once. At the shared open cue, its time charge is its execution ticks plus twelve for the other mastered programs.
 
-The verified preparation paths for [addition](InkTriangle.lean), [subtraction](InkSubtract.lean), [whole-number comparison](InkCompare.lean), [decimal comparison](InkCompareDecimal.lean), [rounding](InkRound.lean), and [multiplication](InkMultiplyStudy.lean) use the arrows above. [InkPlaces.lean](InkPlaces.lean) implements place-value extraction and fraction-to-decimal conversion. Multiplication's display supplies neutral padding and initial zeros, and its readout validates the chosen result row. Work done by the display to set up a board is outside the Ink execution charge.
+The verified preparation paths for [addition](InkTriangle.lean), [subtraction](InkSubtract.lean), [whole-number comparison](InkCompare.lean), [decimal comparison](InkCompareDecimal.lean), [rounding](InkRound.lean), and [multiplication](InkMultiplyStudy.lean) use the arrows above. [InkPlaces.lean](InkPlaces.lean) implements place-value extraction and fraction-to-decimal conversion. Multiplication starts with a zero accumulator. [Mixed-number conversion](InkMixed.lean) starts the same program with the given remainder and reads the unchanged denominator from the worksheet. Both readouts validate the written numerator or product. Mixed conversion starts on a prearranged multiplication worksheet. Recognizing ordinary mixed-number notation and setting up that worksheet are outside the verified execution. Work done by the display to set up a board is outside the Ink execution charge.
 
 ## Build
 

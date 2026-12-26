@@ -4,6 +4,7 @@ import InkTriangle
 import InkCompare
 import InkPlaces
 import InkMultiplyStudy
+import InkMixed
 import InkRound
 import InkCompareDecimal
 
@@ -78,9 +79,9 @@ theorem checked_singleton
         ⟨licensed, output, trace, [program], played, correct, rfl⟩
   · simp [charge, assessCost, InkDecimal.weights]
 
-/-- The eight tasks covered by the joint assessment. -/
+/-- The nine tasks covered by the joint assessment. -/
 inductive Tag
-  | add | subtract | compare | placeValue | fractionToDecimal | multiply | roundToPlace | compareDecimal
+  | add | subtract | compare | placeValue | fractionToDecimal | multiply | mixedToImproper | roundToPlace | compareDecimal
   deriving DecidableEq
 
 def Tag.suite : Tag → Suite.Tag
@@ -90,6 +91,7 @@ def Tag.suite : Tag → Suite.Tag
   | .placeValue => .placeValue
   | .fractionToDecimal => .fractionToDecimal
   | .multiply => .multiply
+  | .mixedToImproper => .mixedToImproper
   | .roundToPlace => .roundToPlace
   | .compareDecimal => .compareDecimal
 
@@ -105,6 +107,7 @@ def ports : (tag : Tag) → Port (tasks tag) (Board limits) (Board limits)
   | .placeValue => ⟨InkPlaces.displayPlace, InkPlaces.readPlace⟩
   | .fractionToDecimal => ⟨InkPlaces.displayFraction, InkPlaces.readFraction⟩
   | .multiply => ⟨InkMultiply.display, InkMultiply.readout⟩
+  | .mixedToImproper => ⟨InkMixed.display, InkMixed.readout⟩
   | .roundToPlace => ⟨InkRound.displayRound, InkRound.readRound⟩
   | .compareDecimal => ⟨InkCompareDecimal.display, InkCompareDecimal.readout⟩
 
@@ -115,6 +118,7 @@ def program : Tag → Code limits
   | .placeValue => InkPlaces.placeProgram
   | .fractionToDecimal => InkPlaces.fractionProgram
   | .multiply => InkMultiply.program
+  | .mixedToImproper => InkMultiply.program
   | .roundToPlace => InkRound.roundProgram
   | .compareDecimal => InkCompareDecimal.program
 
@@ -132,7 +136,7 @@ private theorem distinct_of_outlineShape {left right : Code limits}
     (different : outlineShape left ≠ outlineShape right) : left ≠ right :=
   fun equal => different (congrArg outlineShape equal)
 
-/-- The practiced facts, carrying column, and eight full procedures. -/
+/-- The practiced facts and columns, plus eight full procedures for nine tasks. -/
 def repertoire : Repertoire limits :=
   ⟨[InkTriangle.unorderedFacts, InkDecimal.column, InkDecimal.program, InkSubtract.program,
     InkCompare.program, InkPlaces.placeProgram, InkPlaces.fractionProgram,
@@ -210,6 +214,13 @@ private theorem program_runs (tag : Tag) (input : Input tag) :
       ⟨answer, read, correct⟩⟩
   | multiply =>
     obtain ⟨output, actions, answer, ran, read, correct⟩ := InkMultiply.solves_multiply_task input
+    obtain ⟨fuel, trace, evaluated⟩ := ran
+    exact ⟨output, trace, ⟨fuel, by
+      rw [← Procedure.evaluate_forget]
+      simp [program, ports, evaluated]⟩,
+      ⟨answer, read, correct⟩⟩
+  | mixedToImproper =>
+    obtain ⟨output, actions, answer, ran, read, correct⟩ := InkMixed.solves_mixed_to_improper input
     obtain ⟨fuel, trace, evaluated⟩ := ran
     exact ⟨output, trace, ⟨fuel, by
       rw [← Procedure.evaluate_forget]
@@ -342,7 +353,7 @@ theorem checked_study :
     (targets.symm ▸ repertoire.nodup) (fun _ impossible => impossible.elim)
     (fun _ _ impossible => impossible.elim) SkillCost.zero
 
-/-- One prescription prepares all eight tasks under a common study-peak limit. -/
+/-- One prescription prepares all nine tasks under a common study-peak limit. -/
 theorem passes_joint :
     repertoire.Passes InkDecimal.weights ports demand (fun _ _ charge => charge.peak ≤ 58) := by
   apply pass_exam ports checked_study method

@@ -34,13 +34,13 @@ theorem width_bound (n : Nat) : n < 10 ^ width n := by
     _ < 10 ^ width n := inputValue_bound _ _
 
 /-- The left operand is printed once on the bottom row. The right operand is printed once
-in the left margin, one digit per band. Zeros mark the empty accumulator and place shifts. -/
-def displayOperands (a b w m : Nat) : Board limits :=
+in the left margin, one digit per band. The accumulator is printed above the left operand. -/
+def displayOperands (a b initial w m : Nat) : Board limits :=
   ⟨fun (x,y) =>
     if y = -4 ∧ 0 ≤ x ∧ x % 2 = 0 ∧ x < 2 * (w : Int) then
       some (digitGlyph (digitAt a (x/2).toNat))
     else if y = -3 ∧ 0 ≤ x ∧ x % 2 = 0 ∧ x < 2 * (w : Int) then
-      some (digitGlyph 0)
+      some (digitGlyph (digitAt initial (x/2).toNat))
     else if x = 0 ∧ 0 ≤ y+4 ∧ y+4 ≤ height m ∧ (y+4)%7 = 0 then
       some (digitGlyph 0)
     else if x = 0 ∧ 0 ≤ y+2 ∧ y+2 < height m ∧ (y+2)%7 = 0 then
@@ -51,7 +51,7 @@ def displayOperands (a b w m : Nat) : Board limits :=
   (0,0)⟩
 
 def display (input : Nat × Nat) : Board limits :=
-  displayOperands input.1 input.2 (width input.1 + width input.2) (width input.2)
+  displayOperands input.1 input.2 0 (width input.1 + width input.2) (width input.2)
 
 abbrev headSensor : Sensor limits := .occupied multiplierPort
 abbrev previousAccumulator : Sensor limits := .occupied (offset (-2) (-3))

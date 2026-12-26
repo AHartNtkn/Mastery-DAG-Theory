@@ -1,4 +1,5 @@
-import IdealExtension
+import SharedRetrieval
+import InkPreparation
 
 /-! Compare finite Ink program repertoires by charges along successful prescriptions. -/
 
@@ -34,13 +35,54 @@ variable {Tag : Type} {Input Output : Tag → Type}
   {tasks : ∀ tag, Task (Input tag) (Output tag)}
   (weights : Weights) (ports : ∀ tag, Port (tasks tag) (Board limits) (Board limits))
 
-/-- The common-port repertoire candidate, with a single entrant starting empty. -/
-noncomputable def candidate (repertoire : Repertoire limits) :=
-  toPortCandidate (Entrant := Unit) (machine limits) weights repertoire.curriculum (fun _ => ()) ports
+/-- A study step names one target and the exact charge of its preparation. -/
+structure StudyStep (limits : Limits) where
+  target : Code limits
+  work : Nat
+  peak : Nat
 
-/-- The study and assessment operations of the repertoire. -/
-noncomputable def ops (repertoire : Repertoire limits) :=
-  compile (candidate weights ports repertoire)
+/-- A study step is ready when its fresh target belongs to the repertoire and
+its preparation charge is attainable from the current mastery. -/
+def StudyReady (weights : Weights) (repertoire : Repertoire limits)
+    (mastered : MasteryState (Code limits)) (step : StudyStep limits) : Prop :=
+  (∀ program, mastered program → program ∈ repertoire.vertices) ∧
+    step.target ∈ repertoire.vertices ∧ ¬ mastered step.target ∧
+    Preparation.Achievable weights mastered step.target step.work step.peak
+
+/-- Assessment at the common open cue uses the same checked call as the
+compiled open curriculum. -/
+noncomputable def assessment (repertoire : Repertoire limits) :
+    MasteryState (Code limits) → (tag : Tag) → Method (Code limits) → Input tag → Option SkillCost :=
+  Contracts.call (toInterpreter (machine limits) weights repertoire.curriculum (fun _ => ()) ports)
+
+open Classical in
+/-- Comparison starts empty, learns the target of each feasible study step,
+and assesses using the common task ports. -/
+noncomputable def ops (repertoire : Repertoire limits) :
+    Comparison.Ops SkillCost Unit (StudyStep limits) (MasteryState (Code limits))
+      Input (fun _ => Method (Code limits)) where
+  init := fun _ _ => False
+  front := StudyReady weights repertoire
+  learn mastered step :=
+    if StudyReady weights repertoire mastered step then
+      some (gain mastered step.target, SkillCost.studyCharge ⟨step.work, step.peak, 0⟩)
+    else none
+  learn_front mastered step next charge learned := by
+    split at learned
+    · assumption
+    · cases learned
+  call := assessment weights ports repertoire
+
+/-- A successful preparation step has exactly its specified charge and adds its target. -/
+theorem learn_eq_some_iff {repertoire : Repertoire limits}
+    {mastered next : MasteryState (Code limits)} {step : StudyStep limits} {charge : SkillCost} :
+    (ops weights ports repertoire).learn mastered step = some (next, charge) ↔
+      StudyReady weights repertoire mastered step ∧ next = gain mastered step.target ∧
+        charge = SkillCost.studyCharge ⟨step.work, step.peak, 0⟩ := by
+  classical
+  by_cases ready : StudyReady weights repertoire mastered step
+  · simp [ops, ready, eq_comm]
+  · simp [ops, ready]
 
 variable {Continuation : Type}
 
@@ -98,28 +140,100 @@ theorem hasGain_iff_separating_limit {candidate baseline : Repertoire limits} :
   · rintro ⟨demand, witness⟩
     exact ⟨demand, (strict_downward_iff SkillCost.orderedCost SkillCost.peakBound).mp witness⟩
 
+private theorem assessment_eq_on_supported {first second : Repertoire limits}
+    {mastered : MasteryState (Code limits)}
+    (firstSupported : ∀ program, mastered program → program ∈ first.vertices)
+    (secondSupported : ∀ program, mastered program → program ∈ second.vertices)
+    (tag : Tag) (method : Method (Code limits)) (input : Input tag) :
+    assessment weights ports first mastered tag method input =
+      assessment weights ports second mastered tag method input := by
+  have firstIdeal : Ideal (openCurriculum first.toMasteryDAG).toMasteryDAG mastered := ⟨firstSupported, fun _ _ h => h.elim⟩
+  have secondIdeal : Ideal (openCurriculum second.toMasteryDAG).toMasteryDAG mastered := ⟨secondSupported, fun _ _ h => h.elim⟩
+  obtain ⟨available, _, charge⟩ := shared_retrieval_assessment (machine limits) weights
+    (openCurriculum_inherits first.toMasteryDAG) (openCurriculum_inherits second.toMasteryDAG)
+    firstSupported secondSupported ()
+  apply Option.ext
+  intro cost
+  change (compile (toPortCandidate (Entrant := Unit) (machine limits) weights first.curriculum
+      (fun _ => ()) ports)).call mastered tag method input = some cost ↔
+    (compile (toPortCandidate (Entrant := Unit) (machine limits) weights second.curriculum
+      (fun _ => ()) ports)).call mastered tag method input = some cost
+  rw [exact_toPortCandidate_call, exact_toPortCandidate_call]
+  simp only [curriculum, Licensed, firstIdeal, secondIdeal, true_and, available, charge]
+
+private theorem study_inclusion {candidate baseline : Repertoire limits}
+    (includes : ∀ program ∈ baseline.vertices, program ∈ candidate.vertices)
+    {steps : List (StudyStep limits)} {mastered studied : MasteryState (Code limits)}
+    {charge total : SkillCost}
+    (supported : ∀ program, mastered program → program ∈ baseline.vertices)
+    (studiedOld : Study SkillCost.orderedCost (ops weights ports baseline) steps mastered charge =
+      some (studied, total)) :
+    Study SkillCost.orderedCost (ops weights ports candidate) steps mastered charge =
+      some (studied, total) ∧
+      ∀ program, studied program → program ∈ baseline.vertices := by
+  induction steps generalizing mastered charge with
+  | nil =>
+    cases studiedOld
+    exact ⟨rfl, supported⟩
+  | cons step rest ih =>
+    rw [study_cons] at studiedOld ⊢
+    cases learned : (ops weights ports baseline).learn mastered step with
+    | none => simp [learned] at studiedOld
+    | some result =>
+      obtain ⟨next, cost⟩ := result
+      rw [learned] at studiedOld
+      obtain ⟨ready, rfl, rfl⟩ := (learn_eq_some_iff weights ports).mp learned
+      obtain ⟨_, member, fresh, achievable⟩ := ready
+      rw [(learn_eq_some_iff weights ports).mpr
+        ⟨⟨fun p known => includes p (supported p known), includes _ member, fresh, achievable⟩, rfl, rfl⟩]
+      exact ih (fun p known => known.elim (supported p) (fun eq => eq ▸ member)) studiedOld
+
+private theorem passNode_inclusion {candidate baseline : Repertoire limits}
+    (includes : ∀ program ∈ baseline.vertices, program ∈ candidate.vertices)
+    {demand : Demand Tag Continuation} {limit : Limit SkillCost Input demand}
+    {plan : Prescription (StudyStep limits) (fun _ => Method (Code limits)) demand}
+    {mastered : MasteryState (Code limits)} {charge : SkillCost} {log : List (Sigma Input)}
+    (supported : ∀ program, mastered program → program ∈ baseline.vertices)
+    (pass : PassNode SkillCost.orderedCost (ops weights ports baseline) demand limit plan mastered charge log) :
+    PassNode SkillCost.orderedCost (ops weights ports candidate) demand limit plan mastered charge log := by
+  induction demand generalizing mastered charge log with
+  | node tags live next child ih =>
+    obtain ⟨studied, total, study, calls⟩ := pass
+    obtain ⟨studiedNew, studiedSupported⟩ := study_inclusion weights ports includes supported study
+    refine ⟨studied, total, studiedNew, fun task offered input => ?_⟩
+    obtain ⟨stepCharge, called, check, children⟩ := calls task offered input
+    refine ⟨stepCharge, ?_, check, fun branch available =>
+      ih task offered branch available studiedSupported (children branch available)⟩
+    change assessment weights ports candidate studied task _ input = some stepCharge
+    rw [← assessment_eq_on_supported weights ports studiedSupported
+      (fun program known => includes program (studiedSupported program known))]
+    exact called
+
 /-- Repertoire inclusion preserves every successful prescription on the old programs. -/
 theorem dominates_of_inclusion {candidate baseline : Repertoire limits}
     (includes : ∀ program ∈ baseline.vertices, program ∈ candidate.vertices) :
     Dominates weights ports Continuation candidate baseline := by
   apply (dominates_iff_downward_limits weights ports).mpr
-  intro demand limit _ pass
-  have extension : PortDominates SkillCost.orderedCost SkillCost.peakBound (view := @id Unit)
-      (Repertoire.candidate weights ports candidate) (Repertoire.candidate weights ports baseline)
-      (fun _ (_ : Demand Tag Continuation) _ _ => True) :=
-    portDominates_of_idealExtension (old := baseline.curriculum) (new := candidate.curriculum) (machine limits) weights (fun _ => ()) ports
-      (fun _ _ => False) includes (fun _ _ _ => Iff.rfl)
-      (openCurriculum_inherits baseline.toMasteryDAG) (openCurriculum_inherits candidate.toMasteryDAG)
-      (fun _ => ⟨fun _ h => h.elim, fun _ _ _ h => h.elim⟩)
-  exact (extension ⟨fun _ => True, demand, limit, none⟩ ⟨trivial, pass⟩).2
+  intro demand limit _ pass observation occupied
+  obtain ⟨plan, plays⟩ := pass observation occupied
+  refine ⟨plan, fun entrant eq => ⟨?_, fun _ impossible => by cases impossible⟩⟩
+  exact passNode_inclusion weights ports includes (fun _ known => known.elim) (plays entrant eq).1
 
 /-- Presentations with the same members give the same operations. -/
 theorem ops_eq_of_same_members {first second : Repertoire limits}
     (sameMembers : ∀ program, program ∈ first.vertices ↔ program ∈ second.vertices) :
-    ops weights ports first = ops weights ports second :=
-  compile_eq_of_shared_retrieval (machine limits) weights (openCurriculum_inherits first.toMasteryDAG)
-    (openCurriculum_inherits second.toMasteryDAG) sameMembers (fun _ _ => Iff.rfl) (fun _ => ()) ports
-    (fun (_ : Unit) _ => False)
+    ops weights ports first = ops weights ports second := by
+  classical
+  have sameReady (mastered : MasteryState (Code limits)) (step : StudyStep limits) :
+      StudyReady weights first mastered step ↔ StudyReady weights second mastered step := by
+    simp only [StudyReady, sameMembers]
+  have sameCall := congrArg (fun operations => operations.call)
+    (compile_eq_of_shared_retrieval (machine limits) weights (openCurriculum_inherits first.toMasteryDAG)
+      (openCurriculum_inherits second.toMasteryDAG) sameMembers (fun _ _ => Iff.rfl) (fun _ => ()) ports
+      (fun (_ : Unit) (_ : Code limits) => False))
+  simp only [ops, Ops.mk.injEq]
+  exact ⟨trivial, funext fun mastered => funext fun step => propext (sameReady mastered step),
+    funext fun mastered => funext fun step => by simp only [sameReady], sameCall⟩
 
 /-- Equal membership precludes any separating gain. -/
 theorem no_gain_of_same_members {candidate baseline : Repertoire limits}

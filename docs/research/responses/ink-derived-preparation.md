@@ -2,6 +2,8 @@
 
 **Draft technical note.** A mastery graph can make a program unavailable. Ink study costs can also explain why an available program would exceed the peak limit. The same repertoire can give different answers to these two questions.
 
+The Lean reachability equivalence and worked examples below use the whole-outline preparation law compiled by the shared-port model. The study-only replay argument also applies to graph-based repertoire preparation when a fresh program fits if it has an achievable charge pair under the fixed peak cap. Achievable pairs persist when mastery grows. Its hypotheses concern peak alone. [DerivedPreparation.lean](../../../src/lean/DerivedPreparation.lean) · [InkPreparation.lean](../../../src/lean/InkPreparation.lean)
+
 ## Four claims about prior study
 
 - **Availability.** In a supplied Ink DAG, a program is offered when it belongs to the curriculum, is fresh, and all its strict predecessors are mastered. The order is an input. The frontier rule applies even if the program would fit at an earlier state. [SkillModel.lean](../../../src/lean/SkillModel.lean)

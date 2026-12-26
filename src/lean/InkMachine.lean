@@ -727,9 +727,10 @@ theorem execution_attention_easy (licensed : Licensed curriculum cue graduate ma
   obtain ⟨program, learned, _, occurs⟩ := play_accounted (lawful limits) licensed played moment member
   exact ⟨program, learned, attention_direct (program := program) occurs active held⟩
 
-private theorem slots_only (weights : Weights)
-    (automatic : ∀ moment ∈ trace, ∀ frame ∈ moment.attention,
-      ∀ key ∈ frame, easy (machine limits) mastered key) :
+/-- If all held keys have zero cold demand, live load charges only shared slots. -/
+theorem measure_live_eq_slots_of_cold_zero (weights : Weights)
+    (zero : ∀ moment ∈ trace, ∀ frame ∈ moment.attention,
+      ∀ key ∈ frame, cold (machine limits) mastered key = 0) :
     (SkillModel.measure (machine limits) weights mastered trace).live =
       trace.foldr (fun moment peak => max (weights.slot * moment.shared) peak) 0 := by
   classical
@@ -744,11 +745,18 @@ private theorem slots_only (weights : Weights)
       rw [(List.map_eq_replicate_iff (b := (0 : Nat))).mpr, List.sum_replicate_nat]
       · simp
       intro key held
-      exact cold_eq_zero_of_easy _ (automatic moment List.mem_cons_self frame active key
-        (List.mem_eraseDups.mp held))
-    have later := ih (fun item member => automatic item (List.mem_cons_of_mem _ member))
+      exact zero moment List.mem_cons_self frame active key (List.mem_eraseDups.mp held)
+    have later := ih (fun item member => zero item (List.mem_cons_of_mem _ member))
     simp only [SkillModel.measure, List.foldr_cons, free] at later ⊢
     rw [later]
+
+private theorem slots_only (weights : Weights)
+    (automatic : ∀ moment ∈ trace, ∀ frame ∈ moment.attention,
+      ∀ key ∈ frame, easy (machine limits) mastered key) :
+    (SkillModel.measure (machine limits) weights mastered trace).live =
+      trace.foldr (fun moment peak => max (weights.slot * moment.shared) peak) 0 :=
+  measure_live_eq_slots_of_cold_zero weights fun moment member frame active key held =>
+    cold_eq_zero_of_easy _ (automatic moment member frame active key held)
 
 /-- Only the peak shared-slot charge remains live during a licensed ink execution. -/
 theorem execution_live_eq_slots (weights : Weights)

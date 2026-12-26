@@ -36,11 +36,12 @@ theorem cold_le_of_easy_zero
       · simp [known, zero]
     · by_cases laterKnown : easy (machine limits) later key <;> simp [known, laterKnown]
 
-private noncomputable def directDemand (mastered : MasteryState (Code limits)) (event : Event limits) : Nat :=
+/-- Cold demand of the direct binding, or zero when there is no direct binding. -/
+noncomputable def directDemand (mastered : MasteryState (Code limits)) (event : Event limits) : Nat :=
   (event.direct.map (cold (machine limits) mastered)).getD 0
 
 /-- A trace's physical work is fixed and the rest is priced direct demand. -/
-private theorem work_eq_tick_add_binding (weights : Weights)
+theorem work_eq_tick_add_binding (weights : Weights)
     (mastered : MasteryState (Code limits)) (trace : Trace (Code limits)) :
     (SkillModel.measure (machine limits) weights mastered trace).work =
       weights.tick * (trace.map Moment.ticks).sum +

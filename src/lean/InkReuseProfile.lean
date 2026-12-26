@@ -103,6 +103,36 @@ private theorem binding_command {key program : Code limits} (occurs : key ∈ bi
     · exact bodyIH insideBody
     · exact restIH inRest
 
+/-- A direct binding has a direct occurrence in its own standalone outline. -/
+theorem direct_in_own_outline {program key : Code limits} {event : Event limits}
+    (member : event ∈ outline program) (direct : event.direct = some key) :
+    ∃ source ∈ outline key, source.direct = some key := by
+  rcases binding_command (mem_bindings.mpr ⟨event, member, direct⟩) with
+    ⟨sensor, rfl⟩ | ⟨sensor, body, rfl⟩ | ⟨table, rfl⟩
+  · exact ⟨probe sensor, List.mem_cons_self, rfl⟩
+  · exact ⟨test sensor body, List.mem_cons_self, rfl⟩
+  · exact ⟨lookup table, List.mem_cons_self, rfl⟩
+
+/-- If a binding has zero demand, each binding in its standalone outline also has zero demand. -/
+theorem cold_zero_of_binding_of_cold_zero {program key binding : Code limits}
+    {source event : Event limits}
+    (member : source ∈ outline program) (direct : source.direct = some key)
+    (zero : cold (machine limits) later key = 0)
+    (inKey : event ∈ outline key) (binds : event.direct = some binding) :
+    cold (machine limits) later binding = 0 := by
+  classical
+  have fromEasy (known : easy (machine limits) later key) :=
+    cold_eq_zero_of_easy (machine limits)
+      (easy_of_binding_in_easy known (mem_bindings.mpr ⟨event, inKey, binds⟩))
+  rcases binding_command (mem_bindings.mpr ⟨source, member, direct⟩) with
+    ⟨sensor, rfl⟩ | ⟨sensor, body, rfl⟩ | ⟨table, rfl⟩
+  · exact fromEasy (by simpa [cold, machine, demand] using zero)
+  · exact fromEasy (by simpa [cold, machine, demand] using zero)
+  · have same : event = lookup table := List.mem_singleton.mp inKey
+    have keySame : binding = Code.inferAt table .stop := by
+      simpa [same, lookup, eq_comm] using binds
+    simpa only [keySame] using zero
+
 /-- Work on all fixed consumers weakly improves exactly under literal requirement
 and sweep coverage and equal-width table reuse. -/
 theorem study_work_le_iff_reuse_covered (weights : Weights) :

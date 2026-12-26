@@ -70,6 +70,9 @@ variable {Entrant Tag Continuation : Type} {Input Output : Tag → Type}
 local notation "ops " curriculum => compile (toPortCandidate (Entrant := Entrant)
   computation weights curriculum cueOf final ports)
 
+local notation "courseOps " curriculum " from " init => compile (toPortCandidate (Entrant := Entrant)
+  computation weights curriculum cueOf final ports init)
+
 private theorem emptyIdeal (curriculum : Curriculum Program Cue) :
     Ideal curriculum.toMasteryDAG (fun _ => False) :=
   ⟨fun _ h => h.elim, fun _ _ _ h => h.elim⟩
@@ -145,9 +148,9 @@ private theorem OrderRelaxation.passNode (relax : OrderRelaxation computation we
     exact ⟨callCharge, relax.call cueOf final ports called, check,
       fun branch available => ih task offered branch available (children branch available)⟩
 
-private theorem study_ideal_and_members {lessons : List Program} {current studied : MasteryState Program}
+private theorem study_ideal_and_members {init : Entrant → MasteryState Program} {lessons : List Program} {current studied : MasteryState Program}
     {charge total : SkillCost}
-    (h : Study SkillCost.orderedCost (ops old) lessons current charge = some (studied, total))
+    (h : Study SkillCost.orderedCost (courseOps old from init) lessons current charge = some (studied, total))
     (ideal : Ideal old.toMasteryDAG current) :
     Ideal old.toMasteryDAG studied ∧
       ∀ program, studied program ↔ current program ∨ program ∈ lessons := by
@@ -157,7 +160,7 @@ private theorem study_ideal_and_members {lessons : List Program} {current studie
     exact ⟨ideal, fun program => by simp⟩
   | cons lesson tail ih =>
     rw [study_cons] at h
-    cases learned : (ops old).learn current lesson with
+    cases learned : (courseOps old from init).learn current lesson with
     | none => simp [learned] at h
     | some result =>
       obtain ⟨nextState, lessonCharge⟩ := result
@@ -170,9 +173,9 @@ private theorem study_ideal_and_members {lessons : List Program} {current studie
 
 -- A passing subtree adds a union of ideals, one for each possible continuation.
 private theorem passNode_uses_ideal
-    {demand : Demand Tag Continuation} {limit : Limit SkillCost Input demand}
+    {init : Entrant → MasteryState Program} {demand : Demand Tag Continuation} {limit : Limit SkillCost Input demand}
     {plan current charge log}
-    (h : PassNode SkillCost.orderedCost (ops old) demand limit plan current charge log)
+    (h : PassNode SkillCost.orderedCost (courseOps old from init) demand limit plan current charge log)
     (ideal : Ideal old.toMasteryDAG current) :
     Ideal old.toMasteryDAG (fun program => current program ∨ Uses program demand plan) := by
   induction demand generalizing current charge log with
@@ -204,46 +207,110 @@ private theorem passNode_uses_ideal
         · exact .inl knownPrior
         · exact .inr ⟨task, offered, branch, available, usedPrior⟩
 
-private theorem attain_reach (curriculum : Curriculum Program Cue) (entry : Entrant) (cap : Nat)
-    {mastered : MasteryState Program}
-    (attained : Attain (fun state lesson => Front curriculum.toMasteryDAG state lesson ∧
-      Fits computation weights state lesson cap) mastered) :
-    Reach SkillCost.orderedCost SkillCost.peakBound (ops curriculum) entry cap mastered := by
-  have auxiliary : Ideal curriculum.toMasteryDAG mastered ∧
-      Reach SkillCost.orderedCost SkillCost.peakBound (ops curriculum) entry cap mastered := by
-    induction attained with
-    | start => exact ⟨emptyIdeal curriculum, .start⟩
-    | @step state lesson _ feasible ih =>
-      refine ⟨(attain_front_iff_ideal _).mp (.step ((attain_front_iff_ideal _).mpr ih.1) feasible.1), ?_⟩
-      exact .step ih.2 ⟨lesson, SkillCost.studyCharge (study computation weights state lesson), feasible.2, feasible.1,
-        (exact_toPortCandidate_learn computation weights curriculum cueOf final ports _).mpr
-          ⟨_, ⟨ih.1, feasible.1, rfl, rfl⟩, rfl⟩⟩
-  exact auxiliary.2
+private theorem union_ideal {first second : MasteryState Program}
+    (firstIdeal : Ideal old.toMasteryDAG first) (secondIdeal : Ideal old.toMasteryDAG second) :
+    Ideal old.toMasteryDAG (fun program => first program ∨ second program) :=
+  ⟨fun program known => known.elim (firstIdeal.1 program) (secondIdeal.1 program),
+    fun prior program before known =>
+      known.imp (firstIdeal.2 prior program before) (secondIdeal.2 prior program before)⟩
 
--- Readiness can test a used lesson with just its predecessors, once those
--- predecessors have themselves passed the same test in prerequisite order.
-private theorem used_prior_fits {demand : Demand Tag Continuation} {plan entry cap}
-    (ideal : Ideal old.toMasteryDAG (fun program => Uses program demand plan))
-    (ready : Ready SkillCost.orderedCost SkillCost.peakBound (ops old) entry cap demand plan) :
-    ∀ program, Uses program demand plan →
-      Fits computation weights (fun prior => old.before prior program) program cap := by
-  have inductionStep {state : MasteryState Program} (attained : Attain (Front old.toMasteryDAG) state) :
-      (∀ program, state program → Uses program demand plan) →
-      ∀ program, state program → Fits computation weights (fun prior => old.before prior program) program cap := by
-    induction attained with
-    | start => exact fun _ _ h => h.elim
-    | @step state lesson _ front ih =>
-      intro allUsed program learned
-      have earlierFits := ih (fun earlier known => allUsed earlier (.inl known))
-      rcases learned with known | rfl
-      · exact earlierFits program known
-      have reached := attain_reach cueOf final ports old entry cap
-        (attain_fits_of_cone_fits computation weights old.toMasteryDAG (priorIdeal old program)
-          (fun prior before => earlierFits prior (front.2.2 prior before)))
-      exact (ready_iff_front_fits computation weights old cueOf final ports _ entry (emptyIdeal old) cap demand plan).mp
-        ready program _ (allUsed program (.inr rfl)) reached
-        ⟨front.1, old.irrefl program, fun _ before => before⟩
-  exact inductionStep ((attain_front_iff_ideal _).mpr ideal) (fun _ h => h)
+private theorem reach_union {init : Entrant → MasteryState Program} {entry : Entrant} {cap : Nat}
+    (initialIdeal : Ideal old.toMasteryDAG (init entry)) {goal : MasteryState Program}
+    (ideal : Ideal old.toMasteryDAG goal)
+    (fits : ∀ program, goal program → ¬ init entry program →
+      Fits computation weights (fun prior => init entry prior ∨ old.before prior program) program cap) :
+    Reach SkillCost.orderedCost SkillCost.peakBound (courseOps old from init) entry cap
+      (fun program => init entry program ∨ goal program) := by
+  have attained := (attain_front_iff_ideal _).mpr ideal
+  clear ideal
+  induction attained with
+  | start =>
+    rw [show (fun program => init entry program ∨ False) = init entry from
+      funext fun program => or_false _]
+    exact .start
+  | @step state lesson attained front ih =>
+    let current : MasteryState Program := fun program => init entry program ∨ state program
+    have reached := ih (fun lesson known => fits lesson (.inl known))
+    by_cases already : init entry lesson
+    · have unchanged : (fun program => init entry program ∨ gain state lesson program) = current := by
+        funext program
+        apply propext
+        exact ⟨fun h => h.elim Or.inl (fun gained =>
+          gained.elim Or.inr (fun same => Or.inl (same ▸ already))),
+          fun h => h.imp id Or.inl⟩
+      rw [unchanged]
+      exact reached
+    · have frontier : Front old.toMasteryDAG current lesson :=
+        ⟨front.1, fun h => h.elim already front.2.1,
+          fun prior before => .inr (front.2.2 prior before)⟩
+      have fitsCurrent : Fits computation weights current lesson cap :=
+        Nat.le_trans (measure_antitone computation weights
+          (fun program h => h.imp id (front.2.2 program)) _).2 (fits lesson (.inr rfl) already)
+      have nextState : (fun program => init entry program ∨ gain state lesson program) = gain current lesson := by
+        funext program
+        exact propext or_assoc.symm
+      rw [nextState]
+      exact .step reached ⟨lesson, SkillCost.studyCharge (study computation weights current lesson),
+        fitsCurrent, frontier, (exact_toPortCandidate_learn computation weights old cueOf final ports init).mpr
+          ⟨_, ⟨union_ideal initialIdeal ((attain_front_iff_ideal _).mp attained), frontier, rfl, rfl⟩, rfl⟩⟩
+
+/-- For a plan whose used lessons form an ideal together with initial mastery,
+readiness is exactly fit at the initial mastery plus each lesson's strict predecessors. -/
+theorem ready_iff_initial_and_prior_fits {init : Entrant → MasteryState Program} {entry : Entrant}
+    {cap : Nat} {demand : Demand Tag Continuation} {plan}
+    (initialIdeal : Ideal old.toMasteryDAG (init entry))
+    (usedIdeal : Ideal old.toMasteryDAG (fun program => init entry program ∨ Uses program demand plan)) :
+    Ready SkillCost.orderedCost SkillCost.peakBound (courseOps old from init) entry cap demand plan ↔
+      ∀ program, Uses program demand plan → ¬ init entry program →
+        Fits computation weights (fun prior => init entry prior ∨ old.before prior program) program cap := by
+  have frontFits := ready_iff_front_fits computation weights old cueOf final ports init entry initialIdeal cap demand plan
+  dsimp only at frontFits
+  rw [frontFits]
+  constructor
+  · intro ready
+    have inductionStep {state : MasteryState Program} (attained : Attain (Front old.toMasteryDAG) state) :
+        (∀ program, state program → init entry program ∨ Uses program demand plan) →
+        ∀ program, state program → ¬ init entry program →
+          Fits computation weights (fun prior => init entry prior ∨ old.before prior program) program cap := by
+      induction attained with
+      | start => exact fun _ _ h => h.elim
+      | @step state lesson _ front ih =>
+        intro allUsed program learned fresh
+        have earlierFits := ih (fun earlier known => allUsed earlier (.inl known))
+        rcases learned with known | rfl
+        · exact earlierFits program known fresh
+        have reached := reach_union cueOf final ports initialIdeal (priorIdeal old program)
+          (fun prior before => earlierFits prior (front.2.2 prior before))
+        have used := (allUsed program (.inr rfl)).resolve_left fresh
+        exact ready program _ used reached
+          ⟨front.1, fun h => h.elim fresh (old.irrefl program), fun _ before => .inr before⟩
+    exact fun program used fresh =>
+      inductionStep ((attain_front_iff_ideal _).mpr usedIdeal) (fun _ h => h) program (.inr used) fresh
+  · intro fits program mastered used reached front
+    have includesInitial : ∀ item, init entry item → mastered item := by
+      clear front
+      induction reached with
+      | start => exact fun _ h => h
+      | step _ transition ih =>
+        obtain ⟨lesson, charge, _, _, learned⟩ := transition
+        obtain ⟨_, ⟨_, _, rfl, _⟩, _⟩ :=
+          (exact_toPortCandidate_learn computation weights old cueOf final ports init).mp learned
+        exact fun item known => .inl (ih item known)
+    exact Nat.le_trans (measure_antitone computation weights
+      (fun prior h => h.elim (includesInitial prior) (front.2.2 prior)) _).2
+      (fits program used (fun known => front.2.1 (includesInitial program known)))
+
+/-- A successful play supplies the ideal hypothesis for the exact readiness test. -/
+theorem ready_iff_initial_and_prior_fits_of_passNode
+    {init : Entrant → MasteryState Program} {entry : Entrant} {cap : Nat}
+    {demand : Demand Tag Continuation} {limit : Limit SkillCost Input demand} {plan charge log}
+    (initialIdeal : Ideal old.toMasteryDAG (init entry))
+    (played : PassNode SkillCost.orderedCost (courseOps old from init) demand limit plan (init entry) charge log) :
+    Ready SkillCost.orderedCost SkillCost.peakBound (courseOps old from init) entry cap demand plan ↔
+      ∀ program, Uses program demand plan → ¬ init entry program →
+        Fits computation weights (fun prior => init entry prior ∨ old.before prior program) program cap :=
+  ready_iff_initial_and_prior_fits cueOf final ports initialIdeal
+    (passNode_uses_ideal cueOf final ports played initialIdeal)
 
 /-- Relaxing the order under the certificate preserves every passing shared-port
 test, including all continuations and readiness at off-path reachable states. -/
@@ -264,10 +331,16 @@ theorem OrderRelaxation.portDominates (relax : OrderRelaxation computation weigh
   obtain ⟨played, ready⟩ := offers entry observed
   refine ⟨relax.passNode cueOf final ports played, ?_⟩
   intro bound eq
-  change PassNode SkillCost.orderedCost (ops old) demand _ plan (fun _ => False) _ _ at played
+  have unionIdeal := passNode_uses_ideal cueOf final ports played (emptyIdeal old)
   have ideal : Ideal old.toMasteryDAG (fun program => Uses program demand plan) := by
-    simpa only [false_or] using passNode_uses_ideal cueOf final ports played (emptyIdeal old)
-  have oldFits := used_prior_fits cueOf final ports ideal (ready bound eq)
+    change Ideal old.toMasteryDAG (fun program => False ∨ Uses program demand plan) at unionIdeal
+    simpa only [false_or] using unionIdeal
+  have oldFits program (used : Uses program demand plan) :
+      Fits computation weights (fun prior => old.before prior program) program bound := by
+    have fits := (ready_iff_initial_and_prior_fits cueOf final ports (emptyIdeal old) unionIdeal).mp
+      (ready bound eq) program used (fun h => h)
+    change Fits computation weights (fun prior => False ∨ old.before prior program) program bound at fits
+    simpa only [false_or] using fits
   apply (ready_iff_front_fits computation weights new cueOf final ports _ entry.val (emptyIdeal new) bound demand plan).mpr
   intro lesson mastered used _ front
   apply front_fits_of_prior_fits computation weights new.toMasteryDAG front

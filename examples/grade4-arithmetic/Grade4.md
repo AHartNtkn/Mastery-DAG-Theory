@@ -43,7 +43,7 @@ The table reports achievable charges for these paths. The Ink study and assessme
 
 ## Joint Ink study and assessment
 
-[Suite.lean](Suite.lean) gives all 22 frozen tasks typed contracts and rejects undecodable submissions. [Joint.lean](Joint.lean) checks one study sequence for nine full-domain tasks using eight Ink procedures. These are the programs selected and executed by the joint assessment. The separately verified methods in [Methods.lean](Methods.lean) witness that each contract has answers.
+[Suite.lean](Suite.lean) gives all 22 frozen tasks typed contracts and rejects undecodable submissions. [Joint.lean](Joint.lean) checks one study sequence for twelve full-domain tasks using ten Ink procedures. These are the programs selected and executed by the joint assessment. The separately verified methods in [Methods.lean](Methods.lean) witness that each contract has answers.
 
 The arrows show reuse in the checked study sequence. Independent steps can start without mastered programs. Each node gives its investment and study peak under unit prices.
 
@@ -53,6 +53,8 @@ flowchart LR
     C --> S["Addition · 19 / 5"]
     C --> D["Subtraction · 35 / 14"]
     D --> Q["Whole-number comparison · 67 / 35"]
+    D --> L["Long division and improper-to-mixed conversion · 403 / 20"]
+    L --> G["Greatest common divisor · 505 / 18"]
     Q --> Z["Decimal comparison · 74 / 15"]
     S --> R["Rounding · 39 / 12"]
     A --> M["Multiplication column · 188 / 23"]
@@ -63,9 +65,11 @@ flowchart LR
     F["Fraction-to-decimal conversion · 14 / 3"]
 ```
 
-The full sequence costs **808 investment** at **peak 58**. Every assessment visits its full procedure once. At the shared open cue, its time charge is its execution ticks plus twelve for the other mastered programs.
+The full sequence costs **1,716 investment** at **peak 58**. Every assessment visits its full procedure once. At the shared open cue, its time charge is its execution ticks plus fourteen for the other mastered programs.
 
 The verified preparation paths for [addition](InkTriangle.lean), [subtraction](InkSubtract.lean), [whole-number comparison](InkCompare.lean), [decimal comparison](InkCompareDecimal.lean), [rounding](InkRound.lean), and [multiplication](InkMultiplyStudy.lean) use the arrows above. [InkPlaces.lean](InkPlaces.lean) implements place-value extraction and fraction-to-decimal conversion. Multiplication starts with a zero accumulator. [Mixed-number conversion](InkMixed.lean) starts the same program with the given remainder and reads the unchanged denominator from the worksheet. Both readouts validate the written numerator or product. Mixed conversion starts on a prearranged multiplication worksheet. Recognizing ordinary mixed-number notation and setting up that worksheet are outside the verified execution. Work done by the display to set up a board is outside the Ink execution charge.
+
+[Long division](InkDivideFrame.lean) brings down each dividend digit and tries subtraction until the carry reports the first failure. It writes the quotient and remainder in fresh bands and retains the divisor for improper-to-mixed conversion. [Euclidean GCD](InkGcdCorrect.lean) runs the same division program and copies each computed divisor and remainder into the next worksheet. It stops when the written remainder is zero. The steps that copy and align the next pair are part of the charged Ink execution.
 
 ## Build
 

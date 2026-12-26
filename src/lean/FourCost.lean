@@ -117,39 +117,7 @@ def peakBound : PeakBound orderedCost NQ where
   fits charge bound := charge.peak ≤ bound
   fits_le smaller fits := Rat.le_trans smaller.2.1 fits
 
-/-- Project a charge to its scalar work. -/
-def workOf (charge : FourCost) : Rat := charge.work.val
-
-/-- The neutral charge has zero work. -/
-theorem workOf_zero : workOf costMonoid.zero = 0 := rfl
-
-/-- Sequential work is additive. -/
-theorem workOf_add (first second : FourCost) :
-    workOf (costMonoid.add first second) = workOf first + workOf second := rfl
-
 /-- Charge work alone. -/
 def workOnly (work : NQ) : FourCost := { zero with work }
-
-/-- Charge one unit of preparation and the given lesson peak. -/
-def lesson (peak : NQ) : FourCost := { zero with prep := nq 1, peak }
-
-/-- Charge work and memory for a single computation cell. -/
-def cell (work mem : Nat) : FourCost := ⟨nq 0, nq 0, nq work, nq mem⟩
-
-/-- Compose cell charges when the second memory peak is at least the first. -/
-theorem cell_add {firstMem secondMem : Nat} (bound : firstMem ≤ secondMem)
-    (firstWork secondWork : Nat) :
-    add (cell firstWork firstMem) (cell secondWork secondMem) =
-      cell (firstWork + secondWork) secondMem := by
-  have highest : max (nq firstMem) (nq secondMem) = nq secondMem := by
-    apply Subtype.ext
-    change max (firstMem : Rat) (secondMem : Rat) = _
-    rw [Rat.max_def, ite_eq_left (Rat.natCast_le_natCast.mpr bound)]
-    rfl
-  unfold add cell
-  rw [highest]
-  congr 1
-  · exact Subtype.ext (Rat.zero_add 0)
-  · exact Subtype.ext (Rat.natCast_add firstWork secondWork).symm
 
 end FourCost

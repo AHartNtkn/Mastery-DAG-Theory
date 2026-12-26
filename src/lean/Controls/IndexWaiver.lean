@@ -57,7 +57,7 @@ def weights : Weights := ⟨1, 1, 1, 1, 1, by decide⟩
 
 noncomputable def candidate (selective : Bool) :
     PortCandidate SkillCost ports Unit Program (MasteryState Program) (fun _ => Method Program) :=
-  toPortCandidate (machine limits) weights (course selective) id (fun _ => true) ports
+  toPortCandidate (machine limits) weights (course selective) id ports
 
 private noncomputable abbrev ops (selective : Bool) := compile (candidate selective)
 
@@ -69,42 +69,75 @@ private theorem fires (tag : Bool) (board : Display) :
   (fire_iff _ (lawful limits) _ _ _ _).mpr
     ⟨2, by cases tag <;> rfl⟩
 
-private theorem counts (tag : Bool) :
-    rivalCount (course true) tag (full dag) = 1 ∧
-    rivalCount (course false) tag (full dag) = 2 := by
-  classical
-  cases tag <;> simp [rivalCount, rivals, course, full, dag, different, Ne.symm different]
-
 private def bill : SkillCost := ⟨0, 0, 1, 0, 0⟩
 
-private theorem indexed_call (tag : Bool) (input : Site) :
-    (ops true).call (full dag) tag [[move tag]] input = some bill := by
-  have licensed : Licensed (course true) tag true (full dag) [[move tag]] :=
-    ⟨full_is_ideal _, fun _ => rfl, by cases tag <;> simp [Available, course, full, dag]⟩
+private theorem indexed_call (tag : Bool) (input : Site) {state : MasteryState Program}
+    (ideal : Ideal dag state) (known : state (move tag)) :
+    (ops true).call state tag [[move tag]] input = some bill := by
+  have licensed : Licensed (course true) tag state [[move tag]] :=
+    ⟨ideal, by simp [Available, course, known]⟩
   have played : play (machine limits) [[move tag]] (ports tag |>.display input) =
       some (moved tag (ports tag |>.display input), [walk], [move tag]) := by
     simp [play, attempt, fires]
   apply (exact_toPortCandidate_call (machine limits) weights (course true) id
-    (fun _ => true) ports (fun _ _ => False)).mpr
+    ports (fun _ _ => False)).mpr
   refine ⟨licensed, _, _, _, played, rfl, ?_⟩
   have live := execution_live_eq_slots weights licensed played
-  change (measure (machine limits) weights (full dag) [walk]).live = _ at live
+  have count : rivalCount (course true) tag state = 1 := by
+    classical
+    cases tag <;> simp_all [rivalCount, rivals, course, dag, different, Ne.symm different]
+  change (measure (machine limits) weights state [walk]).live = _ at live
   rw [assessCost, live]
-  simp [bill, (counts tag).1, weights, walk]
+  simp [bill, count, weights, walk]
+
+/-- A method containing only the opposite direction cannot move toward the requested side. -/
+private theorem wrong_motion {tag : Bool} {method : Method Program} {input output : Display}
+    {events : Trace Program} {visits : List Program}
+    (wrong : ∀ queue ∈ method, ∀ program ∈ queue, program = move (!tag))
+    (played : play (machine limits) method input = some (output, events, visits)) :
+    if tag then output.pos.1 ≤ input.pos.1 else input.pos.1 ≤ output.pos.1 := by
+  induction method generalizing input events visits with
+  | nil => cases played; cases tag <;> simp
+  | cons queue rest ih =>
+    cases queue with
+    | nil => simp [play, attempt] at played
+    | cons first tail =>
+      have equal := wrong (first :: tail) List.mem_cons_self first List.mem_cons_self
+      subst first
+      rw [play] at played
+      have tried : attempt (machine limits) (move (!tag) :: tail) input =
+          some (moved (!tag) input, [walk], [move (!tag)]) := by simp [attempt, fires]
+      simp only [tried, bind, Option.bind, pure] at played
+      obtain ⟨⟨finish, later, remaining⟩, continued, equal⟩ := Option.bind_eq_some_iff.mp played
+      cases equal
+      have bound := ih (fun queue member => wrong queue (List.mem_cons_of_mem _ member)) continued
+      cases tag <;> simp [moved, shift, direction] at bound ⊢ <;> omega
 
 private theorem open_call_bound {state : MasteryState Program} {tag : Bool}
     {method : Method Program} {input : Site} {charge : SkillCost}
     (called : (ops false).call state tag method input = some charge) :
-    state = full dag ∧ 2 ≤ charge.time := by
-  obtain ⟨licensed, output, events, visits, played, _, rfl⟩ :=
+    Ideal dag state ∧ state (move tag) ∧ 1 ≤ charge.time ∧
+      (state (move true) → state (move false) → 2 ≤ charge.time) := by
+  obtain ⟨licensed, output, events, visits, played, correct, rfl⟩ :=
     (exact_toPortCandidate_call (machine limits) weights (course false) id
-      (fun _ => true) ports (fun _ _ => False)).mp called
-  have graduated : state = full dag := licensed.2.1 rfl
-  refine ⟨graduated, ?_⟩
+      ports (fun _ _ => False)).mp called
+  have known : state (move tag) := by
+    apply Classical.byContradiction
+    intro missing
+    have wrong : ∀ queue ∈ method, ∀ program ∈ queue, program = move (!tag) := by
+      intro queue queued program member
+      obtain ⟨mastered, indexed⟩ := (licensed.2.2 queue queued).2 program member
+      rcases (show program = move true ∨ program = move false by simpa [course, dag] using indexed) with rfl | rfl <;>
+        cases tag <;> simp_all
+    have motion := wrong_motion wrong played
+    change output.pos = shift input (direction tag) at correct
+    have x := congrArg Prod.fst correct
+    cases tag <;> simp [ports, shift, direction] at motion x <;> omega
+  refine ⟨licensed.1, known, ?_⟩
   cases method with
-  | nil => exact (licensed.2.2.1 rfl).elim
+  | nil => exact (licensed.2.1 rfl).elim
   | cons queue rest =>
-    obtain ⟨nonempty, available⟩ := licensed.2.2.2 queue List.mem_cons_self
+    obtain ⟨nonempty, available⟩ := licensed.2.2 queue List.mem_cons_self
     cases queue with
     | nil => exact (nonempty rfl).elim
     | cons first tail =>
@@ -114,7 +147,14 @@ private theorem open_call_bound {state : MasteryState Program} {tag : Bool}
         simp only [play, attempt, fires, bind, Option.bind, pure, ↓reduceIte] at played <;>
         obtain ⟨⟨finish, later, remaining⟩, _, equal⟩ := Option.bind_eq_some_iff.mp played <;>
         cases equal <;>
-        simp [assessCost, graduated, (counts tag).2, weights, walk] <;> omega
+        constructor
+      all_goals first
+      | simp [assessCost, weights, walk] <;> omega
+      | intro eastMastered westMastered
+        classical
+        have count : rivalCount (course false) tag state = 2 := by
+          simp [rivalCount, rivals, course, dag, eastMastered, westMastered]
+        simp [assessCost, count, weights, walk] <;> omega
 
 /-- Every admitted test, with any optional peak bound and continuation type. -/
 def tests {Continuation : Type} (cohort : Unit → Prop) (demand : Demand Bool Continuation)
@@ -142,8 +182,8 @@ private theorem forward {Continuation : Type} :
     exact ⟨successor, _, by rw [study_cons, learned]; rfl, rfl,
       SkillCost.orderedCost.add_le_add below (SkillCost.orderedCost.le_refl _)⟩
   · rintro source _ tag method input paid rfl called _
-    obtain ⟨rfl, lower⟩ := open_call_bound called
-    exact ⟨bill, indexed_call tag input,
+    obtain ⟨ideal, known, lower, _⟩ := open_call_bound called
+    exact ⟨bill, indexed_call tag input ideal known,
       ⟨Nat.zero_le _, Nat.zero_le _, by change 1 ≤ _; omega, Nat.zero_le _, Nat.zero_le _⟩⟩
   · intros; rfl
   · exact SkillCost.orderedCost.le_refl _
@@ -155,7 +195,10 @@ private theorem forward {Continuation : Type} :
         (fun tag _ => [[move tag]]) lesson demand plan).mp used) reach offered
   · exact passed
 
-private def exam {Continuation : Type} : Demand Bool Continuation := .terminal true
+/-- Both direction requests share one study plan. -/
+private def exam {Continuation : Type} : Demand Bool Continuation :=
+  .node (fun _ => True) ⟨true, trivial⟩
+    (fun _ _ _ => False) (fun _ _ _ impossible => impossible.elim)
 
 private def deadline {Continuation : Type} :
     Limit SkillCost (fun _ => Site) (exam (Continuation := Continuation)) :=
@@ -173,13 +216,13 @@ private theorem indexed_pass {Continuation : Type} :
       (ops true).learn empty (move true) =
         some (first, SkillCost.studyCharge (study (machine limits) weights empty (move true))) :=
     (exact_toPortCandidate_learn (machine limits) weights (course true) id
-      (fun _ => true) ports (fun _ _ => False)).mpr
+      ports (fun _ _ => False)).mpr
       ⟨_, ⟨by simp [Ideal, empty], by simp [Front, empty, course, dag], rfl, rfl⟩, rfl⟩
   have westLearn :
       (ops true).learn first (move false) =
         some (full dag, SkillCost.studyCharge (study (machine limits) weights first (move false))) :=
     (exact_toPortCandidate_learn (machine limits) weights (course true) id
-      (fun _ => true) ports (fun _ _ => False)).mpr
+      ports (fun _ _ => False)).mpr
       ⟨_, ⟨by simp [Ideal, first, empty, gain, course, dag],
         by simp [Front, first, empty, gain, course, dag, Ne.symm different],
         finished.symm, rfl⟩, rfl⟩
@@ -196,8 +239,9 @@ private theorem indexed_pass {Continuation : Type} :
     simp only [Option.bind_some]
     rw [study_cons, westLearn]
     rfl
-  · rintro _ rfl input
-    exact ⟨bill, indexed_call true input, ⟨by exact Nat.le_refl 1, by simp⟩, fun _ impossible => impossible.elim⟩
+  · intro tag _ input
+    have known : full dag (move tag) := by cases tag <;> simp [dag, full]
+    exact ⟨bill, indexed_call tag input (full_is_ideal _) known, ⟨by exact Nat.le_refl 1, by simp⟩, fun _ impossible => impossible.elim⟩
 
 private theorem open_fails {Continuation : Type} :
     ¬ Pass SkillCost.orderedCost SkillCost.peakBound (view := id) (ops false)
@@ -205,12 +249,15 @@ private theorem open_fails {Continuation : Type} :
   intro passed
   obtain ⟨plan, works⟩ := passed () ⟨(), trivial, rfl⟩
   obtain ⟨state, paid, _, calls⟩ := (works ⟨(), trivial⟩ rfl).1
-  obtain ⟨charge, called, accepted, _⟩ := calls true rfl (0, 0)
-  have lower := (open_call_bound called).2
+  obtain ⟨charge, called, accepted, _⟩ := calls true trivial (0, 0)
+  obtain ⟨_, westCall, _, _⟩ := calls false trivial (0, 0)
+  obtain ⟨_, east, _, both⟩ := open_call_bound called
+  have lower := both east (open_call_bound westCall).2.1
   have upper : paid.time + charge.time ≤ 1 := accepted.1
   omega
 
-/-- The direction-indexed course strictly improves the open-indexed course. -/
+/-- Direction-selective retrieval dominates open retrieval. An exam offering both directions
+witnesses strictness because a shared study plan must prepare both moves. -/
 theorem strictly_better {Continuation : Type} :
     PortStrictDominates SkillCost.orderedCost SkillCost.peakBound (view := id)
       (candidate true) (candidate false) (tests (Continuation := Continuation)) := by

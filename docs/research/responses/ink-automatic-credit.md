@@ -4,7 +4,7 @@
 
 ## Strict improvement from an unobserved row
 
-Take Ink limits with two glyphs, radius one, arity at least two and capacity for at least two rows. The task supplies a board with bit $x$ at the origin, the cursor at the origin and every other cell blank. It accepts exactly when the cell immediately to the right contains $x$. Both curricula have one entrant starting at empty mastery, one open retrieval cue and nonfinal assessment. All prices are one.
+Take Ink limits with two glyphs, radius one, arity at least two and capacity for at least two rows. The task supplies a board with bit $x$ at the origin, the cursor at the origin and every other cell blank. It accepts exactly when the cell immediately to the right contains $x$. Both curricula have one entrant starting at empty mastery and one open retrieval cue. All prices are one.
 
 Both tables below read the origin relative to the cursor and write one cell right. Let $T$ have rows $0\mapsto 0$ and $1\mapsto 1$, and $U$ have rows $0\mapsto 0$ and $1\mapsto 0$. The baseline has $A$ before $B$. The proposed curriculum has $A'$ before the same $B$.
 

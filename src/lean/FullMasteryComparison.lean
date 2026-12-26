@@ -1,9 +1,10 @@
 import SkillModel
 
-/-! For curricula whose assessments all require full mastery, terminal tests
+/-! When every task solution uses a fully mastered state, terminal tests
 suffice for weak comparison on all admitted demand trees.
 
-The first assessment forces full mastery, so all study occurs at the root.
+A successful root prescription solves its offered tasks across their input domains,
+so all study occurs at the root.
 A terminal limit bounds the exact baseline cost at each input. Study and
 assessment charge disjoint coordinates, so a passing terminal probe yields
 a study block and a method that are each no more expensive, pointwise for assessments.
@@ -25,21 +26,64 @@ local notation "cost" => SkillCost.orderedCost
 local notation "peak" => SkillCost.peakBound
 local notation "initial" => (fun (_ : Entrant) (_ : Program) => False)
 
-private noncomputable def finalOps (curriculum : Curriculum Program Cue) :=
-  compile (toPortCandidate computation weights curriculum cueOf (fun _ => true) ports initial)
+private noncomputable def assessmentOps (curriculum : Curriculum Program Cue) :=
+  compile (toPortCandidate computation weights curriculum cueOf ports initial)
 
-local notation "ops(" c ")" => finalOps (Entrant := Entrant) computation weights cueOf ports c
+local notation "ops(" c ")" => assessmentOps (Entrant := Entrant) computation weights cueOf ports c
 
 variable {source target : Curriculum Program Cue}
 
-private theorem finalCall {curriculum : Curriculum Program Cue}
+/-- Every licensed solution of a task uses the full curriculum. -/
+def SolutionsUseFullMastery (curriculum : Curriculum Program Cue) : Prop :=
+  ∀ state tag method, Licensed curriculum (cueOf tag) state method →
+    Solves computation (tasks tag) (ports tag) method → state = full curriculum.toMasteryDAG
+
+/-- A repertoire with one vertex is fully mastered whenever a method can be used. -/
+theorem singleton_solutionsUseFullMastery {curriculum : Curriculum Program Cue} {program : Program}
+    (singleton : curriculum.vertices = [program]) :
+    SolutionsUseFullMastery computation cueOf ports curriculum := by
+  intro state tag method license _
+  obtain ⟨queue, queued⟩ := List.exists_mem_of_ne_nil method license.2.1
+  obtain ⟨nonempty, available⟩ := license.2.2 queue queued
+  obtain ⟨entry, listed⟩ := List.exists_mem_of_ne_nil queue nonempty
+  have known := (available entry listed).1
+  have member := license.1.1 entry known
+  rw [singleton, List.mem_singleton] at member
+  subst entry
+  funext item
+  apply propext
+  refine ⟨license.1.1 item, fun itemMember => ?_⟩
+  change item ∈ curriculum.vertices at itemMember
+  rw [singleton, List.mem_singleton] at itemMember
+  simpa [itemMember] using known
+
+private theorem full_of_totalCalls {curriculum : Curriculum Program Cue}
+    (solutions : SolutionsUseFullMastery computation cueOf ports curriculum)
+    {state : MasteryState Program} {tag : Tag} {method : Method Program}
+    (calls : ∀ input, ∃ charge, (ops(curriculum)).call state tag method input = some charge) :
+    state = full curriculum.toMasteryDAG := by
+  let interpreter := toInterpreter computation weights curriculum cueOf ports
+  have evidence input : ∃ charge, call interpreter state tag method input = some charge :=
+    calls input
+  obtain ⟨input⟩ := (tasks tag).inhabited
+  obtain ⟨_, called⟩ := evidence input
+  have license := ((exact_call interpreter).mp called).1
+  have total : TotalAt interpreter state tag method := by
+    refine ⟨license, fun input => ?_⟩
+    obtain ⟨charge, called⟩ := evidence input
+    obtain ⟨submission, ran, accepted⟩ := ((exact_call interpreter).mp called).2
+    exact ⟨submission, charge, ran, accepted⟩
+  obtain ⟨license, solves⟩ := (totalAt_iff_solves computation weights curriculum cueOf ports).mp total
+  exact solutions state tag method license solves
+
+private theorem callStudyCoordinates {curriculum : Curriculum Program Cue}
     {state : MasteryState Program} {tag : Tag} {method : Method Program}
     {input : Input tag} {charge : SkillCost}
     (called : (ops(curriculum)).call state tag method input = some charge) :
-    state = full curriculum.toMasteryDAG ∧ charge.investment = 0 ∧ charge.peak = 0 := by
-  obtain ⟨licensed, _, _, _, _, _, rfl⟩ :=
-    (exact_toPortCandidate_call computation weights curriculum cueOf (fun _ => true) ports initial).mp called
-  exact ⟨licensed.2.1 rfl, rfl, rfl⟩
+    charge.investment = 0 ∧ charge.peak = 0 := by
+  obtain ⟨_, _, _, _, _, _, rfl⟩ :=
+    (exact_toPortCandidate_call computation weights curriculum cueOf ports initial).mp called
+  exact ⟨rfl, rfl⟩
 
 private theorem fullStudy {curriculum : Curriculum Program Cue}
     {lessons : List Program} {charge total : SkillCost} {state : MasteryState Program}
@@ -56,7 +100,7 @@ private theorem fullStudy {curriculum : Curriculum Program Cue}
     | none => simp [learned] at studied
     | some result =>
       obtain ⟨effort, ⟨_, frontier, _, _⟩, _⟩ :=
-        (exact_toPortCandidate_learn computation weights curriculum cueOf (fun _ => true) ports initial).mp learned
+        (exact_toPortCandidate_learn computation weights curriculum cueOf ports initial).mp learned
       exact (frontier.2.1 frontier.1).elim
 
 private def StudyOnly (charge : SkillCost) : Prop :=
@@ -78,7 +122,7 @@ private theorem studyOnly {curriculum : Curriculum Program Cue}
     | some result =>
       obtain ⟨next, step⟩ := result
       obtain ⟨effort, _, rfl⟩ :=
-        (exact_toPortCandidate_learn computation weights curriculum cueOf (fun _ => true) ports initial).mp learned
+        (exact_toPortCandidate_learn computation weights curriculum cueOf ports initial).mp learned
       rw [learned] at fold
       apply ih fold
       rcases only with ⟨work, load, ink⟩
@@ -132,9 +176,10 @@ private theorem terminalUses {tag : Tag}
   · exact member
   · exact impossible.elim
 
-local notation "candidate(" c ")" => toPortCandidate computation weights c cueOf (fun _ => true) ports initial
+local notation "candidate(" c ")" => toPortCandidate computation weights c cueOf ports initial
 
 private theorem probe
+    (targetSolutions : SolutionsUseFullMastery computation cueOf ports target)
     (preserves : PortDominates cost peak (view := view) (candidate(target)) (candidate(source))
       (AdmittedTerminal (Continuation := Continuation)))
     {cohort : Entrant → Prop} {observation : Observation} {entry : Entrant}
@@ -177,8 +222,9 @@ private theorem probe
   obtain ⟨plan, plays⟩ := targetPass observation ⟨entry, ⟨inCohort, atView⟩, atView⟩
   obtain ⟨⟨studied, total, targetFold, calls⟩, _⟩ := plays ⟨entry, inCohort, atView⟩ atView
   obtain ⟨input⟩ := (tasks tag).inhabited
-  obtain ⟨charge, called, _, _⟩ := calls tag rfl input
-  have full := (finalCall computation weights cueOf ports called).1
+  have full := full_of_totalCalls computation weights cueOf ports targetSolutions (fun input => by
+    obtain ⟨charge, called, _, _⟩ := calls tag rfl input
+    exact ⟨charge, called⟩)
   subst studied
   have onlySource := studyOnly computation weights cueOf ports fold (by exact ⟨rfl, rfl, rfl⟩)
   have onlyTarget := studyOnly computation weights cueOf ports targetFold (by exact ⟨rfl, rfl, rfl⟩)
@@ -187,8 +233,8 @@ private theorem probe
       SkillCost.orderedCost.le total sourceStudy ∧ SkillCost.orderedCost.le charge (budget input) := by
     intro input
     obtain ⟨charge, called, check, _⟩ := calls tag rfl input
-    obtain ⟨_, sourceWork, sourcePeak⟩ := finalCall computation weights cueOf ports (call input)
-    obtain ⟨_, targetWork, targetPeak⟩ := finalCall computation weights cueOf ports called
+    obtain ⟨sourceWork, sourcePeak⟩ := callStudyCoordinates computation weights cueOf ports (call input)
+    obtain ⟨targetWork, targetPeak⟩ := callStudyCoordinates computation weights cueOf ports called
     exact ⟨charge, called, splitCharges onlySource onlyTarget sourceWork sourcePeak targetWork targetPeak
       (terminalBudgetExact check.1)⟩
   obtain ⟨_, _, cheaper, _⟩ := charges input
@@ -287,8 +333,10 @@ private theorem transfer
 
 
 /-- Terminal preservation extends to every admitted demand tree when both
-curricula start empty and all assessments require full mastery. -/
-theorem preservesFinalTests_of_terminals
+curricula start empty and every licensed solution uses full mastery. -/
+theorem preservesTests_of_terminals_of_fullSolutions
+    (sourceSolutions : SolutionsUseFullMastery computation cueOf ports source)
+    (targetSolutions : SolutionsUseFullMastery computation cueOf ports target)
     (preserves : PortDominates cost peak (view := view) (candidate(target)) (candidate(source))
       (AdmittedTerminal (Continuation := Continuation)))
     {cohort : Entrant → Prop} {demand : Demand Tag Continuation}
@@ -307,7 +355,9 @@ theorem preservesFinalTests_of_terminals
     obtain ⟨rootTag, rootOffered⟩ := live
     obtain ⟨rootInput⟩ := (tasks rootTag).inhabited
     obtain ⟨rootCharge, rootCall, rootCheck, _⟩ := calls rootTag rootOffered rootInput
-    have reachedFull := (finalCall computation weights cueOf ports rootCall).1
+    have reachedFull := full_of_totalCalls computation weights cueOf ports sourceSolutions (fun input => by
+      obtain ⟨charge, called, _, _⟩ := calls rootTag rootOffered input
+      exact ⟨charge, called⟩)
     subst studied
     have matchTotal : ∀ tag method, (∀ input, ∃ charge,
         (ops(source)).call (full source.toMasteryDAG) tag method input = some charge) →
@@ -326,11 +376,11 @@ theorem preservesFinalTests_of_terminals
       let budget := fun input => (total input).choose
       have exactBudget input := (total input).choose_spec
       obtain ⟨lessons, targetStudy, targetMethod, fold, cheaper, newCalls, ready⟩ :=
-        probe computation weights cueOf ports preserves inCohort atView sourceFold exactBudget
+        probe computation weights cueOf ports targetSolutions preserves inCohort atView sourceFold exactBudget
           (fun input bound capEq => by
-            have sourcePeak := (finalCall computation weights cueOf ports (exactBudget input)).2.2
+            have sourcePeak := (callStudyCoordinates computation weights cueOf ports (exactBudget input)).2
             change (budget input).peak = 0 at sourcePeak
-            have rootPeak := (finalCall computation weights cueOf ports rootCall).2.2
+            have rootPeak := (callStudyCoordinates computation weights cueOf ports rootCall).2
             have within := rootCheck.2 bound capEq
             change max studyCharge.peak rootCharge.peak ≤ bound at within
             change max studyCharge.peak (budget input).peak ≤ bound
@@ -374,22 +424,25 @@ theorem preservesFinalTests_of_terminals
       · exact (translatedUses translate (sourcePlan.2.2 tag offered branch available) later).elim
 
 
-/-- For empty-start curricula with full mastery required on every task, weak
+/-- For empty-start curricula whose licensed solutions all use full mastery, weak
 dominance on all admitted tests is equivalent to weak dominance on their
 single-tag terminal tests. Both test classes allow arbitrary optional caps. -/
-theorem finalPortDominates_iff_terminalDominates :
+theorem portDominates_iff_terminalDominates_of_fullSolutions
+    (sourceSolutions : SolutionsUseFullMastery computation cueOf ports source)
+    (targetSolutions : SolutionsUseFullMastery computation cueOf ports target) :
     PortDominates cost peak (view := view)
-      (toPortCandidate computation weights target cueOf (fun _ => true) ports initial)
-      (toPortCandidate computation weights source cueOf (fun _ => true) ports initial)
+      (toPortCandidate computation weights target cueOf ports initial)
+      (toPortCandidate computation weights source cueOf ports initial)
       (fun cohort (demand : Demand Tag Continuation) limit _ => Admitted cost cohort demand limit) ↔
     PortDominates cost peak (view := view)
-      (toPortCandidate computation weights target cueOf (fun _ => true) ports initial)
-      (toPortCandidate computation weights source cueOf (fun _ => true) ports initial)
+      (toPortCandidate computation weights target cueOf ports initial)
+      (toPortCandidate computation weights source cueOf ports initial)
       (AdmittedTerminal (Continuation := Continuation)) := by
   constructor
   · rintro all ⟨cohort, demand, limit, cap⟩ ⟨⟨admitted, terminal⟩, passed⟩
     exact ⟨⟨admitted, terminal⟩, (all ⟨cohort, demand, limit, cap⟩ ⟨admitted, passed⟩).2⟩
   · rintro terminals ⟨cohort, demand, limit, cap⟩ ⟨admitted, passed⟩
-    exact ⟨admitted, preservesFinalTests_of_terminals computation weights cueOf ports terminals admitted passed⟩
+    exact ⟨admitted, preservesTests_of_terminals_of_fullSolutions computation weights cueOf ports
+      sourceSolutions targetSolutions terminals admitted passed⟩
 
 end SkillModel

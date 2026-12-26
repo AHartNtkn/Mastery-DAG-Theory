@@ -90,10 +90,10 @@ theorem compile_eq_of_shared_retrieval {Display Key Tag Entrant : Type}
     (secondAccess : InheritsRetrieval retrievable second)
     (sameVertices : ∀ program, program ∈ first.vertices ↔ program ∈ second.vertices)
     (sameOrder : ∀ prior program, first.before prior program ↔ second.before prior program)
-    (cueOf : Tag → Cue) (final : Tag → Bool) (ports : ∀ tag, Port (tasks tag) Display Display)
+    (cueOf : Tag → Cue) (ports : ∀ tag, Port (tasks tag) Display Display)
     (init : Entrant → MasteryState Program) :
-    compile (toPortCandidate computation weights first cueOf final ports init) =
-      compile (toPortCandidate computation weights second cueOf final ports init) := by
+    compile (toPortCandidate computation weights first cueOf ports init) =
+      compile (toPortCandidate computation weights second cueOf ports init) := by
   classical
   have sameIdeal (state : MasteryState Program) :
       Ideal first.toMasteryDAG state ↔ Ideal second.toMasteryDAG state := by
@@ -101,11 +101,9 @@ theorem compile_eq_of_shared_retrieval {Display Key Tag Entrant : Type}
   have sameFront (state : MasteryState Program) (program : Program) :
       Front first.toMasteryDAG state program ↔ Front second.toMasteryDAG state program := by
     simp only [Front, sameVertices, sameOrder]
-  have sameFull : full first.toMasteryDAG = full second.toMasteryDAG :=
-    funext fun program => propext (sameVertices program)
   have sameCall (state : MasteryState Program) (tag : Tag) (method : Method Program) (input : Input tag) :
-      (compile (toPortCandidate computation weights first cueOf final ports init)).call state tag method input =
-        (compile (toPortCandidate computation weights second cueOf final ports init)).call state tag method input := by
+      (compile (toPortCandidate computation weights first cueOf ports init)).call state tag method input =
+        (compile (toPortCandidate computation weights second cueOf ports init)).call state tag method input := by
     apply Option.ext
     intro charge
     simp only [exact_toPortCandidate_call]
@@ -113,7 +111,7 @@ theorem compile_eq_of_shared_retrieval {Display Key Tag Entrant : Type}
     · have other := (sameIdeal state).mp ideal
       obtain ⟨available, _, assess⟩ := shared_retrieval_assessment computation weights
         firstAccess secondAccess ideal.1 other.1 (cueOf tag)
-      simp only [Licensed, ideal, other, true_and, sameFull, available, assess]
+      simp only [Licensed, ideal, other, true_and, available, assess]
     · have other : ¬ Ideal second.toMasteryDAG state := fun h => ideal ((sameIdeal state).mpr h)
       simp only [Licensed, ideal, other, false_and]
   simp only [compile, Ops.mk.injEq]
@@ -141,15 +139,15 @@ section Comparison
 
 variable {Tag Entrant Observation Continuation : Type}
   {Input Output : Tag → Type} {tasks : ∀ tag, Task (Input tag) (Output tag)}
-  (weights : Weights) (final : Tag → Bool)
+  (weights : Weights)
   (ports : ∀ tag, Port (tasks tag) (Board limits) (Board limits)) (view : Entrant → Observation)
 
 /-- Compare raw Ink mastery DAGs from empty mastery at the shared open board cue,
 over every admitted test for the continuation type. -/
 def OpenStrictlyDominates (Continuation : Type) (candidate baseline : MasteryDAG (Code limits)) : Prop :=
   PortStrictDominates SkillCost.orderedCost SkillCost.peakBound (view := view)
-    (toPortCandidate (machine limits) weights (openCurriculum candidate) (fun _ => ()) final ports)
-    (toPortCandidate (machine limits) weights (openCurriculum baseline) (fun _ => ()) final ports)
+    (toPortCandidate (machine limits) weights (openCurriculum candidate) (fun _ => ()) ports)
+    (toPortCandidate (machine limits) weights (openCurriculum baseline) (fun _ => ()) ports)
     (fun cohort (demand : Comparison.Demand Tag Continuation) limit _ =>
       Comparison.Admitted SkillCost.orderedCost cohort demand limit)
 
@@ -157,10 +155,10 @@ def OpenStrictlyDominates (Continuation : Type) (candidate baseline : MasteryDAG
 theorem open_no_strict_of_same_order (candidate baseline : MasteryDAG (Code limits))
     (sameVertices : ∀ program, program ∈ candidate.vertices ↔ program ∈ baseline.vertices)
     (sameOrder : ∀ prior program, candidate.before prior program ↔ baseline.before prior program) :
-    ¬ OpenStrictlyDominates weights final ports view Continuation candidate baseline := by
+    ¬ OpenStrictlyDominates weights ports view Continuation candidate baseline := by
   have sameOps := compile_eq_of_shared_retrieval (machine limits) weights
     (openCurriculum_inherits candidate) (openCurriculum_inherits baseline)
-    sameVertices sameOrder (fun _ => ()) final ports (fun (_ : Entrant) (_ : Code limits) => False)
+    sameVertices sameOrder (fun _ => ()) ports (fun (_ : Entrant) (_ : Code limits) => False)
   rintro ⟨_, ⟨cohort, demand, limit, bound⟩, ⟨admitted, passed⟩, rejected⟩
   exact rejected ⟨admitted, sameOps ▸ passed⟩
 
@@ -177,13 +175,13 @@ theorem mem_open_rivals {dag : MasteryDAG (Code limits)} {mastered : MasteryStat
 selected program with every other mastered vertex on every visit. -/
 theorem open_compiled_call_time {Tag Entrant : Type}
     {Input Output : Tag → Type} {tasks : ∀ tag, Task (Input tag) (Output tag)}
-    (dag : MasteryDAG (Code limits)) (weights : Weights) (final : Tag → Bool)
+    (dag : MasteryDAG (Code limits)) (weights : Weights)
     (ports : ∀ tag, Port (tasks tag) (Board limits) (Board limits))
     (init : Entrant → MasteryState (Code limits))
     {mastered : MasteryState (Code limits)} {tag : Tag} {method : Method (Code limits)}
     {input : Input tag} {charge : SkillCost}
     (called : (compile (toPortCandidate (machine limits) weights (openCurriculum dag)
-      (fun _ => ()) final ports init)).call mastered tag method input = some charge) :
+      (fun _ => ()) ports init)).call mastered tag method input = some charge) :
     ∃ output trace visits,
       play (machine limits) method ((ports tag).display input) = some (output, trace, visits) ∧
       charge.time = weights.tick * (trace.map Moment.ticks).sum +
@@ -192,7 +190,7 @@ theorem open_compiled_call_time {Tag Entrant : Type}
   classical
   obtain ⟨_, output, trace, visits, played, _, rfl⟩ :=
     (exact_toPortCandidate_call (machine limits) weights (openCurriculum dag)
-      (fun _ => ()) final ports init).mp called
+      (fun _ => ()) ports init).mp called
   refine ⟨output, trace, visits, played, ?_⟩
   simp only [assessCost, rivalCount]
   have filterEq :

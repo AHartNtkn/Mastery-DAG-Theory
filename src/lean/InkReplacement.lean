@@ -60,7 +60,7 @@ private theorem openCharge_append (dag : MasteryDAG (Code limits))
 private theorem openCharge_eq_assessCost (dag : MasteryDAG (Code limits))
     {method : Method (Code limits)} {input output : Board limits}
     {trace : Trace (Code limits)} {visits : List (Code limits)}
-    (licensed : Licensed (openCurriculum dag) () true (full dag) method)
+    (licensed : Licensed (openCurriculum dag) () (full dag) method)
     (played : play (machine limits) method input = some (output, trace, visits)) :
     openCharge weights dag trace visits.length =
       assessCost (machine limits) weights (openCurriculum dag) () (full dag) trace visits := by
@@ -137,13 +137,13 @@ def mapMethod (replacement : Replacement weights old new) (method : Method (Code
 
 private theorem licensed (replacement : Replacement weights old new)
     {method : Method (Code limits)}
-    (source : Licensed (openCurriculum old) () true (full old) method) :
-    Licensed (openCurriculum new) () true (full new) (replacement.mapMethod method) := by
-  refine ⟨full_is_ideal new, fun _ => rfl, ?_, ?_⟩
-  · simpa [mapMethod] using source.2.2.1
+    (source : Licensed (openCurriculum old) () (full old) method) :
+    Licensed (openCurriculum new) () (full new) (replacement.mapMethod method) := by
+  refine ⟨full_is_ideal new, ?_, ?_⟩
+  · simpa [mapMethod] using source.2.1
   intro queue mapped
   obtain ⟨oldQueue, queued, rfl⟩ := List.mem_map.mp mapped
-  obtain ⟨nonempty, available⟩ := source.2.2.2 oldQueue queued
+  obtain ⟨nonempty, available⟩ := source.2.2 oldQueue queued
   refine ⟨by simpa using nonempty, ?_⟩
   intro program occurs
   obtain ⟨oldProgram, tried, rfl⟩ := List.mem_map.mp occurs
@@ -187,9 +187,9 @@ private theorem attempt_le (replacement : Replacement weights old new)
 theorem play_le (replacement : Replacement weights old new)
     {method : Method (Code limits)} {input output : Board limits}
     {trace : Trace (Code limits)} {visits : List (Code limits)}
-    (source : Licensed (openCurriculum old) () true (full old) method)
+    (source : Licensed (openCurriculum old) () (full old) method)
     (played : play (machine limits) method input = some (output, trace, visits)) :
-    Licensed (openCurriculum new) () true (full new) (replacement.mapMethod method) ∧
+    Licensed (openCurriculum new) () (full new) (replacement.mapMethod method) ∧
     ∃ newTrace,
       play (machine limits) (replacement.mapMethod method) input =
         some (output, newTrace, visits.map replacement.entry) ∧
@@ -225,7 +225,7 @@ theorem play_le (replacement : Replacement weights old new)
       · simpa only [List.length_append, openCharge_append, SkillCost.orderedCost] using
           SkillCost.orderedCost.add_le_add headBelow tailBelow
   obtain ⟨newTrace, ran, below⟩ := transport
-    (fun queue queued program tried => ((source.2.2.2 queue queued).2 program tried).1) played
+    (fun queue queued program tried => ((source.2.2 queue queued).2 program tried).1) played
   have target := replacement.licensed source
   refine ⟨target, newTrace, ran, ?_⟩
   rw [← openCharge_eq_assessCost _ target ran, ← openCharge_eq_assessCost _ source played,
@@ -238,12 +238,12 @@ theorem call_le (replacement : Replacement weights old new)
     (ports : ∀ tag, Port (tasks tag) (Board limits) (Board limits))
     {tag : Tag} {method : Method (Code limits)} {input : Input tag} {charge : SkillCost}
     (called : call (toInterpreter (machine limits) weights (openCurriculum old)
-      (fun _ => ()) (fun _ => true) ports) (full old) tag method input = some charge) :
+      (fun _ => ()) ports) (full old) tag method input = some charge) :
     ∃ newCharge, call (toInterpreter (machine limits) weights (openCurriculum new)
-      (fun _ => ()) (fun _ => true) ports) (full new) tag (replacement.mapMethod method) input =
+      (fun _ => ()) ports) (full new) tag (replacement.mapMethod method) input =
         some newCharge ∧ SkillCost.le newCharge charge := by
   obtain ⟨source, output, ran, accepted⟩ := (exact_call _).mp called
-  change Licensed (openCurriculum old) () true (full old) method at source
+  change Licensed (openCurriculum old) () (full old) method at source
   change (play (machine limits) method ((ports tag).display input)).map _ = _ at ran
   obtain ⟨⟨board, trace, visits⟩, played, same⟩ := Option.map_eq_some_iff.mp ran
   cases same

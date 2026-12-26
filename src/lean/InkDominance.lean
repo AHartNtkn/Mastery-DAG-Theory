@@ -16,7 +16,7 @@ noncomputable def assessmentCandidate (weights : Weights) (dag : MasteryDAG (Cod
     (ports : ∀ tag, Port (tasks tag) (Board limits) (Board limits)) :
     PortCandidate SkillCost ports Unit (Code limits) (MasteryState (Code limits))
       (fun _ => Method (Code limits)) :=
-  toPortCandidate (machine limits) weights (openCurriculum dag) (fun _ => ()) (fun _ => true)
+  toPortCandidate (machine limits) weights (openCurriculum dag) (fun _ => ())
     ports (fun _ => full dag)
 
 /-- A replacement transports all admitted downward tests at the common assessment ports,

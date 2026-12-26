@@ -244,7 +244,7 @@ theorem enabled (group : Code limits) (member : group = lesson subA ∨ group = 
   · rintro _ ⟨either, _⟩
     rcases either with rfl | rfl <;> exact group_fits _ _ rfl
 
-/-- At graduation only the complete table competes for retrieval. -/
+/-- At full mastery the cue retrieves the complete table alone. -/
 theorem staged_count : rivalCount staged () (full staged.toMasteryDAG) = 1 := by
   simp [rivalCount, rivals, full, staged, bag, low_ne_full, high_ne_full]
 
@@ -281,11 +281,10 @@ theorem eval_marks (input : Input) :
   exact ⟨output, ran, correct, Ink.eval_marks ran, rfl⟩
 
 private def init (_ : Unit) := empty
-private def graduate (_ : Unit) := true
 
-/-- Start with no mastered lessons and require graduation for the addition exam. -/
+/-- Start with no mastered lessons. -/
 noncomputable def candidate (course : Curriculum (Code limits) Unit) :=
-  toPortCandidate (machine limits) prices course id graduate ports init
+  toPortCandidate (machine limits) prices course id ports init
 
 private theorem initial_ideal (course : Curriculum (Code limits) Unit) :
     Ideal course.toMasteryDAG empty :=
@@ -297,7 +296,7 @@ variable {Continuation : Type}
 theorem staged_ready (entry : Unit) (exam : Demand Unit Continuation)
     (plan : Prescription (Code limits) (fun _ => Method (Code limits)) exam) :
     Ready SkillCost.orderedCost SkillCost.peakBound (compile (candidate staged)) entry 8 exam plan := by
-  apply (ready_iff_front_fits (machine limits) prices staged id graduate ports init entry
+  apply (ready_iff_front_fits (machine limits) prices staged id ports init entry
     (initial_ideal staged) 8 exam plan).mpr
   exact fun _ _ _ _ frontier => frontier_fits frontier
 
@@ -325,7 +324,7 @@ private theorem learn_step {mastered : State} {program : Code limits}
     (ideal : Ideal staged.toMasteryDAG mastered) (frontier : Front staged.toMasteryDAG mastered program) :
     ∃ charge, (compile (candidate staged)).learn mastered program = some (gain mastered program, charge) ∧
       charge.peak ≤ 8 :=
-  ⟨_, (exact_toPortCandidate_learn (machine limits) prices staged id graduate ports init).mpr
+  ⟨_, (exact_toPortCandidate_learn (machine limits) prices staged id ports init).mpr
     ⟨_, ⟨ideal, frontier, rfl, rfl⟩, rfl⟩, frontier_fits frontier⟩
 
 private theorem study_all :
@@ -355,12 +354,12 @@ theorem staged_call (input : Input) :
       some ⟨0, 0, 4, 3, 1⟩ := by
   obtain ⟨output, ran, correct, _⟩ := eval_marks input
   have fired := (fire_iff (machine limits) (lawful limits) _ _ _ _).mpr ⟨2, ran⟩
-  have license : Licensed staged () true (full staged.toMasteryDAG) [[lesson fullTable]] :=
-    ⟨⟨fun _ member => member, fun _ _ prior _ => (staged.ends _ _ prior).1⟩, fun _ => rfl,
+  have license : Licensed staged () (full staged.toMasteryDAG) [[lesson fullTable]] :=
+    ⟨⟨fun _ member => member, fun _ _ prior _ => (staged.ends _ _ prior).1⟩,
       by simp [Available, full, staged, bag]⟩
   have played : play (machine limits) [[lesson fullTable]] ((ports ()).display input) =
       some (output, [lookup fullTable], [lesson fullTable]) := by simp [play, attempt, fired]
-  refine (exact_toPortCandidate_call (machine limits) prices staged id graduate ports init).mpr
+  refine (exact_toPortCandidate_call (machine limits) prices staged id ports init).mpr
     ⟨license, output, _, _, played, correct, ?_⟩
   have time := (no_competition_iff prices license played).mpr staged_count
   have live := execution_live_eq_slots prices license played
@@ -407,7 +406,7 @@ private theorem learned_member (course : Curriculum (Code limits) Unit)
       obtain ⟨nextState, cost⟩ := transition
       rw [step] at studied
       obtain ⟨_, ⟨_, _, rfl, _⟩, _⟩ :=
-        (exact_toPortCandidate_learn (machine limits) prices course id graduate ports init).mp step
+        (exact_toPortCandidate_learn (machine limits) prices course id ports init).mp step
       simpa [gain, or_assoc] using previous studied
 
 /-- All populated, downward-closed tests with study peak capped at eight. -/
@@ -416,7 +415,8 @@ def atPeak (cohort : Unit → Prop) (exam : Demand Unit Continuation)
   Admitted SkillCost.orderedCost cohort exam limit ∧ cap = some 8
 
 private theorem strict_at_peak (course : Curriculum (Code limits) Unit)
-    (offered : Front course.toMasteryDAG empty (lesson fullTable)) :
+    (offered : Front course.toMasteryDAG empty (lesson fullTable))
+    (onlyFull : ∀ program, course.indexed () program → program = lesson fullTable) :
     PortStrictDominates SkillCost.orderedCost SkillCost.peakBound (view := id)
       (candidate staged) (candidate course) (atPeak (Continuation := Continuation)) := by
   have fails (cohort : Unit → Prop) (populated : ∃ entry, cohort entry) (exam : Demand Unit Continuation)
@@ -427,7 +427,7 @@ private theorem strict_at_peak (course : Curriculum (Code limits) Unit)
     obtain ⟨entry, member⟩ := populated
     obtain ⟨plan, plays⟩ := passing entry ⟨entry, member, rfl⟩
     obtain ⟨root, ready⟩ := plays ⟨entry, member⟩ rfl
-    have frontFits := (ready_iff_front_fits (machine limits) prices course id graduate ports init entry
+    have frontFits := (ready_iff_front_fits (machine limits) prices course id ports init entry
       (initial_ideal course) 8 exam plan).mp (ready 8 rfl)
     have used : Uses (lesson fullTable) exam plan := by
       cases exam with
@@ -436,9 +436,13 @@ private theorem strict_at_peak (course : Curriculum (Code limits) Unit)
         obtain ⟨sequence, methods, continuations⟩ := plan
         obtain ⟨mastered, cost, studied, calls⟩ := root
         obtain ⟨_, called, _⟩ := calls () allowed (0, 0)
-        obtain ⟨⟨_, graduated, _⟩, _⟩ :=
-          (exact_toPortCandidate_call (machine limits) prices course id graduate ports init).mp called
-        have complete : mastered (lesson fullTable) := by rw [graduated rfl]; exact offered.1
+        obtain ⟨⟨_, nonempty, available⟩, _⟩ :=
+          (exact_toPortCandidate_call (machine limits) prices course id ports init).mp called
+        obtain ⟨queue, queued⟩ := List.exists_mem_of_ne_nil (methods () allowed) nonempty
+        obtain ⟨populated, usable⟩ := available queue queued
+        obtain ⟨program, member⟩ := List.exists_mem_of_ne_nil queue populated
+        obtain ⟨known, indexed⟩ := usable program member
+        have complete : mastered (lesson fullTable) := (onlyFull program indexed) ▸ known
         exact Or.inl ((learned_member course studied complete).resolve_left (fun impossible => impossible))
     have fit := frontFits _ _ used .start offered
     change Fits (machine limits) prices empty (lesson fullTable) 8 at fit
@@ -457,23 +461,23 @@ private theorem strict_at_peak (course : Curriculum (Code limits) Unit)
 theorem dominates_alone :
     PortStrictDominates SkillCost.orderedCost SkillCost.peakBound (view := id)
       (candidate staged) (candidate alone) (atPeak (Continuation := Continuation)) := by
-  exact strict_at_peak alone (by simp [Front, alone, single, empty])
+  exact strict_at_peak alone (by simp [Front, alone, single, empty]) (fun _ indexed => indexed)
 
 /-- At peak eight the same vertices without prerequisites fail readiness at entry. -/
 theorem dominates_bag :
     PortStrictDominates SkillCost.orderedCost SkillCost.peakBound (view := id)
       (candidate staged) (candidate bag) (atPeak (Continuation := Continuation)) := by
-  exact strict_at_peak bag (by simp [Front, bag, empty])
+  exact strict_at_peak bag (by simp [Front, bag, empty]) (fun _ indexed => indexed)
 
 /-- Empty entrants face the same baseline with or without the two prerequisite groups. -/
 theorem baseline_alone :
     SharedBaseline SkillCost.orderedCost (candidate staged) (candidate alone) := by
-  exact sharedBaseline_empty (Entrant := Unit) (machine limits) prices staged alone id graduate ports
+  exact sharedBaseline_empty (Entrant := Unit) (machine limits) prices staged alone id ports
 
 /-- Empty entrants face the same baseline with or without the prerequisite edges. -/
 theorem baseline_bag :
     SharedBaseline SkillCost.orderedCost (candidate staged) (candidate bag) := by
-  exact sharedBaseline_empty (Entrant := Unit) (machine limits) prices staged bag id graduate ports
+  exact sharedBaseline_empty (Entrant := Unit) (machine limits) prices staged bag id ports
 
 /-- A unary lookup that exchanges zero and one and fixes two. -/
 def unaryFlip : Table limits where
@@ -555,7 +559,7 @@ theorem separated : BlockSeparated (machine limits) combined block (· = true) :
 
 /-- A local assessment checks addition without requiring mastery of the unary lookup. -/
 noncomputable def checkpoint :=
-  toPortCandidate (machine limits) prices combined (fun _ => true) (fun _ => false) ports init
+  toPortCandidate (machine limits) prices combined (fun _ => true) ports init
 
 /-- Learning the unary lookup at any stage leaves every addition decision, charge and call unchanged. -/
 theorem independent {mastered : State} (ideal : Ideal staged.toMasteryDAG mastered) :
@@ -564,8 +568,8 @@ theorem independent {mastered : State} (ideal : Ideal staged.toMasteryDAG master
       (Front combined.toMasteryDAG extended program ↔ Front combined.toMasteryDAG mastered program) ∧
       study (machine limits) prices extended program = study (machine limits) prices mastered program) ∧
     rivalCount combined true extended = rivalCount combined true mastered ∧
-    (∀ method, Licensed combined true false extended method ↔
-      Licensed combined true false mastered method) ∧
+    (∀ method, Licensed combined true extended method ↔
+      Licensed combined true mastered method) ∧
     ∀ method input, (compile checkpoint).call extended () method input =
       (compile checkpoint).call mastered () method input := by
   intro extended
@@ -594,7 +598,7 @@ theorem independent {mastered : State} (ideal : Ideal staged.toMasteryDAG master
       separable_licensed_iff separated extended valid (cue := true) (method := method) rfl
   · intro method input
     simpa only [restrict, checkpoint] using separable_call_eq prices separated extended (lawful limits) valid
-      (fun _ => true) (fun _ => false) ports init (tag := ()) rfl rfl method input
+      (fun _ => true) ports init (tag := ()) rfl method input
 
 /-- After both blocks are mastered the local addition call succeeds at its original price. -/
 theorem combined_call (input : Input) :
@@ -602,12 +606,11 @@ theorem combined_call (input : Input) :
       some ⟨0, 0, 4, 3, 1⟩ := by
   rw [(independent (full_is_ideal staged.toMasteryDAG)).2.2.2]
   obtain ⟨license, output, trace, visits, played, correct, cost⟩ :=
-    (exact_toPortCandidate_call (machine limits) prices staged id graduate ports init).mp
+    (exact_toPortCandidate_call (machine limits) prices staged id ports init).mp
       (staged_call input)
   refine (exact_toPortCandidate_call (machine limits) prices combined
-    (fun _ => true) (fun _ => false) ports init).mpr
-      ⟨⟨⟨fun _ member => List.mem_cons_of_mem _ member, license.1.2⟩,
-        by simp, license.2.2⟩, output, trace, visits, played, correct, ?_⟩
+    (fun _ => true) ports init).mpr
+      ⟨⟨⟨fun _ member => List.mem_cons_of_mem _ member, license.1.2⟩, license.2⟩, output, trace, visits, played, correct, ?_⟩
   have same : rivalCount combined true (full staged.toMasteryDAG) =
       rivalCount staged () (full staged.toMasteryDAG) := by
     have distinct : lesson unaryFlip ≠ lesson fullTable := by

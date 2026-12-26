@@ -1,4 +1,4 @@
-import SkillModel
+import IdealExtension
 import InkMachine
 
 /-! Cue competition on an unbounded strip of As followed by one or more Bs. -/
@@ -174,20 +174,25 @@ theorem two_probes :
 def task : Task Input Site :=
   ⟨⟨(0, 0)⟩, fun word answer => answer = ((word.1 : Int), 0), fun _ => ⟨_, rfl⟩⟩
 
-/-- Read only the final cursor position. -/
+/-- Read only the resulting cursor position. -/
 def port : Port task (Board limits) (Board limits) := ⟨fun word => board word 0, Board.pos⟩
 
+/-- The labels of the two checkpoints on the strip task. -/
+inductive Checkpoint where
+  | first
+  | second
+
 /-- Both checkpoints test the same word problem. -/
-def tasks (_ : Bool) := task
+def tasks (_ : Checkpoint) := task
 
 /-- Both checkpoints use the same strip. -/
-def ports (final : Bool) : Port (tasks final) (Board limits) (Board limits) := port
+def ports (checkpoint : Checkpoint) : Port (tasks checkpoint) (Board limits) (Board limits) := port
 
-private def cue (_ : Bool) : Unit := ()
+private def cue (_ : Checkpoint) : Unit := ()
 private def start (_ : Unit) : State := fun _ => False
 
-/-- Compile from empty mastery, requiring full mastery exactly at the final checkpoint. -/
-noncomputable def candidate (course : Course) := toPortCandidate (machine limits) price course cue id ports start
+/-- Compile from empty mastery at both checkpoints. -/
+noncomputable def candidate (course : Course) := toPortCandidate (machine limits) price course cue ports start
 
 /-- Checked operations exposed to the comparison judge. -/
 noncomputable abbrev ops (course : Course) := compile (candidate course)
@@ -226,7 +231,7 @@ def quick := lessons [4] (by decide) false
 /-- A second shortcut saves only one tick on a hit. -/
 def extra := lessons [4, 0] (by decide) false
 
-/-- Three shortcuts, optionally with an independent unindexed movement lesson. -/
+/-- Three shortcuts, with or without an independent unindexed movement lesson. -/
 def crowded (junk : Bool) := lessons [4, 0, 1] (by decide) junk
 
 /-- The early checkpoint after learning only the sweep. -/
@@ -265,27 +270,27 @@ def bill (time : Nat) : SkillCost := ⟨0, 0, time, 1, 0⟩
 def fastTime (word : Input) :=
   if 4 < word.1 then 4 * word.1 + 2 - 8 else 4 * word.1 + 2 + 12
 
-private theorem plain_call {course : Course} {state : State} {final : Bool}
-    (licensed : Licensed course () final state [[general]]) (word : Input) :
-    (ops course).call state final [[general]] word =
+private theorem plain_call {course : Course} {state : State} {checkpoint : Checkpoint}
+    (licensed : Licensed course () state [[general]]) (word : Input) :
+    (ops course).call state checkpoint [[general]] word =
       some (bill (4 * word.1 + 2 + 5 * (rivalCount course () state - 1))) := by
   have played : play (machine limits) [[general]] (board word 0) =
       some (board word word.1, scanTrace word.1, [general]) := by
     simp [play, attempt, run_general]
-  apply (exact_toPortCandidate_call (machine limits) price course cue id ports start).mpr
+  apply (exact_toPortCandidate_call (machine limits) price course cue ports start).mpr
   refine ⟨licensed, _, _, _, played, rfl, ?_⟩
   have live := execution_live_eq_slots price licensed played
   change (SkillModel.measure _ price state (scanTrace word.1)).live = slots _ at live
   simp [assessCost, bill, cue, live, scan_ticks, (scan_cost _).1, (scan_cost _).2]
   simp [price]
 
-/-- The shortcut saves eight ticks on a hit and costs twelve more on a miss. -/
-theorem fast_call {final : Bool} (word : Input) :
-    (ops quick).call (full quick.toMasteryDAG) final [[shortcut 4, general]] word =
+/-- Compared with the sweep alone, this method saves eight ticks on a hit and adds twelve on a miss. -/
+theorem fast_call {checkpoint : Checkpoint} (word : Input) :
+    (ops quick).call (full quick.toMasteryDAG) checkpoint [[shortcut 4, general]] word =
       some (bill (fastTime word)) := by
-  have licensed : Licensed quick () final (full quick.toMasteryDAG) [[shortcut 4, general]] :=
-    ⟨(ideal_closed _).full, fun _ => rfl, by simp [Available, full, quick, lessons]⟩
-  apply (exact_toPortCandidate_call (machine limits) price quick cue id ports start).mpr
+  have licensed : Licensed quick () (full quick.toMasteryDAG) [[shortcut 4, general]] :=
+    ⟨(ideal_closed _).full, by simp [Available, full, quick, lessons]⟩
+  apply (exact_toPortCandidate_call (machine limits) price quick cue ports start).mpr
   have checked (trace : Trace Program) (visits : List Program)
       (played : play (machine limits) [[shortcut 4, general]] (board word 0) =
         some (board word word.1, trace, visits))
@@ -369,25 +374,25 @@ private theorem queue_bound {state : State} {queue : List Program} {word : Input
           · exact Or.inr ⟨index, learned, by simp [shortcut, general], short, by omega, by omega⟩
 
 variable {distances : List (Fin 5)} {unique : distances.Nodup} {junk : Bool}
-  {state : State} {final : Bool} {method : Method Program} {word : Input} {charge : SkillCost}
+  {state : State} {checkpoint : Checkpoint} {method : Method Program} {word : Input} {charge : SkillCost}
 
 private theorem call_bound
-    (called : (ops (lessons distances unique junk)).call state final method word = some charge) :
-    Licensed (lessons distances unique junk) () final state method ∧ 1 ≤ charge.live ∧
+    (called : (ops (lessons distances unique junk)).call state checkpoint method word = some charge) :
+    Licensed (lessons distances unique junk) () state method ∧ 1 ≤ charge.live ∧
     ∃ work visits : Nat, 1 ≤ visits ∧
       work + 5 * (rivalCount (lessons distances unique junk) () state - 1) * visits ≤ charge.time ∧
       Saving word work visits (method.head?.bind List.head?) state := by
   obtain ⟨licensed, output, trace, visits, played, _, rfl⟩ :=
-    (exact_toPortCandidate_call (machine limits) price (lessons distances unique junk) cue id ports start).mp called
+    (exact_toPortCandidate_call (machine limits) price (lessons distances unique junk) cue ports start).mp called
   refine ⟨licensed, ?_⟩
   cases method with
-  | nil => exact (licensed.2.2.1 rfl).elim
+  | nil => exact (licensed.2.1 rfl).elim
   | cons queue rest =>
     rw [play] at played
     obtain ⟨⟨middle, events, tried⟩, first, next⟩ := Option.bind_eq_some_iff.mp played
     obtain ⟨⟨_, tail, remaining⟩, _, same⟩ := Option.bind_eq_some_iff.mp next
     cases same
-    have choices := (licensed.2.2.2 queue List.mem_cons_self).2
+    have choices := (licensed.2.2 queue List.mem_cons_self).2
     obtain ⟨⟨moment, member, shared⟩, positive, saving⟩ :=
       queue_bound (word := word) (state := state) (fun program inside => by
         obtain ⟨known, indexed⟩ := choices program inside
@@ -401,24 +406,23 @@ private theorem call_bound
         List.length_append]
       exact Nat.add_le_add (Nat.le_add_right _ _) (Nat.mul_le_mul_left _ (Nat.le_add_right _ _))
 
-private theorem final_bound
-    (called : (ops (lessons distances unique junk)).call state true method word = some charge) :
+private theorem state_bound
+    (called : (ops (lessons distances unique junk)).call state checkpoint method word = some charge) :
     1 ≤ charge.live ∧ 4 * word.1 + 2 + 5 * (rivalCount (lessons distances unique junk) ()
-      (full (lessons distances unique junk).toMasteryDAG) - 1) ≤
+      state - 1) ≤
       charge.time + (if word.1 = 0 ∨ distances = [] then 0 else 13) := by
   obtain ⟨licensed, live, work, visits, positive, bound, saving⟩ := call_bound called
-  have graduated := licensed.2.1 rfl
-  subst state
   refine ⟨live, ?_⟩
   have tax := Nat.mul_le_mul_left
-    (5 * (rivalCount (lessons distances unique junk) () (full (lessons distances unique junk).toMasteryDAG) - 1))
+    (5 * (rivalCount (lessons distances unique junk) () state - 1))
     positive
   rw [Nat.mul_one] at tax
   rcases saving with ⟨slow, _⟩ | ⟨distance, member, _, short, slow, _⟩
   · split <;> omega
   · have nonempty : distances ≠ [] := by
       rintro rfl
-      cases junk <;> simp [full, lessons, general, shortcut, eastMove] at member
+      have vertex := licensed.1.1 _ member
+      cases junk <;> simp [lessons, general, shortcut, eastMove] at vertex
     simp only [nonempty, or_false]
     split <;> omega
 
@@ -426,17 +430,17 @@ private def trim (source : State) : State :=
   fun program => source program ∧ program ∈ quick.vertices
 
 open Classical in
-private noncomputable def selectMethod (_ : Bool) (source : Method Program) : Method Program :=
+private noncomputable def selectMethod (_ : Checkpoint) (source : Method Program) : Method Program :=
   if StartsFast source then [[shortcut 4, general]] else [[general]]
 
-private theorem head_known (licensed : Licensed extra () final state method) :
+private theorem head_known (licensed : Licensed extra () state method) :
     state general ∧
     (StartsFast method → state (shortcut 4)) ∧
     (method.head?.bind List.head? = some general ∨ StartsFast method ∨ state (shortcut 0)) := by
   cases method with
-  | nil => exact (licensed.2.2.1 rfl).elim
+  | nil => exact (licensed.2.1 rfl).elim
   | cons queue rest =>
-    obtain ⟨nonempty, offered⟩ := licensed.2.2.2 queue List.mem_cons_self
+    obtain ⟨nonempty, offered⟩ := licensed.2.2 queue List.mem_cons_self
     cases queue with
     | nil => exact (nonempty rfl).elim
     | cons first tail =>
@@ -464,8 +468,8 @@ private theorem shortcut_choice (ideal : Ideal extra.toMasteryDAG state)
     subst distance
     exact Or.inr ⟨rfl, known⟩
 
-private theorem trim_call (called : (ops extra).call state final method word = some charge) :
-    ∃ target, (ops quick).call (trim state) final (selectMethod final method) word = some target ∧
+private theorem trim_call (called : (ops extra).call state checkpoint method word = some charge) :
+    ∃ target, (ops quick).call (trim state) checkpoint (selectMethod checkpoint method) word = some target ∧
       SkillCost.le target charge := by
   classical
   obtain ⟨licensed, live, work, visits, positive, bound, saving⟩ :=
@@ -507,14 +511,10 @@ private theorem trim_call (called : (ops extra).call state final method word = s
       · simp only [near, ↓reduceIte] at bound
         split <;> omega
   · rename_i slowHead
-    have normal : Licensed quick () final (trim state) [[general]] := by
-      refine ⟨⟨fun _ known => known.2, ?_⟩, ?_, ?_⟩
+    have normal : Licensed quick () (trim state) [[general]] := by
+      refine ⟨⟨fun _ known => known.2, ?_⟩, ?_⟩
       · rintro _ _ ⟨rfl, _⟩ _
         exact ⟨sweep, List.mem_cons_self⟩
-      · intro graduate
-        apply completed
-        rw [licensed.2.1 graduate]
-        exact List.mem_cons_of_mem _ List.mem_cons_self
       · simp [Available, trim, quick, lessons, sweep]
     refine ⟨_, plain_call normal word, Nat.zero_le _, Nat.zero_le _, ?_, live, Nat.zero_le _⟩
     change 4 * word.1 + 2 + 5 * (rivalCount quick () (trim state) - 1) ≤ _
@@ -594,7 +594,7 @@ private theorem halfway_ideal : Ideal quick.toMasteryDAG halfway := by
 
 private theorem firstLesson :
     (ops quick).learn (start ()) general = some (halfway, ⟨5, 2, 0, 0, 0⟩) := by
-  apply (exact_toPortCandidate_learn (machine limits) price quick cue id ports start).mpr
+  apply (exact_toPortCandidate_learn (machine limits) price quick cue ports start).mpr
   refine ⟨_, ⟨by simp [Ideal, start], ⟨List.mem_cons_self, id, ?_⟩, rfl, rfl⟩, ?_⟩
   · rintro _ ⟨_, _, _, same⟩
     cases same
@@ -603,7 +603,7 @@ private theorem firstLesson :
 
 private theorem secondLesson :
     (ops quick).learn halfway (shortcut 4) = some (full quick.toMasteryDAG, ⟨12, 2, 0, 0, 0⟩) := by
-  apply (exact_toPortCandidate_learn (machine limits) price quick cue id ports start).mpr
+  apply (exact_toPortCandidate_learn (machine limits) price quick cue ports start).mpr
   refine ⟨_, ⟨halfway_ideal, ⟨List.mem_cons_of_mem _ List.mem_cons_self, ?_, ?_⟩, ?_, rfl⟩, ?_⟩
   · simp [halfway, gain, start, general, shortcut]
   · exact fun _ prior => Or.inr prior.1
@@ -613,9 +613,9 @@ private theorem secondLesson :
     rfl
 
 private theorem quick_ready {Continuation : Type} {cap : Nat} (enough : 2 ≤ cap)
-    (demand : Demand Bool Continuation) (plan : Prescription Program (fun _ => Method Program) demand) :
+    (demand : Demand Checkpoint Continuation) (plan : Prescription Program (fun _ => Method Program) demand) :
     Ready orderedCost peakBound (ops quick) () cap demand plan := by
-  apply (ready_iff_front_fits (machine limits) price quick cue id ports start () (by simp [Ideal, start])
+  apply (ready_iff_front_fits (machine limits) price quick cue ports start () (by simp [Ideal, start])
     cap demand plan).mpr
   intro program state _ _ front
   rcases (show program = general ∨ program = shortcut 4 by
@@ -634,11 +634,11 @@ private theorem quick_ready {Continuation : Type} {cap : Nat} (enough : 2 ≤ ca
       exact enough
     exact Nat.le_trans (measure_antitone (machine limits) price grows _).2 fits
 
-/-- An ordinary checkpoint followed by compulsory graduation. -/
-def sequenceTest : Demand Bool Unit :=
-  .node (· = false) ⟨false, rfl⟩ (fun _ _ _ => True) (fun _ _ _ _ => .terminal true)
+/-- Two checkpoints on the same task. -/
+def sequenceTest : Demand Checkpoint Unit :=
+  .node (· = .first) ⟨.first, rfl⟩ (fun _ _ _ => True) (fun _ _ _ _ => .terminal .second)
 
-/-- Test the sweep immediately and add the shortcut before graduation. -/
+/-- Test the sweep immediately and add the shortcut before the second checkpoint. -/
 def sequencePlan : Prescription Program (fun _ => Method Program) sequenceTest :=
   ([general], fun _ _ => [[general]], fun _ _ _ _ =>
     ([shortcut 4], fun _ _ => [[shortcut 4, general]], fun _ _ _ impossible => impossible.elim))
@@ -646,8 +646,8 @@ def sequencePlan : Prescription Program (fun _ => Method Program) sequenceTest :
 /-- Bound cumulative study and time separately after each input in the public history. -/
 def deadline : Limit SkillCost (fun _ => Input) sequenceTest :=
   fun _ log charge => match log with
-    | [⟨false, first⟩] => charge.investment ≤ 5 ∧ charge.time ≤ 4 * first.1 + 2
-    | [⟨false, first⟩, ⟨true, last⟩] =>
+    | [⟨.first, first⟩] => charge.investment ≤ 5 ∧ charge.time ≤ 4 * first.1 + 2
+    | [⟨.first, first⟩, ⟨.second, last⟩] =>
       charge.investment ≤ 17 ∧ charge.time ≤ 4 * first.1 + 2 + fastTime last
     | _ => False
 
@@ -663,13 +663,13 @@ theorem sequence_admitted : Admitted orderedCost (fun _ : Unit => True) sequence
 theorem sequence_ready : Ready orderedCost peakBound (ops quick) () 2 sequenceTest sequencePlan := by
   exact quick_ready (Nat.le_refl _) _ _
 
-/-- The early sweep pays no competition and the continuation graduates within the joint budget. -/
+/-- The early sweep pays no competition and the second checkpoint meets the joint budget. -/
 theorem sequence_passes : Pass orderedCost peakBound (view := id) (ops quick)
     (fun _ => True) sequenceTest deadline (some 2) := by
   have early (word : Input) :
-      (ops quick).call halfway false [[general]] word = some (bill (4 * word.1 + 2)) := by
-    have licensed : Licensed quick () false halfway [[general]] :=
-      ⟨halfway_ideal, by simp, by simp [Available, halfway, gain, quick, lessons]⟩
+      (ops quick).call halfway .first [[general]] word = some (bill (4 * word.1 + 2)) := by
+    have licensed : Licensed quick () halfway [[general]] :=
+      ⟨halfway_ideal, by simp [Available, halfway, gain, quick, lessons]⟩
     simpa [sizes.2.1] using plain_call licensed word
   rintro _ _
   refine ⟨sequencePlan, ?_⟩
@@ -713,7 +713,7 @@ private theorem trim_learn {lesson : Program} {successor : State} {paid current 
       some (trim successor, total) ∧ SkillCost.le total (add charge paid) := by
   classical
   obtain ⟨_, ⟨ideal, front, rfl, rfl⟩, rfl⟩ :=
-    (exact_toPortCandidate_learn (machine limits) price extra cue id ports start).mp learned
+    (exact_toPortCandidate_learn (machine limits) price extra cue ports start).mp learned
   have after : trim (gain state lesson) =
       if lesson ∈ quick.vertices then gain (trim state) lesson else trim state := by
     funext program
@@ -744,7 +744,7 @@ private theorem trim_learn {lesson : Program} {successor : State} {paid current 
         rw [equal, shortcut_study, fresh_four ideal sweep front.2.1]
     have step : (ops quick).learn (trim state) lesson = some (gain (trim state) lesson,
         studyCharge (study (machine limits) price state lesson)) :=
-      (exact_toPortCandidate_learn (machine limits) price quick cue id ports start).mpr
+      (exact_toPortCandidate_learn (machine limits) price quick cue ports start).mpr
         ⟨_, ⟨targetIdeal, targetFront, rfl, rfl⟩, congrArg studyCharge same.symm⟩
     refine ⟨_, ?_, orderedCost.add_le_add smaller (orderedCost.le_refl _)⟩
     rw [study_cons, step]
@@ -763,7 +763,7 @@ private theorem sweep_paid {course : Course} (shape : course = lessons distances
     rw [study_cons] at studied
     obtain ⟨⟨_, _⟩, learned, tail⟩ := Option.bind_eq_some_iff.mp studied
     obtain ⟨_, ⟨ideal, _, rfl, rfl⟩, rfl⟩ :=
-      (exact_toPortCandidate_learn (machine limits) price _ cue id ports start).mp learned
+      (exact_toPortCandidate_learn (machine limits) price _ cue ports start).mp learned
     by_cases same : general = lesson
     · subst lesson
       rw [fresh_sweep ideal fresh] at tail
@@ -771,17 +771,12 @@ private theorem sweep_paid {course : Course} (shape : course = lessons distances
     · exact earlier (state := gain state lesson) (fun gained => gained.elim fresh same) tail
 
 /-- All inhabited, downward tests with unrestricted checkpoints, branches and optional caps. -/
-def allTests {Continuation : Type} (cohort : Unit → Prop) (demand : Demand Bool Continuation)
+def allTests {Continuation : Type} (cohort : Unit → Prop) (demand : Demand Checkpoint Continuation)
     (limit : Limit SkillCost (fun _ => Input) demand) (_ : Option Nat) : Prop :=
   Admitted orderedCost cohort demand limit
 
-/-- Graduation alone with every admitted history-sensitive limit and optional cap. -/
-def exams {Continuation : Type} (cohort : Unit → Prop) (demand : Demand Bool Continuation)
-    (limit : Limit SkillCost (fun _ => Input) demand) (cap : Option Nat) : Prop :=
-  demand = .terminal true ∧ allTests cohort demand limit cap
-
 private theorem minimum_cap {Continuation : Type} {cohort : Unit → Prop}
-    {demand : Demand Bool Continuation} {limit : Limit SkillCost (fun _ => Input) demand}
+    {demand : Demand Checkpoint Continuation} {limit : Limit SkillCost (fun _ => Input) demand}
     {cap : Nat} (occupied : ∃ entry, cohort entry)
     (passing : Pass orderedCost peakBound (view := id) (ops extra) cohort demand limit (some cap)) :
     2 ≤ cap := by
@@ -792,12 +787,13 @@ private theorem minimum_cap {Continuation : Type} {cohort : Unit → Prop}
     obtain ⟨tag, offered⟩ := live
     obtain ⟨mastered, paid, studied, calls⟩ := (works ⟨(), member⟩ rfl).1
     obtain ⟨cost, called, ⟨_, fits⟩, _⟩ := calls tag offered (0, 0)
-    have licensed := ((exact_toPortCandidate_call (machine limits) price extra cue id ports start).mp called).1
+    have licensed := ((exact_toPortCandidate_call (machine limits) price extra cue ports start).mp called).1
     have lower := sweep_paid (course := extra) (distances := [4, 0]) (unique := by decide)
       (junk := false) rfl studied (fun impossible => impossible) (head_known licensed).1
     exact peakBound.fits_le (orderedCost.le_trans lower (orderedCost.le_add_left _ _)) (fits cap rfl)
 
-private theorem mixed_forward {Continuation : Type} :
+/-- Project away the one-site shortcut and simulate every test at no higher cost. -/
+theorem quick_dominates_extra {Continuation : Type} :
     PortDominates orderedCost peakBound (view := id) (candidate quick) (candidate extra)
       (allTests (Continuation := Continuation)) := by
   rintro ⟨cohort, demand, limit, cap⟩ ⟨valid, passing⟩
@@ -829,25 +825,12 @@ private theorem mixed_forward {Continuation : Type} :
     exact (ready_iff_safeFrom orderedCost peakBound _).mp (quick_ready enough _ _)
   · exact passing
 
-private theorem base_study :
-    Study orderedCost (ops base) [general] (start ()) zero =
-      some (full base.toMasteryDAG, ⟨5, 2, 0, 0, 0⟩) := by
-  have learned : (ops base).learn (start ()) general =
-      some (full base.toMasteryDAG, ⟨5, 2, 0, 0, 0⟩) := by
-    apply (exact_toPortCandidate_learn (machine limits) price base cue id ports start).mpr
-    refine ⟨_, ⟨by simp [Ideal, start], by simp [Front, base, lessons, start],
-      by funext program; simp [full, base, lessons, start, gain], rfl⟩, ?_⟩
-    rw [general_study]
-    rfl
-  rw [study_cons, learned]
-  rfl
-
 /-- The single sweep pays four ticks per A and two for the terminal test. -/
 theorem base_call (word : Input) :
-    (ops base).call (full base.toMasteryDAG) true [[general]] word =
+    (ops base).call (full base.toMasteryDAG) checkpoint [[general]] word =
       some (bill (4 * word.1 + 2)) := by
-  have licensed : Licensed base () true (full base.toMasteryDAG) [[general]] :=
-    ⟨(ideal_closed _).full, fun _ => rfl, by simp [Available, full, base, lessons]⟩
+  have licensed : Licensed base () (full base.toMasteryDAG) [[general]] :=
+    ⟨(ideal_closed _).full, by simp [Available, full, base, lessons]⟩
   simpa [sizes.1] using plain_call licensed word
 
 private theorem quick_study :
@@ -858,42 +841,20 @@ private theorem quick_study :
   rw [study_cons, secondLesson]
   rfl
 
-private theorem quick_plain (word : Input) :
-    (ops quick).call (full quick.toMasteryDAG) true [[general]] word =
-      some (bill (4 * word.1 + 2 + 5)) := by
-  have licensed : Licensed quick () true (full quick.toMasteryDAG) [[general]] :=
-    ⟨(ideal_closed _).full, fun _ => rfl, by simp [Available, full, quick, lessons]⟩
-  simpa [sizes.2.2.1] using plain_call licensed word
-
 variable {Continuation : Type} {cohort : Unit → Prop} {cap : Option Nat}
   {course : Course} {syllabus : List Program} {investment : Nat} {time : Input → Nat}
-
-private theorem base_ready {bound : Nat} (enough : 2 ≤ bound)
-    (demand : Demand Bool Continuation) (plan : Prescription Program (fun _ => Method Program) demand) :
-    Ready orderedCost peakBound (ops base) () bound demand plan := by
-  apply (ready_iff_front_fits (machine limits) price base cue id ports start () (by simp [Ideal, start])
-    bound demand plan).mpr
-  intro program state _ _ front
-  have equal : program = general := List.mem_singleton.mp front.1
-  subst program
-  apply front_fits_of_prior_fits (machine limits) price _ front
-  have empty : (fun item => base.before item general) = start () := by
-    funext item
-    simp [base, lessons, start]
-  rw [empty, Fits, general_study]
-  exact enough
 
 private theorem terminal_pass
     (studied : Study orderedCost (ops course) syllabus (start ()) zero =
       some (full course.toMasteryDAG, ⟨investment, 2, 0, 0, 0⟩))
-    (runs : ∀ input, (ops course).call (full course.toMasteryDAG) true method input =
+    (runs : ∀ input, (ops course).call (full course.toMasteryDAG) .second method input =
       some (bill (time input)))
-    (safe : ∀ {bound : Nat}, 2 ≤ bound → ∀ (demand : Demand Bool Continuation) plan,
+    (safe : ∀ {bound : Nat}, 2 ≤ bound → ∀ (demand : Demand Checkpoint Continuation) plan,
       Ready orderedCost peakBound (ops course) () bound demand plan)
-    {limit : Limit SkillCost (fun _ => Input) (Demand.terminal (Continuation := Continuation) true)}
-    (within : ∀ input, limit .root [⟨true, input⟩] (add ⟨investment, 2, 0, 0, 0⟩ (bill (time input))) ∧
+    {limit : Limit SkillCost (fun _ => Input) (Demand.terminal (Continuation := Continuation) Checkpoint.second)}
+    (within : ∀ input, limit .root [⟨.second, input⟩] (add ⟨investment, 2, 0, 0, 0⟩ (bill (time input))) ∧
       ∀ bound, cap = some bound → 2 ≤ bound) :
-    Pass orderedCost peakBound (view := id) (ops course) cohort (.terminal true) limit cap := by
+    Pass orderedCost peakBound (view := id) (ops course) cohort (.terminal .second) limit cap := by
   rintro _ _
   refine ⟨(syllabus, fun _ _ => method, fun _ _ _ impossible => impossible.elim), ?_⟩
   rintro ⟨⟨⟩, _⟩ _
@@ -901,57 +862,42 @@ private theorem terminal_pass
   rintro _ rfl input
   exact ⟨_, runs input, within input, fun _ impossible => impossible.elim⟩
 
-/-- Even the fastest graduating method with three rivals needs at least two extra ticks. -/
+/-- At full mastery, three extra cue entries cost at least two ticks more than the sweep alone. -/
 theorem crowded_slower (junk : Bool)
-    (called : (ops (crowded junk)).call state true method word = some charge) :
+    (called : (ops (crowded junk)).call (full (crowded junk).toMasteryDAG) checkpoint method word =
+      some charge) :
     1 ≤ charge.live ∧ 4 * word.1 + 2 + 2 ≤ charge.time := by
-  obtain ⟨live, time⟩ := final_bound (distances := [4, 0, 1]) (unique := by decide)
+  obtain ⟨live, time⟩ := state_bound (distances := [4, 0, 1]) (unique := by decide)
     (junk := junk) called
   change 4 * word.1 + 2 + 5 * (rivalCount (crowded junk) () (full (crowded junk).toMasteryDAG) - 1)
     ≤ charge.time + _ at time
   rw [sizes.2.2.2.2] at time
   exact ⟨live, by split at time <;> omega⟩
 
-private theorem crowded_forward (junk : Bool) :
-    PortDominates orderedCost peakBound (view := id) (candidate base) (candidate (crowded junk))
-      (exams (Continuation := Continuation)) := by
-  rintro ⟨cohort, demand, limit, cap⟩ ⟨⟨rfl, valid⟩, passing⟩
-  refine ⟨⟨rfl, valid⟩, ?_⟩
-  obtain ⟨⟨⟩, member⟩ := valid.1
-  obtain ⟨plan, works⟩ := passing () ⟨(), member, rfl⟩
-  obtain ⟨state, paid, studied, calls⟩ := (works ⟨(), member⟩ rfl).1
-  apply terminal_pass (time := fun input => 4 * input.1 + 2) base_study base_call base_ready
-  intro input
-  obtain ⟨charge, called, accepted, _⟩ := calls true rfl input
-  have graduated := ((exact_toPortCandidate_call (machine limits) price (crowded junk) cue id ports start).mp
-    called).1.2.1 rfl
-  subst state
-  have cheaper := sweep_paid (course := crowded junk) (distances := [4, 0, 1])
-    (unique := by decide) (junk := junk) rfl studied (fun impossible => impossible) List.mem_cons_self
-  obtain ⟨live, time⟩ := crowded_slower junk called
-  have faster : SkillCost.le (bill (4 * input.1 + 2)) charge :=
-    ⟨Nat.zero_le _, Nat.zero_le _, by change 4 * input.1 + 2 ≤ _; omega,
-      live, Nat.zero_le _⟩
-  have total := orderedCost.add_le_add cheaper faster
-  exact ⟨valid.2 _ _ total accepted.1, fun bound same =>
-    peakBound.fits_le total (accepted.2 bound same)⟩
+/-- With a leading B and two extra mastered cue entries, every successful call costs at least twelve ticks. -/
+theorem extra_full_leading_B (tail : Nat)
+    (called : (ops extra).call (full extra.toMasteryDAG) checkpoint method (0, tail) = some charge) :
+    12 ≤ charge.time := by
+  have time := (state_bound (distances := [4, 0]) (unique := by decide) (junk := false) called).2
+  change 2 + 5 * (rivalCount extra () (full extra.toMasteryDAG) - 1) ≤ charge.time at time
+  simpa [sizes.2.2.2.1] using time
 
 private theorem gap (other : Course)
     (studied : Study orderedCost (ops course) syllabus (start ()) zero =
       some (full course.toMasteryDAG, ⟨investment, 2, 0, 0, 0⟩))
-    (runs : ∀ input, (ops course).call (full course.toMasteryDAG) true method input =
+    (runs : ∀ input, (ops course).call (full course.toMasteryDAG) .second method input =
       some (bill (time input)))
-    (safe : ∀ {bound : Nat}, 2 ≤ bound → ∀ (demand : Demand Bool Continuation) plan,
+    (safe : ∀ {bound : Nat}, 2 ≤ bound → ∀ (demand : Demand Checkpoint Continuation) plan,
       Ready orderedCost peakBound (ops course) () bound demand plan)
     (witness : Input) (slower : ∀ state method charge,
-      (ops other).call state true method witness = some charge → time witness < charge.time) :
+      (ops other).call state .second method witness = some charge → time witness < charge.time) :
     ¬ PortDominates orderedCost peakBound (view := id) (candidate other) (candidate course)
-      (exams (Continuation := Continuation)) := by
+      (allTests (Continuation := Continuation)) := by
   intro reverse
-  let deadline : Limit SkillCost (fun _ => Input) (Demand.terminal (Continuation := Continuation) true) :=
-    fun _ log charge => log = [⟨true, witness⟩] → charge.time ≤ time witness
-  have valid : exams (fun _ => True) _ deadline (some 2) :=
-    ⟨rfl, ⟨(), trivial⟩, fun _ _ _ _ below passed same => Nat.le_trans below.2.2.1 (passed same)⟩
+  let deadline : Limit SkillCost (fun _ => Input) (Demand.terminal (Continuation := Continuation) Checkpoint.second) :=
+    fun _ log charge => log = [⟨.second, witness⟩] → charge.time ≤ time witness
+  have valid : allTests (fun _ => True) _ deadline (some 2) :=
+    ⟨⟨(), trivial⟩, fun _ _ _ _ below passed same => Nat.le_trans below.2.2.1 (passed same)⟩
   have passed : Pass orderedCost peakBound (view := id) (ops course)
       (fun _ => True) _ deadline (some 2) := by
     apply terminal_pass studied runs safe
@@ -959,48 +905,19 @@ private theorem gap (other : Course)
     constructor
     · intro same
       have equal : input = witness :=
-        congrArg (fun item : Sigma (fun _ : Bool => Input) => item.2) (List.cons.inj same).1
+        congrArg (fun item : Sigma (fun _ : Checkpoint => Input) => item.2) (List.cons.inj same).1
       simp [add, bill, equal]
     · rintro _ same
       cases same
       exact Nat.le_refl _
   obtain ⟨plan, works⟩ := (reverse ⟨_, _, deadline, some 2⟩ ⟨valid, passed⟩).2 () ⟨(), trivial, rfl⟩
   obtain ⟨state, paid, _, calls⟩ := (works ⟨(), trivial⟩ rfl).1
-  obtain ⟨charge, called, accepted, _⟩ := calls true rfl witness
+  obtain ⟨charge, called, accepted, _⟩ := calls .second rfl witness
   exact Nat.not_le_of_lt (slower _ _ _ called)
     (Nat.le_trans (Nat.le_add_left charge.time paid.time) (accepted.1 rfl))
 
-private theorem base_gap (other : Course) (shape : other = lessons distances unique junk)
-    (competes : 1 < rivalCount other () (full other.toMasteryDAG)) :
-    ¬ PortDominates orderedCost peakBound (view := id) (candidate other) (candidate base)
-      (exams (Continuation := Continuation)) := by
-  subst other
-  apply gap (time := fun word => 4 * word.1 + 2) _ base_study base_call base_ready (0, 0)
-  intro state method charge called
-  have bound := (final_bound called).2
-  simp at bound
-  omega
-
-private theorem extra_gap :
-    ¬ PortDominates orderedCost peakBound (view := id) (candidate extra) (candidate quick)
-      (exams (Continuation := Continuation)) := by
-  apply gap (time := fun word => 4 * word.1 + 2 + 5) _ quick_study quick_plain quick_ready (0, 0)
-  intro state method charge called
-  have bound := (final_bound (distances := [4, 0]) (unique := by decide) (junk := false) called).2
-  change 2 + 5 * (rivalCount extra () (full extra.toMasteryDAG) - 1) ≤ charge.time + 0 at bound
-  rw [sizes.2.2.2.1] at bound
-  omega
-
-private theorem restrict_exams {first second : Course}
-    (dominates : PortDominates orderedCost peakBound (view := id) (candidate first) (candidate second)
-      (allTests (Continuation := Continuation))) :
-    PortDominates orderedCost peakBound (view := id) (candidate first) (candidate second)
-      (exams (Continuation := Continuation)) := by
-  rintro ⟨cohort, demand, limit, cap⟩ ⟨⟨rfl, valid⟩, passed⟩
-  exact ⟨⟨rfl, valid⟩, (dominates ⟨_, _, limit, cap⟩ ⟨valid, passed⟩).2⟩
-
 private theorem strict {first second : Course}
-    {tests : (Unit → Prop) → (demand : Demand Bool Continuation) →
+    {tests : (Unit → Prop) → (demand : Demand Checkpoint Continuation) →
       Limit SkillCost (fun _ => Input) demand → Option Nat → Prop}
     (forward : PortDominates orderedCost peakBound (view := id) (candidate first) (candidate second) tests)
     (gap : ¬ PortDominates orderedCost peakBound (view := id) (candidate second) (candidate first) tests) :
@@ -1010,50 +927,94 @@ private theorem strict {first second : Course}
   intro noGap
   exact gap fun test passed => Classical.byContradiction fun failed => noGap ⟨test, passed, failed⟩
 
-/-- Five leading As reward the shortcut, while a leading B rewards the single sweep. -/
-theorem incomparable :
+/-- Five leading As admit the shortcut under a deadline the sweep alone cannot meet. -/
+theorem base_does_not_dominate_quick :
     ¬ PortDominates orderedCost peakBound (view := id) (candidate base) (candidate quick)
-      (exams (Continuation := Continuation)) ∧
-    ¬ PortDominates orderedCost peakBound (view := id) (candidate quick) (candidate base)
-      (exams (Continuation := Continuation)) := by
-  refine ⟨?_, base_gap quick (distances := [4]) (unique := by decide) (junk := false) rfl
-    (by rw [sizes.2.2.1]; decide)⟩
+      (allTests (Continuation := Continuation)) := by
   apply gap (time := fastTime) _ quick_study fast_call quick_ready (5, 0)
   intro state method charge called
-  have bound := (final_bound (distances := []) (unique := by decide) (junk := false) called).2
+  have bound := (state_bound (distances := []) (unique := by decide) (junk := false) called).2
   simp at bound
   change 14 < charge.time
   omega
 
-/-- The one-site shortcut is strictly harmful over all graduation exams. -/
-theorem quick_over_extra :
-    PortStrictDominates orderedCost peakBound (view := id) (candidate quick) (candidate extra)
-      (exams (Continuation := Continuation)) := by
-  exact strict (restrict_exams mixed_forward) extra_gap
+private theorem lessons_retrieval :
+    InheritsRetrieval (fun (_ : Unit) program => program ≠ eastMove)
+      (lessons distances unique junk) := by
+  intro _ program
+  change (program = general ∨ ∃ distance ∈ distances, program = shortcut distance) ↔
+    program ∈ general :: distances.map shortcut ++ (if junk then [eastMove] else []) ∧
+      program ≠ eastMove
+  constructor
+  · rintro (rfl | ⟨distance, member, rfl⟩)
+    · exact ⟨List.mem_append_left _ List.mem_cons_self, by simp [general, eastMove]⟩
+    · exact ⟨List.mem_append_left _ (List.mem_cons_of_mem _ (List.mem_map_of_mem member)),
+        by simp [shortcut, eastMove]⟩
+  · rintro ⟨member, different⟩
+    rcases List.mem_append.mp member with primary | independent
+    · rcases List.mem_cons.mp primary with rfl | shortcutMem
+      · exact Or.inl rfl
+      · obtain ⟨distance, index, rfl⟩ := List.mem_map.mp shortcutMem
+        exact Or.inr ⟨distance, index, rfl⟩
+    · cases junk <;> simp_all
 
-/-- The comparison survives arbitrary continuations and both kinds of checkpoint. -/
-theorem mixed_strict :
-    PortStrictDominates orderedCost peakBound (view := id) (candidate quick) (candidate extra)
+private theorem extend_shortcuts {earlier later : List (Fin 5)}
+    {earlierUnique : earlier.Nodup} {laterUnique : later.Nodup}
+    (includes : ∀ distance ∈ earlier, distance ∈ later) :
+    PortDominates orderedCost peakBound (view := id)
+      (candidate (lessons later laterUnique junk))
+      (candidate (lessons earlier earlierUnique false))
       (allTests (Continuation := Continuation)) := by
-  exact strict mixed_forward (fun reverse => extra_gap (restrict_exams reverse))
+  apply portDominates_of_idealExtension (machine limits) price cue ports start
+    (retrievable := fun _ program => program ≠ eastMove)
+  · intro program member
+    have old : program = general ∨ ∃ distance ∈ earlier, program = shortcut distance := by
+      simpa [lessons, List.mem_map, eq_comm] using member
+    rcases old with rfl | ⟨distance, previous, rfl⟩
+    · exact List.mem_append_left _ List.mem_cons_self
+    · exact List.mem_append_left _ (List.mem_cons_of_mem _ (List.mem_map_of_mem (includes _ previous)))
+  · intro program member prior
+    have old : program = general ∨ ∃ distance ∈ earlier, program = shortcut distance := by
+      simpa [lessons, List.mem_map, eq_comm] using member
+    rcases old with rfl | ⟨distance, previous, rfl⟩
+    · simp [lessons, general, shortcut]
+    · have added := includes _ previous
+      simp only [lessons]
+      constructor
+      · intro relation
+        exact ⟨relation.1, distance, previous, rfl⟩
+      · intro relation
+        exact ⟨relation.1, distance, added, rfl⟩
+  · exact lessons_retrieval
+  · exact lessons_retrieval
+  · intro entry
+    exact ⟨fun _ known => known.elim, fun _ _ _ known => known.elim⟩
 
-private theorem crowded_gap (junk : Bool) :
-    ¬ PortDominates orderedCost peakBound (view := id) (candidate (crowded junk)) (candidate base)
-      (exams (Continuation := Continuation)) := by
-  exact base_gap _ (distances := [4, 0, 1]) (unique := by decide) (junk := junk) rfl
-    (by rw [sizes.2.2.2.2]; decide)
-
-/-- Three rivals outweigh even the largest saving, with or without the independent lesson. -/
-theorem base_over_crowded (junk : Bool) :
-    PortStrictDominates orderedCost peakBound (view := id) (candidate base) (candidate (crowded junk))
-      (exams (Continuation := Continuation)) := by
-  exact strict (crowded_forward junk) (crowded_gap junk)
-
-/-- Graduation tests also obstruct the reverse comparison in the mixed family. -/
-theorem mixed_obstruction (junk : Bool) :
-    ¬ PortDominates orderedCost peakBound (view := id) (candidate (crowded junk)) (candidate base)
+/-- The five-site shortcut strictly improves the sweep curriculum over admitted tests. -/
+theorem quick_over_base :
+    PortStrictDominates orderedCost peakBound (view := id) (candidate quick) (candidate base)
       (allTests (Continuation := Continuation)) := by
-  exact fun reverse => crowded_gap junk (restrict_exams reverse)
+  apply strict _ base_does_not_dominate_quick
+  exact extend_shortcuts (earlier := []) (later := [4]) (by simp)
+
+/-- Keeping the one-site shortcut preserves every admitted test the smaller curriculum passes. -/
+theorem extra_dominates_quick :
+    PortDominates orderedCost peakBound (view := id) (candidate extra) (candidate quick)
+      (allTests (Continuation := Continuation)) := by
+  exact extend_shortcuts (earlier := [4]) (later := [4, 0]) (by simp +contextual)
+
+/-- The three-shortcut curriculum keeps the strict advantage of the five-site shortcut. -/
+theorem crowded_over_base (junk : Bool) :
+    PortStrictDominates orderedCost peakBound (view := id) (candidate (crowded junk)) (candidate base)
+      (allTests (Continuation := Continuation)) := by
+  have includes : PortDominates orderedCost peakBound (view := id)
+      (candidate (crowded junk)) (candidate quick) (allTests (Continuation := Continuation)) :=
+    extend_shortcuts (earlier := [4]) (later := [4, 0, 1]) (by simp +contextual)
+  apply strict
+  · intro test passed
+    exact includes test (quick_over_base.1 test passed)
+  · intro reverse
+    exact base_does_not_dominate_quick fun test passed => reverse test (includes test passed)
 
 namespace Rival
 
@@ -1109,7 +1070,7 @@ private theorem sweep_blocks (word : Input) (blocks column tail : Nat)
     · simp [test, inside, suspend, walk, resumeAt, ticks]
       omega
 
-/-- The two loops count as a single cue entry at graduation. -/
+/-- The two loops count as a single cue entry after learning the lesson. -/
 theorem one_entry : rivalCount single () (full single.toMasteryDAG) = 1 := by
   simp [rivalCount, rivals, single, full]
 
@@ -1120,7 +1081,7 @@ theorem solves_without_competition (weights : Weights) :
         some (board word word.1, trace, [twoSweeps]) ∧
       (assessCost (machine limits) weights single () (full single.toMasteryDAG) trace [twoSweeps]).time =
         weights.tick * (8 * (word.1 / 5) + 4 * (word.1 % 5) + 4) := by
-  have licensed : Licensed single () true (full single.toMasteryDAG) [[twoSweeps]] := by
+  have licensed : Licensed single () (full single.toMasteryDAG) [[twoSweeps]] := by
     simp [Licensed, Ideal, Available, single, full]
   refine (and_iff_right_of_imp ?_).mpr ?_
   · intro billed word
@@ -1231,9 +1192,9 @@ theorem writes_both (weights : Weights) (bit : Glyph panel) :
       (assessCost (machine panel) weights staged () (full staged.toMasteryDAG) trace [writeBoth]).time =
         weights.tick * 6 := by
   intro input
-  have licensed : Licensed staged () true (full staged.toMasteryDAG) [[writeBoth]] := by
+  have licensed : Licensed staged () (full staged.toMasteryDAG) [[writeBoth]] := by
     exact ⟨⟨fun _ member => member, fun _ _ prior _ => (staged.ends _ _ prior).1⟩,
-      fun _ => rfl, by simp [Available, full, staged]⟩
+      by simp [Available, full, staged]⟩
   have run : ∃ output, eval 3 writeBoth input = some ((output, true), outline writeBoth) ∧
       output.ink (-1, 0) = some bit ∧ output.ink (1, 0) = some (1 - bit) := by
     have bound : bit.val < 2 := bit.isLt

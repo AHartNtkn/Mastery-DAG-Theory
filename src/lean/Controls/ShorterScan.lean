@@ -186,18 +186,18 @@ private noncomputable abbrev ops (recheck : Bool) := compile (candidate recheck)
 private theorem checked_call (recheck : Bool) {state : MasteryState Program}
     {method : Method Program} {length : Nat} {charge : SkillCost} :
     (ops recheck).call state () method length = some charge ↔
-      Licensed (openCurriculum (dag recheck)) () true state method ∧ ∃ output events visits,
+      Licensed (openCurriculum (dag recheck)) () state method ∧ ∃ output events visits,
       play (machine limits) method (strip length 0) = some (output, events, visits) ∧
       output.pos = ((length : Int), 0) ∧
       charge = assessCost (machine limits) weights (openCurriculum (dag recheck)) () state events visits :=
   exact_toPortCandidate_call (machine limits) weights (openCurriculum (dag recheck))
-    (fun _ => ()) (fun _ => true) ports (fun _ => full (dag recheck))
+    (fun _ => ()) ports (fun _ => full (dag recheck))
 
 private theorem shorter_call (length : Nat) :
     (ops false).call (full (dag false)) () [[scan false]] length =
       some ⟨0, 0, 4 * length + 2, 1, 0⟩ := by
-  have available : Licensed (openCurriculum (dag false)) () true (full (dag false)) [[scan false]] :=
-    ⟨full_is_ideal _, fun _ => rfl, by simp [Available, openCurriculum, full, dag]⟩
+  have available : Licensed (openCurriculum (dag false)) () (full (dag false)) [[scan false]] :=
+    ⟨full_is_ideal _, by simp [Available, openCurriculum, full, dag]⟩
   have played : play (machine limits) [[scan false]] (strip length 0) =
       some (strip length length, trace false length, [scan false]) := by
     simp [play, attempt, strip_fire]
@@ -216,9 +216,9 @@ private theorem baseline_time {state : MasteryState Program} {method : Method Pr
     (called : (ops true).call state () method 1 = some charge) : 8 ≤ charge.time := by
   obtain ⟨licensed, output, events, visits, played, correct, rfl⟩ := (checked_call true).mp called
   cases method with
-  | nil => exact (licensed.2.2.1 rfl).elim
+  | nil => exact (licensed.2.1 rfl).elim
   | cons queue rest =>
-    obtain ⟨nonempty, options⟩ := licensed.2.2.2 queue List.mem_cons_self
+    obtain ⟨nonempty, options⟩ := licensed.2.2 queue List.mem_cons_self
     cases queue with
     | nil => exact (nonempty rfl).elim
     | cons first tail =>

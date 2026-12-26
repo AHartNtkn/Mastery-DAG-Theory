@@ -96,7 +96,7 @@ private def ports (tag : Unit) : Port (tasks tag) (Board limits) (Board limits) 
   readout := (TableStaging.ports tag).readout
 
 noncomputable def candidate (course : Curriculum (Code limits) Unit) :=
-  toPortCandidate (Entrant := Unit) (machine limits) prices course id (fun _ => false) ports
+  toPortCandidate (Entrant := Unit) (machine limits) prices course id ports
 
 private abbrev BOnly := gain empty B
 
@@ -117,11 +117,11 @@ private theorem B_call (input : OrderedInput) :
   have ran : eval 2 B ((ports ()).display input) = some ((output, true), [lookup swappedTable]) := by
     simp [eval, lesson, ports, filled]
   have fired := (fire_iff (machine limits) (lawful limits) _ _ _ _).mpr ⟨2, ran⟩
-  have licensed : Licensed independent () false BOnly [[B]] :=
-    ⟨BOnly_ideal, by simp, by simp [Available, independent, gain]⟩
+  have licensed : Licensed independent () BOnly [[B]] :=
+    ⟨BOnly_ideal, by simp [Available, independent, gain]⟩
   have played : play (machine limits) [[B]] ((ports ()).display input) =
       some (output, [lookup swappedTable], [B]) := by simp [play, attempt, fired]
-  refine (exact_toPortCandidate_call (machine limits) prices independent id (fun _ => false) ports _).mpr
+  refine (exact_toPortCandidate_call (machine limits) prices independent id ports _).mpr
     ⟨licensed, output, _, _, played, correct, ?_⟩
   have time := (no_competition_iff prices licensed played).mpr BOnly_count
   have live := execution_live_eq_slots prices licensed played
@@ -154,10 +154,10 @@ private theorem compulsory_call_slow {mastered charge method}
     (called : (compile (candidate compulsory)).call mastered () method hard = some charge) :
     4 < (charge : SkillCost).time := by
   obtain ⟨license, _, trace, visits, ran, _, priced⟩ :=
-    (exact_toPortCandidate_call (machine limits) prices compulsory id (fun _ => false) ports _).mp called
-  have positive := Nat.lt_of_lt_of_le (List.length_pos_iff.mpr license.2.2.1) (visits_bound ran)
+    (exact_toPortCandidate_call (machine limits) prices compulsory id ports _).mp called
+  have positive := Nat.lt_of_lt_of_le (List.length_pos_iff.mpr license.2.1) (visits_bound ran)
   cases method with
-  | nil => exact (license.2.2.1 rfl).elim
+  | nil => exact (license.2.1 rfl).elim
   | cons queue tail =>
     rw [play] at ran
     obtain ⟨⟨_, firstTrace, firstVisits⟩, first, next⟩ := Option.bind_eq_some_iff.mp ran
@@ -166,7 +166,7 @@ private theorem compulsory_call_slow {mastered charge method}
     cases queue with
     | nil => cases first
     | cons program list =>
-      obtain ⟨known, indexed⟩ := (license.2.2.2 _ List.mem_cons_self).2 program List.mem_cons_self
+      obtain ⟨known, indexed⟩ := (license.2.2 _ List.mem_cons_self).2 program List.mem_cons_self
       rcases (show program = A ∨ program = B by simpa [compulsory, independent] using indexed) with rfl | rfl
       · simp [attempt, failsA] at first
       · have knownA := license.1.2 A B ⟨rfl, rfl⟩ known
@@ -196,7 +196,7 @@ private theorem independent_passes {Continuation : Type} :
   have emptyIdeal : Ideal independent.toMasteryDAG empty := ⟨fun _ h => h.elim, fun _ _ _ h => h.elim⟩
   have front : Front independent.toMasteryDAG empty B := by simp [Front, independent, empty]
   have learn : (compile (candidate independent)).learn empty B = some (BOnly, ⟨10, 9, 0, 0, 0⟩) :=
-    (exact_toPortCandidate_learn (machine limits) prices independent id (fun _ => false) ports _).mpr
+    (exact_toPortCandidate_learn (machine limits) prices independent id ports _).mpr
       ⟨_, ⟨emptyIdeal, front, rfl, rfl⟩, by rw [studyB]; rfl⟩
   intro observation occupied
   refine ⟨([B], fun _ _ => [[B]], fun _ _ _ impossible => impossible.elim), fun entry observed => ?_⟩
@@ -207,7 +207,7 @@ private theorem independent_passes {Continuation : Type} :
     exact ⟨_, B_call input, ⟨Nat.le_refl 4, fun bound equal => by cases equal; exact Nat.le_refl 9⟩, fun _ impossible => impossible.elim⟩
   · intro cap equal
     cases equal
-    apply (ready_iff_front_fits (machine limits) prices independent id (fun _ => false) ports _
+    apply (ready_iff_front_fits (machine limits) prices independent id ports _
       entry.val emptyIdeal 9 _ _).mpr
     intro program mastered used _ frontier
     have only : program = B := by
@@ -234,9 +234,9 @@ private theorem compulsory_fails {Continuation : Type} :
 
 /-- Dropping the prerequisite strictly improves the curriculum for larger-first addition. -/
 theorem strict {Continuation : Type} :
-    OpenStrictlyDominates prices (fun _ => false) ports (id : Unit → Unit) Continuation
+    OpenStrictlyDominates prices ports (id : Unit → Unit) Continuation
       independent.toMasteryDAG compulsory.toMasteryDAG := by
-  refine ⟨relaxation.portDominates id (fun _ => false) ports, ?_⟩
+  refine ⟨relaxation.portDominates id ports, ?_⟩
   refine ⟨⟨fun _ => True, exam, timeLimit, some 9⟩, ⟨⟨⟨(), trivial⟩, ?_⟩, independent_passes⟩,
     fun fails => compulsory_fails fails.2⟩
   intro position log charge smaller below within

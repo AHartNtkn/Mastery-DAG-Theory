@@ -716,11 +716,11 @@ private theorem attention_direct {program : Code limits} {moment : Event limits}
 section Execution
 
 variable {Cue : Type} {curriculum : Curriculum (Code limits) Cue} {cue : Cue}
-  {graduate : Bool} {mastered : MasteryState (Code limits)} {method : Method (Code limits)}
+  {mastered : MasteryState (Code limits)} {method : Method (Code limits)}
   {input output : Board limits} {trace : Trace (Code limits)} {visits : List (Code limits)}
 
 /-- Every held key in a licensed execution has a direct binding in a mastered outline. -/
-theorem execution_attention_easy (licensed : Licensed curriculum cue graduate mastered method)
+theorem execution_attention_easy (licensed : Licensed curriculum cue mastered method)
     (played : play (machine limits) method input = some (output, trace, visits)) :
     ∀ moment ∈ trace, ∀ frame ∈ moment.attention, ∀ key ∈ frame, easy (machine limits) mastered key := by
   intro moment member frame active key held
@@ -760,7 +760,7 @@ private theorem slots_only (weights : Weights)
 
 /-- Only the peak shared-slot charge remains live during a licensed ink execution. -/
 theorem execution_live_eq_slots (weights : Weights)
-    (licensed : Licensed curriculum cue graduate mastered method)
+    (licensed : Licensed curriculum cue mastered method)
     (played : play (machine limits) method input = some (output, trace, visits)) :
     (assessCost (machine limits) weights curriculum cue mastered trace visits).live =
       trace.foldr (fun moment peak => max (weights.slot * moment.shared) peak) 0 :=
@@ -770,7 +770,7 @@ theorem execution_live_eq_slots (weights : Weights)
 theorem execution_helpers_neutral (weights : Weights) {expanded : MasteryState (Code limits)}
     (grows : ∀ program, mastered program → expanded program)
     (hidden : ∀ program, expanded program → ¬ mastered program → ¬ curriculum.indexed cue program)
-    (licensed : Licensed curriculum cue graduate mastered method)
+    (licensed : Licensed curriculum cue mastered method)
     (played : play (machine limits) method input = some (output, trace, visits)) :
     assessCost (machine limits) weights curriculum cue mastered trace visits =
       assessCost (machine limits) weights curriculum cue expanded trace visits := by

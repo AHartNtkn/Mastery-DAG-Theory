@@ -660,10 +660,9 @@ def Available (mastered : MasteryState Program) (method : Method Program) : Prop
   method ≠ [] ∧ ∀ queue ∈ method, queue ≠ [] ∧
     ∀ program ∈ queue, mastered program ∧ curriculum.indexed cue program
 
-/-- A method requires an ideal and cue availability, plus full mastery at graduation. -/
-def Licensed (graduate : Bool) (mastered : MasteryState Program) (method : Method Program) : Prop :=
+/-- A method is licensed at an ideal when it is available at the cue. -/
+def Licensed (mastered : MasteryState Program) (method : Method Program) : Prop :=
   Ideal curriculum.toMasteryDAG mastered ∧
-    (graduate = true → mastered = full curriculum.toMasteryDAG) ∧
     Available curriculum cue mastered method
 
 open Classical in
@@ -741,9 +740,9 @@ theorem mem_rivals {program : Program} :
   exact and_iff_right_of_imp fun indexed => curriculum.indexed_mem cue program indexed.2
 
 /-- Each interval of licensed play belongs to a mastered, cue-indexed outline. -/
-theorem play_accounted {graduate : Bool} {method : Method Program} {input output : Display}
+theorem play_accounted {method : Method Program} {input output : Display}
     {trace : Trace Key} {visits : List Program} (law : Lawful computation)
-    (licensed : Licensed curriculum cue graduate mastered method)
+    (licensed : Licensed curriculum cue mastered method)
     (played : play computation method input = some (output, trace, visits)) :
     ∀ moment ∈ trace, ∃ program, mastered program ∧ curriculum.indexed cue program ∧
       moment ∈ computation.outline program := by
@@ -771,7 +770,7 @@ theorem play_accounted {graduate : Bool} {method : Method Program} {input output
         exact fun moment member => (List.mem_append.mp member).elim (first moment) (tail moment)
       · cases next
         exact first
-  have known := licensed.2.2.2
+  have known := licensed.2.2
   clear licensed
   induction method generalizing input trace visits with
   | nil => cases played; simp
@@ -790,12 +789,12 @@ section Ports
 
 variable {Tag Entrant : Type} {Input Output : Tag → Type}
   {tasks : ∀ tag, Task (Input tag) (Output tag)}
-  (cueOf : Tag → Cue) (final : Tag → Bool) (ports : ∀ tag, Port (tasks tag) Display Display)
+  (cueOf : Tag → Cue) (ports : ∀ tag, Port (tasks tag) Display Display)
 
-/-- Interpret each task at its fixed cue and checkpoint, pricing the actual play. -/
+/-- Interpret each task at its fixed cue, pricing the actual play. -/
 noncomputable def toInterpreter :
     Interpreter SkillCost ports (MasteryState Program) (fun _ => Method Program) where
-  use mastered tag method := Licensed curriculum (cueOf tag) (final tag) mastered method
+  use mastered tag method := Licensed curriculum (cueOf tag) mastered method
   run mastered tag method input := (play computation method input).map fun (output, trace, visits) =>
     (output, assessCost computation weights curriculum (cueOf tag) mastered trace visits)
 
@@ -803,7 +802,7 @@ open Classical in
 /-- Compile the prerequisite order and interpreter at shared ports, with empty mastery by default. -/
 noncomputable def toPortCandidate (init : Entrant → MasteryState Program := fun _ _ => False) :
     PortCandidate SkillCost ports Entrant Program (MasteryState Program) (fun _ => Method Program) where
-  interp := toInterpreter computation weights curriculum cueOf final ports
+  interp := toInterpreter computation weights curriculum cueOf ports
   init := init
   front := Front curriculum.toMasteryDAG
   learn mastered program :=
@@ -820,7 +819,7 @@ noncomputable def toPortCandidate (init : Entrant → MasteryState Program := fu
 /-- A compiled lesson transition is exactly an available study step with its study charge. -/
 theorem exact_toPortCandidate_learn (init : Entrant → MasteryState Program)
     {mastered nextState : MasteryState Program} {program : Program} {charge : SkillCost} :
-    (compile (toPortCandidate computation weights curriculum cueOf final ports init)).learn mastered program =
+    (compile (toPortCandidate computation weights curriculum cueOf ports init)).learn mastered program =
       some (nextState, charge) ↔
       ∃ effort, studyStep computation weights curriculum.toMasteryDAG mastered program nextState effort ∧
         charge = SkillCost.studyCharge effort := by
@@ -844,13 +843,13 @@ theorem exact_toPortCandidate_learn (init : Entrant → MasteryState Program)
 theorem exact_toPortCandidate_call (init : Entrant → MasteryState Program)
     {mastered : MasteryState Program} {tag : Tag} {method : Method Program}
     {input : Input tag} {charge : SkillCost} :
-    (compile (toPortCandidate computation weights curriculum cueOf final ports init)).call mastered tag method input =
+    (compile (toPortCandidate computation weights curriculum cueOf ports init)).call mastered tag method input =
       some charge ↔
-      Licensed curriculum (cueOf tag) (final tag) mastered method ∧ ∃ output trace visits,
+      Licensed curriculum (cueOf tag) mastered method ∧ ∃ output trace visits,
         play computation method ((ports tag).display input) = some (output, trace, visits) ∧
         (tasks tag).accepts input ((ports tag).readout output) ∧
         charge = assessCost computation weights curriculum (cueOf tag) mastered trace visits := by
-  change call (toInterpreter computation weights curriculum cueOf final ports) mastered tag method input = some charge ↔ _
+  change call (toInterpreter computation weights curriculum cueOf ports) mastered tag method input = some charge ↔ _
   rw [exact_call]
   cases played : play computation method ((ports tag).display input) with
   | none => simp [toInterpreter, played]
@@ -861,13 +860,13 @@ theorem exact_toPortCandidate_call (init : Entrant → MasteryState Program)
 
 /-- Empty mastery licenses no method, giving both curricula the same entry baseline. -/
 theorem sharedBaseline_empty (first second : Curriculum Program Cue)
-    (cueOf : Tag → Cue) (final : Tag → Bool) (ports : ∀ tag, Port (tasks tag) Display Display) :
+    (cueOf : Tag → Cue) (ports : ∀ tag, Port (tasks tag) Display Display) :
     SharedBaseline SkillCost.orderedCost
-      (toPortCandidate (Entrant := Entrant) computation weights first cueOf final ports)
-      (toPortCandidate computation weights second cueOf final ports) := by
+      (toPortCandidate (Entrant := Entrant) computation weights first cueOf ports)
+      (toPortCandidate computation weights second cueOf ports) := by
   constructor <;> refine ⟨⟨fun _ method => method, ?_⟩⟩ <;>
     intro entrant tag method input charge called <;>
-    have available := ((exact_call _).mp called).1.2.2 <;>
+    have available := ((exact_call _).mp called).1.2 <;>
     obtain ⟨queue, member⟩ := List.exists_mem_of_ne_nil method available.1 <;>
     obtain ⟨nonempty, retrievable⟩ := available.2 queue member <;>
     obtain ⟨program, offered⟩ := List.exists_mem_of_ne_nil queue nonempty <;>
@@ -878,7 +877,7 @@ theorem ready_iff_front_fits {Continuation : Type} (init : Entrant → MasterySt
     (entry : Entrant) (initialIdeal : Ideal curriculum.toMasteryDAG (init entry)) (cap : Nat)
     (demand : Comparison.Demand Tag Continuation)
     (plan : Comparison.Prescription Program (fun _ => Method Program) demand) :
-    let ops := compile (toPortCandidate computation weights curriculum cueOf final ports init)
+    let ops := compile (toPortCandidate computation weights curriculum cueOf ports init)
     Comparison.Ready SkillCost.orderedCost SkillCost.peakBound ops entry cap demand plan ↔
       ∀ program mastered, Comparison.Uses program demand plan →
         Comparison.Reach SkillCost.orderedCost SkillCost.peakBound ops entry cap mastered →
@@ -886,7 +885,7 @@ theorem ready_iff_front_fits {Continuation : Type} (init : Entrant → MasterySt
   dsimp only
   have reachedIdeal {mastered : MasteryState Program}
       (reached : Comparison.Reach SkillCost.orderedCost SkillCost.peakBound
-        (compile (toPortCandidate computation weights curriculum cueOf final ports init)) entry cap mastered) :
+        (compile (toPortCandidate computation weights curriculum cueOf ports init)) entry cap mastered) :
       Ideal curriculum.toMasteryDAG mastered := by
     unfold Comparison.Reach at reached
     cases reached with
@@ -894,22 +893,22 @@ theorem ready_iff_front_fits {Continuation : Type} (init : Entrant → MasterySt
     | step _ transition =>
       obtain ⟨program, charge, _, _, learned⟩ := transition
       obtain ⟨effort, ⟨ideal, frontier, rfl, _⟩, _⟩ :=
-        (exact_toPortCandidate_learn computation weights curriculum cueOf final ports init).mp learned
+        (exact_toPortCandidate_learn computation weights curriculum cueOf ports init).mp learned
       exact gain_ideal curriculum.toMasteryDAG ideal frontier
   constructor
   · intro ready program mastered used reached frontier
     obtain ⟨nextState, charge, learned, fits⟩ := ready program mastered used reached frontier
     obtain ⟨effort, ⟨_, _, _, rfl⟩, rfl⟩ :=
-      (exact_toPortCandidate_learn computation weights curriculum cueOf final ports init).mp learned
+      (exact_toPortCandidate_learn computation weights curriculum cueOf ports init).mp learned
     exact fits
   · intro fits program mastered used reached frontier
-    exact ⟨_, _, (exact_toPortCandidate_learn computation weights curriculum cueOf final ports init).mpr
+    exact ⟨_, _, (exact_toPortCandidate_learn computation weights curriculum cueOf ports init).mpr
       ⟨_, ⟨reachedIdeal reached, frontier, rfl, rfl⟩, rfl⟩, fits program mastered used reached frontier⟩
 
 /-- Totality at the port is exactly licensing and full-domain correctness. -/
 theorem totalAt_iff_solves {mastered : MasteryState Program} {tag : Tag} {method : Method Program} :
-    TotalAt (toInterpreter computation weights curriculum cueOf final ports) mastered tag method ↔
-      Licensed curriculum (cueOf tag) (final tag) mastered method ∧
+    TotalAt (toInterpreter computation weights curriculum cueOf ports) mastered tag method ↔
+      Licensed curriculum (cueOf tag) mastered method ∧
         Solves computation (tasks tag) (ports tag) method := by
   constructor
   · rintro ⟨licensed, runs⟩
@@ -922,7 +921,7 @@ theorem totalAt_iff_solves {mastered : MasteryState Program} {tag : Tag} {method
     obtain ⟨output, trace, visits, played, accepted⟩ := solves input
     exact ⟨output, _, Option.map_eq_some_iff.mpr ⟨(output, trace, visits), played, rfl⟩, accepted⟩
 
-/-- Equal mastery and cue access give equal charges and behavior at matching checkpoints. -/
+/-- Equal mastery and cue access give equal charges and behavior for ideal mastery states. -/
 theorem state_invariance {first second : Curriculum Program Cue}
     {firstState secondState : MasteryState Program}
     (firstIdeal : Ideal first.toMasteryDAG firstState)
@@ -937,10 +936,10 @@ theorem state_invariance {first second : Curriculum Program Cue}
     (∀ cue, rivalCount first cue firstState = rivalCount second cue secondState) ∧
     (∀ cue trace visits, assessCost computation weights first cue firstState trace visits =
       assessCost computation weights second cue secondState trace visits) ∧
-    let firstInterpreter := toInterpreter computation weights first cueOf final ports
-    let secondInterpreter := toInterpreter computation weights second cueOf final ports
+    let firstInterpreter := toInterpreter computation weights first cueOf ports
+    let secondInterpreter := toInterpreter computation weights second cueOf ports
     firstInterpreter.run firstState = secondInterpreter.run secondState ∧
-      ∀ tag, final tag = false ∨ (firstState = full first.toMasteryDAG ↔ secondState = full second.toMasteryDAG) →
+      ∀ tag,
         firstInterpreter.use firstState tag = secondInterpreter.use secondState tag := by
   have sameState : firstState = secondState := funext fun program => propext (sameMastery program)
   subst secondState
@@ -958,19 +957,16 @@ theorem state_invariance {first second : Curriculum Program Cue}
     sameCount, sameCost, ?_, ?_⟩
   · funext tag method input
     simp only [toInterpreter, sameCost]
-  · intro tag checkpoint
+  · intro tag
     funext method
-    have sameGraduation : (final tag = true → firstState = full first.toMasteryDAG) ↔
-        (final tag = true → firstState = full second.toMasteryDAG) := by
-      rcases checkpoint with early | same <;> simp [*]
-    simp only [toInterpreter, Licensed, firstIdeal, secondIdeal, sameGraduation, Available, sameAccess]
+    simp only [toInterpreter, Licensed, firstIdeal, secondIdeal, true_and, Available, sameAccess]
 
 end Ports
 
 section Competition
 
 variable {computation curriculum cue} {earlier later mastered : MasteryState Program}
-  {method : Method Program} {graduate : Bool} {input output : Display}
+  {method : Method Program} {input output : Display}
   {trace : Trace Key} {visits : List Program}
 
 private theorem rivals_grow (grows : ∀ program, earlier program → later program) :
@@ -1032,10 +1028,10 @@ theorem visits_bound (played : play computation method input = some (output, tra
     simp only [List.length_cons, List.length_append]
     omega
 
-private theorem licensed_positive (licensed : Licensed curriculum cue graduate mastered method)
+private theorem licensed_positive (licensed : Licensed curriculum cue mastered method)
     (played : play computation method input = some (output, trace, visits)) :
     0 < rivalCount curriculum cue mastered ∧ 0 < visits.length := by
-  have available := licensed.2.2
+  have available := licensed.2
   obtain ⟨queue, member⟩ := List.exists_mem_of_ne_nil method available.1
   obtain ⟨nonempty, retrievable⟩ := available.2 queue member
   obtain ⟨program, offered⟩ := List.exists_mem_of_ne_nil queue nonempty
@@ -1044,7 +1040,7 @@ private theorem licensed_positive (licensed : Licensed curriculum cue graduate m
     Nat.lt_of_lt_of_le (List.length_pos_iff.mpr available.1) (visits_bound played)⟩
 
 /-- Licensed play pays only for ticks exactly when the cue retrieves a single program. -/
-theorem no_competition_iff (licensed : Licensed curriculum cue graduate mastered method)
+theorem no_competition_iff (licensed : Licensed curriculum cue mastered method)
     (played : play computation method input = some (output, trace, visits)) :
     (assessCost computation weights curriculum cue mastered trace visits).time =
       weights.tick * (trace.map Moment.ticks).sum ↔ rivalCount curriculum cue mastered = 1 := by
@@ -1079,7 +1075,7 @@ theorem paid_decline (curriculum : Curriculum Program Cue) (cue : Cue) (mastered
   · exact Nat.lt_of_lt_of_le positive (member_le_sum_map member Moment.ticks)
 
 /-- Adding a fresh indexed program strictly increases the time of the same licensed play. -/
-theorem replay (licensed : Licensed curriculum cue graduate earlier method)
+theorem replay (licensed : Licensed curriculum cue earlier method)
     (played : play computation method input = some (output, trace, visits))
     (grows : ∀ program, earlier program → later program)
     {program : Program} (fresh : ¬ earlier program) (learned : later program)
@@ -1133,7 +1129,7 @@ theorem bounded_repertoire {added saving : Nat}
 
 /-- On licensed play every direct binding is automatic, so measured work is pure tick time. -/
 theorem assessment_time_eq_measure (law : Lawful computation)
-    (licensed : Licensed curriculum cue graduate mastered method)
+    (licensed : Licensed curriculum cue mastered method)
     (played : play computation method input = some (output, trace, visits)) :
     weights.tick * (trace.map Moment.ticks).sum = (measure computation weights mastered trace).work := by
   have included := play_accounted law licensed played
@@ -1255,11 +1251,11 @@ theorem separable_ideal (ideal : Ideal curriculum.toMasteryDAG mastered) :
   exact ⟨fun item known => ideal.1 item known.1, fun prior target before known =>
     ⟨ideal.2 prior target before known.1, separated.prior prior target known.2 before⟩⟩
 
-/-- At a local cue, nonfinal licenses depend only on local mastery. -/
+/-- At a local cue, licenses depend only on local mastery. -/
 theorem separable_licensed_iff (ideal : Ideal curriculum.toMasteryDAG mastered)
     (localAccess : localCue cue) {method : Method Program} :
-    Licensed curriculum cue false mastered method ↔
-      Licensed curriculum cue false (fun item => mastered item ∧ block item) method := by
+    Licensed curriculum cue mastered method ↔
+      Licensed curriculum cue (fun item => mastered item ∧ block item) method := by
   have indexed (item : Program) :
       (mastered item ∧ curriculum.indexed cue item) ↔
         ((mastered item ∧ block item) ∧ curriculum.indexed cue item) :=
@@ -1267,20 +1263,20 @@ theorem separable_licensed_iff (ideal : Ideal curriculum.toMasteryDAG mastered)
       fun known => ⟨known.1.1, known.2⟩⟩
   simp [Licensed, ideal, separable_ideal separated mastered ideal, Available, indexed]
 
-/-- Restricting mastery leaves every checked local call unchanged before graduation. -/
+/-- Restricting mastery leaves every checked local call unchanged. -/
 theorem separable_call_eq (law : Lawful computation) (ideal : Ideal curriculum.toMasteryDAG mastered)
     {Tag Entrant : Type} {Input Output : Tag → Type} {tasks : ∀ tag, Task (Input tag) (Output tag)}
-    (cueOf : Tag → Cue) (final : Tag → Bool) (ports : ∀ tag, Port (tasks tag) Display Display)
+    (cueOf : Tag → Cue) (ports : ∀ tag, Port (tasks tag) Display Display)
     (init : Entrant → MasteryState Program) {tag : Tag}
-    (localAccess : localCue (cueOf tag)) (notFinal : final tag = false)
+    (localAccess : localCue (cueOf tag))
     (method : Method Program) (input : Input tag) :
-    let ops := compile (toPortCandidate computation weights curriculum cueOf final ports init)
+    let ops := compile (toPortCandidate computation weights curriculum cueOf ports init)
     ops.call mastered tag method input =
       ops.call (fun item => mastered item ∧ block item) tag method input := by
   dsimp only
   apply Option.ext
   intro charge
-  rw [exact_toPortCandidate_call, exact_toPortCandidate_call, notFinal]
+  rw [exact_toPortCandidate_call, exact_toPortCandidate_call]
   rw [← separable_licensed_iff separated mastered ideal localAccess]
   apply and_congr_right
   intro licensed

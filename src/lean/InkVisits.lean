@@ -106,12 +106,12 @@ private theorem attempt_visits_subset {queue visits : List Program} {input outpu
 
 /-- Every visit of licensed play is among the programs competing at its cue. -/
 theorem play_visits_subset_rivals {curriculum : Curriculum Program Cue} {cue : Cue}
-    {graduate : Bool} {mastered : MasteryState Program} {method : Method Program}
+    {mastered : MasteryState Program} {method : Method Program}
     {input output : Display} {trace : Trace Key} {visits : List Program}
-    (licensed : Licensed curriculum cue graduate mastered method)
+    (licensed : Licensed curriculum cue mastered method)
     (played : play computation method input = some (output, trace, visits)) :
     visits ⊆ rivals curriculum cue mastered := by
-  have available := licensed.2.2.2
+  have available := licensed.2.2
   clear licensed
   induction method generalizing input output trace visits with
   | nil =>
@@ -134,10 +134,10 @@ end Rivals
 `2 ^ bound` pairwise incomparable ink outcomes from a common input. -/
 theorem incomparable_plays_le_binary_power {Call Cue : Type} (calls : List Call)
     (curriculum : Curriculum (Code limits) Cue) (cue : Cue) (mastered : MasteryState (Code limits))
-    (graduate : Bool) (weights : Weights) (input : Board limits) (bound : Nat)
+    (weights : Weights) (input : Board limits) (bound : Nat)
     (method : Call → Method (Code limits)) (output : Call → Board limits)
     (trace : Call → Trace (Code limits)) (visits : Call → List (Code limits))
-    (licensed : ∀ call ∈ calls, Licensed curriculum cue graduate mastered (method call))
+    (licensed : ∀ call ∈ calls, Licensed curriculum cue mastered (method call))
     (played : ∀ call ∈ calls,
       play (machine limits) (method call) input = some (output call, trace call, visits call))
     (incomparable : calls.Pairwise (fun first second =>
@@ -152,7 +152,7 @@ theorem incomparable_plays_le_binary_power {Call Cue : Type} (calls : List Call)
   have visitCount := visits_bound (played first member)
   have nonempty : visits first ≠ [] := by
     intro noVisits
-    have hasQueue := (licensed first member).2.2.1
+    have hasQueue := (licensed first member).2.1
     exact hasQueue (List.length_eq_zero_iff.mp (by simpa [noVisits] using visitCount))
   obtain ⟨program, visited⟩ := List.exists_mem_of_ne_nil (visits first) nonempty
   have rivalNonempty : rivals curriculum cue mastered ≠ [] :=
@@ -182,7 +182,7 @@ theorem offered_tasks_le_binary_power {Tag Cue Entrant : Type} {Input Output : T
     {tasks : ∀ tag, Task (Input tag) (Output tag)}
     (offered : List Tag) (distinct : offered.Nodup)
     (curriculum : Curriculum (Code limits) Cue) (weights : Weights)
-    (cueOf : Tag → Cue) (final : Tag → Bool)
+    (cueOf : Tag → Cue)
     (ports : ∀ tag, Port (tasks tag) (Board limits) (Board limits))
     (init : Entrant → MasteryState (Code limits)) (mastered : MasteryState (Code limits))
     (cue : Cue) (board : Board limits) (bound : Nat)
@@ -195,31 +195,31 @@ theorem offered_tasks_le_binary_power {Tag Cue Entrant : Type} {Input Output : T
         (tasks second).accepts (input second) ((ports second).readout secondBoard) →
         ¬ InkPersists firstBoard secondBoard ∧ ¬ InkPersists secondBoard firstBoard)
     (called : ∀ tag ∈ offered,
-      (compile (toPortCandidate (machine limits) weights curriculum cueOf final ports init)).call
+      (compile (toPortCandidate (machine limits) weights curriculum cueOf ports init)).call
           mastered tag (method tag) (input tag) = some (charge tag))
     (budget : ∀ tag ∈ offered, (charge tag).time ≤ weights.rival * bound) :
     offered.length ≤ 2 ^ bound := by
   classical
   have evidence : ∀ tag, ∃ output trace visits, tag ∈ offered →
-      Licensed curriculum cue false mastered (method tag) ∧
+      Licensed curriculum cue mastered (method tag) ∧
       play (machine limits) (method tag) board = some (output, trace, visits) ∧
       (tasks tag).accepts (input tag) ((ports tag).readout output) ∧
       charge tag = assessCost (machine limits) weights curriculum cue mastered trace visits := by
     intro tag
     by_cases listed : tag ∈ offered
     · obtain ⟨license, output, trace, visits, played, accepted, charged⟩ :=
-        (exact_toPortCandidate_call (machine limits) weights curriculum cueOf final ports init).mp
+        (exact_toPortCandidate_call (machine limits) weights curriculum cueOf ports init).mp
           (called tag listed)
       rw [sharedCue tag listed] at license charged
       rw [sharedBoard tag listed] at played
       exact ⟨output, trace, visits, fun _ =>
-        ⟨⟨license.1, by simp, license.2.2⟩, played, accepted, charged⟩⟩
+        ⟨license, played, accepted, charged⟩⟩
     · exact ⟨board, [], [], fun member => (listed member).elim⟩
   let output := fun tag => (evidence tag).choose
   let trace := fun tag => (evidence tag).choose_spec.choose
   let visits := fun tag => (evidence tag).choose_spec.choose_spec.choose
   have ran tag := (evidence tag).choose_spec.choose_spec.choose_spec
-  apply incomparable_plays_le_binary_power offered curriculum cue mastered false weights board bound
+  apply incomparable_plays_le_binary_power offered curriculum cue mastered weights board bound
     method output trace visits
   · intro tag member
     exact (ran tag member).1

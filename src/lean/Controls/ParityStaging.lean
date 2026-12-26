@@ -162,9 +162,6 @@ def staged : Curriculum (Code limits) Unit where
 def tasks (_ : Unit) : Task Input Output := problem
 /-- Singleton port family projecting the parity problem onto the ink board. -/
 def ports (tag : Unit) : Port (tasks tag) (Board limits) (Board limits) := paper
-/-- Permit assessment as soon as the method is available. -/
-def final (_ : Unit) : Bool := false
-
 /-- Attempt the sweep once with no fallback. -/
 def sweepMethod : Method (Code limits) := [[whole]]
 /-- Shared empty starting mastery state. -/
@@ -176,15 +173,15 @@ abbrev Candidate :=
 
 /-- Compile the one-lesson curriculum at the shared parity port. -/
 noncomputable def aloneCandidate (weights : Weights) : Candidate :=
-  toPortCandidate machine weights alone id final ports init
+  toPortCandidate machine weights alone id ports init
 
 /-- Compile the edgeless two-lesson curriculum at the shared parity port. -/
 noncomputable def bagCandidate (weights : Weights) : Candidate :=
-  toPortCandidate machine weights bag id final ports init
+  toPortCandidate machine weights bag id ports init
 
 /-- Compile the prerequisite curriculum at the shared parity port. -/
 noncomputable def stagedCandidate (weights : Weights) : Candidate :=
-  toPortCandidate machine weights staged id final ports init
+  toPortCandidate machine weights staged id ports init
 
 private theorem bit_cases (glyph : Bit) : glyph = 0 ∨ glyph = 1 := by
   have bound := glyph.isLt
@@ -658,10 +655,10 @@ private theorem no_call_without_whole {dag : Curriculum (Code limits) Unit} {wei
     {mastered : State} {method : Method (Code limits)} {input : Input} {charge : SkillCost}
     (onlySweep : ∀ program, dag.indexed () program → program = whole)
     (missing : ¬ mastered whole)
-    (called : (compile (toPortCandidate machine weights dag id final ports init)).call mastered () method input = some charge) :
+    (called : (compile (toPortCandidate machine weights dag id ports init)).call mastered () method input = some charge) :
     False := by
-  obtain ⟨⟨_, _, nonempty, available⟩, _⟩ :=
-    (exact_toPortCandidate_call machine weights dag id final ports init).mp called
+  obtain ⟨⟨_, nonempty, available⟩, _⟩ :=
+    (exact_toPortCandidate_call machine weights dag id ports init).mp called
   obtain ⟨queue, queued⟩ := List.exists_mem_of_ne_nil method nonempty
   obtain ⟨populated, usable⟩ := available queue queued
   obtain ⟨program, member⟩ := List.exists_mem_of_ne_nil queue populated
@@ -681,10 +678,10 @@ theorem terminal_assessment_charge (weights : Weights) (columns : Input) :
     change SkillModel.measure machine weights afterAlone trace = _ at measured
     have marks : (trace.map Moment.marks).sum = 2 * columns.length := congrArg Effort.marks measured
     simp [assessCost, alone_count, measured, ticks, marks, Nat.mul_comm]
-  refine ⟨(exact_toPortCandidate_call machine weights alone id final ports init).mpr
-      ⟨⟨alone_ideal, by simp [final], ?_⟩, output, trace, _, play_sweep ran, accepted, assessed.symm⟩,
-    (exact_toPortCandidate_call machine weights staged id final ports init).mpr
-      ⟨⟨staged_ideal, by simp [final], ?_⟩, output, trace, _, play_sweep ran, accepted,
+  refine ⟨(exact_toPortCandidate_call machine weights alone id ports init).mpr
+      ⟨⟨alone_ideal, ?_⟩, output, trace, _, play_sweep ran, accepted, assessed.symm⟩,
+    (exact_toPortCandidate_call machine weights staged id ports init).mpr
+      ⟨⟨staged_ideal, ?_⟩, output, trace, _, play_sweep ran, accepted,
         assessed.symm.trans ((terminal_assessment_identical weights).2.2 _ _)⟩⟩
   · simp [Available, sweepMethod, alone, afterAlone, gain]
   · simp [Available, sweepMethod, staged, bag, afterStaged, gain]
@@ -697,9 +694,9 @@ private theorem already_whole_calls (weights : Weights) (columns : Input) :
 
 private theorem learn_eq (weights : Weights) (dag : Curriculum (Code limits) Unit) {mastered : State}
     {program : Code limits} (ideal : Ideal dag.toMasteryDAG mastered) (frontier : Front dag.toMasteryDAG mastered program) :
-    (compile (toPortCandidate machine weights dag id final ports init)).learn mastered program =
+    (compile (toPortCandidate machine weights dag id ports init)).learn mastered program =
       some (gain mastered program, SkillCost.studyCharge (study machine weights mastered program)) :=
-  (exact_toPortCandidate_learn machine weights dag id final ports init).mpr
+  (exact_toPortCandidate_learn machine weights dag id ports init).mpr
     ⟨_, ⟨ideal, frontier, rfl, rfl⟩, rfl⟩
 
 private theorem alone_front : Front alone.toMasteryDAG emptyState whole := by
@@ -739,7 +736,7 @@ private theorem staged_ready {Continuation : Type} (weights : Weights) (cap : Na
     (enough : stagedPeak weights ≤ cap) (entry : Unit) (demand : Demand Unit Continuation)
     (plan : Prescription (Code limits) (fun _ => Method (Code limits)) demand) :
     Ready SkillCost.orderedCost SkillCost.peakBound (compile (stagedCandidate weights)) entry cap demand plan := by
-  apply (ready_iff_front_fits machine weights staged id final ports init entry
+  apply (ready_iff_front_fits machine weights staged id ports init entry
     (no_initial_mastery staged.toMasteryDAG) cap demand plan).mpr
   intro program mastered _ _ frontier
   exact Nat.le_trans (front_fits_of_prior_fits machine weights staged.toMasteryDAG frontier
@@ -795,16 +792,16 @@ theorem staged_passes_at_staged_peak {Continuation : Type} (weights : Weights) :
 
 private theorem learned_fields {weights : Weights} {dag : Curriculum (Code limits) Unit}
     {mastered successor : State} {program : Code limits} {charge : SkillCost}
-    (learned : (compile (toPortCandidate machine weights dag id final ports init)).learn mastered program = some (successor, charge)) :
+    (learned : (compile (toPortCandidate machine weights dag id ports init)).learn mastered program = some (successor, charge)) :
     Front dag.toMasteryDAG mastered program ∧ successor = gain mastered program ∧
       charge = SkillCost.studyCharge (study machine weights mastered program) := by
   obtain ⟨_, ⟨_, frontier, state, rfl⟩, cost⟩ :=
-    (exact_toPortCandidate_learn machine weights dag id final ports init).mp learned
+    (exact_toPortCandidate_learn machine weights dag id ports init).mp learned
   exact ⟨frontier, state, cost⟩
 
 private theorem study_member {weights : Weights} {dag : Curriculum (Code limits) Unit}
     {lessons : List (Code limits)} {mastered result : State} {charge total : SkillCost}
-    (studied : courseStudy (toPortCandidate machine weights dag id final ports init) lessons mastered charge = some (result, total))
+    (studied : courseStudy (toPortCandidate machine weights dag id ports init) lessons mastered charge = some (result, total))
     {program : Code limits} (known : result program) :
     mastered program ∨ (program ∈ lessons ∧ program ∈ dag.vertices) := by
   induction lessons generalizing mastered charge with
@@ -814,7 +811,7 @@ private theorem study_member {weights : Weights} {dag : Curriculum (Code limits)
   | cons lesson lessons inductionStep =>
     unfold courseStudy at studied
     rw [study_cons] at studied
-    cases learned : (compile (toPortCandidate machine weights dag id final ports init)).learn mastered lesson with
+    cases learned : (compile (toPortCandidate machine weights dag id ports init)).learn mastered lesson with
     | none => simp [learned] at studied
     | some step =>
       obtain ⟨successor, stepCharge⟩ := step
@@ -829,9 +826,9 @@ private theorem study_member {weights : Weights} {dag : Curriculum (Code limits)
 private theorem used_whole {weights : Weights} {dag : Curriculum (Code limits) Unit}
     (onlySweep : ∀ program, dag.indexed () program → program = whole)
     {lessons : List (Code limits)} {mastered : State} {charge stepCharge : SkillCost} {method : Method (Code limits)}
-    (studied : courseStudy (toPortCandidate machine weights dag id final ports init) lessons emptyState SkillCost.zero =
+    (studied : courseStudy (toPortCandidate machine weights dag id ports init) lessons emptyState SkillCost.zero =
       some (mastered, charge))
-    (called : (compile (toPortCandidate machine weights dag id final ports init)).call mastered () method [] = some stepCharge) :
+    (called : (compile (toPortCandidate machine weights dag id ports init)).call mastered () method [] = some stepCharge) :
     whole ∈ lessons := by
   apply Classical.byContradiction
   intro missing
@@ -870,12 +867,12 @@ private theorem fails_at_staged_peak {Continuation : Type} (weights : Weights)
     (frontier : Front dag.toMasteryDAG emptyState whole)
     (cohort : Unit → Prop) (inhabited : ∃ entry, cohort entry) (demand : Demand Unit Continuation)
     (limit : TestLimit demand) :
-    ¬ Passes (toPortCandidate machine weights dag id final ports init) cohort demand limit (some (stagedPeak weights)) := by
+    ¬ Passes (toPortCandidate machine weights dag id ports init) cohort demand limit (some (stagedPeak weights)) := by
   intro passing
   obtain ⟨plan, lessons, _, _, _, _, uses, studied, called, _, _, ready⟩ :=
     root_witness rfl inhabited passing
   have used := used_whole onlySweep studied called
-  have readyFits := (ready_iff_front_fits machine weights dag id final ports init ()
+  have readyFits := (ready_iff_front_fits machine weights dag id ports init ()
     (no_initial_mastery dag.toMasteryDAG)
     (stagedPeak weights) demand plan).mp (ready _ rfl)
   exact (enabling_at weights).2.2.1 (readyFits whole emptyState (uses whole used) .start frontier)
@@ -948,7 +945,7 @@ private theorem alone_bound {Continuation : Type} {weights : Weights} {cohort : 
     alonePeak weights ≤ cap := by
   obtain ⟨plan, _, _, _, _, _, uses, studied, called, _, _, ready⟩ := root_witness rfl inhabited passing
   have used := used_whole (dag := alone) (fun _ indexed => indexed) studied called
-  have fit := (ready_iff_front_fits machine weights alone id final ports init ()
+  have fit := (ready_iff_front_fits machine weights alone id ports init ()
     (no_initial_mastery alone.toMasteryDAG) cap demand plan).mp
     (ready cap rfl) whole emptyState (uses whole used) .start alone_front
   simpa [Fits, alonePeak, study_whole_empty] using fit
@@ -995,10 +992,10 @@ private theorem transport_at_price {Continuation : Type} (weights : Weights)
     cases tag
     rcases connection with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
     · exact (no_call_without_whole (dag := alone) (fun _ indexed => indexed) id called).elim
-    · obtain ⟨⟨_, _, nonempty, available⟩, output, trace, visits, ran, accepted, charged⟩ :=
-        (exact_toPortCandidate_call machine weights alone id final ports init).mp called
-      refine ⟨stepCharge, (exact_toPortCandidate_call machine weights staged id final ports init).mpr
-        ⟨⟨staged_ideal, by simp [final], nonempty, ?_⟩, output, trace, visits, ran, accepted,
+    · obtain ⟨⟨_, nonempty, available⟩, output, trace, visits, ran, accepted, charged⟩ :=
+        (exact_toPortCandidate_call machine weights alone id ports init).mp called
+      refine ⟨stepCharge, (exact_toPortCandidate_call machine weights staged id ports init).mpr
+        ⟨⟨staged_ideal, nonempty, ?_⟩, output, trace, visits, ran, accepted,
           charged.trans ((terminal_assessment_identical weights).2.2 trace visits)⟩,
         SkillCost.orderedCost.le_refl _⟩
       intro queue queued
@@ -1032,14 +1029,14 @@ theorem staged_dominates_alone_of_price (weights : Weights) {Continuation : Type
 
 private theorem study_has_first {weights : Weights} {dag : Curriculum (Code limits) Unit}
     {lesson : Code limits} {lessons : List (Code limits)} {mastered result : State} {charge total : SkillCost}
-    (studied : courseStudy (toPortCandidate machine weights dag id final ports init) (lesson :: lessons) mastered charge =
+    (studied : courseStudy (toPortCandidate machine weights dag id ports init) (lesson :: lessons) mastered charge =
       some (result, total)) :
     ∃ successor stepCharge, Front dag.toMasteryDAG mastered lesson ∧ successor = gain mastered lesson ∧
-      courseStudy (toPortCandidate machine weights dag id final ports init) lessons successor (SkillCost.add charge stepCharge) =
+      courseStudy (toPortCandidate machine weights dag id ports init) lessons successor (SkillCost.add charge stepCharge) =
         some (result, total) := by
   unfold courseStudy at studied
   rw [study_cons] at studied
-  cases learned : (compile (toPortCandidate machine weights dag id final ports init)).learn mastered lesson with
+  cases learned : (compile (toPortCandidate machine weights dag id ports init)).learn mastered lesson with
   | none => simp [learned] at studied
   | some step =>
     obtain ⟨successor, stepCharge⟩ := step

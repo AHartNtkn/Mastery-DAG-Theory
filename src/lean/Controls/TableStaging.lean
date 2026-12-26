@@ -147,15 +147,20 @@ def staged : Curriculum (Code limits) Unit where
 /-- Unit prices for all five components. -/
 def prices : Weights := ⟨1, 1, 1, 1, 1, by decide⟩
 
-private theorem both_fit (mastered : State) (low : mastered (lesson subA))
-    (high : mastered (lesson subB)) : Fits (machine limits) prices mastered (lesson fullTable) 8 := by
+private theorem assemble_full (mastered : State) (low : mastered (lesson subA))
+    (high : mastered (lesson subB)) :
+    Assembly (easy (machine limits) mastered) 2 fullTable.rows 5 := by
   let known := easy (machine limits) mastered
   have first : Assembly known 2 subA.rows 0 :=
     .trained subA rfl ⟨_, low, _, List.mem_cons_self, rfl⟩
   have last : Assembly known 2 subB.rows 0 :=
     .trained subB rfl ⟨_, high, _, List.mem_cons_self, rfl⟩
-  have built : Assembly known 2 fullTable.rows 5 := (first.join (fromRows known 2 middle)).join last
-  have bound := (optimum known 2 fullTable.rows).2 _ built
+  exact (first.join (fromRows known 2 middle)).join last
+
+private theorem both_fit (mastered : State) (low : mastered (lesson subA))
+    (high : mastered (lesson subB)) : Fits (machine limits) prices mastered (lesson fullTable) 8 := by
+  let known := easy (machine limits) mastered
+  have bound := (optimum known 2 fullTable.rows).2 _ (assemble_full mastered low high)
   unfold Fits lesson
   rw [tableStudy]
   change 1 * (2 + 1) + 1 * load known 2 fullTable.rows ≤ 8
@@ -298,6 +303,22 @@ theorem staged_ready (entry : Unit) (exam : Demand Unit Continuation)
 
 private def afterLow := gain empty (lesson subA)
 private def afterBoth := gain afterLow (lesson subB)
+/-- Comparing the full outline at entry and after both groups are mastered saves at least
+four units of work and four units of peak at unit prices. -/
+theorem staged_study_savings :
+    let before := study (machine limits) prices empty (lesson fullTable)
+    let after := study (machine limits) prices afterBoth (lesson fullTable)
+    after.work + 4 ≤ before.work ∧ after.live + 4 ≤ before.live := by
+  have built := assemble_full afterBoth (Or.inl (Or.inr rfl)) (Or.inr rfl)
+  have coldDemand : load (easy (machine limits) empty) 2 fullTable.rows = 9 := half_suffices.1
+  have baseline : ∀ cost, Assembly (easy (machine limits) empty) 2 fullTable.rows cost →
+      9 ≤ cost := by
+    intro cost construction
+    rw [← coldDemand]
+    exact (optimum (easy (machine limits) empty) 2 fullTable.rows).2 cost construction
+  simpa [prices, lesson] using tableStudy_savings fullTable prices empty afterBoth
+    (saving := 4) built baseline (by decide)
+
 private def lessons := [lesson subA, lesson subB, lesson fullTable]
 
 private theorem learn_step {mastered : State} {program : Code limits}

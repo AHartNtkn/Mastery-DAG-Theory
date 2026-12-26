@@ -586,6 +586,35 @@ theorem tableStudy (table : Table limits) (mastered : MasteryState (Code limits)
   simp [study, SkillModel.measure, machine, outline, lookup, SkillModel.momentWork, SkillModel.momentLive,
     cold, List.eraseDups, List.eraseDupsBy, List.eraseDupsBy.loop]
 
+/-- Compare the same study outline counterfactually at two fixed mastery states. -/
+theorem tableStudy_savings (table : Table limits) (prices : Weights)
+    (earlier later : MasteryState (Code limits)) {upper lower saving : Nat}
+    (built : Assembly (easy (machine limits) later) table.inputs.length table.rows upper)
+    (baseline : ∀ cost, Assembly (easy (machine limits) earlier) table.inputs.length table.rows cost →
+      lower ≤ cost)
+    (gap : upper + saving ≤ lower) :
+    let before := study (machine limits) prices earlier (.inferAt table .stop)
+    let after := study (machine limits) prices later (.inferAt table .stop)
+    after.work + saving * prices.bind ≤ before.work ∧
+      after.live + saving * prices.focus ≤ before.live := by
+  have laterMinimum := optimum (easy (machine limits) later) table.inputs.length table.rows
+  have earlierMinimum := optimum (easy (machine limits) earlier) table.inputs.length table.rows
+  have saved : demand (easy (machine limits) later) (.inferAt table .stop) + saving ≤
+      demand (easy (machine limits) earlier) (.inferAt table .stop) :=
+    Nat.le_trans (Nat.add_le_add_right (laterMinimum.2 upper built) saving)
+      (Nat.le_trans gap (baseline _ earlierMinimum.1))
+  dsimp only
+  rw [tableStudy table earlier prices, tableStudy table later prices]
+  constructor
+  · have weighted := Nat.mul_le_mul_left prices.bind saved
+    rw [Nat.mul_add, Nat.mul_comm prices.bind saving] at weighted
+    simpa only [Nat.add_assoc] using Nat.add_le_add_left weighted
+      (prices.tick * (table.inputs.length + 1 + 1))
+  · have weighted := Nat.mul_le_mul_left prices.focus saved
+    rw [Nat.mul_add, Nat.mul_comm prices.focus saving] at weighted
+    simpa only [Nat.add_assoc] using Nat.add_le_add_left weighted
+      (prices.slot * (table.inputs.length + 1))
+
 /-- Row order, offsets and uniform input permutations do not affect demand. -/
 theorem relocate (known : Code limits → Prop) (source target : Table limits)
     (width : source.inputs.length = target.inputs.length) (moves : List Nat)

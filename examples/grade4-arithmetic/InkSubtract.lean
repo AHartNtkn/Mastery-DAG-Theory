@@ -1,0 +1,405 @@
+import InkBand
+
+/-! Decimal subtraction by adding the ten's complement, one column at a time. -/
+
+set_option autoImplicit false
+set_option maxRecDepth 10000
+set_option maxHeartbeats 4000000
+
+namespace Grade4.InkSubtract
+open Ink InkDecimal
+open InkBand (digitValue)
+open SkillModel Ink.Preparation
+
+private abbrev subtrahendPort := offset 0 (-2)
+
+def complement (digit : Digit) : Digit := ⟨9 - digit.val, by omega⟩
+
+/-- Write the nine's complement into the right-hand cue of the addition column. -/
+def complementTable : Table limits :=
+  ⟨rightPort, [subtrahendPort], by decide, by decide, by decide,
+    unaryRows (by decide) (by decide) complement, by decide, by decide +kernel⟩
+
+def complementColumn : Code limits := .inferAt complementTable InkDecimal.column
+
+def initialCarryTable : Table limits :=
+  ⟨offset 0 2, [], by decide, by decide, by decide, [(carryGlyph 1, [])],
+    by decide, by decide +kernel⟩
+
+def sweep : Code limits := .sweep hasColumn complementColumn .stop
+
+def program : Code limits := .inferAt initialCarryTable sweep
+
+private def displayRows (cols : Columns) : Board limits :=
+  let addition := InkDecimal.displayRows cols
+  { addition with ink := fun (x,y) =>
+      if y = -2 then InkDecimal.read addition x 1 else
+      if y = 1 then none else
+      if y = 2 then none else InkDecimal.read addition x y }
+
+/-- Display the unchanged operands and their width. -/
+def displayOperands (input : Nat × Nat) : Board limits :=
+  displayRows (decimalColumns input.1 input.2)
+
+def display (input : SubtractInput) : Board limits := displayOperands input.val
+
+private def terminal (_ : Option (Glyph limits)) : Option Nat := some 0
+
+/-- Decode the aligned decimal result digits. -/
+def readout (output : Board limits) : Option Nat :=
+  if output.pos.2 = 0 ∧ 0 < output.pos.1 then
+    outputValueWith (-2) terminal output 0 output.pos.1.toNat
+  else none
+
+structure Ready (board : Board limits) (x : Int) (cols : Columns) (carry : Carry) : Prop where
+  cursor : board.pos = (x,0)
+  boundary : ∀ i : Nat, InkDecimal.read board (x + i) 5 = if i = cols.length then some 19 else none
+  left : ∀ i : Nat, InkDecimal.read board (x + i) 0 = (cols[i]?).map (fun d => digitGlyph d.1)
+  right : ∀ i : Nat, InkDecimal.read board (x + i) (-2) = (cols[i]?).map (fun d => digitGlyph d.2)
+  incoming : InkDecimal.read board x 2 = some (carryGlyph carry)
+  carryFresh : ∀ i : Nat, InkDecimal.read board (x + (i + 1 : Nat)) 2 = none
+  complementFresh : ∀ i : Nat, InkDecimal.read board (x + i) 1 = none
+  pairFresh : ∀ i : Nat, InkDecimal.read board (x + i) 3 = none
+  totalFresh : ∀ i : Nat, InkDecimal.read board (x + i) 4 = none
+  digitFresh : ∀ i : Nat, InkDecimal.read board (x + i) (-1) = none
+
+private def complemented (board : Board limits) (b : Digit) : Board limits :=
+  write board rightPort (digitGlyph (complement b))
+
+private def updated (board : Board limits) (a b : Digit) (c : Carry) : Board limits :=
+  updatedColumn (complemented board b) a (complement b) c
+
+private theorem read_complemented (board : Board limits) (x z y : Int) (b : Digit)
+    (here : board.pos = (x,0)) :
+    InkDecimal.read (complemented board b) z y =
+      if (z,y) = (x,1) then some (digitGlyph (complement b)) else InkDecimal.read board z y := by
+  simp [InkDecimal.read, complemented, write, shift, here]
+
+theorem read_updated_subtraction (board : Board limits) (x z y : Int) (a b : Digit)
+    (c : Carry) (here : board.pos = (x,0)) :
+    let p := pairSum a (complement b)
+    let s := columnSum p c
+    InkDecimal.read (updated board a b c) z y =
+      if (z,y) = (x + 1,2) then some (carryGlyph (highCarry s))
+      else if (z,y) = (x,-1) then some (digitGlyph (lowDigit s))
+      else if (z,y) = (x,4) then some (glyph (by decide) s)
+      else if (z,y) = (x,3) then some (glyph (by decide) p)
+      else if (z,y) = (x,1) then some (digitGlyph (complement b))
+      else InkDecimal.read board z y := by
+  rw [updated, read_updated _ x _ _ _ _ _ (show (complemented board b).pos = (x,0) from here),
+    read_complemented _ x _ _ b here]
+
+private theorem column_runs (board : Board limits) (x : Int) (a b : Digit) (c : Carry)
+    (tail : Columns) (ready : Ready board x ((a,b) :: tail) c) (fuel : Nat) :
+    eval (fuel + 7) complementColumn board =
+      some ((updated board a b c, true), outline complementColumn) := by
+  have complementRan : fill complementTable board = some (complemented board b) := by
+    apply unary_fill rfl
+    · simpa [sample, shift, complementTable, ready.cursor, InkDecimal.read] using ready.complementFresh 0
+    · have original : sample board subtrahendPort = some (digitGlyph b) := by
+        simpa [sample, shift, ready.cursor, InkDecimal.read] using ready.right 0
+      simp [complementTable, List.mapM, List.mapM.loop, original]
+  have ran := InkDecimal.column_runs (complemented board b) x a (complement b) c
+    ready.cursor
+    (by simpa [read_complemented _ x _ _ b ready.cursor] using ready.left 0)
+    (by simp [read_complemented _ x _ _ b ready.cursor])
+    (by simpa [read_complemented _ x _ _ b ready.cursor] using ready.incoming)
+    (by simpa [read_complemented _ x _ _ b ready.cursor] using ready.pairFresh 0)
+    (by simpa [read_complemented _ x _ _ b ready.cursor] using ready.totalFresh 0)
+    (by simpa [read_complemented _ x _ _ b ready.cursor] using ready.digitFresh 0)
+    (by simpa [read_complemented _ x _ _ b ready.cursor] using ready.carryFresh 0)
+    fuel
+  simp [complementColumn, eval, complementRan, ran, bind, Option.bind, pure, updated, outline]
+
+private theorem ready_after (board : Board limits) (x : Int) (a b : Digit) (c : Carry)
+    (tail : Columns) (ready : Ready board x ((a,b) :: tail) c) :
+    Ready (updated board a b c) (x + 1) tail (highCarry (columnSum (pairSum a (complement b)) c)) := by
+  have shiftIndex (i : Nat) : x + 1 + (i : Int) = x + (i + 1 : Nat) := by omega
+  constructor
+  · simp [updated, updatedColumn, complemented, write, shift, ready.cursor]
+  · intro i
+    rw [read_updated_subtraction board x _ _ a b c ready.cursor, shiftIndex]
+    simpa using ready.boundary (i + 1)
+  · intro i
+    rw [read_updated_subtraction board x _ _ a b c ready.cursor, shiftIndex]
+    simpa using ready.left (i + 1)
+  · intro i
+    rw [read_updated_subtraction board x _ _ a b c ready.cursor, shiftIndex]
+    simpa using ready.right (i + 1)
+  · simp [read_updated_subtraction board x _ _ a b c ready.cursor]
+  · intro i
+    rw [read_updated_subtraction board x _ _ a b c ready.cursor]
+    have ne : x + 1 + ((i : Int) + 1) ≠ x + 1 := by omega
+    have atNext : x + 1 + ((i : Int) + 1) = x + ((i : Int) + 1 + 1) := by omega
+    have ne' : (i : Int) + 1 + 1 ≠ 1 := by omega
+    simpa [ne, ne', atNext] using ready.carryFresh (i + 1)
+  · intro i
+    rw [read_updated_subtraction board x _ _ a b c ready.cursor]
+    have ne : x + ((i : Int) + 1) ≠ x := by omega
+    simpa [shiftIndex, ne] using ready.complementFresh (i + 1)
+  · intro i
+    rw [read_updated_subtraction board x _ _ a b c ready.cursor]
+    have ne : x + ((i : Int) + 1) ≠ x := by omega
+    simpa [shiftIndex, ne] using ready.pairFresh (i + 1)
+  · intro i
+    rw [read_updated_subtraction board x _ _ a b c ready.cursor]
+    have ne : x + ((i : Int) + 1) ≠ x := by omega
+    simpa [shiftIndex, ne] using ready.totalFresh (i + 1)
+  · intro i
+    rw [read_updated_subtraction board x _ _ a b c ready.cursor]
+    have ne : x + ((i : Int) + 1) ≠ x := by omega
+    simpa [shiftIndex, ne] using ready.digitFresh (i + 1)
+
+/-- A successful suffix can run at the terminal cursor of the complement sweep. -/
+def ContinuesAt (cols : Columns) (input middle : Board limits) : Prop :=
+  ∀ (suffix : Code limits) (fuel : Nat) (output : Board limits) (trace : Trace (Code limits)),
+    6 ≤ fuel → eval fuel suffix middle = some ((output, true), trace) →
+    ∃ combined, eval (cols.length + fuel + 1) (.sweep hasColumn complementColumn suffix) input =
+      some ((output, true), combined)
+
+theorem sweep_runs (cols : Columns) (board : Board limits) (x : Int) (c : Carry)
+    (ready : Ready board x cols c) :
+    ∃ output, ContinuesAt cols board output ∧
+      ∃ (digits : List Digit) (carry : Carry), digits.length = cols.length ∧
+      (∀ i : Nat, InkDecimal.read output (x + i) (-1) = (digits[i]?).map digitGlyph) ∧
+      InkDecimal.read output (x + cols.length) 2 = some (carryGlyph carry) ∧
+      (∀ decode : Option (Glyph limits) → Option Nat, outputValueWith (-2) decode output x cols.length =
+        (decode (some (carryGlyph carry))).map (fun high => digitValue digits + 10 ^ cols.length * high)) ∧
+      inputValue Prod.snd cols + 1 + digitValue digits + 10 ^ cols.length * carry.val =
+        inputValue Prod.fst cols + c.val + 10 ^ cols.length ∧
+      output.pos = (x + (cols.length : Int), 0) ∧
+      ∀ z y : Int, z < x ∨ y = -3 → InkDecimal.read output z y = InkDecimal.read board z y := by
+  induction cols generalizing board x c with
+  | nil =>
+    have unset : sample board leftPort = none := by
+      simpa [sample, shift, ready.cursor, InkDecimal.read] using ready.left 0
+    refine ⟨board, ?_, [], c, rfl, ?_, ?_, ?_, ?_,
+      by simpa using ready.cursor, fun _ _ _ => rfl⟩
+    · intro suffix fuel output trace _ ran
+      refine ⟨test hasColumn complementColumn :: trace, ?_⟩
+      simp [eval, sees, unset, ran, bind, Option.bind, pure]
+    · simpa using ready.digitFresh
+    · simpa using ready.incoming
+    · intro decode
+      have left : InkDecimal.read board x 0 = none := by simpa using ready.left 0
+      have right : InkDecimal.read board x (-2) = none := by simpa using ready.right 0
+      have blank : InkDecimal.read board x (-1) = none := by simpa using ready.digitFresh 0
+      have marker : InkDecimal.read board x 5 = some 19 := by simpa using ready.boundary 0
+      simp [outputValueWith, digitValue, ready.incoming, left, right, blank, marker, guard,
+        bind, Option.bind, pure]
+    · simp [digitValue, inputValue, Nat.add_comm]
+  | cons pair tail ih =>
+    obtain ⟨a,b⟩ := pair
+    let next := updated board a b c
+    let s := columnSum (pairSum a (complement b)) c
+    let keep := highCarry s
+    have guard : sees board hasColumn = true := by
+      have digit : sample board leftPort = some (digitGlyph a) := by
+        simpa [sample, shift, ready.cursor, InkDecimal.read] using ready.left 0
+      simp [sees, digit]
+    have total : s.val = a.val + (9 - b.val) + c.val := rfl
+    have carryValue : keep.val = s.val / 10 := rfl
+    obtain ⟨output, rest, digits, carry, width, stored, last, value, equation, cursor, preserved⟩ :=
+      ih next (x + 1) keep (ready_after board x a b c tail ready)
+    have written : InkDecimal.read output x (-1) = some (digitGlyph (lowDigit s)) := by
+      rw [preserved x (-1) (Or.inl (by omega))]
+      simp [next, read_updated_subtraction board x x (-1) a b c ready.cursor, s]
+    refine ⟨output, ?_, lowDigit s :: digits, carry, by simp [width], ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · intro suffix fuel final ending enough finished
+      have ran := column_runs board x a b c tail ready (tail.length + fuel - 6)
+      have index : tail.length + fuel - 6 + 7 = tail.length + fuel + 1 := by omega
+      rw [index] at ran
+      obtain ⟨trace, continued⟩ := rest suffix fuel final ending enough finished
+      refine ⟨test hasColumn complementColumn :: (inside hasColumn complementColumn
+        (outline complementColumn) ++ resumeAt hasColumn complementColumn :: trace), ?_⟩
+      have length : ((a,b) :: tail).length + fuel + 1 = (tail.length + fuel + 1) + 1 := by simp; omega
+      rw [length, eval]
+      simp [guard, ran, next, bind, Option.bind, continued, pure]
+    · intro i
+      cases i with
+      | zero => simpa using written
+      | succ i =>
+        simpa [Int.add_left_comm, Int.add_comm, Int.add_assoc] using stored i
+    · simpa [Int.add_left_comm, Int.add_comm, Int.add_assoc] using last
+    · intro decode
+      have left : InkDecimal.read output x 0 = some (digitGlyph a) := by
+        rw [preserved x 0 (Or.inl (by omega))]
+        have start : InkDecimal.read board x 0 = some (digitGlyph a) := by simpa using ready.left 0
+        simpa [next, read_updated_subtraction board x x 0 a b c ready.cursor] using start
+      have right : InkDecimal.read output x (-2) = some (digitGlyph b) := by
+        rw [preserved x (-2) (Or.inl (by omega))]
+        have start : InkDecimal.read board x (-2) = some (digitGlyph b) := by simpa using ready.right 0
+        simpa [next, read_updated_subtraction board x x (-2) a b c ready.cursor] using start
+      have marker : InkDecimal.read output x 5 = none := by
+        rw [preserved x 5 (Or.inl (by omega))]
+        have start : InkDecimal.read board x 5 = none := by simpa using ready.boundary 0
+        simpa [next, read_updated_subtraction board x x 5 a b c ready.cursor] using start
+      rw [List.length_cons, outputValueWith, value]
+      cases decode (carryGlyph carry) <;>
+        simp [written, left, right, marker, _root_.guard, glyph, a.isLt, b.isLt, (lowDigit s).isLt,
+          bind, Option.bind, pure, digitValue, Nat.pow_succ, Nat.mul_add, Nat.mul_comm,
+          Nat.mul_left_comm, Nat.add_assoc]
+    · have rightBound := b.isLt
+      simp only [inputValue, digitValue, List.length_cons, Nat.pow_succ]
+      rw [Nat.mul_comm (10 ^ tail.length) 10, Nat.mul_assoc]
+      change b.val + 10 * inputValue Prod.snd tail + 1 +
+          (s.val % 10 + 10 * digitValue digits) + 10 * (10 ^ tail.length * carry.val) =
+        a.val + 10 * inputValue Prod.fst tail + c.val + 10 * 10 ^ tail.length
+      omega
+    · rw [cursor]
+      congr 1
+      simp
+      omega
+    · intro z y west
+      rw [preserved z y (by omega)]
+      rcases west with west | rfl
+      · have different : z ≠ x := by omega
+        have beyond : z ≠ x + 1 := by omega
+        simp [next, read_updated_subtraction board x z y a b c ready.cursor, different, beyond]
+      · simp [next, read_updated_subtraction board x z (-3) a b c ready.cursor]
+
+private def initialized (cols : Columns) : Board limits :=
+  write (displayRows cols) (offset 0 2) (carryGlyph 1)
+
+private theorem read_initialized (cols : Columns) (x y : Int) :
+    InkDecimal.read (initialized cols) x y =
+      if (x,y) = (0,2) then some (carryGlyph 1) else InkDecimal.read (displayRows cols) x y := rfl
+
+private theorem display_ready (cols : Columns) : Ready (initialized cols) 0 cols 1 := by
+  constructor
+  · rfl
+  · intro i
+    have nonnegative : ¬ (i : Int) < 0 := by omega
+    rw [read_initialized]
+    simp [InkDecimal.read, displayRows, InkDecimal.displayRows, nonnegative]
+  · intro i
+    have nonnegative : ¬ (i : Int) < 0 := by omega
+    rw [read_initialized]
+    simp [InkDecimal.read, displayRows, InkDecimal.displayRows, nonnegative]
+  · intro i
+    have nonnegative : ¬ (i : Int) < 0 := by omega
+    rw [read_initialized]
+    simp [InkDecimal.read, displayRows, InkDecimal.displayRows, nonnegative]
+  · rfl
+  · intro i
+    have notZero : (i : Int) + 1 ≠ 0 := by omega
+    rw [read_initialized]
+    simp [InkDecimal.read, displayRows, notZero]
+  all_goals
+    intro i
+    rw [read_initialized]
+    simp [InkDecimal.read, displayRows, InkDecimal.displayRows]
+
+/-- The complement sweep writes the low digits and terminal carry for either operand order. -/
+theorem complement_runs (input : Nat × Nat) :
+    let width := (decimalColumns input.1 input.2).length
+    ∃ (output : Board limits) (digits : List Digit) (carry : Carry),
+      (∀ (suffix : Code limits) (fuel : Nat) (final : Board limits) (trace : Trace (Code limits)),
+        6 ≤ fuel → eval fuel suffix output = some ((final,true),trace) →
+        ∃ combined, eval (width + fuel + 2) (append program suffix) (displayOperands input) =
+          some ((final,true),combined)) ∧
+      digits.length = width ∧ output.pos = ((width : Int), 0) ∧
+      (∀ z : Int, z < 0 → InkDecimal.read output z (-1) = none) ∧
+      (∀ i : Nat, InkDecimal.read output i (-1) = (digits[i]?).map digitGlyph) ∧
+      InkDecimal.read output width 2 = some (carryGlyph carry) ∧
+      (∀ z : Int, InkDecimal.read output z (-3) = none) ∧
+      (∀ decode : Option (Glyph limits) → Option Nat, outputValueWith (-2) decode output 0 width =
+        (decode (some (carryGlyph carry))).map (fun high => digitValue digits + 10 ^ width * high)) ∧
+      input.2 + digitValue digits + 10 ^ width * carry.val = input.1 + 10 ^ width := by
+  let cols := decimalColumns input.1 input.2
+  obtain ⟨output, ran, digits, carry, width, stored, last, value, equation, cursor, preserved⟩ :=
+    sweep_runs cols _ 0 1 (display_ready cols)
+  have operands := decimalColumns_values input.1 input.2
+  refine ⟨output, digits, carry, ?_, width, by simpa using cursor, ?_,
+    by simpa using stored, by simpa using last, ?_, value, ?_⟩
+  · intro suffix fuel final trace enough finished
+    obtain ⟨combined, continued⟩ := ran suffix fuel final trace enough finished
+    have seed : fill initialCarryTable (displayOperands input) = some (initialized cols) := rfl
+    refine ⟨lookup initialCarryTable :: combined, ?_⟩
+    change eval ((cols.length + fuel + 1) + 1) (append program suffix) (displayOperands input) = _
+    change eval ((cols.length + fuel + 1) + 1)
+      (.inferAt initialCarryTable (.sweep hasColumn complementColumn suffix)) (displayOperands input) = _
+    rw [eval, seed]
+    simp [continued, bind, Option.bind, pure]
+  · intro z negative
+    rw [preserved z (-1) (Or.inl negative)]
+    rw [read_initialized]
+    simp [InkDecimal.read, displayRows, InkDecimal.displayRows, negative]
+  · intro z
+    rw [preserved z (-3) (Or.inr rfl)]
+    rw [read_initialized]
+    simp [InkDecimal.read, displayRows, InkDecimal.displayRows]
+  · simp only [cols, operands.1, operands.2] at equation
+    change input.2 + 1 + digitValue digits + _ = input.1 + 1 + _ at equation
+    omega
+
+theorem digitValue_lt (digits : List Digit) : digitValue digits < 10 ^ digits.length := by
+  induction digits with
+  | nil => decide
+  | cons digit rest ih =>
+    have bound := digit.isLt
+    simp only [digitValue, List.length_cons, Nat.pow_succ]
+    rw [Nat.mul_comm (10 ^ rest.length) 10]
+    omega
+
+/-- Every nonnegative difference is computed with the same finite code at every width. -/
+theorem solves_subtraction (input : SubtractInput) :
+    ∃ output trace, eval ((decimalColumns input.val.1 input.val.2).length + 8) program
+      (display input) = some ((output, true), trace) ∧
+      readout output = some (input.val.1 - input.val.2) := by
+  obtain ⟨output, digits, carry, ran, width, cursor, _, _, _, _, value, equation⟩ :=
+    complement_runs input.val
+  have positive : 0 < (decimalColumns input.val.1 input.val.2).length := by
+    rw [decimalColumns]
+    split <;> simp
+  have bound := digitValue_lt digits
+  rw [width] at bound
+  have carryOne : carry.val = 1 := by
+    have valid := input.property
+    have carryBound := carry.isLt
+    by_cases one : carry.val = 1
+    · exact one
+    · have zero : carry.val = 0 := by omega
+      simp [zero] at equation
+      omega
+  have correct : digitValue digits = input.val.1 - input.val.2 := by
+    simp [carryOne] at equation
+    omega
+  obtain ⟨trace, swept⟩ := ran .stop 6 output [] (by decide) rfl
+  have unchanged : append program .stop = program := by rfl
+  refine ⟨output, trace, by simpa [unchanged, Nat.add_assoc, display] using swept, ?_⟩
+  simpa [readout, cursor, positive, terminal, glyph, carryOne, correct] using value terminal
+
+/-- Cold study binds the complement lookup and all four lookups of the addition column. -/
+theorem subtraction_cold {mastered : Code limits → Prop} :
+    Achievable weights mastered program 213 105 :=
+  ⟨program, Procedure.Equivalent.refl _,
+    .lookup (Or.inl rfl) (.sweep (.lookup (Or.inl rfl) (.lookup (Or.inl rfl) finish_cold)) .stop)⟩
+
+private theorem addition_suffix_invoked :
+    ∃ out board, (SweepHead
+      (fun seeded => ∃ input, Completed program input ∧ fill initialCarryTable input = some seeded)
+      hasColumn complementColumn board ∧ sees board hasColumn = true) ∧
+      fill complementTable board = some out := by
+  let input : SubtractInput := ⟨(0,0), by decide⟩
+  let seeded := initialized [(0,0)]
+  obtain ⟨output, trace, ran, _⟩ := solves_subtraction input
+  have initializedEntry : fill initialCarryTable (display input) = some seeded := by
+    change fill initialCarryTable (displayRows (decimalColumns 0 0)) = some seeded
+    have single : decimalColumns 0 0 = [(0,0)] := by rw [decimalColumns]; rfl
+    rw [single]
+    rfl
+  have filled : (fill complementTable seeded).isSome = true := by decide +kernel
+  obtain ⟨out, same⟩ := Option.isSome_iff_exists.mp filled
+  exact ⟨out, seeded, ⟨.entry ⟨display input, completed_of_eval ran, initializedEntry⟩,
+    by decide +kernel⟩, same⟩
+
+/-- The prepared addition column removes its binding work inside the subtraction sweep. -/
+theorem subtraction_after_addition_column {mastered : Code limits → Prop}
+    (known : Available mastered InkDecimal.column) :
+    Achievable weights mastered program 35 14 := by
+  refine ⟨program, Procedure.Equivalent.refl _,
+    .lookup (Or.inl rfl) (.sweep (.lookup (Or.inl rfl)
+      (.reuse addition_suffix_invoked known .stop)) .stop)⟩
+
+end Grade4.InkSubtract

@@ -13,7 +13,7 @@ abbrev Digit := Fin 10
 abbrev Carry := Fin 2
 abbrev limits : Limits := ⟨20, 4, 3, 100⟩
 
-private abbrev offset (x y : Int) (bound : x.natAbs ≤ 4 ∧ y.natAbs ≤ 4 := by decide) :
+abbrev offset (x y : Int) (bound : x.natAbs ≤ 4 ∧ y.natAbs ≤ 4 := by decide) :
     Offset limits := ⟨(x,y), bound⟩
 
 abbrev leftPort := offset 0 0
@@ -29,11 +29,11 @@ def glyph {n : Nat} (bound : n ≤ 20) (x : Fin n) : Glyph limits :=
   ⟨x.val, Nat.lt_of_lt_of_le x.isLt bound⟩
 
 def pairSum (a b : Digit) : Fin 19 := ⟨a.val + b.val, by omega⟩
-private def columnSum (p : Fin 19) (c : Carry) : Fin 20 := ⟨p.val + c.val, by omega⟩
-private def lowDigit (s : Fin 20) : Digit := ⟨s.val % 10, by omega⟩
-private def highCarry (s : Fin 20) : Carry := ⟨s.val / 10, by omega⟩
+def columnSum (p : Fin 19) (c : Carry) : Fin 20 := ⟨p.val + c.val, by omega⟩
+def lowDigit (s : Fin 20) : Digit := ⟨s.val % 10, by omega⟩
+def highCarry (s : Fin 20) : Carry := ⟨s.val / 10, by omega⟩
 
-private def unaryRows {n m : Nat} (hn : n ≤ 20) (hm : m ≤ 20)
+def unaryRows {n m : Nat} (hn : n ≤ 20) (hm : m ≤ 20)
     (apply : Fin n → Fin m) : List (Row limits) :=
   (List.finRange m).flatMap fun output => (List.finRange n).filterMap fun x =>
     if apply x = output then some (glyph hm output, [glyph hn x]) else none
@@ -152,7 +152,7 @@ private theorem fill_of_row {table : Table limits} {board : Board limits}
   simp [fill, fresh, read, guard, bind, pure, Option.bind, write]
   rw [show unanimous ((table.rows.filter fun row => cue == row.2).map Prod.fst) = some value from agreed]
 
-private theorem unary_fill {n m : Nat} {hn : n ≤ 20} {hm : m ≤ 20} {apply : Fin n → Fin m}
+theorem unary_fill {n m : Nat} {hn : n ≤ 20} {hm : m ≤ 20} {apply : Fin n → Fin m}
     {table : Table limits} {board : Board limits} {a : Fin n}
     (rows : table.rows = unaryRows hn hm apply)
     (fresh : sample board table.target = none)
@@ -167,7 +167,7 @@ private theorem unary_fill {n m : Nat} {hn : n ≤ 20} {hm : m ≤ 20} {apply : 
   subst x
   rfl
 
-private theorem binary_fill {n m k : Nat} {hn : n ≤ 20} {hm : m ≤ 20} {hk : k ≤ 20}
+theorem binary_fill {n m k : Nat} {hn : n ≤ 20} {hm : m ≤ 20} {hk : k ≤ 20}
     {apply : Fin n → Fin m → Fin k} {table : Table limits} {board : Board limits}
     {a : Fin n} {b : Fin m}
     (rows : table.rows = binaryRows hn hm hk apply)
@@ -204,7 +204,7 @@ theorem pair_fills (board : Board limits) (x : Int) (a b : Digit)
     rw [l, r]
     rfl
 
-private def updatedColumn (board : Board limits) (a b : Digit) (c : Carry) : Board limits :=
+def updatedColumn (board : Board limits) (a b : Digit) (c : Carry) : Board limits :=
   let pair := write board pairPort (glyph (by decide) (pairSum a b))
   let total := columnSum (pairSum a b) c
   let summed := write pair totalPort (glyph (by decide) total)
@@ -212,7 +212,7 @@ private def updatedColumn (board : Board limits) (a b : Digit) (c : Carry) : Boa
   let carried := write digit nextCarryPort (glyph (by decide) (highCarry total))
   { carried with pos := shift carried.pos forward.val }
 
-private theorem column_runs (board : Board limits) (x : Int) (a b : Digit) (c : Carry)
+theorem column_runs (board : Board limits) (x : Int) (a b : Digit) (c : Carry)
     (here : board.pos = (x,0))
     (left : read board x 0 = some (glyph (by decide) a))
     (right : read board x 1 = some (glyph (by decide) b))
@@ -249,31 +249,37 @@ private theorem column_runs (board : Board limits) (x : Int) (a b : Digit) (c : 
 abbrev Columns := List (Digit × Digit)
 
 abbrev digitGlyph (d : Digit) : Glyph limits := glyph (by decide) d
-private abbrev carryGlyph (c : Carry) : Glyph limits := glyph (by decide) c
+abbrev carryGlyph (c : Carry) : Glyph limits := glyph (by decide) c
 
 /-- The positional value of one of the two digit rows. -/
 def inputValue (select : Digit × Digit → Digit) : Columns → Nat
   | [] => 0
   | next :: remaining => (select next).val + 10 * inputValue select remaining
 
-/-- Decode the output over the occupied input columns, followed by one binary carry. -/
-def outputValue (board : Board limits) : Int → Nat → Option Nat
+/-- Decode the output over the occupied input columns and interpret the terminal carry. -/
+def outputValueWith (rightRow : Int) (terminal : Option (Glyph limits) → Option Nat)
+    (board : Board limits) : Int → Nat → Option Nat
   | x, 0 => do
     guard (read board x 5 == some 19)
-    guard ((read board x 0).isNone && (read board x 1).isNone && (read board x (-1)).isNone)
-    let carry ← read board x 2
-    guard (carry.val < 2)
-    pure carry.val
+    guard ((read board x 0).isNone && (read board x rightRow).isNone && (read board x (-1)).isNone)
+    terminal (read board x 2)
   | x, n + 1 => do
     guard ((read board x 5).isNone)
     let left ← read board x 0
-    let right ← read board x 1
+    let right ← read board x rightRow
     let digit ← read board x (-1)
     guard (left.val < 10 && right.val < 10 && digit.val < 10)
-    let higher ← outputValue board (x + 1) n
+    let higher ← outputValueWith rightRow terminal board (x + 1) n
     pure (digit.val + 10 * higher)
 
-private structure Ready (board : Board limits) (x : Int) (cols : Columns) (carry : Carry) : Prop where
+private def decodeAdditionCarry : Option (Glyph limits) → Option Nat
+  | none => none
+  | some carry => if carry.val < 2 then some carry.val else none
+
+/-- Decode the written sum, including the final binary carry. -/
+def outputValue := outputValueWith 1 decodeAdditionCarry
+
+structure Ready (board : Board limits) (x : Int) (cols : Columns) (carry : Carry) : Prop where
   cursor : board.pos = (x,0)
   boundary : ∀ i : Nat, read board (x + i) 5 = if i = cols.length then some 19 else none
   left : ∀ i : Nat, read board (x + i) 0 = (cols[i]?).map (fun d => digitGlyph d.1)
@@ -284,7 +290,7 @@ private structure Ready (board : Board limits) (x : Int) (cols : Columns) (carry
   totalFresh : ∀ i : Nat, read board (x + i) 4 = none
   digitFresh : ∀ i : Nat, read board (x + i) (-1) = none
 
-private theorem read_updated (board : Board limits) (x z y : Int) (a b : Digit) (c : Carry)
+theorem read_updated (board : Board limits) (x z y : Int) (a b : Digit) (c : Carry)
     (here : board.pos = (x,0)) :
     let p := pairSum a b
     let s := columnSum p c
@@ -331,7 +337,7 @@ private theorem ready_after (board : Board limits) (x : Int) (a b : Digit) (c : 
     have ne : x + ((i : Int) + 1) ≠ x := by omega
     simpa [shiftIndex, ne] using ready.digitFresh (i + 1)
 
-private theorem sweep_runs (cols : Columns) (board : Board limits) (x : Int) (c : Carry)
+theorem sweep_runs (cols : Columns) (board : Board limits) (x : Int) (c : Carry)
     (ready : Ready board x cols c) :
     ∃ output trace, eval (cols.length + 6) program board = some ((output, true), trace) ∧
       outputValue output x cols.length = some (inputValue Prod.fst cols + inputValue Prod.snd cols + c.val) ∧
@@ -347,7 +353,7 @@ private theorem sweep_runs (cols : Columns) (board : Board limits) (x : Int) (c 
       have right : read board x 1 = none := by simpa using ready.right 0
       have blank : read board x (-1) = none := by simpa using ready.digitFresh 0
       have marker : read board x 5 = some 19 := by simpa using ready.boundary 0
-      simp [outputValue, inputValue, ready.incoming, left, right, blank, marker, glyph, guard, bind, Option.bind, pure, c.isLt]
+      simp [outputValue, outputValueWith, decodeAdditionCarry, inputValue, ready.incoming, left, right, blank, marker, glyph, guard, bind, Option.bind, pure, c.isLt]
   | cons pair tail ih =>
     obtain ⟨a,b⟩ := pair
     let next := updatedColumn board a b c
@@ -387,7 +393,8 @@ private theorem sweep_runs (cols : Columns) (board : Board limits) (x : Int) (c 
         rw [preserved x 5 (by omega)]
         have start : read board x 5 = none := by simpa using ready.boundary 0
         simpa [next, read_updated board x x 5 a b c ready.cursor] using start
-      simp [outputValue, written, left, right, value, inputValue, marker, glyph, a.isLt, b.isLt,
+      unfold outputValue at value
+      simp [outputValue, outputValueWith, written, left, right, value, inputValue, marker, glyph, a.isLt, b.isLt,
         (lowDigit s).isLt, bind, Option.bind, pure]
       change some _ = some _
       apply congrArg some
@@ -405,7 +412,7 @@ private theorem sweep_runs (cols : Columns) (board : Board limits) (x : Int) (c 
       have beyond : z ≠ x + 1 := by omega
       simp [next, read_updated board x z y a b c ready.cursor, different, beyond]
 
-private def units (n : Nat) : Digit := ⟨n % 10, by omega⟩
+def units (n : Nat) : Digit := ⟨n % 10, by omega⟩
 
 /-- Pair the digits of the two operands, padding the shorter row with zeros. -/
 def decimalColumns (a b : Nat) : Columns :=
@@ -427,7 +434,7 @@ theorem decimalColumns_values (a b : Nat) :
 termination_by a + b
 decreasing_by omega
 
-private def displayRows (cols : Columns) : Board limits :=
+def displayRows (cols : Columns) : Board limits :=
   ⟨fun (x,y) =>
     if x < 0 then none else
     if y = 0 then (cols[x.toNat]?).map (fun d => digitGlyph d.1) else
@@ -557,7 +564,7 @@ private theorem column_cold {mastered : Code limits → Prop} {scope : Board lim
 theorem facts_acquirable : Achievable weights empty digitFacts 104 103 :=
   ⟨_, Procedure.Equivalent.refl _, .lookup (Or.inl rfl) .stop⟩
 
-private theorem completed_of_eval {code : Code limits} {board out : Board limits}
+theorem completed_of_eval {code : Code limits} {board out : Board limits}
     {fuel : Nat} {trace : Trace (Code limits)}
     (ran : eval fuel code board = some ((out, true), trace)) :
     Completed code board := by

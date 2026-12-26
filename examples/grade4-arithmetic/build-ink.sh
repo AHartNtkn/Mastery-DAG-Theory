@@ -29,3 +29,5 @@ compile() {
 }
 
 compile "$project_dir" InkDominance
+compile "$project_dir" Joint
+compile "$project_dir" InkBand

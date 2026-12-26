@@ -168,7 +168,7 @@ theorem column_from_unordered : Achievable weights afterUnordered column 95 41 :
 theorem program_from_unordered : Achievable weights afterUnordered program 99 43 :=
   ⟨_, Procedure.Equivalent.refl _, .sweep (assembly_in_column _ sweep_starts_digit_pair) .stop⟩
 
-private theorem sweep_from_short_column : Achievable weights afterShortColumn program 19 5 := by
+theorem sweep_from_short_column : Achievable weights afterShortColumn program 19 5 := by
   refine ⟨program, Procedure.Equivalent.refl _, ?_⟩
   exact .sweep (.reuse ⟨_, sweep_starts_digit_pair 0 0⟩
     ⟨column, Or.inr rfl, Procedure.Equivalent.refl _⟩ .stop) .stop

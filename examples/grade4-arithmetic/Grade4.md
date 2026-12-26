@@ -4,7 +4,7 @@
 
 Expression inputs are supplied as parsed, ordered syntax trees. Their shape retains grouping, operand order, and precedence. Decimal values retain one or two fractional digits, including leading and trailing zeros in that field. Fractions retain their displayed numerator and denominator. Both GCD and LCM take positive integers, as the frozen benchmark's `verify_suite` explicitly requires.
 
-The [method call DAG](DAG.md) records calls found in Lean definitions. The [method diagrams](diagrams/README.md) visualize those calls by task family. Ink preparation below concerns study and assessment charges for a separate addition program on a board.
+The [method call DAG](DAG.md) records calls found in Lean definitions. The [method diagrams](diagrams/README.md) visualize those calls by task family. The Ink results below concern study and assessment of written arithmetic procedures on a board.
 
 ## Ink addition preparation
 
@@ -40,6 +40,23 @@ Each arrow shows successive program choices along a checked path. Each study ste
 The table reports achievable charges for these paths. The Ink study and assessment proofs cover addition and use the specific supplied repertoire, board layout, and prices.
 
 [InkDominance.lean](InkDominance.lean) proves that two repertoires strictly dominate the sweep-only repertoire for addition under the fixed board interface and unit prices. The first offers all four programs. The second offers just the unordered facts and the sweep. Each preserves every pass available to the singleton. Any equivalent realization of the sweep studied from empty mastery has peak at least 105. The unordered-facts-then-sweep path passes a peak limit of 58 for every addition input and separates each of these repertoires from the singleton.
+
+## Joint Ink study and assessment
+
+[Suite.lean](Suite.lean) gives all 22 frozen tasks typed contracts and rejects undecodable submissions. [Joint.lean](Joint.lean) checks a single study sequence that prepares addition, subtraction, whole-number comparison, place-value extraction, and fraction-to-decimal conversion. One prescription handles every input to any of the five offered tasks after the same study.
+
+| Study step | Investment | Peak |
+| --- | ---: | ---: |
+| Unordered addition facts | 59 | 58 |
+| Carrying column | 95 | 41 |
+| Addition sweep | 19 | 5 |
+| Subtraction using the carrying column | 35 | 14 |
+| Comparison using the subtraction program | 67 | 35 |
+| Place-value extraction | 29 | 25 |
+| Fraction-to-decimal conversion | 14 | 3 |
+| **Joint path** | **318** | **58** |
+
+Each assessment uses one visit to its full procedure. At the shared open cue, its time charge is the execution ticks plus six for the other mastered programs. The study charges and rivalry are checked under the same unit prices as the addition example.
 
 ## Build
 

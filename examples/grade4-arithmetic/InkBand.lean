@@ -266,7 +266,7 @@ theorem digitPass_runs (transform : Digit → Digit) (input : Board limits) (x y
   intro i inside board position _ readDigit blank
   exact pass_step transform board (x+i) y digits[i] position readDigit blank
 
-private theorem climb_runs (steps : Nat) (input : Board limits) :
+theorem climb_runs (steps : Nat) (input : Board limits) :
     ∃ output actions, Runs (climb steps) input (output, true) actions ∧
       output.ink = input.ink ∧ output.pos = (input.pos.1, input.pos.2 + (steps : Int)) := by
   induction steps generalizing input with

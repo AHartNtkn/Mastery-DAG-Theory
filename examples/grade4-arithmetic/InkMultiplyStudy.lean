@@ -40,24 +40,28 @@ theorem tens_acquirable {mastered : Code limits → Prop} :
   ⟨_, Equivalent.refl _, .lookup (Or.inl rfl) .stop⟩
 
 /-- An isolated worked column supplies the four decimal digits used by the operation. -/
-private def exercise (a b acc carry : Digit) : Board limits :=
+private def exercise (spacing : ColumnSpacing) (a b acc carry : Digit) : Board limits :=
   ⟨fun site =>
     if site = (0,-4) then some (digitGlyph a) else
-    if site = (0,0) then some (digitGlyph b) else
+    if site = (0,spacing.relayY) then some (digitGlyph b) else
     if site = (0,-3) then some (digitGlyph acc) else
     if site = (0,-2) then some (digitGlyph carry) else none,
     (0,0)⟩
 
-private theorem exercise_completes (a b acc carry : Digit) :
-    Completed column (exercise a b acc carry) := by
-  have fresh : ∀ target ∈ targets, sample (exercise a b acc carry) target = none := by
+private theorem exercise_completes (spacing : ColumnSpacing) (a b acc carry : Digit) :
+    Completed (columnFor spacing) (exercise spacing a b acc carry) := by
+  have fresh : ∀ target ∈ targetsFor spacing, sample (exercise spacing a b acc carry) target = none := by
     intro target member
-    have shape := target_shape target member
+    have shape := target_shape_for spacing target member
     simp only [sample, exercise, shift, Int.zero_add, Prod.mk.injEq]
+    have relay : spacing.relayY = 0 ∨ spacing.relayY = 2 := by cases spacing <;> decide
+    have stride : 2 ≤ spacing.stride := by cases spacing <;> decide
     rw [ite_eq_right (by omega), ite_eq_right (by omega),
       ite_eq_right (by omega), ite_eq_right (by omega)]
   obtain ⟨out, actions, ran, _, _⟩ :=
-    column_runs (exercise a b acc carry) 0 0 a b acc carry rfl rfl rfl rfl rfl fresh
+    columnFor_runs spacing (exercise spacing a b acc carry) 0 0 a b acc carry rfl
+      (by cases spacing <;> rfl) (by cases spacing <;> rfl)
+      (by cases spacing <;> rfl) (by cases spacing <;> rfl) fresh
   exact ⟨(out,true), actions, ran⟩
 
 private def runLookups : List (Table limits) → Board limits → Option (Board limits)
@@ -114,36 +118,44 @@ private theorem supported (priorTables : List (Table limits)) (table : Table lim
 private def cue (row : Row limits) (i : Nat) : Digit :=
   InkDecimal.units (((row.2[i]?).map Fin.val).getD 0)
 
-private def productExercise (row : Row limits) : Board limits :=
-  exercise (cue row 0) (cue row 1) 0 0
+private def productExercise (spacing : ColumnSpacing) (row : Row limits) : Board limits :=
+  exercise spacing (cue row 0) (cue row 1) 0 0
 
-private def firstSumExercise (row : Row limits) : Board limits :=
-  exercise 1 (cue row 1) (cue row 0) 0
+private def firstSumExercise (spacing : ColumnSpacing) (row : Row limits) : Board limits :=
+  exercise spacing 1 (cue row 1) (cue row 0) 0
 
-private def secondSumExercise (row : Row limits) : Board limits :=
-  exercise 1 (cue row 1) 0 (cue row 0)
+private def secondSumExercise (spacing : ColumnSpacing) (row : Row limits) : Board limits :=
+  exercise spacing 1 (cue row 1) 0 (cue row 0)
 
 private theorem smallerLowSupported : FullySupported (fun _ => True) (smallerTable productLowFacts) :=
-  supported [] _ _ productExercise (fun _ => trivial) (by unfold Checks; decide +kernel)
+  supported [] _ _ (productExercise .adjacent) (fun _ => trivial) (by unfold Checks; decide +kernel)
 
 private theorem smallerHighSupported : FullySupported (fun _ => True) (smallerTable productHighFacts) :=
-  supported [] _ _ productExercise (fun _ => trivial) (by unfold Checks; decide +kernel)
+  supported [] _ _ (productExercise .adjacent) (fun _ => trivial) (by unfold Checks; decide +kernel)
 
-private theorem lowSupported : FullySupported (Completed column) productLowFacts :=
-  supported [] _ _ productExercise (fun _ => exercise_completes _ _ _ _) (by unfold Checks; decide +kernel)
+private theorem lowSupported (spacing : ColumnSpacing) :
+    FullySupported (entryAfter (Completed (columnFor spacing)) []) spacing.lowTable := by
+  cases spacing <;> apply supported [] _ _ (productExercise _)
+    (fun _ => exercise_completes _ _ _ _ _)
+  all_goals unfold Checks; decide +kernel
 
-private theorem highSupported :
-    FullySupported (entryAfter (Completed column) [productLowFacts]) productHighFacts :=
-  supported [_] _ _ productExercise (fun _ => exercise_completes _ _ _ _) (by unfold Checks; decide +kernel)
+private theorem highSupported (spacing : ColumnSpacing) :
+    FullySupported (entryAfter (Completed (columnFor spacing)) [spacing.lowTable]) spacing.highTable := by
+  cases spacing <;> apply supported [_] _ _ (productExercise _)
+    (fun _ => exercise_completes _ _ _ _ _)
+  all_goals unfold Checks; decide +kernel
 
-private theorem firstSumSupported :
-    FullySupported (entryAfter (Completed column) [productLowFacts,productHighFacts]) partialSumFacts :=
-  supported [_,_] _ _ firstSumExercise (fun _ => exercise_completes _ _ _ _) (by unfold Checks; decide +kernel)
+private theorem firstSumSupported (spacing : ColumnSpacing) :
+    FullySupported (entryAfter (Completed (columnFor spacing)) [spacing.lowTable,spacing.highTable]) partialSumFacts := by
+  cases spacing <;> apply supported [_,_] _ _ (firstSumExercise _)
+    (fun _ => exercise_completes _ _ _ _ _)
+  all_goals unfold Checks; decide +kernel
 
-private theorem secondSumSupported :
-    FullySupported (entryAfter (Completed column)
-      [productLowFacts,productHighFacts,partialSumFacts,partialLowFacts,partialCarryFacts]) finalSumFacts :=
-  supported [_,_,_,_,_] _ _ secondSumExercise (fun _ => exercise_completes _ _ _ _) (by unfold Checks; decide +kernel)
+private theorem secondSumSupported (spacing : ColumnSpacing) :
+    FullySupported (entryAfter (Completed (columnFor spacing)) [spacing.lowTable,spacing.highTable,partialSumFacts,partialLowFacts,partialCarryFacts]) finalSumFacts := by
+  cases spacing <;> apply supported [_,_,_,_,_] _ _ (secondSumExercise _)
+    (fun _ => exercise_completes _ _ _ _ _)
+  all_goals unfold Checks; decide +kernel
 
 private theorem assembleProduct (table : Table limits) (size : table.inputs.length = 2)
     (supported : FullySupported (fun _ => True) (smallerTable table))
@@ -173,16 +185,42 @@ private theorem sumAssembly : Assembly (TrainedLookup arithmeticFacts) 2 InkDeci
   exact .trained table size
     ⟨other,same,nonempty,full,program,Or.inl (Or.inl learned),equivalent⟩
 
-theorem column_from_arithmetic : Achievable weights arithmeticFacts column 188 23 := by
-  refine ⟨column, Equivalent.refl _, ?_⟩
-  exact .lookup (Or.inr ⟨lowSupported,lowAssembly⟩)
-    (.lookup (Or.inr ⟨highSupported,highAssembly⟩)
-      (.lookup (Or.inr ⟨firstSumSupported,sumAssembly⟩)
+private def advanceWork : ColumnSpacing → Nat
+  | .adjacent => 2
+  | .interleaved => 4
+
+private theorem advanceDerives (spacing : ColumnSpacing) (scope : Board limits → Prop) :
+    Derives weights arithmeticFacts scope spacing.advance (advanceWork spacing) 0 := by
+  cases spacing
+  · exact .move (.move .stop)
+  · exact .move (.move (.move (.move .stop)))
+
+local macro "prepare_column " spacing:term : tactic => `(tactic|
+  exact .lookup (Or.inr ⟨lowSupported $spacing,lowAssembly⟩)
+    (.lookup (Or.inr ⟨highSupported $spacing,highAssembly⟩)
+      (.lookup (Or.inr ⟨firstSumSupported $spacing,sumAssembly⟩)
         (.lookup (Or.inl rfl) (.lookup (Or.inl rfl)
-          (.lookup (Or.inr ⟨secondSumSupported,sumAssembly⟩)
+          (.lookup (Or.inr ⟨secondSumSupported $spacing,sumAssembly⟩)
             (.lookup (Or.inl rfl) (.lookup (Or.inl rfl)
               (.lookup (Or.inl rfl) (.lookup (Or.inl rfl) (.lookup (Or.inl rfl)
-                (.lookup (Or.inl rfl) (.move (.move .stop)))))))))))))
+                (.lookup (Or.inl rfl) (advanceDerives $spacing _)))))))))))))
+
+theorem columnFor_from_arithmetic (spacing : ColumnSpacing) :
+    Achievable weights arithmeticFacts (columnFor spacing) (186 + advanceWork spacing) 23 := by
+  cases spacing with
+  | adjacent =>
+    refine ⟨columnFor .adjacent, Equivalent.refl _, ?_⟩
+    prepare_column .adjacent
+  | interleaved =>
+    refine ⟨columnFor .interleaved, Equivalent.refl _, ?_⟩
+    prepare_column .interleaved
+
+theorem column_from_arithmetic : Achievable weights arithmeticFacts column 188 23 :=
+  columnFor_from_arithmetic .adjacent
+
+theorem interleaved_from_arithmetic :
+    Achievable weights arithmeticFacts (columnFor .interleaved) 190 23 :=
+  columnFor_from_arithmetic .interleaved
 
 /-- Other tasks can supply the same addition facts before this column is studied. -/
 theorem column_from_shared_facts {mastered : Code limits → Prop}

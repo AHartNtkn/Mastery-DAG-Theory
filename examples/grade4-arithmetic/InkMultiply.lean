@@ -14,14 +14,14 @@ private theorem distinct_bands {j k w : Nat} {u v : Int} (earlier : j < k)
     (old : Writes 0 (height j) w u v) (new : Writes 0 (height k) w u v) : False := by
   obtain ⟨i, _, old⟩ := old
   obtain ⟨l, _, new⟩ := new
-  dsimp [height, columnX] at old new
+  dsimp [height, columnX, columnXFor, ColumnSpacing.stride, ColumnSpacing.relayY] at old new
   omega
 
 private theorem display_fresh (a b initial w m k : Nat) (u v : Int)
     (written : Writes 0 (height k) w u v) :
     cell (displayOperands a b initial w m) u v = none := by
   obtain ⟨i, _, place⟩ := written
-  dsimp [columnX, height] at place
+  dsimp [columnX, columnXFor, ColumnSpacing.stride, ColumnSpacing.relayY, height] at place
   dsimp only [displayOperands, InkDecimal.read]
   unfold height
   rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by intro h; omega),
@@ -30,13 +30,13 @@ private theorem display_fresh (a b initial w m k : Nat) (u v : Int)
 private theorem margin_safe (j w : Nat) (v : Int) (other : v ≠ height j+4 ∧ v ≠ height j-1 ∧ v ≠ height j+1) :
     ¬ Writes 0 (height j) w 0 v := by
   rintro ⟨i, _, place⟩
-  dsimp [columnX] at place
+  dsimp [columnX, columnXFor, ColumnSpacing.stride, ColumnSpacing.relayY] at place
   omega
 
 private theorem negative_safe (j w : Nat) (u v : Int) (negative : u < 0) :
     ¬ Writes 0 (height j) w u v := by
   rintro ⟨i, _, place⟩
-  dsimp [columnX] at place
+  dsimp [columnX, columnXFor, ColumnSpacing.stride, ColumnSpacing.relayY] at place
   omega
 
 private theorem header_ink (a b initial w m j : Nat) :
@@ -129,7 +129,7 @@ private theorem update_runs (left right initial w m k a acc : Nat) (board : Boar
       rw [frame _ _ ?_]
       · exact before.accumulator.row i
       · rintro ⟨j, _, place⟩
-        dsimp [columnX] at *
+        dsimp [columnX, columnXFor, ColumnSpacing.stride, ColumnSpacing.relayY] at *
         omega
   obtain ⟨out, tail, moved, same, atOut⟩ :=
     nextBand_runs marked (height k) w acc atEnd accumulatorStill
@@ -146,7 +146,7 @@ private theorem update_runs (left right initial w m k a acc : Nat) (board : Boar
   have earlier (v : Int) (above : height k+3 ≤ v) (u : Int) (j : Nat) (prior : j < k) :
       ¬ Writes 0 (height j) w u v := by
     rintro ⟨i, _, place⟩
-    dsimp [height] at *
+    dsimp [height, ColumnSpacing.relayY] at *
     omega
   refine ⟨seen, out, acts, finished, ?_, ?_, ⟨?_, ?_⟩, ?_⟩
   · simpa [heightNext] using atOut
@@ -174,12 +174,12 @@ private theorem update_runs (left right initial w m k a acc : Nat) (board : Boar
         before.untouched _ _ (earlier _ (by omega) _)]
       · exact acc_after_blank left right initial w m k i (by omega)
       · rintro ⟨j, _, place⟩
-        dsimp [columnX] at *
+        dsimp [columnX, columnXFor, ColumnSpacing.stride, ColumnSpacing.relayY] at *
         omega
   · intro u v safe
     rw [unchanged, frame _ _ (safe k (by omega)), before.untouched _ _ (fun j prior => safe j (by omega))]
 
-private theorem arithmetic_step (a acc b k : Nat) :
+theorem arithmetic_step (a acc b k : Nat) :
     (a*(digitAt b k).val+acc) + (10*a) * (b / 10^(k+1)) =
       acc + a * (b / 10^k) := by
   have tail : b / 10^(k+1) = (b / 10^k) / 10 := by

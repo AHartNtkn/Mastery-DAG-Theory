@@ -43,7 +43,7 @@ The table reports achievable charges for these paths. The Ink study and assessme
 
 ## Joint Ink study and assessment
 
-[Suite.lean](Suite.lean) gives all 22 frozen tasks typed contracts and rejects undecodable submissions. [Joint.lean](Joint.lean) checks one study sequence for twelve full-domain tasks using ten Ink procedures. These are the programs selected and executed by the joint assessment. The separately verified methods in [Methods.lean](Methods.lean) witness that each contract has answers.
+[Suite.lean](Suite.lean) gives all 22 frozen tasks typed contracts and rejects undecodable submissions. [Joint.lean](Joint.lean) checks one study sequence for thirteen full-domain tasks using eleven Ink procedures. These are the programs selected and executed by the joint assessment. The separately verified methods in [Methods.lean](Methods.lean) witness that each contract has answers.
 
 The arrows show reuse in the checked study sequence. Independent steps can start without mastered programs. Each node gives its investment and study peak under unit prices.
 
@@ -61,15 +61,22 @@ flowchart LR
     U["Product units facts · 59 / 58"] --> M
     T["Product tens facts · 59 / 58"] --> M
     M --> P["Multiplication and mixed-to-improper conversion · 71 / 7"]
+    A --> B["Interleaved multiplication column · 190 / 23"]
+    U --> B
+    T --> B
+    B --> K["Fraction comparison · 219 / 23"]
+    A --> K
     V["Place-value extraction · 29 / 25"]
     F["Fraction-to-decimal conversion · 14 / 3"]
 ```
 
-The full sequence costs **1,716 investment** at **peak 58**. Every assessment visits its full procedure once. At the shared open cue, its time charge is its execution ticks plus fourteen for the other mastered programs.
+The full sequence costs **2,125 investment** at **peak 58**. Every assessment visits its full procedure once. At the shared open cue, its time charge is its execution ticks plus sixteen for the other mastered programs.
 
 The verified preparation paths for [addition](InkTriangle.lean), [subtraction](InkSubtract.lean), [whole-number comparison](InkCompare.lean), [decimal comparison](InkCompareDecimal.lean), [rounding](InkRound.lean), and [multiplication](InkMultiplyStudy.lean) use the arrows above. [InkPlaces.lean](InkPlaces.lean) implements place-value extraction and fraction-to-decimal conversion. Multiplication starts with a zero accumulator. [Mixed-number conversion](InkMixed.lean) starts the same program with the given remainder and reads the unchanged denominator from the worksheet. Both readouts validate the written numerator or product. Mixed conversion starts on a prearranged multiplication worksheet. Recognizing ordinary mixed-number notation and setting up that worksheet are outside the verified execution. Work done by the display to set up a board is outside the Ink execution charge.
 
 [Long division](InkDivideFrame.lean) brings down each dividend digit and tries subtraction until the carry reports the first failure. It writes the quotient and remainder in fresh bands and retains the divisor for improper-to-mixed conversion. [Euclidean GCD](InkGcdCorrect.lean) runs the same division program and copies each computed divisor and remainder into the next worksheet. It stops when the written remainder is zero. The steps that copy and align the next pair are part of the charged Ink execution.
+
+[Fraction comparison](InkFractionCompare.lean) displays each fraction once. Its numerator runs along its own track, and its denominator runs along the left margin. The program copies the two denominator cues across at every band, accumulates both cross-products, and compares the resulting digits. The interleaved column takes four eastward steps in place of the ordinary column’s two, adding two units of study work. [The checked comparison path](InkFractionCompareStudy.lean) reuses that column twice. Its 219 units comprise 157 for paired production and 62 for decimal comparison. The comparison complements the right digit, uses the mastered addition facts, and compares the resulting sum with nine. It takes six more execution ticks per product column than the direct digit-order table, from two extra unary lookups. Its own study peak is 23.
 
 ## Build
 

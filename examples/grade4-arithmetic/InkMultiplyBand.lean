@@ -18,51 +18,69 @@ theorem digitAt_succ (value index : Nat) : digitAt value (index+1) = digitAt (va
 
 theorem digitAt_zero (value : Nat) : digitAt value 0 = units value := by simp [digitAt]
 
+abbrev columnXFor (spacing : ColumnSpacing) (x : Int) (i : Nat) :=
+  x + spacing.stride * (i : Int)
+
 abbrev columnX (x : Int) (i : Nat) := x + 2 * (i : Int)
 
-def Writes (x y : Int) (w : Nat) (u v : Int) : Prop :=
-  ∃ i : Nat, i < w ∧
-    ((u = columnX x i ∧ (v = y+4 ∨ v = y-1 ∨ v = y+1)) ∨
-     (u = columnX x i+1 ∧ y-4 ≤ v ∧ v ≤ y+1) ∨
-     (u = columnX x i+2 ∧ (v = y ∨ v = y-2 ∨ v = y+3)))
+private theorem stride_min (spacing : ColumnSpacing) : 2 ≤ spacing.stride := by cases spacing <;> decide
+private theorem relay_range (spacing : ColumnSpacing) : 0 ≤ spacing.relayY ∧ spacing.relayY ≤ 2 := by
+  cases spacing <;> decide
+private theorem stride_nonneg (spacing : ColumnSpacing) (i : Nat) : 0 ≤ spacing.stride * (i : Int) :=
+  Int.mul_nonneg (by have := stride_min spacing; omega) (by omega)
 
-private theorem writes_succ (x y : Int) (w : Nat) (u v : Int) :
-    Writes x y (w+1) u v ↔ Writes x y 1 u v ∨ Writes (x+2) y w u v := by
+private theorem col_succ (spacing : ColumnSpacing) (x : Int) (i : Nat) :
+    columnXFor spacing x (i+1) = columnXFor spacing (x+spacing.stride) i := by
+  simp [columnXFor, Int.mul_add]
+  omega
+
+def WritesFor (spacing : ColumnSpacing) (x y : Int) (w : Nat) (u v : Int) : Prop :=
+  ∃ i : Nat, i < w ∧
+    ((u = columnXFor spacing x i ∧ (v = y+4 ∨ v = y-1 ∨ v = y+1)) ∨
+     (u = columnXFor spacing x i+1 ∧ y-4 ≤ v ∧ v ≤ y+1) ∨
+     (u = columnXFor spacing x i+spacing.stride ∧ (v = y+spacing.relayY ∨ v = y-2 ∨ v = y+3)))
+
+private theorem writes_succ (spacing : ColumnSpacing) (x y : Int) (w : Nat) (u v : Int) :
+    WritesFor spacing x y (w+1) u v ↔ WritesFor spacing x y 1 u v ∨ WritesFor spacing (x+spacing.stride) y w u v := by
   constructor
   · rintro ⟨i, hi, place⟩
     cases i with
     | zero => exact .inl ⟨0, by decide, place⟩
     | succ i =>
-      have same : columnX x (i+1) = columnX (x+2) i := by dsimp [columnX] at *; omega
-      exact .inr ⟨i, by dsimp [columnX] at *; omega, same ▸ place⟩
+      have same : columnXFor spacing x (i+1) = columnXFor spacing (x+spacing.stride) i := col_succ spacing x i
+      exact .inr ⟨i, by dsimp [columnXFor] at *; omega, same ▸ place⟩
   · rintro (⟨i, hi, place⟩ | ⟨i, hi, place⟩)
-    · exact ⟨i, by dsimp [columnX] at *; omega, place⟩
-    · have same : columnX (x+2) i = columnX x (i+1) := by dsimp [columnX] at *; omega
-      exact ⟨i+1, by dsimp [columnX] at *; omega, same ▸ place⟩
+    · exact ⟨i, by dsimp [columnXFor] at *; omega, place⟩
+    · have same : columnXFor spacing (x+spacing.stride) i = columnXFor spacing x (i+1) := (col_succ spacing x i).symm
+      exact ⟨i+1, by dsimp [columnXFor] at *; omega, same ▸ place⟩
 
-private theorem writes_one (x y u v : Int) :
-    Writes x y 1 u v ↔
+private theorem writes_one (spacing : ColumnSpacing) (x y u v : Int) :
+    WritesFor spacing x y 1 u v ↔
       (u = x ∧ (v = y+4 ∨ v = y-1 ∨ v = y+1)) ∨ (u = x+1 ∧ y-4 ≤ v ∧ v ≤ y+1) ∨
-        (u = x+2 ∧ (v = y ∨ v = y-2 ∨ v = y+3)) := by
+        (u = x+spacing.stride ∧ (v = y+spacing.relayY ∨ v = y-2 ∨ v = y+3)) := by
   constructor
   · rintro ⟨i, hi, place⟩
-    have zero : i = 0 := by dsimp [columnX] at *; omega
-    simpa [columnX, zero] using place
+    have zero : i = 0 := by dsimp [columnXFor] at *; omega
+    simpa [columnXFor, zero] using place
   · intro place
-    exact ⟨0, by decide, by simpa [columnX] using place⟩
+    exact ⟨0, by decide, by simpa [columnXFor] using place⟩
 
-structure BandReady (board : Board limits) (x y : Int) (w a acc : Nat) (b carry : Digit) : Prop where
+structure BandReadyFor (spacing : ColumnSpacing) (board : Board limits) (x y : Int) (w a acc : Nat) (b carry : Digit) : Prop where
   cursor : board.pos = (x,y)
-  source : ∀ i : Nat, i < w → cell board (columnX x i) (y-4) = some (digitGlyph (digitAt a i))
-  accumulator : ∀ i : Nat, cell board (columnX x i) (y-3) =
+  source : ∀ i : Nat, i < w → cell board (columnXFor spacing x i) (y-4) = some (digitGlyph (digitAt a i))
+  accumulator : ∀ i : Nat, cell board (columnXFor spacing x i) (y-3) =
     if i < w then some (digitGlyph (digitAt acc i)) else none
-  multiplier : cell board x y = some (digitGlyph b)
+  multiplier : cell board x (y+spacing.relayY) = some (digitGlyph b)
   incoming : cell board x (y-2) = some (digitGlyph carry)
-  fresh : ∀ u v, Writes x y w u v → cell board u v = none
+  fresh : ∀ u v, WritesFor spacing x y w u v → cell board u v = none
 
 abbrev hasAccumulator : Sensor limits := .occupied accumulatorPort
 
-def band : Code limits := .sweep hasAccumulator column .stop
+def bandFor (spacing : ColumnSpacing) : Code limits := .sweep hasAccumulator (columnFor spacing) .stop
+
+abbrev Writes := WritesFor .adjacent
+abbrev BandReady := BandReadyFor .adjacent
+def band : Code limits := bandFor .adjacent
 
 private theorem append_sweep (guard : Sensor limits) (body : Code limits)
     {input middle out : Board limits} (seen : sees input guard = true)
@@ -118,45 +136,47 @@ private theorem decimal_cons (digit : Digit) (tail : Nat) :
 
 /-- The new accumulator contains the low digits of one multiply-and-add pass.
 The next band also receives a copy of every multiplicand digit one place to the east. -/
-theorem band_runs (w : Nat) (board : Board limits) (x y : Int) (a acc : Nat) (b c : Digit)
-    (ready : BandReady board x y w a acc b c) :
-    ∃ out actions, Runs band board (out,true) actions ∧ out.pos = (columnX x w,y) ∧
-      (∀ i : Nat, i < w → cell out (columnX x i) (y+4) =
+theorem bandFor_runs (spacing : ColumnSpacing) (w : Nat) (board : Board limits) (x y : Int) (a acc : Nat) (b c : Digit)
+    (ready : BandReadyFor spacing board x y w a acc b c) :
+    ∃ out actions, Runs (bandFor spacing) board (out,true) actions ∧ out.pos = (columnXFor spacing x w,y) ∧
+      (∀ i : Nat, i < w → cell out (columnXFor spacing x i) (y+4) =
         some (digitGlyph (digitAt (a*b.val+acc+c.val) i))) ∧
-      (∀ i : Nat, i < w → cell out (columnX x (i+1)) (y+3) =
+      (∀ i : Nat, i < w → cell out (columnXFor spacing x (i+1)) (y+3) =
         some (digitGlyph (digitAt a i))) ∧
-      (∀ u v, ¬ Writes x y w u v → cell out u v = cell board u v) := by
+      (∀ u v, ¬ WritesFor spacing x y w u v → cell out u v = cell board u v) := by
   induction w generalizing board x a acc c with
   | zero =>
     have blank : sample board accumulatorPort = none := by
-      simpa [sample, shift, ready.cursor, InkDecimal.read, Int.sub_eq_add_neg, columnX] using ready.accumulator 0
-    refine ⟨board, [.sweepTest hasAccumulator false], ⟨2, [test hasAccumulator column], ?_⟩,
-      by simpa [columnX] using ready.cursor, by dsimp [columnX] at *; omega, by dsimp [columnX] at *; omega, fun _ _ _ => rfl⟩
-    simp [band, evaluate, sees, blank]
+      simpa [sample, shift, ready.cursor, InkDecimal.read, Int.sub_eq_add_neg, columnXFor] using ready.accumulator 0
+    refine ⟨board, [.sweepTest hasAccumulator false], ⟨2, [test hasAccumulator (columnFor spacing)], ?_⟩,
+      by simpa [columnXFor] using ready.cursor, by dsimp [columnXFor] at *; omega, by dsimp [columnXFor] at *; omega, fun _ _ _ => rfl⟩
+    simp [bandFor, evaluate, sees, blank]
   | succ w ih =>
-    have fresh : ∀ target ∈ targets, sample board target = none := by
+    have minStride := stride_min spacing
+    have relay : spacing.relayY = 0 ∨ spacing.relayY = 2 := by cases spacing <;> decide
+    have fresh : ∀ target ∈ targetsFor spacing, sample board target = none := by
       intro target inside
       change cell board (shift board.pos target.val).1 (shift board.pos target.val).2 = none
       apply ready.fresh
-      rw [writes_succ]
+      rw [writes_succ spacing]
       apply Or.inl
-      rw [writes_one]
-      have shape := target_shape target inside
+      rw [writes_one spacing]
+      have shape := target_shape_for spacing target inside
       simp only [shift, ready.cursor]
       omega
     have present := ready.accumulator 0
-    simp only [Nat.zero_lt_succ, ite_true, digitAt_zero, columnX, Int.natCast_zero, Int.mul_zero, Int.add_zero] at present
+    simp only [Nat.zero_lt_succ, ite_true, digitAt_zero, columnXFor, Int.natCast_zero, Int.mul_zero, Int.add_zero] at present
     obtain ⟨mid, front, first, atMid, marked⟩ :=
-      column_runs board x y (units a) b (units acc) c ready.cursor
-        (by simpa [digitAt_zero, columnX] using ready.source 0 (by dsimp [columnX] at *; omega))
+      columnFor_runs spacing board x y (units a) b (units acc) c ready.cursor
+        (by simpa [digitAt_zero, columnXFor] using ready.source 0 (by dsimp [columnXFor] at *; omega))
         ready.multiplier present ready.incoming fresh
-    have frame (u v : Int) (outside : ¬ Writes x y 1 u v) : cell mid u v = cell board u v := by
-      rw [writes_one] at outside
+    have frame (u v : Int) (outside : ¬ WritesFor spacing x y 1 u v) : cell mid u v = cell board u v := by
+      rw [writes_one spacing] at outside
       rw [marked]
       simp only [Prod.mk.injEq]
-      simp only [ite_eq_right (show ¬ (u = x+2 ∧ v = y) by omega),
-        ite_eq_right (show ¬ (u = x+2 ∧ v = y+3) by omega),
-        ite_eq_right (show ¬ (u = x+2 ∧ v = y-2) by omega),
+      simp only [ite_eq_right (show ¬ (u = x+spacing.stride ∧ v = y+spacing.relayY) by omega),
+        ite_eq_right (show ¬ (u = x+spacing.stride ∧ v = y+3) by omega),
+        ite_eq_right (show ¬ (u = x+spacing.stride ∧ v = y-2) by omega),
         ite_eq_right (show ¬ (u = x+1 ∧ v = y+1) by omega),
         ite_eq_right (show ¬ (u = x+1 ∧ v = y) by omega),
         ite_eq_right (show ¬ (u = x ∧ v = y+4) by omega),
@@ -166,63 +186,78 @@ theorem band_runs (w : Nat) (board : Board limits) (x y : Int) (a acc : Nat) (b 
         ite_eq_right (show ¬ (u = x ∧ v = y-1) by omega),
         ite_eq_right (show ¬ (u = x+1 ∧ v = y-3) by omega),
         ite_eq_right (show ¬ (u = x+1 ∧ v = y-4) by omega)]
-    have colX (i : Nat) : columnX (x+2) i = columnX x (i+1) := by dsimp [columnX] at *; omega
-    have valid : BandReady mid (x+2) y w (a/10) (acc/10) b
+    have colX (i : Nat) : columnXFor spacing (x+spacing.stride) i = columnXFor spacing x (i+1) := (col_succ spacing x i).symm
+    have valid : BandReadyFor spacing mid (x+spacing.stride) y w (a/10) (acc/10) b
         (nextCarry (units a) b (units acc) c) := by
       constructor
       · exact atMid
       · intro i hi
-        rw [frame _ _ (by rw [writes_one]; dsimp [columnX]; omega), colX]
-        simpa only [digitAt_succ] using ready.source (i+1) (by dsimp [columnX] at *; omega)
+        have nonneg := stride_nonneg spacing i
+        rw [frame _ _ (by rw [writes_one spacing]; dsimp [columnXFor]; omega), colX]
+        simpa only [digitAt_succ] using ready.source (i+1) (by dsimp [columnXFor] at *; omega)
       · intro i
-        rw [frame _ _ (by rw [writes_one]; dsimp [columnX]; omega), colX]
+        have nonneg := stride_nonneg spacing i
+        rw [frame _ _ (by rw [writes_one spacing]; dsimp [columnXFor]; omega), colX]
         simpa only [digitAt_succ, Nat.succ_lt_succ_iff] using ready.accumulator (i+1)
       · simp [marked]
-      · simp [marked, show y-2 ≠ y by dsimp [columnX] at *; omega, show y-2 ≠ y+3 by dsimp [columnX] at *; omega]
+      · simp [marked, show y-2 ≠ y+spacing.relayY by omega, show y-2 ≠ y+3 by omega]
       · intro u v written
         rw [frame _ _ ?_]
-        · exact ready.fresh u v ((writes_succ x y w u v).2 (.inr written))
+        · exact ready.fresh u v ((writes_succ spacing x y w u v).2 (.inr written))
         · obtain ⟨i, _, place⟩ := written
-          rw [writes_one]
-          dsimp [columnX] at place
+          rw [writes_one spacing]
+          have nonneg := stride_nonneg spacing i
+          dsimp [columnXFor] at place
           omega
     obtain ⟨out, rest, later, atOut, results, shifted, unchanged⟩ :=
-      ih mid (x+2) (a/10) (acc/10) _ valid
+      ih mid (x+spacing.stride) (a/10) (acc/10) _ valid
     have seen : sees board hasAccumulator = true := by
       have loaded : sample board accumulatorPort = some (digitGlyph (units acc)) := by
-        simpa [sample, shift, ready.cursor, InkDecimal.read, Int.sub_eq_add_neg, columnX] using present
+        simpa [sample, shift, ready.cursor, InkDecimal.read, Int.sub_eq_add_neg, columnXFor] using present
       simp [sees, loaded]
-    obtain ⟨actions, ran⟩ := append_sweep hasAccumulator column seen first later
+    obtain ⟨actions, ran⟩ := append_sweep hasAccumulator (columnFor spacing) seen first later
     refine ⟨out, actions, ran, ?_, ?_, ?_, ?_⟩
     · simpa only [colX] using atOut
     · intro i hi
       cases i with
       | zero =>
-        have outside : ¬ Writes (x+2) y w x (y+4) := by
+        have outside : ¬ WritesFor spacing (x+spacing.stride) y w x (y+4) := by
           rintro ⟨i, _, place⟩
-          dsimp [columnX] at place
+          have nonneg := stride_nonneg spacing i
+          dsimp [columnXFor] at place
           omega
         have head := (decimal_cons (resultDigit (units a) b (units acc) c)
           (a/10*b.val + acc/10 + (nextCarry (units a) b (units acc) c).val)).1
-        simp only [columnX, Int.natCast_zero, Int.mul_zero, Int.add_zero]
+        simp only [columnXFor, Int.natCast_zero, Int.mul_zero, Int.add_zero]
         rw [unchanged _ _ outside, decimal_column a acc b c, head]
-        simp [marked, show x ≠ x+1 by omega, show x ≠ x+2 by omega, show y+4 ≠ y+1 by omega]
+        simp [marked, show x ≠ x+1 by omega, show x ≠ x+spacing.stride by omega, show y+4 ≠ y+1 by omega]
       | succ i =>
         rw [← colX i, results _ (by omega), decimal_column a acc b c, (decimal_cons _ _).2]
     · intro i hi
       cases i with
       | zero =>
-        have outside : ¬ Writes (x+2) y w (x+2) (y+3) := by
+        have outside : ¬ WritesFor spacing (x+spacing.stride) y w (x+spacing.stride) (y+3) := by
           rintro ⟨i, _, place⟩
-          dsimp [columnX] at place
+          have nonneg := stride_nonneg spacing i
+          dsimp [columnXFor] at place
           omega
-        have same : columnX x 1 = x+2 := by rfl
+        have same : columnXFor spacing x 1 = x+spacing.stride := by simp [columnXFor]
         rw [same, unchanged _ _ outside, digitAt_zero]
-        simp [marked, show y+3 ≠ y by dsimp [columnX] at *; omega]
+        simp [marked, show y+3 ≠ y+spacing.relayY by omega]
       | succ i =>
         rw [← colX (i+1), shifted _ (by omega), digitAt_succ]
     · intro u v outside
-      rw [writes_succ] at outside
+      rw [writes_succ spacing] at outside
       rw [unchanged _ _ (fun h => outside (.inr h)), frame _ _ (fun h => outside (.inl h))]
+
+theorem band_runs (w : Nat) (board : Board limits) (x y : Int) (a acc : Nat) (b c : Digit)
+    (ready : BandReady board x y w a acc b c) :
+    ∃ out actions, Runs band board (out,true) actions ∧ out.pos = (columnX x w,y) ∧
+      (∀ i : Nat, i < w → cell out (columnX x i) (y+4) =
+        some (digitGlyph (digitAt (a*b.val+acc+c.val) i))) ∧
+      (∀ i : Nat, i < w → cell out (columnX x (i+1)) (y+3) =
+        some (digitGlyph (digitAt a i))) ∧
+      (∀ u v, ¬ Writes x y w u v → cell out u v = cell board u v) :=
+  bandFor_runs .adjacent w board x y a acc b c ready
 
 end Grade4.InkMultiply

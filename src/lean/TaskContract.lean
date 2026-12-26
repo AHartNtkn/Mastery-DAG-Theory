@@ -1,1080 +1,488 @@
+import Order
 import Comparison
-open Comparison
+open Order Comparison
 
-/-! Task admission and shared-port comparison for T1–T3. -/
+/-! Task admission, stateful step composition, and shared-port comparison. -/
 
 namespace Contracts
 
+/-- A task has inhabited inputs and accepts at least one output for each input. -/
 structure Task where
-  I : Type
-  O : Type
-  inhabited : Nonempty I
-  R : I → O → Prop
-  total : ∀ i, ∃ o, R i o
-structure Port (a : Task) where
-  X : Type
-  Y : Type
-  display : a.I → X
-  readout : Y → a.O
-variable {T S E U V : Type} {A : T → Task} {M : T → Type}
-structure Interpreter (P : ∀ t, Port (A t)) (S : Type) (M : T → Type) where
-  use : S → (t : T) → M t → Prop
-  run : S → (t : T) → M t → (P t).X → Option ((P t).Y × S × Cost)
-variable {P : ∀ t, Port (A t)} (v : Interpreter P S M)
+  Input : Type
+  Output : Type
+  inhabited : Nonempty Input
+  accepts : Input → Output → Prop
+  total : ∀ input, ∃ output, accepts input output
+
+/-- The fixed display and readout through which a method encounters a task. -/
+structure Port (task : Task) where
+  Display : Type
+  Submission : Type
+  display : task.Input → Display
+  readout : Submission → task.Output
+variable {K Bound T S E U V Continuation : Type} {tasks : T → Task} {M : T → Type}
+
+/-- State-dependent method licensing and raw submissions at a fixed family of ports. -/
+structure Interpreter (K : Type) (ports : ∀ tag, Port (tasks tag)) (S : Type) (M : T → Type) where
+  use : S → (tag : T) → M tag → Prop
+  run : S → (tag : T) → M tag → (ports tag).Display → Option ((ports tag).Submission × S × K)
+variable {ports : ∀ tag, Port (tasks tag)} (interpreter : Interpreter K ports S M)
 open Classical in
-noncomputable def call (s : S) (t : T) (f : M t) (i : (A t).I) : Option (S × Cost) :=
-  if v.use s t f then
-    match v.run s t f ((P t).display i) with
-    | some (y,r,k) => if (A t).R i ((P t).readout y) then some (r,k) else none
+/-- Return the next state and charge only for a licensed run with an accepted readout. -/
+noncomputable def call (state : S) (tag : T) (method : M tag) (input : (tasks tag).Input) : Option (S × K) :=
+  if interpreter.use state tag method then
+    match interpreter.run state tag method ((ports tag).display input) with
+    | some (submission, nextState, charge) =>
+      if (tasks tag).accepts input ((ports tag).readout submission) then
+        some (nextState, charge)
+      else none
     | none => none
   else none
-theorem exact_call {s t f i r k} :
-    call v s t f i = some (r,k) ↔ v.use s t f ∧ ∃ y,
-      v.run s t f ((P t).display i) = some (y,r,k) ∧ (A t).R i ((P t).readout y) := by
+
+/-- An admitted call has a licensed, successful run whose readout solves the task. -/
+theorem exact_call {state tag method input nextState charge} :
+    call interpreter state tag method input = some (nextState, charge) ↔
+      interpreter.use state tag method ∧ ∃ submission,
+        interpreter.run state tag method ((ports tag).display input) =
+          some (submission, nextState, charge) ∧
+        (tasks tag).accepts input ((ports tag).readout submission) := by
   unfold call
   split <;> grind
-def TotalAt (s : S) (t : T) (f : M t) :=
-  v.use s t f ∧ ∀ i, ∃ y r k, v.run s t f ((P t).display i) = some (y,r,k) ∧
-    (A t).R i ((P t).readout y)
-open Classical in
-theorem total_call (all : ∀ s t f, v.use s t f → TotalAt v s t f) (s t f i) :
-    call v s t f i = if v.use s t f then
-      (v.run s t f ((P t).display i)).map Prod.snd else none := by
-  by_cases lic : v.use s t f
-  · obtain ⟨y,r,k,run,ok⟩ := (all s t f lic).2 i
-    simp [call, lic, run, ok]
-  · simp [call, lic]
 
-structure PortCandidate (P : ∀ t, Port (A t)) (view : E → U) (V S : Type) (M : T → Type) where
-  interp : Interpreter P S M
+/-- A method is licensed and solves every input of the task from this state. -/
+def TotalAt (state : S) (tag : T) (method : M tag) : Prop :=
+  interpreter.use state tag method ∧ ∀ input, ∃ submission nextState charge,
+    interpreter.run state tag method ((ports tag).display input) =
+      some (submission, nextState, charge) ∧
+    (tasks tag).accepts input ((ports tag).readout submission)
+open Classical in
+/-- When all licensed methods are total, admission only needs the license check. -/
+theorem total_call
+    (all : ∀ state tag method, interpreter.use state tag method → TotalAt interpreter state tag method)
+    (state tag method input) :
+    call interpreter state tag method input = if interpreter.use state tag method then
+      (interpreter.run state tag method ((ports tag).display input)).map Prod.snd else none := by
+  by_cases licensed : interpreter.use state tag method
+  · obtain ⟨submission,nextState,charge,run,ok⟩ := (all state tag method licensed).2 input
+    simp [call, licensed, run, ok]
+  · simp [call, licensed]
+
+/-- Lessons, plans, and a method interpreter sharing the same task ports. -/
+structure PortCandidate (K Continuation : Type) (ports : ∀ tag, Port (tasks tag)) (view : E → U)
+    (V S : Type) (M : T → Type) where
+  interp : Interpreter K ports S M
   init : E → S
   front : S → V → Prop
-  learn : S → V → Option (S × Cost)
-  learn_front : ∀ s a r k, learn s a = some (r,k) → front s a
-  allowed : U → (q : Demand T) → Prescription V M q → Prop
-  fee : U → (q : Demand T) → Prescription V M q → Path → Cost
-variable {view : E → U} (C : PortCandidate P view V S M)
-noncomputable def compile : Ops view V S (fun t => (A t).I) M :=
-  ⟨C.init, C.front, C.learn, C.learn_front, call C.interp, C.allowed, C.fee⟩
-def PortDominates {V' S' : Type} (D : PortCandidate P view V' S' M) (C : PortCandidate P view V S M)
-    (tests : (E → Prop) → Demand T → Limit (fun t => (A t).I) → Option NQ → Prop) :=
-  ∀ H q L bound, tests H q L bound → Pass (compile C) H q L bound → Pass (compile D) H q L bound
-variable {tests : (E → Prop) → Demand T → Limit (fun t => (A t).I) → Option NQ → Prop}
+  learn : S → V → Option (S × K)
+  learn_front : ∀ state lesson nextState charge, learn state lesson = some (nextState,charge) → front state lesson
+  allowed : U → (demand : Demand T Continuation) → Prescription V M demand → Prop
+  fee : U → (demand : Demand T Continuation) → Prescription V M demand → At demand → K
 
-def PortStrictDominates {V' S' : Type} (D : PortCandidate P view V' S' M)
-    (C : PortCandidate P view V S M)
-    (tests : (E → Prop) → Demand T → Limit (fun t => (A t).I) → Option NQ → Prop) :=
-  PortDominates D C tests ∧ ∃ H q L bound, tests H q L bound ∧
-    Pass (compile D) H q L bound ∧ ¬ Pass (compile C) H q L bound
+variable {view : E → U}
 
-theorem portDominates_refl : PortDominates C C tests := fun _ _ _ _ _ h => h
+/-- Use checked task calls as the call operation for comparison. -/
+noncomputable def compile (candidate : PortCandidate K Continuation ports view V S M) :
+    Ops K Continuation view V S (fun tag => (tasks tag).Input) M :=
+  ⟨candidate.init, candidate.front, candidate.learn, candidate.learn_front,
+    call candidate.interp, candidate.allowed, candidate.fee⟩
 
-theorem portDominates_trans {V' S' V'' S'' : Type}
-    {B : PortCandidate P view V S M} {C : PortCandidate P view V' S' M}
-    {D : PortCandidate P view V'' S'' M} (hd : PortDominates D C tests)
-    (hc : PortDominates C B tests) : PortDominates D B tests :=
-  fun H q L b test pass => hd H q L b test (hc H q L b test pass)
+variable (cost : OrderedCost K) (peak : PeakBound cost Bound)
+  (candidate : PortCandidate K Continuation ports view V S M)
 
-theorem portStrictDominates_irrefl : ¬ PortStrictDominates C C tests :=
-  fun ⟨_, _, _, _, _, _, pass, fail⟩ => fail pass
+-- The test packages a cohort, an intrinsic demand, its limit, and an optional peak cap.
+private abbrev PortTest (tasks : T → Task) (Entrant Continuation K Bound : Type) :=
+  (Entrant → Prop) × (demand : Demand T Continuation) ×
+    (Limit K (fun task => (tasks task).Input) demand × Option Bound)
 
-theorem portStrictDominates_trans {V' S' V'' S'' : Type}
-    {B : PortCandidate P view V S M} {C : PortCandidate P view V' S' M}
-    {D : PortCandidate P view V'' S'' M} (hd : PortStrictDominates D C tests)
-    (hc : PortStrictDominates C B tests) : PortStrictDominates D B tests := by
-  obtain ⟨H,q,L,b,test,pass,fail⟩ := hd.2
-  exact ⟨portDominates_trans hd.1 hc.1, H,q,L,b,test,pass,
-    fun h => fail (hc.1 H q L b test h)⟩
+private def passesTest (candidate : PortCandidate K Continuation ports view V S M)
+    (tests : (cohort : E → Prop) → (demand : Demand T Continuation) →
+      Limit K (fun task => (tasks task).Input) demand → Option Bound → Prop) :
+    PortTest tasks E Continuation K Bound → Prop :=
+  fun ⟨cohort, demand, limit, bound⟩ =>
+    tests cohort demand limit bound ∧ Pass cost peak (compile candidate) cohort demand limit bound
 
-theorem passNode_total {L c n tags d child h s k log}
-    {p : Prescription V M (.node n tags d child)}
-    (pass : PassNode (compile C) L c (.node n tags d child) p h s k log) :
-    ∃ r z, Study (compile C) p.1 s (k.add (c h)) = some (r,z) ∧
-      ∀ j, TotalAt C.interp r (tags j) (p.2.1 j) := by
-  obtain ⟨r,z,fold,calls⟩ := pass
-  refine ⟨r,z,fold,fun j => ?_⟩
-  obtain ⟨i₀⟩ := (A (tags j)).inhabited
-  obtain ⟨_,_,eq,_⟩ := calls j i₀
-  refine ⟨((exact_call C.interp).mp eq).1,fun i => ?_⟩
-  obtain ⟨r',u,run,_⟩ := calls j i
-  obtain ⟨y,out,ok⟩ := ((exact_call C.interp).mp run).2
-  exact ⟨y,r',u,out,ok⟩
-theorem pass_total {H L bound n tags d child}
-    (pass : Pass (compile C) H (.node n tags d child) L bound) :
-    ∀ x, (∃ e, H e ∧ view e = x) →
-      ∃ p : Prescription V M (.node n tags d child), C.allowed x _ p ∧
-        ∀ e, H e → view e = x →
-          ∃ r z, Study (compile C) p.1 (C.init e) (Cost.zero.add (C.fee x _ p [])) =
-            some (r,z) ∧ ∀ j, TotalAt C.interp r (tags j) (p.2.1 j) := by
-  intro x occupied
-  obtain ⟨p,allowed,plays⟩ := pass x occupied
-  exact ⟨p,allowed,fun e he hx => passNode_total C (plays e he hx).1⟩
+variable {tests : (cohort : E → Prop) → (demand : Demand T Continuation) →
+  Limit K (fun task => (tasks task).Input) demand → Option Bound → Prop}
 
-theorem reach_restriction_iff {I : T → Type} (o restricted : Ops view V S I M)
-    (init : restricted.init = o.init) (front : restricted.front = o.front)
-    (learn : restricted.learn = o.learn)
-    (sub : ∀ s t f i r k, restricted.call s t f i = some (r,k) →
-      o.call s t f i = some (r,k)) :
-    (∀ e b s, Reach o e b s ↔ Reach restricted e b s) ↔
-    (∀ e b s t f i r k, Reach restricted e b s → k.l ≤ b →
-      o.call s t f i = some (r,k) → restricted.call s t f i ≠ some (r,k) →
-      Reach restricted e b r) := by
+/-- Every admitted test passed by the baseline is passed by the candidate. -/
+def PortDominates {V' S' : Type} {M' : T → Type}
+    (candidate : PortCandidate K Continuation ports view V' S' M')
+    (baseline : PortCandidate K Continuation ports view V S M)
+    (tests : (cohort : E → Prop) → (demand : Demand T Continuation) →
+      Limit K (fun task => (tasks task).Input) demand → Option Bound → Prop) : Prop :=
+  passesTest cost peak candidate tests ≽ passesTest cost peak baseline tests
+
+/-- Dominance with an admitted test passed only by the candidate. -/
+def PortStrictDominates {V' S' : Type} {M' : T → Type}
+    (candidate : PortCandidate K Continuation ports view V' S' M')
+    (baseline : PortCandidate K Continuation ports view V S M)
+    (tests : (cohort : E → Prop) → (demand : Demand T Continuation) →
+      Limit K (fun task => (tasks task).Input) demand → Option Bound → Prop) : Prop :=
+  passesTest cost peak candidate tests ≻ passesTest cost peak baseline tests
+
+/-- A candidate dominates itself on any test class. -/
+theorem portDominates_refl : PortDominates cost peak candidate candidate tests := dominates_refl
+
+/-- Inclusion of admitted passes composes across candidates. -/
+theorem portDominates_trans {V' S' V'' S'' : Type} {M' M'' : T → Type}
+    {baseline : PortCandidate K Continuation ports view V S M}
+    {intermediate : PortCandidate K Continuation ports view V' S' M'}
+    {candidate : PortCandidate K Continuation ports view V'' S'' M''}
+    (forward : PortDominates cost peak candidate intermediate tests)
+    (backward : PortDominates cost peak intermediate baseline tests) :
+    PortDominates cost peak candidate baseline tests :=
+  dominates_trans forward backward
+
+/-- No admitted test separates a candidate from itself. -/
+theorem portStrictDominates_irrefl : ¬ PortStrictDominates cost peak candidate candidate tests :=
+  strictDominates_irrefl
+
+/-- Strict dominance composes across three candidates. -/
+theorem portStrictDominates_trans {V' S' V'' S'' : Type} {M' M'' : T → Type}
+    {baseline : PortCandidate K Continuation ports view V S M}
+    {intermediate : PortCandidate K Continuation ports view V' S' M'}
+    {candidate : PortCandidate K Continuation ports view V'' S'' M''}
+    (forward : PortStrictDominates cost peak candidate intermediate tests)
+    (backward : PortStrictDominates cost peak intermediate baseline tests) :
+    PortStrictDominates cost peak candidate baseline tests :=
+  strictDominates_trans forward backward
+
+section Baseline
+
+variable {V' S' : Type} {M' : T → Type} {target : PortCandidate K Continuation ports view V' S' M'}
+
+/-- A fixed method translation works for every input and preserves the state
+relation between successive calls. Admission and fees are preserved along translation. -/
+structure EmptySimulation (cost : OrderedCost K) (target : PortCandidate K Continuation ports view V' S' M')
+    (candidate : PortCandidate K Continuation ports view V S M) where
+  translateMethod : ∀ tag, M tag → M' tag
+  related : S → S' → Prop
+  initial : ∀ entrant, related (candidate.init entrant) (target.init entrant)
+  calls : ∀ {state targetState tag method input nextState charge},
+    related state targetState →
+    call candidate.interp state tag method input = some (nextState, charge) →
+    ∃ targetNextState targetCharge,
+      call target.interp targetState tag (translateMethod tag method) input =
+        some (targetNextState, targetCharge) ∧
+      related nextState targetNextState ∧ cost.le targetCharge charge
+  allowed : ∀ observation demand plan, candidate.allowed observation demand plan →
+    target.allowed observation demand (Prescription.map (fun _ => []) translateMethod demand plan)
+  fee : ∀ observation demand plan position,
+    target.fee observation demand (Prescription.map (fun _ => []) translateMethod demand plan) position =
+      candidate.fee observation demand plan position
+
+/-- Each candidate simulates the other with a fixed method translation and no lessons. -/
+def SharedBaseline (cost : OrderedCost K) (target : PortCandidate K Continuation ports view V' S' M')
+    (candidate : PortCandidate K Continuation ports view V S M) : Prop :=
+  Nonempty (EmptySimulation cost target candidate) ∧ Nonempty (EmptySimulation cost candidate target)
+
+private theorem EmptySimulation.dominates
+    {candidate : PortCandidate K Continuation ports view V S M}
+    (simulation : EmptySimulation cost target candidate)
+    (candidateEmpty : V → False) (targetEmpty : V' → False)
+    (down : ∀ cohort demand limit bound, tests cohort demand limit bound → Downward cost limit) :
+    PortDominates cost peak target candidate tests := by
+  rintro ⟨cohort, demand, limit, bound⟩ ⟨test, pass⟩
+  refine ⟨test, ?_⟩
+  apply pass_transport_blocks cost peak (sourceOps := compile candidate) (targetOps := compile target)
+    (fun tag => (tasks tag).inhabited) simulation.translateMethod (within := fun _ => True) (chargeRel := cost.le)
+    (relatedStates := simulation.related) (lessonBlock := fun _ => [])
+    (fun _ _ => trivial) (fun _ _ _ _ _ => trivial) ?_ cost.add_le_add ?_ ?_
+    (fun entrant _ => simulation.initial entrant) (cost.le_refl _) ?_ pass
+  · intro position l _ _ le check
+    exact ⟨down cohort demand limit bound test position l le check.1, fun ceiling eq => peak.fits_le le (check.2 ceiling eq)⟩
+  · intro _ _ v
+    exact (candidateEmpty v).elim
+  · intro _ _ _ _ _ _ _ rel run _
+    exact simulation.calls rel run
+  · intro observation _ plan allowed _
+    refine ⟨simulation.allowed observation demand plan allowed, fun position => ?_, fun entrant _ _ ceiling _ => ?_⟩
+    · change cost.le
+        (target.fee observation demand
+          (Prescription.map (fun _ => []) simulation.translateMethod demand plan) position)
+        (candidate.fee observation demand plan position)
+      rw [simulation.fee observation demand plan position]
+      exact cost.le_refl _
+    · exact ⟨fun _ => True, trivial, fun _ _ _ _ => trivial, fun _ _ v => (targetEmpty v).elim⟩
+
+/-- Mutual baseline simulation gives the same admitted passes for empty lesson types and downward limits. -/
+theorem empty_dag_tie_of_shared_baseline (baseline : SharedBaseline cost target candidate)
+    (targetEmpty : V' → False) (candidateEmpty : V → False)
+    (down : ∀ cohort demand limit bound, tests cohort demand limit bound → Downward cost limit) :
+    PortDominates cost peak target candidate tests ∧ PortDominates cost peak candidate target tests := by
+  obtain ⟨⟨forward⟩, ⟨backward⟩⟩ := baseline
+  exact ⟨EmptySimulation.dominates cost peak forward candidateEmpty targetEmpty down,
+    EmptySimulation.dominates cost peak backward targetEmpty candidateEmpty down⟩
+
+/-- An initial call available only on one side at its cost is an oracle gap. -/
+def OracleGap (cost : OrderedCost K) (target : PortCandidate K Continuation ports view V' S' M')
+    (candidate : PortCandidate K Continuation ports view V S M) : Prop :=
+  ∃ entrant tag method input nextState charge,
+    call target.interp (target.init entrant) tag method input = some (nextState, charge) ∧
+    ¬ ∃ otherMethod otherNextState otherCharge,
+      call candidate.interp (candidate.init entrant) tag otherMethod input =
+        some (otherNextState, otherCharge) ∧ cost.le otherCharge charge
+
+/-- Baseline simulation covers every initial call at a charge no greater than the original. -/
+theorem no_oracle_gap_of_shared_baseline (baseline : SharedBaseline cost target candidate) :
+    ¬ OracleGap cost target candidate := by
+  rintro ⟨entrant,tag,method,input,nextState,charge,run,gap⟩
+  obtain ⟨simulation⟩ := baseline.2
+  obtain ⟨nextState',charge',matched,_,le⟩ := simulation.calls (simulation.initial entrant) run
+  exact gap ⟨simulation.translateMethod tag method,nextState',charge',matched,le⟩
+
+end Baseline
+
+/-- After the root lessons, every prescribed method is total at its selected task. -/
+theorem passNode_total {tags finiteTags live next finiteNext child state charge log}
+    {limit : Limit K (fun tag => (tasks tag).Input) (Demand.node (C := Continuation) tags finiteTags live next finiteNext child)}
+    {fee : At (.node tags finiteTags live next finiteNext child) → K}
+    {plan : Prescription V M (Demand.node (C := Continuation) tags finiteTags live next finiteNext child)}
+    (pass : PassNode cost (compile candidate) (.node tags finiteTags live next finiteNext child) limit fee plan state charge log) :
+    ∃ nextState totalCharge, Study cost (compile candidate) plan.1 state (cost.add charge (fee .root)) = some (nextState,totalCharge) ∧
+      ∀ tag ht, TotalAt candidate.interp nextState tag (plan.2.1 tag ht) := by
+  obtain ⟨nextState,totalCharge,fold,calls⟩ := pass
+  refine ⟨nextState,totalCharge,fold,fun tag ht => ?_⟩
+  obtain ⟨i₀⟩ := (tasks tag).inhabited
+  obtain ⟨_,_,eq,_⟩ := calls tag ht i₀
+  refine ⟨((exact_call candidate.interp).mp eq).1,fun input => ?_⟩
+  obtain ⟨nextState',u,run,_⟩ := calls tag ht input
+  obtain ⟨y,out,ok⟩ := ((exact_call candidate.interp).mp run).2
+  exact ⟨y,nextState',u,out,ok⟩
+
+/-- At each occupied view, a passing plan reaches total methods for every entrant at that view. -/
+theorem pass_total {cohort bound tags finiteTags live next finiteNext child}
+    {limit : Limit K (fun tag => (tasks tag).Input) (Demand.node (C := Continuation) tags finiteTags live next finiteNext child)}
+    (pass : Pass cost peak (compile candidate) cohort (.node tags finiteTags live next finiteNext child) limit bound) :
+    ∀ observation, (∃ entrant, cohort entrant ∧ view entrant = observation) →
+      ∃ plan : Prescription V M (.node tags finiteTags live next finiteNext child), candidate.allowed observation _ plan ∧
+        ∀ entrant, cohort entrant → view entrant = observation →
+          ∃ nextState totalCharge, Study cost (compile candidate) plan.1 (candidate.init entrant) (cost.add cost.zero (candidate.fee observation _ plan .root)) =
+            some (nextState,totalCharge) ∧ ∀ tag ht, TotalAt candidate.interp nextState tag (plan.2.1 tag ht) := by
+  intro observation occupied
+  obtain ⟨plan,allowed,plays⟩ := pass observation occupied
+  exact ⟨plan,allowed,fun entrant he hx => passNode_total cost candidate (plays ⟨entrant,he⟩ hx).1⟩
+
+/-- Removing calls preserves bounded reachability exactly when the removed edges reach no additional states. -/
+theorem reach_restriction_iff {I : T → Type} (ops restricted : Ops K Continuation view V S I M)
+    (init : restricted.init = ops.init) (front : restricted.front = ops.front)
+    (learn : restricted.learn = ops.learn)
+    (retainsCalls : ∀ state tag method input nextState charge, restricted.call state tag method input = some (nextState,charge) →
+      ops.call state tag method input = some (nextState,charge)) :
+    (∀ entrant bound state, Reach cost peak ops entrant bound state ↔ Reach cost peak restricted entrant bound state) ↔
+    (∀ entrant bound state tag method input nextState charge, Reach cost peak restricted entrant bound state → peak.fits charge bound →
+      ops.call state tag method input = some (nextState,charge) → restricted.call state tag method input ≠ some (nextState,charge) →
+      Reach cost peak restricted entrant bound nextState) := by
   classical
   constructor
-  · intro equal e b s t f i r k reached fits run _
-    exact (equal e b r).mp (.step ((equal e b s).mpr reached) fits (.inr ⟨t,f,i,run⟩))
-  · intro closed e b s
+  · intro equal entrant bound state tag method input nextState charge reached fits run _
+    exact (equal entrant bound nextState).mp (.step ((equal entrant bound state).mpr reached) ⟨charge, fits, .inr ⟨tag,method,input,run⟩⟩)
+  · intro closed entrant bound state
     constructor
     · intro reached
       induction reached with
       | start => rw [← init]; exact .start
-      | @step s r k _ fits action ih =>
-        rcases action with ⟨a,opened,studied⟩ | ⟨t,f,i,run⟩
-        · exact .step ih fits (.inl ⟨a,front.symm ▸ opened,learn.symm ▸ studied⟩)
-        · by_cases kept : restricted.call s t f i = some (r,k)
-          · exact .step ih fits (.inr ⟨t,f,i,kept⟩)
-          · exact closed e b s t f i r k ih fits run kept
+      | @step state nextState _ edge ih =>
+        obtain ⟨charge, fits, action⟩ := edge
+        rcases action with ⟨a,opened,studied⟩ | ⟨tag,method,input,run⟩
+        · exact .step ih ⟨charge, fits, .inl ⟨a,front.symm ▸ opened,learn.symm ▸ studied⟩⟩
+        · by_cases kept : restricted.call state tag method input = some (nextState,charge)
+          · exact .step ih ⟨charge, fits, .inr ⟨tag,method,input,kept⟩⟩
+          · exact closed entrant bound state tag method input nextState charge ih fits run kept
     · intro reached
       induction reached with
       | start => rw [init]; exact .start
-      | step _ fits action ih =>
-        rcases action with ⟨a,opened,studied⟩ | ⟨t,f,i,run⟩
-        · exact .step ih fits (.inl ⟨a,front ▸ opened,learn ▸ studied⟩)
-        · exact .step ih fits (.inr ⟨t,f,i,sub _ _ _ _ _ _ run⟩)
+      | step _ edge ih =>
+        obtain ⟨charge, fits, action⟩ := edge
+        rcases action with ⟨a,opened,studied⟩ | ⟨tag,method,input,run⟩
+        · exact .step ih ⟨charge, fits, .inl ⟨a,front ▸ opened,learn ▸ studied⟩⟩
+        · exact .step ih ⟨charge, fits, .inr ⟨tag,method,input,retainsCalls _ _ _ _ _ _ run⟩⟩
 
-theorem fibres {a : Task} (p : Port a) :
-    (∃ f : p.X → p.Y, ∀ i, a.R i (p.readout (f (p.display i)))) ↔
-    ∀ x, ∃ y, ∀ i, p.display i = x → a.R i (p.readout y) := by
+/-- A port admits a pure solver exactly when each display has a submission accepted by its entire fibre. -/
+theorem fibres {task : Task} (port : Port task) :
+    (∃ solver : port.Display → port.Submission, ∀ input, task.accepts input (port.readout (solver (port.display input)))) ↔
+    ∀ display, ∃ submission, ∀ input, port.display input = display → task.accepts input (port.readout submission) := by
   constructor
-  · exact fun ⟨f,hf⟩ x => ⟨f x, fun i h => h ▸ hf i⟩
-  · exact fun h => ⟨fun x => (h x).choose, fun i => (h (p.display i)).choose_spec i rfl⟩
+  · exact fun ⟨solver,hf⟩ display => ⟨solver display, fun input witness => witness ▸ hf input⟩
+  · exact fun witness => ⟨fun display => (witness display).choose, fun input => (witness (port.display input)).choose_spec input rfl⟩
 
-theorem fibres_range_iff {a : Task} (p : Port a) :
-    (∀ x, ∃ y, ∀ i, p.display i = x → a.R i (p.readout y)) ↔
-    (∀ x, (∃ i, p.display i = x) → ∃ y, ∀ i, p.display i = x → a.R i (p.readout y)) := by
+/-- It suffices to check the occupied display fibres, since task inputs are inhabited. -/
+theorem fibres_range_iff {task : Task} (port : Port task) :
+    (∀ display, ∃ submission, ∀ input, port.display input = display → task.accepts input (port.readout submission)) ↔
+    (∀ display, (∃ input, port.display input = display) → ∃ submission, ∀ input, port.display input = display → task.accepts input (port.readout submission)) := by
   classical
-  refine ⟨fun h x _ => h x, fun h x => ?_⟩
-  by_cases reached : ∃ i, p.display i = x
-  · exact h x reached
-  · obtain ⟨i₀⟩ := a.inhabited
-    obtain ⟨y,_⟩ := h (p.display i₀) ⟨i₀,rfl⟩
-    exact ⟨y,fun i eq => (reached ⟨i,eq⟩).elim⟩
+  refine ⟨fun witness display _ => witness display, fun witness display => ?_⟩
+  by_cases reached : ∃ input, port.display input = display
+  · exact witness display reached
+  · obtain ⟨i₀⟩ := task.inhabited
+    obtain ⟨submission,_⟩ := witness (port.display i₀) ⟨i₀,rfl⟩
+    exact ⟨submission,fun input eq => (reached ⟨input,eq⟩).elim⟩
+
+section CostedSteps
+
+variable (monoid : CostMonoid K)
 
 variable {X Y Z Proposal : Type}
-abbrev Step (S X Y : Type) := S → X → Option (Y × S × Cost)
-def composeStep (first : Step S X Y) (second : Step S Y Z) : Step S X Z := fun s x =>
-  (first s x).bind fun (y,r,k) => (second r y).map fun (z,w,u) => (z,w,k.add u)
-theorem compose_sound (first : Step S X Y) (second : Step S Y Z)
-    (Entry : S → X → Prop) (D₂ : S → Y → Prop) (H₁ : S → X → Y → S → Prop)
-    (H₂ : S → Y → Z → S → Prop) (Goal : S → X → Z → S → Prop)
-    (one : ∀ s x, Entry s x → ∃ y r k, first s x = some (y,r,k) ∧ H₁ s x y r)
-    (two : ∀ r y, D₂ r y → ∃ z w u, second r y = some (z,w,u) ∧ H₂ r y z w)
-    (link : ∀ s x y r, Entry s x → H₁ s x y r → D₂ r y ∧ ∀ z w, H₂ r y z w → Goal s x z w)
-    {s x} (start : Entry s x) :
-    ∃ y r k z w u, first s x = some (y,r,k) ∧ second r y = some (z,w,u) ∧
-      composeStep first second s x = some (z,w,k.add u) ∧ Goal s x z w := by
-  obtain ⟨y,r,k,e₁,h₁⟩ := one s x start
-  obtain ⟨domain,done⟩ := link s x y r start h₁
-  obtain ⟨z,w,u,e₂,h₂⟩ := two r y domain
-  exact ⟨y,r,k,z,w,u,e₁,e₂,by simp [composeStep,e₁,e₂],done z w h₂⟩
 
-theorem pure_compose_necessary {I M O : Type}
-    {R₁ : I → M → Prop} {R₂ : M → O → Prop} {R : I → O → Prop}
-    (first : ∀ i, ∃ m, R₁ i m) (second : ∀ m, ∃ o, R₂ m o)
-    (sound : ∀ (f : I → M) (g : M → O), (∀ i, R₁ i (f i)) → (∀ m, R₂ m (g m)) → ∀ i, R i (g (f i))) :
-    ∀ i m o, R₁ i m → R₂ m o → R i o := by
+/-- A partial operation returns an output, the next state, and a charge. -/
+abbrev Step (K State Input Output : Type) :=
+  State → Input → Option (Output × State × K)
+
+/-- Run the second operation after a successful first operation and add their charges. -/
+def compose (first : Step K S X Y) (second : Step K S Y Z) : Step K S X Z := fun state input =>
+  (first state input).bind fun (intermediate, nextState, firstCharge) =>
+    (second nextState intermediate).map fun (output, finalState, secondCharge) =>
+      (output, finalState, monoid.add firstCharge secondCharge)
+
+/-- Linked preconditions and postconditions give a correct two-step operation and its combined charge. -/
+theorem compose_sound (first : Step K S X Y) (second : Step K S Y Z)
+    (entry : S → X → Prop) (secondDomain : S → Y → Prop) (firstLaw : S → X → Y → S → Prop)
+    (secondLaw : S → Y → Z → S → Prop) (goal : S → X → Z → S → Prop)
+    (firstSound : ∀ state input, entry state input → ∃ intermediate nextState firstCharge,
+      first state input = some (intermediate, nextState, firstCharge) ∧
+      firstLaw state input intermediate nextState)
+    (secondSound : ∀ nextState intermediate, secondDomain nextState intermediate →
+      ∃ output finalState secondCharge,
+        second nextState intermediate = some (output, finalState, secondCharge) ∧
+        secondLaw nextState intermediate output finalState)
+    (link : ∀ state input intermediate nextState, entry state input →
+      firstLaw state input intermediate nextState → secondDomain nextState intermediate ∧
+        ∀ output finalState, secondLaw nextState intermediate output finalState →
+          goal state input output finalState)
+    {state input} (start : entry state input) :
+    ∃ intermediate nextState firstCharge output finalState secondCharge,
+      first state input = some (intermediate, nextState, firstCharge) ∧
+      second nextState intermediate = some (output, finalState, secondCharge) ∧
+      compose monoid first second state input =
+        some (output, finalState, monoid.add firstCharge secondCharge) ∧
+      goal state input output finalState := by
+  obtain ⟨intermediate,nextState,firstCharge,e₁,h₁⟩ := firstSound state input start
+  obtain ⟨domain,done⟩ := link state input intermediate nextState start h₁
+  obtain ⟨output,finalState,secondCharge,e₂,h₂⟩ := secondSound nextState intermediate domain
+  exact ⟨intermediate, nextState, firstCharge, output, finalState, secondCharge,
+    e₁, e₂, by simp [compose, e₁, e₂], done output finalState h₂⟩
+
+/-- Uniform correctness for all valid pure implementations forces the relational link. -/
+theorem pure_compose_necessary {Input Intermediate Output : Type}
+    {firstAccepts : Input → Intermediate → Prop} {secondAccepts : Intermediate → Output → Prop}
+    {goal : Input → Output → Prop}
+    (first : ∀ input, ∃ intermediate, firstAccepts input intermediate)
+    (second : ∀ intermediate, ∃ output, secondAccepts intermediate output)
+    (sound : ∀ (chooseIntermediate : Input → Intermediate) (chooseOutput : Intermediate → Output),
+      (∀ input, firstAccepts input (chooseIntermediate input)) →
+      (∀ intermediate, secondAccepts intermediate (chooseOutput intermediate)) →
+      ∀ input, goal input (chooseOutput (chooseIntermediate input))) :
+    ∀ input intermediate output,
+      firstAccepts input intermediate → secondAccepts intermediate output → goal input output := by
   classical
-  intro i m o hm ho
-  let f := fun x => if x = i then m else (first x).choose
-  let g := fun y => if y = m then o else (second y).choose
-  have hf (x) : R₁ x (f x) := by
-    by_cases h : x = i
-    · simpa [f,h] using hm
-    · simpa [f,h] using (first x).choose_spec
-  have hg (y) : R₂ y (g y) := by
-    by_cases h : y = m
-    · simpa [g,h] using ho
-    · simpa [g,h] using (second y).choose_spec
-  simpa [f,g] using sound f g hf hg i
+  intro input intermediate output hm ho
+  let chooseIntermediate := fun x => if x = input then intermediate else (first x).choose
+  let chooseOutput := fun y => if y = intermediate then output else (second y).choose
+  have hf (x) : firstAccepts x (chooseIntermediate x) := by
+    by_cases h : x = input
+    · simpa [chooseIntermediate,h] using hm
+    · simpa [chooseIntermediate,h] using (first x).choose_spec
+  have hg (y) : secondAccepts y (chooseOutput y) := by
+    by_cases h : y = intermediate
+    · simpa [chooseOutput,h] using ho
+    · simpa [chooseOutput,h] using (second y).choose_spec
+  simpa [chooseIntermediate,chooseOutput] using sound chooseIntermediate chooseOutput hf hg input
 
-variable (attempt : Option Proposal × S × Cost) (check : S → Proposal → Option Y × S × Cost)
-def screen : Option Y × S × Cost :=
+variable (attempt : Option Proposal × S × K) (check : S → Proposal → Option Y × S × K)
+
+/-- Check a proposed answer in the post-attempt state and account for the check charge. -/
+def screen : Option Y × S × K :=
   match attempt with
-  | (none,r,k) => (none,r,k)
-  | (some guess,r,k) => let (out,w,u) := check r guess; (out,w,k.add u)
-variable (fallback : S → Option (Y × S × Cost))
-def recover : Option (Y × S × Cost) :=
-  match screen attempt check with
-  | (some y,r,k) => some (y,r,k)
-  | (none,r,k) => (fallback r).map fun (z,w,u) => (z,w,k.add u)
-theorem recover_sound (Goal : Y → S → Prop)
-    (accept : ∀ y r k, screen attempt check = (some y,r,k) → Goal y r)
-    (retry : ∀ r k, screen attempt check = (none,r,k) →
-      ∃ z w u, fallback r = some (z,w,u) ∧ Goal z w) :
-    ∃ y w total, recover attempt check fallback = some (y,w,total) ∧ Goal y w ∧
-      (screen attempt check = (some y,w,total) ∨ ∃ r k u,
-        screen attempt check = (none,r,k) ∧ fallback r = some (y,w,u) ∧ total = k.add u) := by
-  obtain ⟨out,r,k,h⟩ : ∃ out r k, screen attempt check = (out,r,k) := ⟨_,_,_,rfl⟩
+  | (none, nextState, charge) => (none, nextState, charge)
+  | (some guess, nextState, charge) =>
+    let (answer, finalState, checkCharge) := check nextState guess
+    (answer, finalState, monoid.add charge checkCharge)
+variable (fallback : S → Option (Y × S × K))
+
+/-- Return an accepted answer or run the fallback from the post-screening state. -/
+def recover : Option (Y × S × K) :=
+  match screen monoid attempt check with
+  | (some answer, nextState, charge) => some (answer, nextState, charge)
+  | (none, nextState, charge) =>
+    (fallback nextState).map fun (answer, finalState, fallbackCharge) =>
+      (answer, finalState, monoid.add charge fallbackCharge)
+
+/-- The accepted and fallback cases each establish the goal with their actual charges. -/
+theorem recover_sound (goal : Y → S → Prop)
+    (accept : ∀ answer nextState charge,
+      screen monoid attempt check = (some answer, nextState, charge) → goal answer nextState)
+    (retry : ∀ nextState charge, screen monoid attempt check = (none, nextState, charge) →
+      ∃ fallbackAnswer finalState nextCharge,
+        fallback nextState = some (fallbackAnswer, finalState, nextCharge) ∧ goal fallbackAnswer finalState) :
+    ∃ answer finalState total,
+      recover monoid attempt check fallback = some (answer, finalState, total) ∧ goal answer finalState ∧
+      (screen monoid attempt check = (some answer, finalState, total) ∨ ∃ nextState charge nextCharge,
+        screen monoid attempt check = (none, nextState, charge) ∧
+        fallback nextState = some (answer, finalState, nextCharge) ∧ total = monoid.add charge nextCharge) := by
+  obtain ⟨out,nextState,charge,h⟩ : ∃ out nextState charge, screen monoid attempt check = (out,nextState,charge) := ⟨_,_,_,rfl⟩
   cases out with
-  | some y => exact ⟨y,r,k,by simp [recover,h],accept y r k h,.inl h⟩
+  | some answer => exact ⟨answer,nextState,charge,by simp [recover,h],accept answer nextState charge h,.inl h⟩
   | none =>
-    obtain ⟨z,w,u,eq,ok⟩ := retry r k h
-    exact ⟨z,w,k.add u,by simp [recover,h,eq],ok,.inr ⟨r,k,u,h,eq,rfl⟩⟩
+    obtain ⟨fallbackAnswer,finalState,nextCharge,eq,ok⟩ := retry nextState charge h
+    exact ⟨fallbackAnswer, finalState, monoid.add charge nextCharge,
+      by simp [recover, h, eq], ok, .inr ⟨nextState, charge, nextCharge, h, eq, rfl⟩⟩
 
-theorem recover_decline (check : S → Proposal → Option Y × S × Cost)
-    {fallback : S → Option (Y × S × Cost)} {r z w k u}
-    (run : fallback r = some (z,w,u)) :
-    recover (none,r,k) check fallback = some (z,w,k.add u) := by
+/-- A declined proposal sends the attempt state and charge directly to fallback. -/
+theorem recover_decline (check : S → Proposal → Option Y × S × K)
+    {fallback : S → Option (Y × S × K)} {nextState fallbackAnswer finalState charge nextCharge}
+    (run : fallback nextState = some (fallbackAnswer,finalState,nextCharge)) :
+    recover monoid (none,nextState,charge) check fallback = some (fallbackAnswer,finalState,monoid.add charge nextCharge) := by
   simp [recover,screen,run]
 
-theorem recover_accept {check : S → Proposal → Option Y × S × Cost}
-    (fallback : S → Option (Y × S × Cost)) {guess r y w k u}
-    (run : check r guess = (some y,w,u)) :
-    recover (some guess,r,k) check fallback = some (y,w,k.add u) := by
+/-- An accepted proposal returns the checker result and the attempt plus check charges. -/
+theorem recover_accept {check : S → Proposal → Option Y × S × K}
+    (fallback : S → Option (Y × S × K)) {guess nextState answer finalState charge nextCharge}
+    (run : check nextState guess = (some answer,finalState,nextCharge)) :
+    recover monoid (some guess,nextState,charge) check fallback = some (answer,finalState,monoid.add charge nextCharge) := by
   simp [recover,screen,run]
 
-theorem recover_reject {check : S → Proposal → Option Y × S × Cost}
-    {fallback : S → Option (Y × S × Cost)} {guess r w z final k u fee}
-    (run : check r guess = (none,w,u)) (retry : fallback w = some (z,final,fee)) :
-    recover (some guess,r,k) check fallback = some (z,final,(k.add u).add fee) := by
+/-- A rejected proposal falls back from the checker state and pays all three charges. -/
+theorem recover_reject {check : S → Proposal → Option Y × S × K}
+    {fallback : S → Option (Y × S × K)} {guess nextState checkedState fallbackAnswer finalState charge nextCharge fallbackCharge}
+    (run : check nextState guess = (none, checkedState, nextCharge))
+    (retry : fallback checkedState = some (fallbackAnswer, finalState, fallbackCharge)) :
+    recover monoid (some guess, nextState, charge) check fallback =
+      some (fallbackAnswer, finalState, monoid.add (monoid.add charge nextCharge) fallbackCharge) := by
   simp [recover,screen,run,retry]
 
-variable {t : T} (conv_in : Step S (P t).X X) (core : Step S X Y) (conv_out : Step S Y (P t).Y)
-def convert := composeStep (composeStep conv_in core) conv_out
-theorem convert_sound (J : S → X → Y → S → Prop) (s : S) (i : (A t).I)
-    (input : ∃ x r k, conv_in s ((P t).display i) = some (x,r,k))
-    (solve : ∀ x r k, conv_in s ((P t).display i) = some (x,r,k) →
-      ∃ y w u, core r x = some (y,w,u) ∧ J r x y w)
-    (output : ∀ x r k y w, conv_in s ((P t).display i) = some (x,r,k) → J r x y w →
-      ∃ z final fee, conv_out w y = some (z,final,fee) ∧ (A t).R i ((P t).readout z)) :
-    ∃ x r k y w u z final fee, conv_in s ((P t).display i) = some (x,r,k) ∧
-      core r x = some (y,w,u) ∧ conv_out w y = some (z,final,fee) ∧
-      convert conv_in core conv_out s ((P t).display i) = some (z,final,(k.add u).add fee) ∧
-      (A t).R i ((P t).readout z) := by
-  obtain ⟨x,r,k,ei⟩ := input
-  obtain ⟨y,w,u,ec,hj⟩ := solve x r k ei
-  obtain ⟨z,final,fee,eo,ok⟩ := output x r k y w ei hj
-  exact ⟨x,r,k,y,w,u,z,final,fee,ei,ec,eo,by simp [convert,composeStep,ei,ec,eo],ok⟩
+variable {tag : T} (encode : Step K S (ports tag).Display X) (core : Step K S X Y) (decode : Step K S Y (ports tag).Submission)
+
+/-- Run the input conversion, solver, and output conversion in sequence. -/
+def convert := compose monoid (compose monoid encode core) decode
+
+/-- Correct conversions and a correct middle step produce an accepted task readout. -/
+theorem convert_sound (solved : S → X → Y → S → Prop) (state : S) (input : (tasks tag).Input)
+    (encodedRun : ∃ encoded encodedState encodeCharge,
+      encode state ((ports tag).display input) = some (encoded, encodedState, encodeCharge))
+    (solve : ∀ encoded encodedState encodeCharge,
+      encode state ((ports tag).display input) = some (encoded, encodedState, encodeCharge) →
+      ∃ answer solvedState solveCharge,
+        core encodedState encoded = some (answer, solvedState, solveCharge) ∧
+        solved encodedState encoded answer solvedState)
+    (output : ∀ encoded encodedState encodeCharge answer solvedState,
+      encode state ((ports tag).display input) = some (encoded, encodedState, encodeCharge) →
+      solved encodedState encoded answer solvedState →
+      ∃ submission finalState decodeCharge,
+        decode solvedState answer = some (submission, finalState, decodeCharge) ∧
+        (tasks tag).accepts input ((ports tag).readout submission)) :
+    ∃ encoded encodedState encodeCharge answer solvedState solveCharge submission finalState decodeCharge,
+      encode state ((ports tag).display input) = some (encoded, encodedState, encodeCharge) ∧
+      core encodedState encoded = some (answer, solvedState, solveCharge) ∧
+      decode solvedState answer = some (submission, finalState, decodeCharge) ∧
+      convert monoid encode core decode state ((ports tag).display input) =
+        some (submission, finalState, monoid.add (monoid.add encodeCharge solveCharge) decodeCharge) ∧
+      (tasks tag).accepts input ((ports tag).readout submission) := by
+  obtain ⟨encoded,encodedState,encodeCharge,ei⟩ := encodedRun
+  obtain ⟨answer,solvedState,solveCharge,ec,hj⟩ := solve encoded encodedState encodeCharge ei
+  obtain ⟨submission,finalState,decodeCharge,eo,ok⟩ := output encoded encodedState encodeCharge answer solvedState ei hj
+  exact ⟨encoded, encodedState, encodeCharge, answer, solvedState, solveCharge,
+    submission, finalState, decodeCharge, ei, ec, eo, by simp [convert, compose, ei, ec, eo], ok⟩
+
+end CostedSteps
 
-namespace Controls
-
-local instance (a b : NQ) : Decidable (a ≤ b) := inferInstanceAs (Decidable (a.val ≤ b.val))
-
-private def nq (r : Rat) (h : 0 ≤ r := by decide) : NQ := ⟨r,h⟩
-private def work (u : NQ) : Cost := { Cost.zero with u }
-private def lesson (l : NQ) : Cost := { Cost.zero with p := nq 1, l }
-
-private def identityPort (a : Task) : Port a := ⟨a.I,a.O,id,id⟩
-
-private def single : Demand Unit :=
-  .node 0 (fun _ => ()) (fun _ => 0) (fun _ j => j.elim0)
-
-private def plan {M : Unit → Type} (as : List Unit) (f : M ()) :
-    Prescription Unit M single := (as,fun _ => f,fun _ j => j.elim0)
-
-theorem always_failing_noNode {L c n tags d child h s k log}
-    {p : Prescription V M (.node n tags d child)}
-    (fails : ∀ r j x, C.interp.run r (tags j) (p.2.1 j) x = none) :
-    ¬ PassNode (compile C) L c (.node n tags d child) p h s k log := by
-  intro pass
-  obtain ⟨r,_,_,all⟩ := passNode_total C pass
-  let j : Fin (n+1) := 0
-  obtain ⟨i⟩ := (A (tags j)).inhabited
-  obtain ⟨y,w,u,run,_⟩ := (all j).2 i
-  rw [fails r j] at run
-  contradiction
-
-abbrev Triple (n : Nat) := Fin n × Fin n × Fin n
-abbrev Bit := Fin 2
-
-private def adjacent {n : Nat} (i : Triple n) : Bit × Bit :=
-  (Fin.ofNat 2 (i.1.val + i.2.1.val), Fin.ofNat 2 (i.2.1.val + i.2.2.val))
-
-def X1 : Task :=
-  ⟨Triple 2, Bit × Bit, ⟨(0,0,0)⟩, fun i o => o = adjacent i, fun i => ⟨adjacent i,rfl⟩⟩
-
-def X1Larger : Task :=
-  ⟨Triple 3, Bit × Bit, ⟨(0,0,0)⟩, fun i o => o = adjacent i, fun i => ⟨adjacent i,rfl⟩⟩
-
-private def writer (a : Task) (write : a.I → Option a.O) :
-    PortCandidate (fun _ : Unit => identityPort a) (id : Unit → Unit) Unit Unit (fun _ => Unit) where
-  interp := ⟨fun _ _ _ => True, fun _ _ _ i => (write i).map fun o => (o,(),Cost.zero)⟩
-  init := id
-  front _ _ := False
-  learn _ _ := none
-  learn_front _ _ _ _ h := by contradiction
-  allowed _ _ _ := True
-  fee _ _ _ _ := Cost.zero
-
-def Ones := writer X1 (fun _ => some (1,1))
-
-def BinaryOnly := writer X1Larger fun i =>
-  if i.1.val < 2 ∧ i.2.1.val < 2 ∧ i.2.2.val < 2 then some (adjacent i) else none
-
-theorem ones_examples :
-    call Ones.interp () () () (0,1,0) = some ((),Cost.zero) ∧
-    call Ones.interp () () () (1,0,1) = some ((),Cost.zero) := by
-  constructor <;> exact (exact_call Ones.interp).mpr ⟨trivial,(1,1),rfl,rfl⟩
-
-theorem ones_not_total : ¬ TotalAt Ones.interp () () () := by
-  intro total
-  obtain ⟨y,r,k,run,ok⟩ := total.2 (0,0,0)
-  change some ((1,1),(),Cost.zero) = some (y,r,k) at run
-  cases run
-  exact (by decide : (1,1) ≠ adjacent ((0,0,0) : Triple 2)) ok
-
-private def widen (i : Triple 2) : Triple 3 :=
-  (i.1.castLE (by decide), i.2.1.castLE (by decide), i.2.2.castLE (by decide))
-
-theorem binaryOnly_binary (i : Triple 2) :
-    call BinaryOnly.interp () () () (widen i) = some ((),Cost.zero) := by
-  refine (exact_call BinaryOnly.interp).mpr ⟨trivial,adjacent (widen i),?_,rfl⟩
-  have small : (widen i).1.val < 2 ∧ (widen i).2.1.val < 2 ∧ (widen i).2.2.val < 2 :=
-    ⟨i.1.isLt,i.2.1.isLt,i.2.2.isLt⟩
-  change (if (widen i).1.val < 2 ∧ (widen i).2.1.val < 2 ∧ (widen i).2.2.val < 2
-    then some (adjacent (widen i)) else none).map (fun o => (o,(),Cost.zero)) = _
-  rw [ite_eq_left small]
-  rfl
-
-theorem binaryOnly_not_total : ¬ TotalAt BinaryOnly.interp () () () := by
-  intro total
-  obtain ⟨_,_,_,run,_⟩ := total.2 (2,0,0)
-  change none = some _ at run
-  contradiction
-
-private theorem unitMethod_noNode
-    {a : Task} {p₀ : ∀ _ : Unit, Port a}
-    {C : PortCandidate p₀ (id : Unit → Unit) Unit Unit (fun _ => Unit)}
-    (bad : ¬ TotalAt C.interp () () ()) {L c n tags d child h s k log}
-    {p : Prescription Unit (fun _ => Unit) (.node n tags d child)} :
-    ¬ PassNode (compile C) L c (.node n tags d child) p h s k log := by
-  intro pass
-  obtain ⟨r,_,_,all⟩ := passNode_total C pass
-  have total := all 0
-  cases r
-  cases tags 0
-  cases p.2.1 0
-  exact bad total
-
-theorem ones_noNode {L c n tags d child h s k log}
-    {p : Prescription Unit (fun _ : Unit => Unit) (.node n tags d child)} :
-    ¬ PassNode (compile Ones) L c (.node n tags d child) p h s k log :=
-  unitMethod_noNode ones_not_total
-
-theorem binaryOnly_noNode {L c n tags d child h s k log}
-    {p : Prescription Unit (fun _ : Unit => Unit) (.node n tags d child)} :
-    ¬ PassNode (compile BinaryOnly) L c (.node n tags d child) p h s k log :=
-  unitMethod_noNode binaryOnly_not_total
-
-namespace OffPlan
-
-inductive Stage | entry | detour | ready
-
-private def task : Task := ⟨Bool,Unit,⟨false⟩,fun _ _ => True,fun _ => ⟨(),trivial⟩⟩
-
-private def learn : Stage → Unit → Option (Stage × Cost)
-  | .entry, _ => some (.ready,lesson (nq 1))
-  | .detour, _ => some (.ready,lesson (nq 2))
-  | .ready, _ => none
-
-def course : PortCandidate (fun _ : Unit => identityPort task)
-    (id : Unit → Unit) Unit Stage (fun _ => Bool) where
-  interp :=
-    { use := fun _ _ _ => True
-      run := fun s _ f i => match s, f, i with
-        | .entry, false, true => some ((),.detour,Cost.zero)
-        | .ready, true, _ => some ((),.ready,Cost.zero)
-        | _, _, _ => none }
-  init _ := .entry
-  front s a := ∃ out, learn s a = some out
-  learn := learn
-  learn_front _ _ _ _ h := ⟨_,h⟩
-  allowed _ _ _ := True
-  fee _ _ _ _ := Cost.zero
-
-noncomputable def filtered : Ops (id : Unit → Unit) Unit Stage (fun _ : Unit => Bool) (fun _ => Bool) :=
-  { compile course with call := fun s t f i => if f then call course.interp s t f i else none }
-
-private def starts (_ : Unit) := True
-private def unlimited : Limit (fun _ : Unit => Bool) := fun _ _ _ => True
-
-theorem partial_attempt :
-    call course.interp .entry () false true = some (.detour,Cost.zero) ∧
-    call course.interp .entry () false false = none := by
-  exact ⟨(exact_call course.interp).mpr ⟨trivial,(),rfl,trivial⟩, by simp [call,course,identityPort,id]⟩
-
-theorem detour_reachable : Reach (compile course) () (nq 1) .detour :=
-  .step .start (by decide) (.inr ⟨(),false,true,partial_attempt.1⟩)
-
-theorem faithful_delivers : Deliver (compile course) starts single unlimited := by
-  intro x _
-  refine ⟨plan [()] true,trivial,fun _ _ _ => ⟨?_,by simp⟩⟩
-  refine ⟨.ready,lesson (nq 1),?_,fun _ _ => ⟨.ready,Cost.zero,?_,by simp [unlimited],fun j => j.elim0⟩⟩
-  · change some (Stage.ready,(Cost.zero.add Cost.zero).add (lesson (nq 1))) = _
-    rw [Cost.zero_add,Cost.zero_add]
-  · exact (exact_call course.interp).mpr ⟨trivial,(),rfl,trivial⟩
-
-theorem faithful_rejects : ¬ Pass (compile course) starts single unlimited (some (nq 1)) := by
-  intro pass
-  obtain ⟨p,_,plays⟩ := pass () ⟨(),trivial,rfl⟩
-  obtain ⟨node,ready⟩ := plays () trivial rfl
-  cases as : p.1 with
-  | nil =>
-    obtain ⟨r, z, fold, calls⟩ := node
-    rw [as] at fold
-    change some (Stage.entry,Cost.zero.add Cost.zero) = some (r,z) at fold
-    cases fold
-    obtain ⟨_,_,run,_⟩ := calls 0 false
-    obtain ⟨_,eq,_⟩ := ((exact_call course.interp).mp run).2
-    cases f : p.2.1 0 <;> simp [course,identityPort,id,f] at eq
-  | cons a tail =>
-    have used : Uses a single p := .inl (as ▸ List.mem_cons_self)
-    obtain ⟨r,k,run,peak⟩ := ready (nq 1) rfl a used .detour detour_reachable ⟨_,rfl⟩
-    change some (Stage.ready,lesson (nq 2)) = some (r,k) at run
-    cases run
-    exact (by decide : ¬ (lesson (nq 2)).l ≤ nq 1) peak
-
-private theorem filtered_no_detour {s} (reached : Reach filtered () (nq 1) s) :
-    s ≠ .detour := by
-  induction reached with
-  | start => exact Stage.noConfusion
-  | @step s r k _ _ action ih =>
-    rcases action with ⟨a,_,run⟩ | ⟨t,f,i,run⟩
-    · change learn s a = some (r,k) at run
-      cases s <;> cases run <;> exact Stage.noConfusion
-    · change (if f then call course.interp s t f i else none) = some (r,k) at run
-      cases f
-      · contradiction
-      · obtain ⟨_,eq,_⟩ := ((exact_call course.interp).mp run).2
-        cases s <;> cases eq <;> exact Stage.noConfusion
-
-theorem filtered_passes : Pass filtered starts single unlimited (some (nq 1)) := by
-  intro x _
-  refine ⟨plan [()] true,trivial,fun e _ _ => ⟨?_,?_⟩⟩
-  · refine ⟨.ready,lesson (nq 1),?_,fun _ i => ⟨.ready,Cost.zero,?_,?_,fun j => j.elim0⟩⟩
-    · change some (Stage.ready,(Cost.zero.add Cost.zero).add (lesson (nq 1))) = _
-      rw [Cost.zero_add,Cost.zero_add]
-    · exact (exact_call course.interp).mpr ⟨trivial,(),rfl,trivial⟩
-    · exact ⟨trivial,fun _ eq => by cases eq; decide +kernel⟩
-  · intro b eq a _ s reached opened
-    cases eq
-    cases e
-    cases s with
-    | entry => exact ⟨.ready,lesson (nq 1),rfl,by decide⟩
-    | detour => exact (filtered_no_detour reached rfl).elim
-    | ready => obtain ⟨_,run⟩ := opened; cases run
-
-end OffPlan
-
-inductive Greeting | hello | goodMorning
-
-def translate : Task where
-  I := Greeting
-  O := String
-  inhabited := ⟨.hello⟩
-  R
-    | .hello, s => s = "hola"
-    | .goodMorning, s => s = "buenos días" ∨ s = "buen día"
-  total
-    | .hello => ⟨"hola",rfl⟩
-    | .goodMorning => ⟨"buen día",.inr rfl⟩
-
-private def punctuate (s : String) := "¡" ++ s ++ "!"
-
-def exclaim : Task :=
-  ⟨String,String,⟨""⟩,fun s o => o = punctuate s,fun s => ⟨punctuate s,rfl⟩⟩
-
-private def greetingGoal (i : Greeting) (o : String) :=
-  ∃ s, translate.R i s ∧ exclaim.R s o
-
-theorem exclaim_any_translate {S : Type} (first : Step S Greeting String)
-    (realizes : ∀ s i, ∃ m r k, first s i = some (m,r,k) ∧ translate.R i m)
-    (s : S) (i : Greeting) :
-    ∃ m r k, first s i = some (m,r,k) ∧
-      composeStep first (fun w x => some (punctuate x,w,work (nq 1))) s i =
-        some (punctuate m,r,k.add (work (nq 1))) ∧ greetingGoal i (punctuate m) := by
-  obtain ⟨m,r,k,z,w,u,run,next,composed,goal⟩ :=
-    compose_sound first (fun w x => some (punctuate x,w,work (nq 1)))
-      (fun _ _ => True) (fun _ _ => True) (fun _ i m _ => translate.R i m)
-      (fun _ m o _ => exclaim.R m o) (fun _ i o _ => greetingGoal i o)
-      (fun s i _ => realizes s i) (fun r m _ => ⟨punctuate m,r,work (nq 1),rfl,rfl⟩)
-      (fun _ _ m _ _ hm => ⟨trivial,fun _ _ ho => ⟨m,hm,ho⟩⟩) (s := s) (x := i) trivial
-  cases next
-  exact ⟨m,r,k,run,composed,goal⟩
-
-private abbrev pluralDomain (m : String) := m = "hola" ∨ m = "buenos días"
-
-private def pluralOnly : Step Unit String String := fun s m =>
-  if m = "hola" ∨ m = "buenos días" then some (punctuate m,s,work (nq 1)) else none
-
-theorem plural_rejects_singular :
-    translate.R .goodMorning "buen día" ∧ ¬ pluralDomain "buen día" ∧
-      pluralOnly () "buen día" = none :=
-  ⟨.inr rfl,by change ¬ ("buen día" = "hola" ∨ "buen día" = "buenos días"); decide,rfl⟩
-
-theorem plural_contract_link_fails :
-    ¬ ∀ i m, translate.R i m → pluralDomain m :=
-  fun link => plural_rejects_singular.2.1 (link .goodMorning "buen día" plural_rejects_singular.1)
-
-private def pluralChoice : Greeting → String
-  | .hello => "hola"
-  | .goodMorning => "buenos días"
-
-private def pluralTranslate : Step Unit Greeting String :=
-  fun s i => some (pluralChoice i,s,work (nq 1))
-
-private def H₁ (_ : Unit) (i : Greeting) (m : String) (_ : Unit) := m = pluralChoice i
-
-theorem plural_refined_composition (i : Greeting) :
-    ∃ o k, composeStep pluralTranslate pluralOnly () i = some (o,(),k) ∧ greetingGoal i o := by
-  obtain ⟨_,_,k,o,w,u,_,_,run,goal⟩ :=
-    compose_sound pluralTranslate pluralOnly (fun _ _ => True) (fun _ => pluralDomain) H₁
-      (fun _ m o _ => exclaim.R m o) (fun _ i o _ => greetingGoal i o)
-      (fun s i _ => ⟨pluralChoice i,s,work (nq 1),rfl,rfl⟩)
-      (fun r m hm => ⟨punctuate m,r,work (nq 1),by
-        change (if pluralDomain m then _ else _) = _
-        rw [ite_eq_left hm],rfl⟩)
-      (by
-        intro _ i m _ _ hm
-        change m = pluralChoice i at hm
-        subst m
-        cases i
-        · exact ⟨.inl rfl,fun _ _ h => ⟨"hola",rfl,h⟩⟩
-        · exact ⟨.inr rfl,fun _ _ h => ⟨"buenos días",.inl rfl,h⟩⟩)
-      (s := ()) (x := i) trivial
-  cases w
-  exact ⟨o,k.add u,run,goal⟩
-
-namespace Multiplication
-
-abbrev Byte := Fin 256
-
-private def zeroAttempt (a : Byte) : Option Unit × Unit × Cost :=
-  (if a = 0 then some () else none,(),work (nq 3))
-
-private def emitZero (_ _ : Unit) : Option Byte × Unit × Cost :=
-  (some 0,(),work (nq 1))
-
-private def generalProduct (a b : Byte) (_ : Unit) : Option (Byte × Unit × Cost) :=
-  some (a*b,(),work (nq 5))
-
-def multiply (a b : Byte) := recover (zeroAttempt a) emitZero (generalProduct a b)
-
-theorem zero_bill {a : Byte} (b : Byte) (zero : a = 0) :
-    multiply a b = some (0,(),work (nq 4)) := by
-  change recover (zeroAttempt a) emitZero (generalProduct a b) = _
-  rw [show zeroAttempt a = (some (),(),work (nq 3)) by simp [zeroAttempt,zero]]
-  rw [recover_accept (generalProduct a b) (check := emitZero)
-    (guess := ()) (r := ()) (u := work (nq 1)) rfl]
-  unfold Cost.add work
-  congr 4 <;> decide +kernel
-
-theorem nonzero_bill {a : Byte} (b : Byte) (nonzero : a ≠ 0) :
-    multiply a b = some (a*b,(),work (nq 8)) := by
-  change recover (zeroAttempt a) emitZero (generalProduct a b) = _
-  rw [show zeroAttempt a = (none,(),work (nq 3)) by simp [zeroAttempt,nonzero]]
-  rw [recover_decline emitZero (fallback := generalProduct a b)
-    (r := ()) (z := a*b) (w := ()) (u := work (nq 5)) rfl]
-  unfold Cost.add work
-  congr 4 <;> decide +kernel
-
-theorem multiply_correct (a b : Byte) : ∃ k, multiply a b = some (a*b,(),k) := by
-  have accept (y r k) (accepted : screen (zeroAttempt a) emitZero = (some y,r,k)) :
-      y = a*b := by
-    by_cases h : a = 0
-    · subst a
-      change (some 0,(),(work (nq 3)).add (work (nq 1))) = (some y,r,k) at accepted
-      cases accepted
-      apply Fin.ext
-      change 0 = (0 * b.val) % 256
-      simp
-    · simp [zeroAttempt,h,screen] at accepted
-  obtain ⟨y,w,k,run,correct,_⟩ := recover_sound (zeroAttempt a) emitZero (generalProduct a b)
-    (fun y (_ : Unit) => y = a*b) accept (fun _ _ _ => ⟨a*b,(),work (nq 5),rfl,rfl⟩)
-  cases w
-  exact ⟨k,correct ▸ run⟩
-
-end Multiplication
-
-namespace ThreeBranch
-
-inductive Stage | attempted | checked | fallbackAfterAttempt | fallbackAfterCheck
-
-private def makeAttempt (guess : Option Bool) : Option Bool × Stage × Cost :=
-  (guess,.attempted,work (nq 1))
-
-private def checkGuess (_ : Stage) (guess : Bool) : Option Bool × Stage × Cost :=
-  (if guess then some true else none,.checked,work (nq 2))
-
-private def runFallback : Stage → Option (Bool × Stage × Cost)
-  | .attempted => some (true,.fallbackAfterAttempt,work (nq 4))
-  | .checked => some (true,.fallbackAfterCheck,work (nq 4))
-  | _ => none
-
-def run (guess : Option Bool) := recover (makeAttempt guess) checkGuess runFallback
-
-theorem decline :
-    run none = some (true,.fallbackAfterAttempt,(work (nq 1)).add (work (nq 4))) :=
-  recover_decline checkGuess rfl
-
-theorem accept :
-    run (some true) = some (true,.checked,(work (nq 1)).add (work (nq 2))) :=
-  recover_accept runFallback (check := checkGuess) (r := .attempted) (guess := true) rfl
-
-theorem reject :
-    run (some false) =
-      some (true,.fallbackAfterCheck,((work (nq 1)).add (work (nq 2))).add (work (nq 4))) :=
-  recover_reject (check := checkGuess) (fallback := runFallback) (r := .attempted) (guess := false)
-    (w := .checked) rfl rfl
-
-theorem reject_sound : ∃ total, run (some false) = some (true,.fallbackAfterCheck,total) := by
-  obtain ⟨y,w,total,ran,⟨rfl,rfl⟩,_⟩ :=
-    recover_sound (makeAttempt (some false)) checkGuess runFallback
-      (fun y w => y = true ∧ w = .fallbackAfterCheck)
-      (by intro y r k eq; cases eq)
-      (by intro r k eq; cases eq; exact ⟨true,.fallbackAfterCheck,work (nq 4),rfl,rfl,rfl⟩)
-  exact ⟨total,ran⟩
-
-end ThreeBranch
-
-private def singleton : Task :=
-  ⟨Unit,Nat,⟨()⟩,fun _ o => o = 1,fun _ => ⟨1,rfl⟩⟩
-
-private def unwritable : Port singleton := ⟨Unit,Unit,id,fun _ => (0 : Nat)⟩
-
-theorem abstract_answer_not_writable :
-    (∀ i, ∃ o, singleton.R i o) ∧ ¬ ∃ f : unwritable.X → unwritable.Y,
-      ∀ i, singleton.R i (unwritable.readout (f (unwritable.display i))) := by
-  refine ⟨singleton.total,fun h => ?_⟩
-  obtain ⟨y,hy⟩ := (fibres unwritable).mp h ()
-  have impossible : (0 : Nat) = 1 := hy () rfl
-  contradiction
-
-inductive Color | red | blue | green
-
-private def colors : Color → Color → Prop
-  | .red, o => o = .red ∨ o = .blue
-  | .blue, o => o = .blue ∨ o = .green
-  | .green, o => o = .red ∨ o = .green
-
-private def colorTask : Task where
-  I := Color
-  O := Color
-  inhabited := ⟨.red⟩
-  R := colors
-  total
-    | .red => ⟨.red,.inl rfl⟩
-    | .blue => ⟨.blue,.inl rfl⟩
-    | .green => ⟨.green,.inr rfl⟩
-
-private def collapsed : Port colorTask := ⟨Unit,Color,fun _ => (),id⟩
-
-theorem colors_pairwise : ∀ i j, ∃ o, colors i o ∧ colors j o := by
-  intro i j
-  cases i <;> cases j <;>
-    first | (refine ⟨.red,?_⟩; simp [colors]; done)
-          | (refine ⟨.blue,?_⟩; simp [colors]; done)
-          | (refine ⟨.green,?_⟩; simp [colors]; done)
-
-theorem collapsed_impossible : ¬ ∃ f : Unit → Color, ∀ i, colors i (f ()) := by
-  intro h
-  obtain ⟨o,okay⟩ := (fibres collapsed).mp h ()
-  have red := okay .red rfl
-  have blue := okay .blue rfl
-  have green := okay .green rfl
-  cases o <;> simp_all [collapsed,colorTask,colors]
-
-private def addition : Task :=
-  ⟨Nat × Nat,Nat,⟨(0,0)⟩,fun i o => o = i.1 + i.2,fun i => ⟨i.1+i.2,rfl⟩⟩
-
-private def omitAddend : Port addition := ⟨Nat,Nat,Prod.fst,id⟩
-
-theorem omitted_addend_impossible : ¬ ∃ f : Nat → Nat, ∀ a b, f a = a+b := by
-  intro h
-  have solver : ∃ f : omitAddend.X → omitAddend.Y,
-      ∀ i, addition.R i (omitAddend.readout (f (omitAddend.display i))) :=
-    ⟨h.choose,fun i => h.choose_spec i.1 i.2⟩
-  obtain ⟨o,okay⟩ := (fibres omitAddend).mp solver (0 : Nat)
-  have h0 : Eq (α := Nat) (omitAddend.readout o) 0 := okay ((0,0) : Nat × Nat) rfl
-  have h1 : Eq (α := Nat) (omitAddend.readout o) 1 := okay ((0,1) : Nat × Nat) rfl
-  omega
-
-namespace BijectionGap
-
-abbrev Bits (n : Nat) := Fin n → Bool
-
-def parity : {n : Nat} → Bits n → Bool
-  | 0, _ => false
-  | n+1, word => Bool.xor (word 0) (parity (fun i : Fin n => word i.succ))
-
-def scramble (word : Bits (n+1)) : Bits (n+1) :=
-  Fin.cases (parity word) (fun i => word i.succ)
-
-theorem parity_scramble (word : Bits (n+1)) : parity (scramble word) = word 0 := by
-  change Bool.xor (parity word) (parity (fun i : Fin n => word i.succ)) = word 0
-  rw [parity]
-  cases word 0 <;> cases parity (fun i : Fin n => word i.succ) <;> rfl
-
-theorem scramble_involutive (word : Bits (n+1)) : scramble (scramble word) = word := by
-  funext i
-  induction i using Fin.cases with
-  | zero => exact parity_scramble word
-  | succ j => rfl
-
-theorem parity_sensitive (word : Bits n) (j : Fin n) :
-    ∃ other : Bits n, (∀ i, i ≠ j → other i = word i) ∧ parity other = !parity word := by
-  induction n with
-  | zero => exact j.elim0
-  | succ n ih =>
-    induction j using Fin.cases with
-    | zero =>
-      refine ⟨Fin.cases (!word 0) (fun i => word i.succ), ?_, ?_⟩
-      · intro i neq
-        induction i using Fin.cases with
-        | zero => exact (neq rfl).elim
-        | succ i => rfl
-      · simp only [parity, Fin.cases_zero, Fin.cases_succ]
-        cases word 0 <;> cases parity (fun i : Fin n => word i.succ) <;> rfl
-    | succ j =>
-      obtain ⟨tail,same,flip⟩ := ih (fun i => word i.succ) j
-      refine ⟨Fin.cases (word 0) tail, ?_, ?_⟩
-      · intro i neq
-        induction i using Fin.cases with
-        | zero => rfl
-        | succ i => exact same i (fun eq => neq (congrArg Fin.succ eq))
-      · simp only [parity, Fin.cases_zero, Fin.cases_succ, flip]
-        cases word 0 <;> cases parity (fun i : Fin n => word i.succ) <;> rfl
-
-def firstBit (n : Nat) : Task :=
-  ⟨Bits (n+1),Bool,⟨fun _ => false⟩,fun i o => o = i 0,fun i => ⟨i 0,rfl⟩⟩
-
-def parityPort (n : Nat) : Port (firstBit n) :=
-  ⟨Bits (n+1),Bool,scramble,id⟩
-
-theorem bijective_displays (n : Nat) :
-    (∀ x : Bits (n+1), ∃ i : Bits (n+1), (identityPort (firstBit n)).display i = x ∧
-      ∀ j, (identityPort (firstBit n)).display j = x → j = i) ∧
-    (∀ x : Bits (n+1), ∃ i : Bits (n+1), (parityPort n).display i = x ∧
-      ∀ j, (parityPort n).display j = x → j = i) := by
-  constructor
-  · intro x
-    exact ⟨x,rfl,fun _ eq => eq⟩
-  · intro x
-    refine ⟨scramble x,scramble_involutive x,fun i eq => ?_⟩
-    change scramble i = x at eq
-    exact (scramble_involutive i).symm.trans (congrArg scramble eq)
-
-theorem parity_port_realizes (word : Bits (n+1)) :
-    (firstBit n).R word ((parityPort n).readout (parity ((parityPort n).display word))) :=
-  parity_scramble word
-
-/-- The inspected coordinates on a terminating run must determine its answer
-among all displays. With the bijection, every displayed word is possible. -/
-theorem parity_requires_every_bit (solve : Bits (n+1) → Bool)
-    (correct : ∀ i, (firstBit n).R i ((parityPort n).readout (solve ((parityPort n).display i))))
-    (word : Bits (n+1)) (seen : Fin (n+1) → Prop)
-    (determined : ∀ other, (∀ j, seen j → other j = word j) → solve other = solve word) :
-    ∀ j, seen j := by
-  classical
-  have answer (x : Bits (n+1)) : solve x = parity x := by
-    have h := correct (scramble x)
-    change solve (scramble (scramble x)) = parity x at h
-    simpa only [scramble_involutive] using h
-  intro j
-  apply Classical.byContradiction
-  intro missing
-  obtain ⟨other,same,flip⟩ := parity_sensitive word j
-  have eq := determined other (fun i read => same i (fun h => missing (h ▸ read)))
-  rw [answer other,answer word,flip] at eq
-  cases h : parity word <;> simp [h] at eq
-
-theorem identity_head_suffices :
-    ∃ solve : Bits (n+1) → Bool,
-      (∀ w, (firstBit n).R w ((identityPort (firstBit n)).readout
-        (solve ((identityPort (firstBit n)).display w)))) ∧
-      ∀ w w', (∀ k, k = 0 → w k = w' k) → solve w = solve w' :=
-  ⟨fun w => w 0,fun _ => rfl,fun _ _ same => same 0 rfl⟩
-
-theorem identity_head_required (solve : Bits (n+1) → Bool)
-    (correct : ∀ w, (firstBit n).R w ((identityPort (firstBit n)).readout
-      (solve ((identityPort (firstBit n)).display w))))
-    (word : Bits (n+1)) (seen : Fin (n+1) → Prop)
-    (determined : ∀ other, (∀ j, seen j → other j = word j) → solve other = solve word) :
-    seen 0 := by
-  classical
-  apply Classical.byContradiction
-  intro missing
-  let other : Bits (n+1) := Fin.cases (!word 0) (fun i => word i.succ)
-  have eq := determined other (by
-    intro j read
-    induction j using Fin.cases with
-    | zero => exact (missing read).elim
-    | succ j => rfl)
-  have answer (w : Bits (n+1)) : solve w = w 0 := correct w
-  rw [answer other,answer word] at eq
-  change (!(word 0)) = word 0 at eq
-  cases h : word 0 <;> simp [h] at eq
-
-end BijectionGap
-
-namespace Reversal
-
-abbrev Word := Bit × Bit × Bit × Bit
-
-private def reverseWord (i : Word) : Word := (i.2.2.2,i.2.2.1,i.2.1,i.1)
-
-def reversal : Task :=
-  ⟨Word,Word,⟨(0,0,0,0)⟩,fun i o => o = reverseWord i,fun i => ⟨reverseWord i,rfl⟩⟩
-
-def frozenPort : Port reversal := identityPort reversal
-
-private def arrayIn (i : Word) : Array Bit := #[i.1,i.2.1,i.2.2.1,i.2.2.2]
-private def arrayCore (cells : Array Bit) : Array Bit :=
-  (cells.swapIfInBounds 0 3).swapIfInBounds 1 2
-private def arrayOut (cells : Array Bit) : Word :=
-  (cells[0]!,cells[1]!,cells[2]!,cells[3]!)
-
-private def stackIn (i : Word) : List Bit := [i.1,i.2.1,i.2.2.1,i.2.2.2]
-private def stackCore (input : List Bit) : List Bit :=
-  input.foldl (fun stack bit => bit :: stack) []
-private def stackOut : List Bit → Word
-  | a :: b :: c :: d :: _ => (a,b,c,d)
-  | _ => (0,0,0,0)
-
-inductive Method | array | stack deriving DecidableEq
-
-private def reversalBill (u : NQ) : Cost := { work u with m := nq 6 }
-
--- arrayBill and stackBill are stipulated C1 trace bills pending C1 operational semantics.
-private def arrayBill : Cost := reversalBill (nq 20)
-private def stackBill : Cost := reversalBill (nq 12)
-
-private def traceStep {X Y : Type} (f : X → Y) (bill : Cost) : Step Bool X Y :=
-  fun s x => some (f x,s,bill)
-
-private def reversalStep {X : Type} (load : Word → X) (execute : X → X)
-    (unload : X → Word) (coreBill : Cost) : Step Bool Word Word :=
-  convert (P := fun _ : Unit => frozenPort) (t := ())
-    (traceStep load (work (nq 4))) (traceStep execute coreBill) (traceStep unload (work (nq 4)))
-
-private theorem reversal_step {X : Type} (load : Word → X) (execute : X → X)
-    (unload : X → Word) (coreBill : Cost)
-    (correct : ∀ i, unload (execute (load i)) = reverseWord i) (s : Bool) (i : Word) :
-    reversalStep load execute unload coreBill s i =
-      some (reverseWord i,s,((work (nq 4)).add coreBill).add (work (nq 4))) := by
-  obtain ⟨x,r,k,y,w,u,z,final,fee,ei,ec,eo,ran,ok⟩ :=
-    convert_sound (P := fun _ : Unit => frozenPort) (t := ())
-      (traceStep load (work (nq 4))) (traceStep execute coreBill) (traceStep unload (work (nq 4)))
-      (fun _ x y _ => y = execute x) s i
-      ⟨load i,s,work (nq 4),rfl⟩
-      (fun x r _ _ => ⟨execute x,r,coreBill,rfl,rfl⟩)
-      (by
-        intro x r k y w input solved
-        change some (load i,s,work (nq 4)) = some (x,r,k) at input
-        cases input
-        exact ⟨unload y,w,work (nq 4),rfl,solved ▸ correct i⟩)
-  change z = reverseWord i at ok
-  change some (load i,s,work (nq 4)) = some (x,r,k) at ei
-  cases ei
-  cases ec
-  cases eo
-  exact ok ▸ ran
-
-private def arrayStep := reversalStep arrayIn arrayCore arrayOut (reversalBill (nq 12))
-private def stackStep := reversalStep stackIn stackCore stackOut (reversalBill (nq 4))
-
-def runReversal (s : Bool) (_ : Unit) (f : Method) (i : Word) : Option (Word × Bool × Cost) :=
-  match f with
-  | .array => arrayStep s i
-  | .stack => stackStep s i
-
-private def methodBill : Method → Cost
-  | .array => arrayBill
-  | .stack => stackBill
-
-theorem reversal_run (s : Bool) (f : Method) (i : Word) :
-    runReversal s () f i = some (reverseWord i,s,methodBill f) := by
-  cases f with
-  | array =>
-    change arrayStep s i = some (reverseWord i,s,arrayBill)
-    unfold arrayStep
-    rw [reversal_step _ _ _ _ (fun _ => rfl)]
-    unfold arrayBill reversalBill Cost.add work
-    congr 4 <;> decide +kernel
-  | stack =>
-    change stackStep s i = some (reverseWord i,s,stackBill)
-    unfold stackStep
-    rw [reversal_step _ _ _ _ (fun _ => rfl)]
-    unfold stackBill reversalBill Cost.add work
-    congr 4 <;> decide +kernel
-
-private def course (taught : Method) :
-    PortCandidate (fun _ : Unit => frozenPort) (id : Unit → Unit) Unit Bool (fun _ => Method) where
-  interp :=
-    { use := fun s _ f => s = true ∧ f = taught
-      run := runReversal }
-  init _ := false
-  front s _ := s = false
-  learn s _ := if s then none else some (true,lesson (nq 1))
-  learn_front s _ _ _ h := by cases s <;> first | rfl | contradiction
-  allowed _ _ _ := True
-  fee _ _ _ _ := Cost.zero
-
-def ArrayCourse := course .array
-def StackCourse := course .stack
-
-private theorem course_call {taught : Method} {s tag f r k} {i : Word} :
-    call (course taught).interp s tag f i = some (r,k) ↔
-      s = true ∧ f = taught ∧ r = s ∧ k = methodBill taught := by
-  cases tag
-  constructor
-  · intro called
-    obtain ⟨⟨state,rfl⟩,y,run,_⟩ := (exact_call (course taught).interp (i := i)).mp called
-    change runReversal s () f i = some (y,r,k) at run
-    rw [reversal_run] at run
-    cases run
-    exact ⟨state,rfl,rfl,rfl⟩
-  · rintro ⟨state,rfl,eq,rfl⟩
-    subst r
-    exact (exact_call (course f).interp (i := i)).mpr
-      ⟨⟨state,rfl⟩,reverseWord i,reversal_run s f i,rfl⟩
-
-private def stackPlan : (q : Demand Unit) →
-    Prescription Unit (fun _ => Method) q → Prescription Unit (fun _ => Method) q
-  | .node _ _ _ child, (as,_,next) =>
-    (as,fun _ => .stack,fun i j => stackPlan (child i j) (next i j))
-
-private theorem stack_uses (q : Demand Unit) (p : Prescription Unit (fun _ => Method) q)
-    {a} (used : Uses a q (stackPlan q p)) : Uses a q p := by
-  induction q with
-  | node n tags d child ih =>
-    rcases used with mem | ⟨i,j,next⟩
-    · exact .inl mem
-    · exact .inr ⟨i,j,ih i j _ next⟩
-
-private theorem study_cost {as s k k' r z'} (le : k'.le k)
-    (fold : Study (compile StackCourse) as s k' = some (r,z')) :
-    ∃ z, Study (compile ArrayCourse) as s k = some (r,z) ∧ z'.le z := by
-  induction as generalizing s k k' with
-  | nil =>
-    cases fold
-    exact ⟨k,rfl,le⟩
-  | cons a as ih =>
-    cases s
-    · change Study (compile StackCourse) as true (k'.add (lesson (nq 1))) = _ at fold
-      exact ih (Cost.add_le_add le (Cost.le_refl _)) fold
-    · contradiction
-
-private theorem stack_runs {L c q p h s k k' log}
-    (pass : PassNode (compile ArrayCourse) L c q p h s k log) :
-    PassNode (compile StackCourse) (fun _ _ _ => True) c q (stackPlan q p) h s k' log := by
-  induction q generalizing h s k k' log with
-  | node n tags d child ih =>
-    obtain ⟨r,z,fold,calls⟩ := pass
-    have replay : ∀ as s k k' r z,
-        Study (compile ArrayCourse) as s k = some (r,z) →
-        ∃ z', Study (compile StackCourse) as s k' = some (r,z') := by
-      intro as s k k' r z folded
-      induction as generalizing s k k' with
-      | nil => cases folded; exact ⟨k',rfl⟩
-      | cons a as ih =>
-        cases s
-        · exact ih true (k.add (lesson (nq 1))) (k'.add (lesson (nq 1))) folded
-        · contradiction
-    obtain ⟨z',fold'⟩ := replay p.1 s (k.add (c h)) (k'.add (c h)) r z fold
-    refine ⟨r,z',fold',fun i x => ?_⟩
-    obtain ⟨w,u,ran,_,children⟩ := calls i x
-    have got := (course_call (taught := .array)).mp
-      (show call ArrayCourse.interp r () (p.2.1 i) x = some (w,u) from ran)
-    have ran' : call StackCourse.interp r () .stack x = some (w,stackBill) :=
-      (course_call (taught := .stack)).mpr ⟨got.1,rfl,got.2.2.1,rfl⟩
-    exact ⟨w,stackBill,ran',trivial,fun j => ih i j (children j)⟩
-
-private theorem bills_order : stackBill.le arrayBill := by
-  exact ⟨by decide,by decide,by decide +kernel,by decide⟩
-
-private theorem stack_checks {L c q p h s k k' log h' log' total}
-    (pass : PassNode (compile ArrayCourse) L c q p h s k log) (le : k'.le k)
-    (check : CheckAt (compile StackCourse) c q (stackPlan q p) h s k' log h' log' total) :
-    ∃ bill, CheckAt (compile ArrayCourse) c q p h s k log h' log' bill ∧ total.le bill := by
-  induction q generalizing h s k k' log h' log' total with
-  | node n tags d child ih =>
-    obtain ⟨r,z,fold,calls⟩ := pass
-    cases check with
-    | here skl skr =>
-      rename_i input i
-      obtain ⟨_,matched,cost⟩ := study_cost (Cost.add_le_add le (Cost.le_refl _)) skl
-      change Study (compile ArrayCourse) p.1 s (k.add (c h)) = _ at matched
-      rw [fold] at matched
-      cases matched
-      obtain ⟨w,u,arl,_,_⟩ := calls i input
-      have ar := (course_call (taught := .array)).mp arl
-      have sk := (course_call (taught := .stack)).mp skr
-      obtain ⟨_,_,_,rfl⟩ := ar
-      obtain ⟨_,_,_,rfl⟩ := sk
-      exact ⟨_,.here fold arl,Cost.add_le_add cost bills_order⟩
-    | later skl skr next =>
-      rename_i input i j
-      obtain ⟨_,matched,cost⟩ := study_cost (Cost.add_le_add le (Cost.le_refl _)) skl
-      change Study (compile ArrayCourse) p.1 s (k.add (c h)) = _ at matched
-      rw [fold] at matched
-      cases matched
-      obtain ⟨w,u,arl,_,children⟩ := calls i input
-      have ar := (course_call (taught := .array)).mp arl
-      have sk := (course_call (taught := .stack)).mp skr
-      obtain ⟨_,_,rfl,rfl⟩ := ar
-      obtain ⟨_,_,rfl,rfl⟩ := sk
-      obtain ⟨bill,matched,below⟩ := ih i j (children j) (Cost.add_le_add cost bills_order) next
-      exact ⟨bill,.later fold arl matched,below⟩
-
-theorem stack_inclusion {H q L b} (down : Downward L)
-    (pass : Pass (compile ArrayCourse) H q L b) : Pass (compile StackCourse) H q L b := by
-  apply pass_transport (o₁ := compile ArrayCourse) (o₂ := compile StackCourse) down ?_ pass
-  intro x _ p _ plays
-  refine ⟨stackPlan q p,trivial,fun e he hx => ?_⟩
-  obtain ⟨node,ready⟩ := plays e he hx
-  refine ⟨stack_runs node,fun _ _ _ => stack_checks node (Cost.le_refl _),?_⟩
-  intro a eq v used s _ opened
-  have start := ready a eq v (stack_uses q p used) false .start rfl
-  obtain ⟨r,k,learn,peak⟩ := start
-  change s = false at opened
-  subst s
-  exact ⟨r,k,learn,peak⟩
-
-private def starts (_ : Unit) := True
-private def workTwelve : Limit (fun _ : Unit => Word) := fun _ _ k => k.u ≤ nq 12
-
-private theorem workTwelve_down : Downward workTwelve :=
-  by
-  intro _ _ _ _ le limit
-  exact Rat.le_trans le.2.2.1 limit
-
-theorem reversal_separator :
-    Pass (compile StackCourse) starts single workTwelve none ∧
-      ¬ Pass (compile ArrayCourse) starts single workTwelve none := by
-  constructor
-  · intro x _
-    refine ⟨plan [()] .stack,trivial,fun _ _ _ => ⟨?_,by simp⟩⟩
-    refine ⟨true,lesson (nq 1),?_,fun _ i => ⟨true,stackBill,?_,?_,fun j => j.elim0⟩⟩
-    · change some (true,(Cost.zero.add Cost.zero).add (lesson (nq 1))) = _
-      rw [Cost.zero_add,Cost.zero_add]
-    · exact (course_call (taught := .stack)).mpr ⟨rfl,rfl,rfl,rfl⟩
-    · exact ⟨by change ((lesson (nq 1)).add stackBill).u ≤ nq 12; decide +kernel,by simp⟩
-  · intro pass
-    obtain ⟨p,_,plays⟩ := pass () ⟨(),trivial,rfl⟩
-    obtain ⟨⟨r,z,_,calls⟩,_⟩ := plays () trivial rfl
-    obtain ⟨w,u,run,check,_⟩ := calls 0 (0,0,0,0)
-    have bill := ((course_call (taught := .array)).mp run).2.2.2
-    have enough := Rat.le_trans (Cost.le_add_right z u).2.2.1 check.1
-    rw [bill] at enough
-    exact (by decide +kernel : ¬ arrayBill.u ≤ nq 12) enough
-
-theorem stack_strictDominates_array :
-    PortStrictDominates StackCourse ArrayCourse (fun _ _ L _ => Downward L) :=
-  ⟨fun _ _ _ _ => stack_inclusion, starts,single,workTwelve,none,workTwelve_down,
-    reversal_separator.1,reversal_separator.2⟩
-
-end Reversal
-
-end Controls
 end Contracts

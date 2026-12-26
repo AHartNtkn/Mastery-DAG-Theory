@@ -1,0 +1,4 @@
+/.lean-build/
+/.ink-build/
+*.olean
+*.ilean

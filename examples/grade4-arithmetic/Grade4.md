@@ -1,0 +1,52 @@
+# Grade 4 arithmetic in Lean
+
+[Tasks.lean](Tasks.lean) specifies the 22 [frozen Grade 4 benchmark tasks](../../benchmarks/grade4_tasks.py) independently of their methods. [Methods.lean](Methods.lean) proves each named method correct on its full contract domain, using the column procedures in [Arithmetic.lean](Arithmetic.lean). [Examples.lean](Examples.lean) checks representative answers for every task, including `5/100 → 0.05`, `10/100 → 0.10`, and `8/6 → (1, 2, 6)`.
+
+Expression inputs are supplied as parsed, ordered syntax trees. Their shape retains grouping, operand order, and precedence. Decimal values retain one or two fractional digits, including leading and trailing zeros in that field. Fractions retain their displayed numerator and denominator. Both GCD and LCM take positive integers, as the frozen benchmark's `verify_suite` explicitly requires.
+
+The [method call DAG](DAG.md) records calls found in Lean definitions. The [method diagrams](diagrams/README.md) visualize those calls by task family. Ink preparation below concerns study and assessment charges for a separate addition program on a board.
+
+## Ink addition preparation
+
+[InkDecimal.lean](InkDecimal.lean) proves that the same carrying sweep solves addition for every pair of natural numbers. It displays aligned decimal rows, starts with carry zero, and uses a partial readout that checks the output digits. [InkTriangle.lean](InkTriangle.lean) assembles the 100 ordered digit facts by swapping and joining the 55 unordered facts, including doubles. The standalone unordered lookup takes the smaller digit first. Swapping the two input columns occurs during assembly of the ordered lookup, which can be used inside a column or inside the sweep itself.
+
+```mermaid
+flowchart LR
+    E["Empty mastery"]
+    U["55 unordered facts"]
+    F["100 ordered facts"]
+    C["Carrying column"]
+    S["Addition sweep"]
+    E --> S
+    E --> F
+    E --> U
+    U --> F
+    U --> C
+    U --> S
+    F --> C
+    C --> S
+```
+
+Each arrow shows successive program choices along a checked path. Each study step retains all earlier mastery. Programs may be attempted whenever their study charge is achievable in the current mastery state, and the diagram imposes no prerequisite gates. The prices for ticks, bindings, slots, focus, and rival retrieval are all one. Peak is the greatest study load reached along the path. Assessment time uses the same correct sweep and open cue on every row. The last column gives the extra time compared with the first row.
+
+| Repertoire | Programs studied in order | Study work | Study peak | Extra assessment time |
+|---|---|---:|---:|---:|
+| Direct | Sweep | 197 | 105 | 0 |
+| Ordered facts, column, sweep | Ordered facts → column → sweep | 216 | 103 | 2 |
+| Unordered facts, ordered facts, column, sweep | Unordered facts → ordered facts → column → sweep | 177 | 58 | 3 |
+| Unordered facts, ordered facts, column, sweep | Unordered facts → column → sweep | 173 | 58 | 2 |
+| Unordered facts, ordered facts, column, sweep | Unordered facts → sweep | 158 | 58 | 1 |
+
+The table reports achievable charges for these paths. The Ink study and assessment proofs cover addition and use the specific supplied repertoire, board layout, and prices.
+
+[InkDominance.lean](InkDominance.lean) proves that two repertoires strictly dominate the sweep-only repertoire for addition under the fixed board interface and unit prices. The first offers all four programs. The second offers just the unordered facts and the sweep. Each preserves every pass available to the singleton. Any equivalent realization of the sweep studied from empty mastery has peak at least 105. The unordered-facts-then-sweep path passes a peak limit of 58 for every addition input and separates each of these repertoires from the singleton.
+
+## Build
+
+Use Lean 4.35.0. The build compiles against the [Ink sources in this checkout](../../src/lean/). From this directory, run:
+
+```sh
+./build.sh
+```
+
+The script checks the methods and examples, regenerates `DAG.md`, and compiles the Ink proofs. Put `lean` on `PATH` or set `LEAN` to its executable path. To regenerate the SVGs, run `python3 render-dag.py` with Graphviz's `dot` on `PATH`.

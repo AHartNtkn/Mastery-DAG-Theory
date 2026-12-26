@@ -1,4 +1,5 @@
 import OrderRelaxation
+import SharedRetrieval
 import Controls.TableStaging
 
 /-! Removing a redundant compulsory ordering between two addition tables. -/
@@ -233,10 +234,8 @@ private theorem compulsory_fails {Continuation : Type} :
 
 /-- Dropping the prerequisite strictly improves the curriculum for larger-first addition. -/
 theorem strict {Continuation : Type} :
-    PortStrictDominates SkillCost.orderedCost SkillCost.peakBound (view := id)
-      (candidate independent) (candidate compulsory)
-      (fun cohort demand limit (_ : Option Nat) =>
-        Admitted SkillCost.orderedCost cohort (demand : Demand Unit Continuation) limit) := by
+    OpenStrictlyDominates prices (fun _ => false) ports (id : Unit → Unit) Continuation
+      independent.toMasteryDAG compulsory.toMasteryDAG := by
   refine ⟨relaxation.portDominates id (fun _ => false) ports, ?_⟩
   refine ⟨⟨fun _ => True, exam, timeLimit, some 9⟩, ⟨⟨⟨(), trivial⟩, ?_⟩, independent_passes⟩,
     fun fails => compulsory_fails fails.2⟩

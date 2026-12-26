@@ -176,10 +176,11 @@ private theorem uses_map_nil {demand : Demand Tag Continuation}
     · simp at mem
     · exact ih tag taskOffered branch branchOffered (continuations tag taskOffered branch branchOffered) used
 
-private theorem EmptySimulation.dominates
+/-- A fixed call simulation transports every downward test when no lesson can be taken at entry. -/
+theorem EmptySimulation.dominates
     {candidate : PortCandidate Charge ports Entrant Lesson State Method}
     (simulation : EmptySimulation cost target candidate)
-    (candidateEmpty : ∀ state lesson, candidate.learn state lesson = none)
+    (noEntryLesson : ∀ entrant lesson, candidate.learn (candidate.init entrant) lesson = none)
     (down : ∀ cohort demand limit bound, tests cohort demand limit bound → Downward cost limit) :
     PortDominates cost peak (view := view) target candidate tests := by
   rintro ⟨cohort, demand, limit, bound⟩ ⟨test, pass⟩
@@ -192,8 +193,8 @@ private theorem EmptySimulation.dominates
     (fun entrant _ => ⟨entrant, rfl, rfl⟩) (cost.le_refl _) ?_ pass
   · intro position l _ _ le check
     exact ⟨down cohort demand limit bound test position l le check.1, fun ceiling eq => peak.fits_le le (check.2 ceiling eq)⟩
-  · intro sourceState _ lesson _ _ _ _ _ learn
-    simp [compile, candidateEmpty] at learn
+  · rintro _ _ lesson _ _ _ _ ⟨entrant, rfl, rfl⟩ learn _ _
+    simp [compile, noEntryLesson entrant lesson] at learn
   · rintro _ _ _ _ _ _ ⟨entrant, rfl, rfl⟩ run _
     exact simulation.calls run
   · intro _ _ plan _ _ _ _ _ _
@@ -207,8 +208,8 @@ theorem empty_dag_tie_of_shared_baseline (baseline : SharedBaseline cost target 
     (down : ∀ cohort demand limit bound, tests cohort demand limit bound → Downward cost limit) :
     PortDominates cost peak (view := view) target candidate tests ∧ PortDominates cost peak (view := view) candidate target tests := by
   obtain ⟨⟨forward⟩, ⟨backward⟩⟩ := baseline
-  exact ⟨EmptySimulation.dominates cost peak forward candidateEmpty down,
-    EmptySimulation.dominates cost peak backward targetEmpty down⟩
+  exact ⟨EmptySimulation.dominates cost peak forward (fun entrant => candidateEmpty (candidate.init entrant)) down,
+    EmptySimulation.dominates cost peak backward (fun entrant => targetEmpty (target.init entrant)) down⟩
 
 /-- An initial call available only on one side at its cost is an oracle gap. -/
 def OracleGap (cost : OrderedCost Charge) (target : PortCandidate Charge ports Entrant TargetLesson TargetState TargetMethod)

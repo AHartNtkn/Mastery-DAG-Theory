@@ -24,15 +24,21 @@ def openCharge (weights : Weights) (dag : MasteryDAG (Code limits))
     trace.foldr (fun moment peak => max (weights.slot * moment.shared) peak) 0,
     (trace.map Moment.marks).sum⟩
 
+/-- On this board, every terminating source run has a target run with the same result
+and a weakly lower full-mastery charge for one visit. -/
+def MatchesOn (weights : Weights) (old new : MasteryDAG (Code limits))
+    (source target : Code limits) (input : Board limits) : Prop :=
+  ∀ result trace, (machine limits).run source input result trace →
+    ∃ newTrace, (machine limits).run target input result newTrace ∧
+      SkillCost.le (openCharge weights new newTrace 1) (openCharge weights old trace 1)
+
 /-- Each replacement preserves every terminating transition, including declines,
 with a weakly lower full-mastery charge per visit. -/
 structure Replacement (weights : Weights) (old new : MasteryDAG (Code limits)) where
   entry : Code limits → Code limits
   member : ∀ program ∈ old.vertices, entry program ∈ new.vertices
-  run : ∀ program ∈ old.vertices, ∀ input result trace,
-    (machine limits).run program input result trace →
-    ∃ newTrace, (machine limits).run (entry program) input result newTrace ∧
-      SkillCost.le (openCharge weights new newTrace 1) (openCharge weights old trace 1)
+  run : ∀ program ∈ old.vertices, ∀ input,
+    MatchesOn weights old new program (entry program) input
 
 variable {weights : Weights} {old new : MasteryDAG (Code limits)}
 
@@ -72,18 +78,50 @@ private theorem openCharge_eq_assessCost (dag : MasteryDAG (Code limits))
 
 namespace Replacement
 
+/-- A uniform replacement exists exactly when each old program has a common match
+on every board family of size at most the size of the new repertoire. The empty
+board family still requires a candidate for each old program. -/
+theorem nonempty_iff_bounded_boards :
+    Nonempty (Replacement weights old new) ↔
+      ∀ program ∈ old.vertices, ∀ k ≤ new.vertices.length, ∀ boards : Fin k → Board limits,
+        ∃ candidate ∈ new.vertices, ∀ i, MatchesOn weights old new program candidate (boards i) := by
+  constructor
+  · rintro ⟨replacement⟩ program included k _ boards
+    exact ⟨replacement.entry program, replacement.member program included,
+      fun i => replacement.run program included (boards i)⟩
+  · intro bounded
+    classical
+    have uniform (program : Code limits) (included : program ∈ old.vertices) :
+        ∃ candidate ∈ new.vertices, ∀ board, MatchesOn weights old new program candidate board := by
+      obtain ⟨index, passesAll⟩ := (Order.exists_uniform_iff_bounded_tests
+        (fun index => MatchesOn weights old new program (new.vertices.get index))).mpr (by
+          intro k withinBound boards
+          obtain ⟨candidate, member, passesBoards⟩ := bounded program included k withinBound boards
+          obtain ⟨index, rfl⟩ := List.mem_iff_get.mp member
+          exact ⟨index, passesBoards⟩)
+      exact ⟨new.vertices.get index, new.vertices.get_mem index, passesAll⟩
+    let entry (program : Code limits) : Code limits :=
+      if included : program ∈ old.vertices then Classical.choose (uniform program included)
+      else program
+    have selected (program : Code limits) (included : program ∈ old.vertices) :=
+      Classical.choose_spec (uniform program included)
+    exact ⟨{
+      entry := entry
+      member := fun program included => by simpa [entry, included] using (selected program included).1
+      run := fun program included => by simpa [entry, included] using (selected program included).2
+    }⟩
+
 /-- When the repertoire does not grow, only changed entries need a local run proof. -/
 def of_edits (entry : Code limits → Code limits)
     (member : ∀ program ∈ old.vertices, entry program ∈ new.vertices)
     (size : new.vertices.length ≤ old.vertices.length)
-    (edited : ∀ program ∈ old.vertices, entry program ≠ program → ∀ input result trace,
-      (machine limits).run program input result trace →
-      ∃ newTrace, (machine limits).run (entry program) input result newTrace ∧
-        SkillCost.le (openCharge weights new newTrace 1) (openCharge weights old trace 1)) :
+    (edited : ∀ program ∈ old.vertices, entry program ≠ program → ∀ input,
+      MatchesOn weights old new program (entry program) input) :
     Replacement weights old new where
   entry := entry
   member := member
   run := by
+    unfold MatchesOn
     intro program included input result trace ran
     by_cases unchanged : entry program = program
     · refine ⟨trace, unchanged.symm ▸ ran, ?_⟩

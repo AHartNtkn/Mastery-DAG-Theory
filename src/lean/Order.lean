@@ -24,6 +24,26 @@ infix:50 " ≻ " => StrictDominates
 def Certified {W Q : Type} (candidate baseline : W → Q → Prop) : Prop :=
   Nonempty W ∧ ∀ world, candidate world ≻ baseline world
 
+/-- A finite family of candidates has a uniform match exactly when every test
+family of size at most the number of candidates has a common match. -/
+theorem exists_uniform_iff_bounded_tests {Test : Type} {n : Nat}
+    (passes : Fin n → Test → Prop) :
+    (∃ candidate, ∀ test, passes candidate test) ↔
+    (∀ k ≤ n, ∀ tests : Fin k → Test, ∃ candidate, ∀ i, passes candidate (tests i)) := by
+  constructor
+  · rintro ⟨candidate, passesAll⟩ k _ tests
+    exact ⟨candidate, fun i => passesAll (tests i)⟩
+  · intro everyBoundedTest
+    classical
+    apply Classical.byContradiction
+    intro noUniformCandidate
+    have failure (candidate : Fin n) : ∃ test, ¬ passes candidate test := by
+      apply Classical.not_forall.mp
+      exact fun passesAll => noUniformCandidate ⟨candidate, passesAll⟩
+    let failingTest := fun candidate => Classical.choose (failure candidate)
+    obtain ⟨candidate, passesSelected⟩ := everyBoundedTest n (Nat.le_refl n) failingTest
+    exact Classical.choose_spec (failure candidate) (passesSelected candidate)
+
 section
 variable {Q : Type} {candidate intermediate baseline : Q → Prop}
 

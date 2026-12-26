@@ -276,7 +276,7 @@ private theorem column_cell (columns : Columns) (i : Nat) :
     read (displayColumns columns) i 1 = columns[i]?.map (digitGlyph ∘ Prod.snd) := by
   simp [displayColumns, displayRows, InkDecimal.read, Function.comp_def, show ¬(i : Int) < 0 by omega]
 
-private theorem denominator_columns (n e : Nat) :
+theorem denominator_columns (n e : Nat) :
     let columns := decimalColumns n (10^e)
     e < columns.length ∧
       (columns[e]?).map Prod.snd = some 1 ∧

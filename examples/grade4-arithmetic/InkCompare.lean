@@ -7,7 +7,7 @@ set_option maxRecDepth 10000
 set_option maxHeartbeats 4000000
 
 namespace Grade4.InkCompare
-open Ink InkDecimal SkillModel Ink.Preparation
+open Ink Ink.Procedure InkDecimal SkillModel Ink.Preparation
 
 private abbrev Sign := Fin 3
 private abbrev orderPort := offset 0 (-3)
@@ -147,11 +147,18 @@ private theorem order_correct (input : Nat × Nat) (digits : List Digit) (carry 
     · have greater : input.2 < input.1 := by omega
       simp [startOne, noDifference, decode, Nat.compare_eq_gt.mpr greater]
 
-theorem solves_comparison (input : Nat × Nat) :
-    ∃ fuel output trace, eval fuel program (display input) = some ((output,true),trace) ∧
-      readout output = some (compare input.1 input.2) := by
-  obtain ⟨middle, digits, carry, continues, width, cursor, west, written, finalCarry, fresh, _, equation⟩ :=
-    InkSubtract.complement_runs input
+/-- Compare any aligned rows on a board with fresh subtraction and inspection tracks. -/
+theorem compare_rows (cols : Columns) (board : Board limits)
+    (ready : InkSubtract.Unseeded board 0 cols)
+    (west : ∀ z : Int, z < 0 → InkDecimal.read board z (-1) = none)
+    (clear : ∀ z : Int, InkDecimal.read board z (-3) = none) :
+    ∃ output actions, Runs program board (output,true) actions ∧
+      readout output = some (compare (inputValue Prod.fst cols) (inputValue Prod.snd cols)) := by
+  obtain ⟨middle, account, digits, carry, ran, cursor, width, written, finalCarry, equation, frame⟩ :=
+    InkSubtract.program_runs cols board 0 ready
+  simp only [Int.zero_add] at cursor written finalCarry
+  have fresh (z : Int) : InkDecimal.read middle z (-3) = none := by
+    rw [frame _ _ (by simp) (by simp [InkSubtract.SweepWrites]), clear]
   let seeded := write middle orderPort (glyph (by decide) (start carry))
   have here : middle.pos = ((digits.length : Int),0) := by simpa [width] using cursor
   have incoming : sample middle carryCue = some (carryGlyph carry) := by
@@ -175,7 +182,7 @@ theorem solves_comparison (input : Nat × Nat) :
           ((digits.length - 1 - i : Nat) : Int) := by omega
       rw [atDigit, written]
     · have negative : (digits.length : Int) - (i + 1 : Nat) < 0 := by omega
-      rw [west _ negative, List.getElem?_eq_none (by simpa using Nat.le_of_not_gt inside)]
+      rw [frame _ _ (by simp) (by simp [InkSubtract.SweepWrites]; omega), west _ negative, List.getElem?_eq_none (by simpa using Nat.le_of_not_gt inside)]
       rfl
   obtain ⟨output, trace, scanned, result⟩ := scan_runs digits.reverse seeded digits.length
     (start carry) here (by simp [seedEffect])
@@ -184,12 +191,27 @@ theorem solves_comparison (input : Nat × Nat) :
       some ((output,true), lookup initialTable :: trace) := by
     simp only [List.length_reverse] at scanned
     simp [classify, eval, initial, scanned, bind, Option.bind, pure]
-  obtain ⟨combined, ran⟩ := continues classify (digits.length + 6) output _ (by omega) suffix
+  obtain ⟨front, frontRun⟩ := eval_iff_exists_actions.mp ran
+  obtain ⟨tail, tailRun⟩ := eval_iff_exists_actions.mp suffix
+  obtain ⟨actions, complete⟩ := InkBand.runs_then ⟨front, _, account, frontRun⟩ ⟨tail, _, _, tailRun⟩
   have finalResult : InkDecimal.read output 0 (-3) =
       some (glyph (by decide) (digits.reverse.foldl inspect (start carry))) := by simpa using result
-  have ordered := order_correct input digits carry (by simpa [width] using equation)
-  exact ⟨_, output, combined, ran, by
+  have ordered := order_correct (inputValue Prod.fst cols, inputValue Prod.snd cols)
+    digits carry (by simpa [width] using equation)
+  exact ⟨output, actions, complete, by
     simpa [readout, finalResult, glyph] using congrArg some ordered⟩
+
+theorem solves_comparison (input : Nat × Nat) :
+    ∃ fuel output trace, eval fuel program (display input) = some ((output,true),trace) ∧
+      readout output = some (compare input.1 input.2) := by
+  obtain ⟨ready, west, clear⟩ := InkSubtract.display_operands_ready input
+  obtain ⟨output, actions, ran, answer⟩ := compare_rows _ _ ready west clear
+  obtain ⟨fuel, trace, evaluated⟩ := ran
+  have operands := decimalColumns_values input.1 input.2
+  refine ⟨fuel, output, trace, ?_, ?_⟩
+  · rw [← Procedure.evaluate_forget]
+    simp [display, evaluated]
+  · simpa [operands.1, operands.2] using answer
 
 theorem comparison_after_subtraction {mastered : Code limits → Prop}
     (known : Available mastered InkSubtract.program) :

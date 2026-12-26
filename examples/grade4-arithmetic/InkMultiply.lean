@@ -1,0 +1,276 @@
+import InkMultiplyLayout
+
+/-! Arbitrary-width multiplication by successive shifted decimal partial products. -/
+
+set_option autoImplicit false
+set_option maxRecDepth 10000
+set_option maxHeartbeats 5000000
+
+namespace Grade4.InkMultiply
+open Ink Ink.Procedure InkDecimal InkBand
+local notation "cell" => InkDecimal.read
+
+private theorem distinct_bands {j k w : Nat} {u v : Int} (earlier : j < k)
+    (old : Writes 0 (height j) w u v) (new : Writes 0 (height k) w u v) : False := by
+  obtain ⟨i, _, old⟩ := old
+  obtain ⟨l, _, new⟩ := new
+  dsimp [height, columnX] at old new
+  omega
+
+private theorem display_fresh (a b w m k : Nat) (u v : Int)
+    (written : Writes 0 (height k) w u v) :
+    cell (displayOperands a b w m) u v = none := by
+  obtain ⟨i, _, place⟩ := written
+  dsimp [columnX, height] at place
+  dsimp only [displayOperands, InkDecimal.read]
+  unfold height
+  rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by intro h; omega),
+    ite_eq_right (by intro h; omega), ite_eq_right (by intro h; omega)]
+
+private theorem margin_safe (j w : Nat) (v : Int) (other : v ≠ height j+4 ∧ v ≠ height j-1 ∧ v ≠ height j+1) :
+    ¬ Writes 0 (height j) w 0 v := by
+  rintro ⟨i, _, place⟩
+  dsimp [columnX] at place
+  omega
+
+private theorem negative_safe (j w : Nat) (u v : Int) (negative : u < 0) :
+    ¬ Writes 0 (height j) w u v := by
+  rintro ⟨i, _, place⟩
+  dsimp [columnX] at place
+  omega
+
+private theorem header_ink (a b w m j : Nat) :
+    cell (displayOperands a b w m) 0 (height j) =
+      if j < m then some (digitGlyph (digitAt b j)) else none := by
+  have atDigit : (height j / 7).toNat = j := by simp [height]
+  by_cases inside : j < m
+  · simp only [displayOperands, InkDecimal.read]
+    rw [ite_eq_right (by unfold height; omega), ite_eq_right (by unfold height; omega),
+      ite_eq_right (by unfold height; omega), ite_eq_right (by unfold height; omega),
+      ite_eq_left ⟨by trivial, by unfold height; omega, by unfold height; omega, by simp [height]⟩, ite_eq_left inside, atDigit]
+  · simp only [displayOperands, InkDecimal.read]
+    rw [ite_eq_right (by unfold height; omega), ite_eq_right (by unfold height; omega),
+      ite_eq_right (by unfold height; omega), ite_eq_right (by unfold height; omega),
+      ite_eq_right (by unfold height; omega), ite_eq_right inside]
+
+private theorem carry_ink (a b w m j : Nat) (inside : j < m) :
+    cell (displayOperands a b w m) 0 (height j - 2) = some (digitGlyph 0) := by
+  simp only [displayOperands, InkDecimal.read]
+  rw [ite_eq_right (by unfold height; omega), ite_eq_right (by unfold height; omega),
+    ite_eq_right (by unfold height; omega), ite_eq_left ⟨by trivial, by unfold height; omega, by unfold height; omega, by simp [height]⟩]
+
+private theorem shift_zero_ink (a b w m j : Nat) (positive : 0 < j) (inside : j ≤ m) :
+    cell (displayOperands a b w m) 0 (height j - 4) = some (digitGlyph 0) := by
+  simp only [displayOperands, InkDecimal.read]
+  rw [ite_eq_right (by unfold height; omega), ite_eq_right (by unfold height; omega),
+    ite_eq_left ⟨by trivial, by unfold height; omega, by unfold height; omega, by simp [height]⟩]
+
+private theorem acc_after_blank (a b w m j i : Nat) (inside : w ≤ i) :
+    cell (displayOperands a b w m) (columnX 0 i) (height j + 4) = none := by
+  simp [displayOperands, InkDecimal.read, height, columnX, Int.add_emod, Nat.not_lt.mpr inside]
+
+private structure Ready (original board : Board limits) (w k a acc : Nat) : Prop where
+  cursor : board.pos = (0,height k)
+  source : ∀ i : Nat, i < w → cell board (columnX 0 i) (height k-4) =
+    some (digitGlyph (digitAt a i))
+  accumulator : Accumulator board (height k) w acc
+  untouched : ∀ u v, (∀ j < k, ¬ Writes 0 (height j) w u v) →
+    cell board u v = cell original u v
+
+private theorem initial_ready (a b w m : Nat) :
+    Ready (displayOperands a b w m) (displayOperands a b w m) w 0 a 0 := by
+  refine ⟨rfl, ?_, ⟨rfl, ?_⟩, fun _ _ _ => rfl⟩
+  · intro i inside
+    have atDigit : (columnX 0 i / 2).toNat = i := by dsimp [columnX]; omega
+    have printed : columnX 0 i % 2 = 0 ∧ 0 ≤ columnX 0 i ∧ columnX 0 i < 2*(w : Int) := by
+      dsimp [columnX]; omega
+    simp only [displayOperands, InkDecimal.read, height, Int.natCast_zero, Int.mul_zero, Int.zero_sub]
+    rw [ite_eq_left ⟨by trivial, printed.2.1, printed.1, printed.2.2⟩, atDigit]
+  · intro i
+    have digit : digitAt 0 i = 0 := by apply Fin.ext; simp [digitAt, units]
+    by_cases inside : i < w
+    · have printed : columnX 0 i % 2 = 0 ∧ 0 ≤ columnX 0 i ∧ columnX 0 i < 2*(w : Int) := by
+        dsimp [columnX]; omega
+      simp only [displayOperands, InkDecimal.read, height, Int.natCast_zero, Int.mul_zero, Int.zero_sub]
+      rw [ite_eq_right (by omega), ite_eq_left ⟨by trivial, printed.2.1, printed.1, printed.2.2⟩, ite_eq_left inside, digit]
+    · have unprinted : ¬ columnX 0 i < 2*(w : Int) := by dsimp [columnX]; omega
+      simp only [displayOperands, InkDecimal.read, height, Int.natCast_zero, Int.mul_zero, Int.zero_sub]
+      simp [inside, columnX] <;> omega
+
+private theorem update_runs (left right w m k a acc : Nat) (board : Board limits)
+    (before : Ready (displayOperands left right w m) board w k a acc) (inside : k < m) :
+    sees board headSensor = true ∧
+    ∃ out actions, Runs partialProduct board (out,true) actions ∧
+      Ready (displayOperands left right w m) out w (k+1) (10*a)
+        (a*(digitAt right k).val+acc) := by
+  let original := displayOperands left right w m
+  let b := digitAt right k
+  have margin (v : Int) (safe : ∀ j < k, v ≠ height j+4 ∧ v ≠ height j-1 ∧ v ≠ height j+1) :
+      cell board 0 v = cell original 0 v :=
+    before.untouched 0 v fun j earlier => margin_safe j w v (safe j earlier)
+  have header : cell board 0 (height k) = some (digitGlyph b) := by
+    rw [margin _ (by intro j earlier; unfold height; omega)]
+    simpa [inside, original, b] using header_ink left right w m k
+  have incoming : cell board 0 (height k-2) = some (digitGlyph 0) := by
+    rw [margin _ (by intro j earlier; unfold height; omega)]
+    exact carry_ink left right w m k inside
+  have ready : BandReady board 0 (height k) w a acc b 0 := by
+    refine ⟨before.cursor, before.source, before.accumulator.row, header, incoming, ?_⟩
+    intro u v written
+    rw [before.untouched u v (fun j earlier old => distinct_bands earlier old written)]
+    exact display_fresh left right w m k u v written
+  obtain ⟨marked, front, ran, atEnd, result, shifted, frame⟩ :=
+    band_runs w board 0 (height k) a acc b 0 ready
+  have accumulatorStill : Accumulator marked (height k) w acc := by
+    refine ⟨?_, ?_⟩
+    · rw [frame _ _ (negative_safe _ _ _ _ (by decide))]
+      exact before.accumulator.left
+    · intro i
+      rw [frame _ _ ?_]
+      · exact before.accumulator.row i
+      · rintro ⟨j, _, place⟩
+        dsimp [columnX] at *
+        omega
+  obtain ⟨out, tail, moved, same, atOut⟩ :=
+    nextBand_runs marked (height k) w acc atEnd accumulatorStill
+  obtain ⟨acts, finished⟩ := runs_then ⟨front, ran⟩ ⟨tail, moved⟩
+  have seen : sees board headSensor = true := by
+    have digit : sample board multiplierPort = some (digitGlyph b) := by
+      simpa [sample, shift, before.cursor, InkDecimal.read] using header
+    simp [sees, digit]
+  have unchanged (u v : Int) : cell out u v = cell marked u v := by
+    simp [InkDecimal.read, same]
+  have heightNext : height (k+1) = height k+7 := by unfold height; omega
+  have sourceY : height (k+1) - 4 = height k + 3 := by omega
+  have accY : height (k+1) - 3 = height k + 4 := by omega
+  have earlier (v : Int) (above : height k+3 ≤ v) (u : Int) (j : Nat) (prior : j < k) :
+      ¬ Writes 0 (height j) w u v := by
+    rintro ⟨i, _, place⟩
+    dsimp [height] at *
+    omega
+  refine ⟨seen, out, acts, finished, ?_, ?_, ⟨?_, ?_⟩, ?_⟩
+  · simpa [heightNext] using atOut
+  · intro i bound
+    rw [unchanged, sourceY]
+    cases i with
+    | zero =>
+      have atZero : columnX 0 0 = 0 := rfl
+      rw [atZero, frame _ _ (margin_safe _ _ _ (by omega)), ← sourceY]
+      rw [margin _ (by intro j prior; unfold height; omega)]
+      have zero : digitAt (10*a) 0 = 0 := by apply Fin.ext; simp [digitAt, units]
+      rw [zero]
+      exact shift_zero_ink left right w m (k+1) (by omega) (by omega)
+    | succ i =>
+      rw [shifted i (by omega), digitAt_succ]
+      simp
+  · rw [unchanged, frame _ _ (negative_safe _ _ _ _ (by decide)),
+      before.untouched _ _ (fun j _ => negative_safe j w _ _ (by decide))]
+    simp [displayOperands, InkDecimal.read, height]
+  · intro i
+    rw [unchanged, accY]
+    by_cases inRow : i < w
+    · simpa [inRow] using result i inRow
+    · rw [ite_eq_right inRow, frame _ _ ?_,
+        before.untouched _ _ (earlier _ (by omega) _)]
+      · exact acc_after_blank left right w m k i (by omega)
+      · rintro ⟨j, _, place⟩
+        dsimp [columnX] at *
+        omega
+  · intro u v safe
+    rw [unchanged, frame _ _ (safe k (by omega)), before.untouched _ _ (fun j prior => safe j (by omega))]
+
+private theorem arithmetic_step (a acc b k : Nat) :
+    (a*(digitAt b k).val+acc) + (10*a) * (b / 10^(k+1)) =
+      acc + a * (b / 10^k) := by
+  have tail : b / 10^(k+1) = (b / 10^k) / 10 := by
+    rw [Nat.div_div_eq_div_mul, Nat.pow_succ]
+  rw [tail]
+  change (a*((b/10^k)%10)+acc) + (10*a) * ((b / 10^k)/10) = _
+  rw [show (10*a) * ((b / 10^k)/10) = a * (10 * ((b / 10^k)/10)) by
+    ac_rfl]
+  rw [Nat.add_comm (a*((b/10^k)%10)) acc, Nat.add_assoc, ← Nat.mul_add, Nat.mod_add_div]
+
+/-- The finite program multiplies any two naturals, including either zero, using only local
+decimal facts, cursor motion, and the two repeated paper passes. -/
+theorem solves_multiplication (input : Nat × Nat) :
+    ∃ out actions, Runs program (display input) (out,true) actions ∧
+      readout out = some (input.1*input.2) := by
+  obtain ⟨left, right⟩ := input
+  let w := width left + width right
+  let m := width right
+  let original := displayOperands left right w m
+  let inv (k : Nat) (board : Board limits) :=
+    ∃ a acc, Ready original board w k a acc ∧ acc + a * (right / 10^k) = left * right
+  have step (k : Nat) (inside : k < m) (board : Board limits) (valid : inv k board) :
+      sees board headSensor = true ∧
+        ∃ out actions, Runs partialProduct board (out,true) actions ∧ inv (k+1) out := by
+    obtain ⟨a, acc, ready, balance⟩ := valid
+    obtain ⟨seen, out, acts, ran, next⟩ := update_runs left right w m k a acc board ready inside
+    exact ⟨seen, out, acts, ran, _, _, next, (arithmetic_step a acc right k).trans balance⟩
+  have halt (board : Board limits) (valid : inv m board) : sees board headSensor = false := by
+    obtain ⟨a, acc, ready, _⟩ := valid
+    have blank : cell board 0 (height m) = none := by
+      rw [ready.untouched _ _ (fun j prior => margin_safe _ _ _ (by unfold height; omega))]
+      simpa [original] using header_ink left right w m m
+    have sampleBlank : sample board multiplierPort = none := by
+      simpa [sample, shift, ready.cursor, InkDecimal.read] using blank
+    simp [sees, sampleBlank]
+  have start : inv 0 original :=
+    ⟨left, 0, initial_ready left right w m, by simp⟩
+  obtain ⟨finished, front, computed, a, acc, ready, balance⟩ :=
+    sweep_runs headSensor partialProduct inv m step halt original start
+  obtain ⟨out, tail, scanned, sameInk, atEnd⟩ :=
+    scan_runs finished (height m) w acc ready.cursor ready.accumulator
+  obtain ⟨actions, executed⟩ := runs_then ⟨front, computed⟩ ⟨tail, scanned⟩
+  have row : Accumulator out (height m) w acc :=
+    ⟨by simpa [InkDecimal.read, sameInk] using ready.accumulator.left,
+      fun i => by simpa [InkDecimal.read, sameInk] using ready.accumulator.row i⟩
+  refine ⟨out, actions, executed, ?_⟩
+  have rightSmall : right < 10^m := width_bound right
+  have accValue : acc = left * right := by simpa [Nat.div_eq_of_lt rightSmall] using balance
+  have productSmall : left * right < 10^w := by
+    dsimp [w]
+    rw [Nat.pow_add]
+    exact Nat.mul_lt_mul_of_lt_of_lt (width_bound left) rightSmall
+  have rightWidth : 0 < m := width_pos right
+  have leftWidth : 0 < w := Nat.lt_of_lt_of_le (width_pos left) (Nat.le_add_right ..)
+  have terminal : cell out 0 (height m) = none := by
+    simp only [InkDecimal.read, sameInk]
+    change cell finished 0 (height m) = none
+    rw [ready.untouched _ _ (fun j prior => margin_safe _ _ _ (by unfold height; omega))]
+    simpa [original] using header_ink left right w m m
+  let last := m-1
+  have lastHeight : height m - 7 = height last := by
+    dsimp [height, last]
+    omega
+  have previous : cell out 0 (height m-7) = some (digitGlyph (digitAt right last)) := by
+    simp only [InkDecimal.read, sameInk, lastHeight]
+    change cell finished 0 (height last) = _
+    rw [ready.untouched _ _ (fun j _ => margin_safe _ _ _ (by unfold height; omega))]
+    simpa [original, show last < m by dsimp [last]; omega] using header_ink left right w m last
+  have value := readout_eq out (height m) w acc atEnd row leftWidth
+    (by unfold height; omega) (by simp [height]) terminal (digitAt right last) previous
+  simpa [accValue, Nat.mod_eq_of_lt productSmall] using value
+
+/-- Every completed evaluator run on the displayed input commits and returns its product. -/
+theorem multiplication_readout (input : Nat × Nat) (fuel : Nat) (out : Board limits)
+    (commit : Bool) (trace : SkillModel.Trace (Code limits))
+    (ran : eval fuel program (display input) = some ((out,commit),trace)) :
+    commit = true ∧ readout out = some (input.1*input.2) := by
+  obtain ⟨correct, actions, ⟨needed, account, witness⟩, answer⟩ := solves_multiplication input
+  have witness : eval needed program (display input) = some ((correct,true),account) :=
+    eval_iff_exists_actions.mpr ⟨actions, witness⟩
+  have same := Option.some.inj
+    ((eval_stable (Nat.le_max_left fuel needed) ran).symm.trans
+      (eval_stable (Nat.le_max_right fuel needed) witness))
+  obtain ⟨output, _⟩ := Prod.mk.inj same
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj output
+  exact ⟨rfl, answer⟩
+
+theorem solves_multiply_task (input : Nat × Nat) :
+    ∃ out actions answer, Runs program (display input) (out,true) actions ∧
+      readout out = some answer ∧ multiplyCorrect input answer := by
+  obtain ⟨out, actions, ran, read⟩ := solves_multiplication input
+  exact ⟨out, actions, _, ran, read, rfl⟩
+
+end Grade4.InkMultiply

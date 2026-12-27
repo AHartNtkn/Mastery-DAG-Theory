@@ -1,4 +1,5 @@
 import InkCompare
+import InkStandingClearanceBounds
 
 /-! A printed decimal comparison normalizes alignments before comparing digits. -/
 
@@ -241,16 +242,46 @@ private theorem compare_rescaled (input : DecimalForm × DecimalForm) :
     | have eq := Nat.compare_eq_eq.mp h; omega
     | have gt := Nat.compare_eq_gt.mp h; omega
 
-theorem solves_compareDecimal (input : DecimalForm × DecimalForm) :
-    ∃ output actions answer, Runs program (display input) (output,true) actions ∧
+/-- The normalization rows and the comparison's working columns form its workspace. -/
+def workspace (p : Site) : Prop := 0 ≤ p.1 ∨ p.2 ≤ 0
+
+instance : DecidablePred workspace := fun p => inferInstanceAs (Decidable (0 ≤ p.1 ∨ p.2 ≤ 0))
+
+theorem solves_compareDecimal_on_worksheet (input : DecimalForm × DecimalForm)
+    (original : Board limits) (cursor : original.pos = (0,-2))
+    (agrees : ∀ p, workspace p → original.ink p = (display input).ink p) :
+    ∃ output actions answer, Runs program original (output,true) actions ∧
       readout output = some answer ∧ compareDecimalCorrect input answer := by
   let cols := printed input
+  let normalized := canvas cols cols.length (0,0)
+  let pulled := overlay workspace normalized original
   obtain ⟨prepActions, prepared⟩ := prepare_runs cols
+  have normalizedRun : Runs prepareRows (display input) (normalized,true) prepActions := prepared
+  have bounds : verticalBounds prepareRows = some (2,2) := by decide +kernel
+  have within : confines workspace (display input).pos prepActions := by
+    apply confines_mono (source := fun p => p.2 ≤ (display input).pos.2 + 2) _ (confines_below bounds normalizedRun)
+    intro p low
+    right
+    simpa [display, canvas] using low
+  have originalOverlay : overlay workspace (display input) original = original := by
+    apply (Board.mk.injEq ..).mpr
+    refine ⟨funext ?_, cursor.symm⟩
+    intro p
+    by_cases inside : workspace p
+    · simp [overlay, inside, agrees p inside]
+    · simp [overlay, inside]
+  have preparedOriginal := replayConfined workspace original normalizedRun within
+  rw [originalOverlay] at preparedOriginal
+  have localInk (u v : Int) (inside : workspace (u,v)) :
+      InkDecimal.read pulled u v = InkDecimal.read normalized u v := by
+    simp [InkDecimal.read, pulled, overlay, inside]
+  have readyOriginal : InkSubtract.Unseeded pulled 0 (aligned cols) :=
+    (ready cols).on_worksheet rfl (fun u v east => localInk u v (.inl east))
   obtain ⟨output, compareActions, ran, result⟩ :=
-    InkCompare.compare_rows (aligned cols) (canvas cols cols.length (0,0)) (ready cols)
-      (by intro z neg; simp [InkDecimal.read, canvas, neg])
-      (by intro z; simp [InkDecimal.read, canvas])
-  obtain ⟨actions, complete⟩ := runs_then ⟨prepActions, prepared⟩ ⟨compareActions, ran⟩
+    InkCompare.compare_rows (aligned cols) pulled readyOriginal
+      (fun z neg => (localInk z (-1) (.inr (by omega))).trans (by simp [normalized, InkDecimal.read, canvas, neg]))
+      (fun z => (localInk z (-3) (.inr (by omega))).trans (by simp [normalized, InkDecimal.read, canvas]))
+  obtain ⟨actions, complete⟩ := runs_then ⟨prepActions, preparedOriginal⟩ ⟨compareActions, ran⟩
   obtain ⟨left, right⟩ := forward_value input
   refine ⟨output, actions, _, complete, result, ?_⟩
   change compareDecimalCorrect input (compare (inputValue Prod.fst (aligned (printed input)))
@@ -258,7 +289,10 @@ theorem solves_compareDecimal (input : DecimalForm × DecimalForm) :
   rw [left, right]
   exact compare_rescaled input
 
-
+theorem solves_compareDecimal (input : DecimalForm × DecimalForm) :
+    ∃ output actions answer, Runs program (display input) (output,true) actions ∧
+      readout output = some answer ∧ compareDecimalCorrect input answer := by
+  exact solves_compareDecimal_on_worksheet input (display input) rfl (fun _ _ => rfl)
 
 open SkillModel
 

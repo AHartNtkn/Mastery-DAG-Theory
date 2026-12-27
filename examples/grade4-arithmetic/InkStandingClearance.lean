@@ -88,52 +88,6 @@ theorem improper_to_mixed_clearance (input : Joint.Input .improperToMixed) :
       confines (worksheetCells (Joint.display .improperToMixed input).pos) (Joint.display .improperToMixed input).pos actions :=
   divisionWorksheet (InkDivide.asDivisionInput input)
 
-theorem fraction_comparison_with_header (input : Joint.Input .compareFraction) :
-    ∃ out actions answer,
-      Runs InkFractionCompare.program (printedBody .compareFraction (Joint.display .compareFraction input))
-        (out,true) actions ∧ InkFractionCompare.readout out = some answer ∧ compareFractionCorrect input answer := by
-  let printed := printedBody .compareFraction (Joint.display .compareFraction input)
-  have onSheet : InkFractionCompare.OnWorksheet input printed := by
-    intro u v left _ _ _
-    have first : (u,v) ≠ firstSite (Joint.display .compareFraction input).pos := by
-      intro same
-      have east := congrArg Prod.fst same
-      change u = -6 at east
-      omega
-    have second : (u,v) ≠ secondSite (Joint.display .compareFraction input).pos := by
-      intro same
-      have east := congrArg Prod.fst same
-      change u = -5 at east
-      omega
-    exact (show printed.ink (u,v) = (InkFractionCompare.display input).ink (u,v) by
-      simp [printed, printedBody, first, second, Joint.display])
-  obtain ⟨out, actions, answer, ran, read, correct, _⟩ :=
-    InkFractionCompare.solves_with_products_on_worksheet input printed rfl onSheet
-  exact ⟨out, actions, answer, ran, read, correct⟩
-
-theorem lcm_with_header (input : Joint.Input .lcm) :
-    ∃ out actions answer,
-      Runs InkLcm.program (printedBody .lcm (Joint.display .lcm input)) (out,true) actions ∧
-      InkLcm.readout out = some answer ∧ lcmCorrect input answer := by
-  let printed := printedBody .lcm (Joint.display .lcm input)
-  have workspace : ∀ u v : Int, -4 ≤ u →
-      InkDecimal.read printed u v = InkDecimal.read (InkLcm.display input) u v := by
-    intro u v east
-    have first : (u,v) ≠ firstSite (Joint.display .lcm input).pos := by
-      intro same
-      have coordinate := congrArg Prod.fst same
-      change u = -6 at coordinate
-      omega
-    have second : (u,v) ≠ secondSite (Joint.display .lcm input).pos := by
-      intro same
-      have coordinate := congrArg Prod.fst same
-      change u = -5 at coordinate
-      omega
-    simp [InkDecimal.read, printed, printedBody, first, second, Joint.display]
-  obtain ⟨out, actions, answer, ran, decoded, correct, _⟩ :=
-    InkLcm.solves_lcm_on_worksheet input printed rfl workspace
-  exact ⟨out, actions, answer, ran, decoded, correct⟩
-
 private theorem printed_read (tag : Tag) (old : Board limits) (u v : Int)
     (within : worksheetCells old.pos (u,v)) :
     InkDecimal.read (printedBody tag old) u v = InkDecimal.read old u v := by
@@ -147,6 +101,31 @@ private theorem erased_read (board : Board limits) (u v : Int)
 private theorem east_header (u v : Int) (east : -4 ≤ u) : worksheetCells (0,0) (u,v) := by
   constructor <;> intro same <;> have x := congrArg Prod.fst same <;>
     simp [firstSite, secondSite, shift] at x <;> omega
+
+theorem fraction_comparison_with_header (input : Joint.Input .compareFraction) :
+    ∃ out actions answer,
+      Runs InkFractionCompare.program (printedBody .compareFraction (Joint.display .compareFraction input))
+        (out,true) actions ∧ InkFractionCompare.readout out = some answer ∧ compareFractionCorrect input answer := by
+  let printed := printedBody .compareFraction (Joint.display .compareFraction input)
+  have onSheet : InkFractionCompare.OnWorksheet input printed := by
+    intro u v left _ _ _
+    exact printed_read .compareFraction (Joint.display .compareFraction input) u v (east_header u v left)
+  obtain ⟨out, actions, answer, ran, read, correct, _⟩ :=
+    InkFractionCompare.solves_with_products_on_worksheet input printed rfl onSheet
+  exact ⟨out, actions, answer, ran, read, correct⟩
+
+theorem lcm_with_header (input : Joint.Input .lcm) :
+    ∃ out actions answer,
+      Runs InkLcm.program (printedBody .lcm (Joint.display .lcm input)) (out,true) actions ∧
+      InkLcm.readout out = some answer ∧ lcmCorrect input answer := by
+  let printed := printedBody .lcm (Joint.display .lcm input)
+  have workspace : ∀ u v : Int, -4 ≤ u →
+      InkDecimal.read printed u v = InkDecimal.read (InkLcm.display input) u v := by
+    intro u v east
+    exact printed_read .lcm (Joint.display .lcm input) u v (east_header u v east)
+  obtain ⟨out, actions, answer, ran, decoded, correct, _⟩ :=
+    InkLcm.solves_lcm_on_worksheet input printed rfl workspace
+  exact ⟨out, actions, answer, ran, decoded, correct⟩
 
 private theorem prime_factor_workspace {tag : Tag} (old : Board limits) (cursor : old.pos = (0,0)) :
     ∀ u v : Int, v ≤ 4 ∨ (u,v) = (0,7) →
@@ -294,5 +273,37 @@ theorem prime_printed_correct (input : Joint.Input .isPrime) :
         (Joint.readout .isPrime (eraseHeader (worksheetCursor .isPrime) out)) := by
   obtain ⟨out, actions, answer, ran, read, correct⟩ := prime_with_header input
   exact ⟨out, actions, ran, answer, (prime_readout_erased out).trans read, correct⟩
+
+theorem decimal_comparison_printed_correct (input : Joint.Input .compareDecimal) :
+    ∃ out actions, Runs (Joint.program .compareDecimal)
+      (printedBody .compareDecimal (Joint.display .compareDecimal input)) (out,true) actions ∧
+      (Suite.tasks .compareDecimal).decoded.accepts input
+        (Joint.readout .compareDecimal (eraseHeader (worksheetCursor .compareDecimal) out)) := by
+  let old := Joint.display .compareDecimal input
+  let original := printedBody .compareDecimal old
+  have agrees (p : Site) (inside : InkCompareDecimal.workspace p) : original.ink p = old.ink p := by
+    obtain ⟨u,v⟩ := p
+    have safe : worksheetCells old.pos (u,v) := by
+      change worksheetCells (0,-2) (u,v)
+      unfold worksheetCells
+      have geometric {x : Int} (hx : x < 0) (hy : 0 < (-2 : Int) + 5) :
+          (u,v) ≠ (x, -2+5) := by
+        intro eq
+        have xu := congrArg Prod.fst eq
+        have yv := congrArg Prod.snd eq
+        simp only at xu yv
+        rcases inside with east | low
+        · omega
+        · omega
+      exact ⟨geometric (by decide) (by decide), geometric (by decide) (by decide)⟩
+    exact printed_read .compareDecimal old u v safe
+  obtain ⟨out, actions, answer, ran, read, correct⟩ :=
+    InkCompareDecimal.solves_compareDecimal_on_worksheet input original rfl agrees
+  have sameSite : worksheetCells (worksheetCursor .compareDecimal) (0,-3) := by decide
+  have erased (b : Board limits) :
+      InkCompareDecimal.readout (eraseHeader (worksheetCursor .compareDecimal) b) =
+        InkCompareDecimal.readout b := by
+    simp [InkCompareDecimal.readout, InkCompare.readout, InkDecimal.read, eraseHeader, sameSite]
+  exact ⟨out, actions, ran, answer, (erased out).trans read, correct⟩
 
 end Grade4.Standing

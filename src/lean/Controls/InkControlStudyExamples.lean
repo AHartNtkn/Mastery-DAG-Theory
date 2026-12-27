@@ -81,7 +81,7 @@ private theorem new_move : checkedMove ∉ afterCheck.procedures := by
   intro same
   change Term.occupied origin moveEast = Term.occupied origin .stop at same
   injection same with tails
-  cases tails
+  simpa [moveEast] using tails
 
 /-- From empty mastery, acquire the check, reuse it in the move, and pay to
 install the composed entry. The same fixed address capacity covers all three steps. -/

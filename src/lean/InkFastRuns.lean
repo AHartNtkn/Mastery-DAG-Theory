@@ -26,23 +26,23 @@ variable (problem : BinaryTarget limits)
 
 def input (x y : Glyph limits) : Board limits :=
   { problem.base with ink := fun site =>
-      if site = shift problem.base.pos problem.first.val then some x
-      else if site = shift problem.base.pos problem.second.val then some y
-      else if site = shift problem.base.pos problem.target.val then none
+      if site = Ink.shift problem.base.pos problem.first.val then some x
+      else if site = Ink.shift problem.base.pos problem.second.val then some y
+      else if site = Ink.shift problem.base.pos problem.target.val then none
       else problem.base.ink site }
 
 def Correct (x y : Glyph limits) (output : Board limits) : Prop :=
   output.pos = problem.base.pos ∧
   sample output problem.target = some (problem.result x y) ∧
-  ∀ site, site ≠ shift problem.base.pos problem.target.val →
+  ∀ site, site ≠ Ink.shift problem.base.pos problem.target.val →
     output.ink site = (problem.input x y).ink site
 
 def Solves (memory : Memory limits) : Prop :=
   ∀ x y trace output, Submitted memory (problem.input x y) trace output →
     problem.Correct x y output
 
-private theorem shift_eq (origin a b : Site) : shift origin a = shift origin b ↔ a = b := by
-  simp [shift, Prod.ext_iff]
+private theorem shift_eq (origin a b : Site) : Ink.shift origin a = Ink.shift origin b ↔ a = b := by
+  simp [Ink.shift, Prod.ext_iff]
 
 private theorem fresh (x y : Glyph limits) :
     sample (problem.input x y) problem.target = none := by
@@ -56,23 +56,23 @@ private theorem replay_operand {memory : Memory limits} (solves : problem.Solves
     {x y x' y' : Glyph limits} {trace : Trace} {output : Board limits} {sites : List Site}
     (correct : problem.Correct x y output)
     (replay : ∀ other : Board limits,
-      (∀ site ∈ sites, (problem.input x y).ink (shift (problem.input x y).pos site) =
-        other.ink (shift other.pos site)) →
+      (∀ site ∈ sites, (problem.input x y).ink (Ink.shift (problem.input x y).pos site) =
+        other.ink (Ink.shift other.pos site)) →
       ∃ replayed, Submitted memory other trace replayed ∧
-        (∀ site, output.pos = shift (problem.input x y).pos site → replayed.pos = shift other.pos site) ∧
-        (∀ site, (problem.input x y).ink (shift (problem.input x y).pos site) =
-          other.ink (shift other.pos site) →
-          output.ink (shift (problem.input x y).pos site) = replayed.ink (shift other.pos site)))
-    (agree : ∀ site ∈ sites, (problem.input x y).ink (shift problem.base.pos site) =
-      (problem.input x' y').ink (shift problem.base.pos site)) :
+        (∀ site, output.pos = Ink.shift (problem.input x y).pos site → replayed.pos = Ink.shift other.pos site) ∧
+        (∀ site, (problem.input x y).ink (Ink.shift (problem.input x y).pos site) =
+          other.ink (Ink.shift other.pos site) →
+          output.ink (Ink.shift (problem.input x y).pos site) = replayed.ink (Ink.shift other.pos site)))
+    (agree : ∀ site ∈ sites, (problem.input x y).ink (Ink.shift problem.base.pos site) =
+      (problem.input x' y').ink (Ink.shift problem.base.pos site)) :
     problem.result x y = problem.result x' y' := by
   obtain ⟨replayed, submitted, _, preserved⟩ := replay (problem.input x' y') agree
   have accepted := solves x' y' trace replayed submitted
   have equal := preserved problem.target.val (by
     change sample (problem.input x y) problem.target = sample (problem.input x' y') problem.target
     simp only [problem.fresh])
-  change output.ink (shift problem.base.pos problem.target.val) =
-    replayed.ink (shift problem.base.pos problem.target.val) at equal
+  change output.ink (Ink.shift problem.base.pos problem.target.val) =
+    replayed.ink (Ink.shift problem.base.pos problem.target.val) at equal
   have first := correct.2.1
   have second := accepted.2.1
   unfold sample at first second
@@ -90,22 +90,25 @@ theorem fast_trace_singleton {memory : Memory limits} (solves : problem.Solves m
   obtain ⟨sites, budget, unchanged, replay⟩ := submitted.replay_budget
   have correct := solves x y trace output submitted
   have targetPresent : problem.target.val ∈ sites := by
-    by_contra absent
+    apply Classical.byContradiction
+    intro absent
     have equal := unchanged _ absent
-    change output.ink (shift problem.base.pos problem.target.val) = sample (problem.input x y) problem.target at equal
+    change output.ink (Ink.shift problem.base.pos problem.target.val) = sample (problem.input x y) problem.target at equal
     rw [problem.fresh, ← correct.1] at equal
     change sample output problem.target = none at equal
     rw [correct.2.1] at equal
     contradiction
   have firstPresent : problem.first.val ∈ sites := by
-    by_contra absent
+    apply Classical.byContradiction
+    intro absent
     obtain ⟨x', different⟩ := problem.variesFirst x y
     apply different (problem.replay_operand solves correct replay ?_)
     intro site present
     have outside : site ≠ problem.first.val := fun equal => absent (equal ▸ present)
     simp [input, shift_eq, outside]
   have secondPresent : problem.second.val ∈ sites := by
-    by_contra absent
+    apply Classical.byContradiction
+    intro absent
     obtain ⟨y', different⟩ := problem.variesSecond x y
     apply different (problem.replay_operand solves correct replay ?_)
     intro site present

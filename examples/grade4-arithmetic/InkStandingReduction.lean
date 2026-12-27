@@ -6,7 +6,7 @@ set_option autoImplicit false
 
 namespace Grade4.Standing
 
-open Ink Ink.Control SkillModel Contracts InkDecimal Ink.Procedure Ink.Preparation
+open Ink Ink.Control SkillModel Contracts InkDecimal Ink.Procedure Ink.Preparation InkBand
 
 private theorem right_of_sign (base x y : Int) (east : -1 ≤ x) :
     worksheetCells (0,base) (x,y) := by
@@ -18,7 +18,7 @@ private theorem right_of_sign (base x y : Int) (east : -1 ≤ x) :
 
 private theorem read_erased (base : Int) (board : Board limits) (x y : Int) (east : -1 ≤ x) :
     read (eraseHeader (0,base) board) x y = read board x y := by
-  simp [read, eraseHeader, right_of_sign base x y east]
+  simp [InkDecimal.read, eraseHeader, right_of_sign base x y east]
 
 private theorem parse_erased (base : Int) (board : Board limits) (x y : Int) (u v fuel : Nat)
     (bounded : (fuel : Int) ≤ x+2) :
@@ -44,7 +44,7 @@ private theorem readout_erased (base : Int) (board : Board limits) :
       have bounded : ((x.toNat+1 : Nat) : Int) ≤ (x-1)+2 := by omega
       simp only [InkReduction.readReduced, erasedCursor, atCursor, read_erased base board x y east,
         read_erased base board x (y+1) east, parse_erased base board (x-1) y 0 0 _ bounded]
-    · simp [InkReduction.readReduced, erasedCursor, atCursor, positive, guard, bind, Option.bind]
+    · simp only [InkReduction.readReduced, erasedCursor, atCursor, positive, false_and, guard, ite_false] <;> rfl
 
 private theorem signs_outside_rows (tag : Tag) (board : Board limits) (cursor : board.pos = (0,0))
     (x y : Int) (inside : y ≤ 4 ∨ y = 6 ∨ 0 ≤ x) :
@@ -89,7 +89,8 @@ theorem serves_reduce_fraction (prices : Weights) (law : Overlap.Law)
   refine ⟨output, actions, ran, answer, ?_, ?_⟩
   · change InkReduction.readReduced (eraseHeader (0,0) output) = some answer
     rwa [readout_erased 0]
-  · simpa [columns, num, den] using correct
+  · change reduceFractionCorrect input answer
+    simpa [reduceFractionCorrect, columns, num, den] using correct
 
 theorem serves_decimal_to_fraction (prices : Weights) (law : Overlap.Law)
     (board : (representations .decimalToFraction).ValidDisplay) :
@@ -115,14 +116,14 @@ private theorem sign_outside_routing (tag : Tag) (old : Board limits)
     rw [cursor] at equal
     change (x,y) = (-6,35) at equal
     obtain ⟨rfl,rfl⟩ := Prod.mk.inj equal
-    exact (by decide : ¬ InkFractionArithmetic.routingCells (-6) 35) inside
+    exact (by unfold InkFractionArithmetic.routingCells; decide : ¬ InkFractionArithmetic.routingCells (-6) 35) inside
   have second : (x,y) ≠ secondSite old.pos := by
     intro equal
     rw [cursor] at equal
     change (x,y) = (-5,35) at equal
     obtain ⟨rfl,rfl⟩ := Prod.mk.inj equal
-    exact (by decide : ¬ InkFractionArithmetic.routingCells (-5) 35) inside
-  simp [read, printedBody, first, second]
+    exact (by unfold InkFractionArithmetic.routingCells; decide : ¬ InkFractionArithmetic.routingCells (-5) 35) inside
+  simp [InkDecimal.read, printedBody, first, second]
 
 theorem serves_add_fraction (prices : Weights) (law : Overlap.Law)
     (board : (representations .addFraction).ValidDisplay) :

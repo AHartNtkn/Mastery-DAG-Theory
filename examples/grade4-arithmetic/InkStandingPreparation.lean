@@ -16,15 +16,17 @@ private theorem derive_code (prices : Weights) (earlier resulting : Memory limit
   induction code generalizing scope with
   | stop => exact ⟨_, _, .stop⟩
   | move step tail ih =>
-    obtain ⟨_, _, derived⟩ := ih _
+    obtain ⟨_, _, derived⟩ := ih (fun board =>
+      ∃ input, scope input ∧ board = { input with pos := shift input.pos step.val })
     exact ⟨_, _, .move derived⟩
   | inferAt table tail ih =>
-    obtain ⟨_, _, derived⟩ := ih _
+    obtain ⟨_, _, derived⟩ := ih (fun board =>
+      ∃ input, scope input ∧ fill table input = some board)
     exact ⟨_, _, .lookup derived⟩
   | require sensor tail ih =>
     cases sensor with
     | occupied offset =>
-      obtain ⟨_, _, derived⟩ := ih _
+      obtain ⟨_, _, derived⟩ := ih (fun board => scope board ∧ sees board (.occupied offset) = true)
       exact ⟨_, _, .occupied derived⟩
     | isGlyph offset glyph =>
       let sensor : Sensor limits := .isGlyph offset glyph
@@ -54,7 +56,8 @@ private theorem derive_move (prices : Weights) (earlier resulting : Memory limit
     (tail : ∀ next : Study.Scope limits, ∃ work peak,
       Study.Derives prices earlier resulting .study next body work peak) :
     ∃ work peak, Study.Derives prices earlier resulting .study scope (.move step body) work peak := by
-  obtain ⟨_, _, prepared⟩ := tail _
+  obtain ⟨_, _, prepared⟩ := tail (fun board =>
+    ∃ input, scope input ∧ board = { input with pos := shift input.pos step.val })
   exact ⟨_, _, .move prepared⟩
 
 private theorem derive_approach (prices : Weights) (earlier resulting : Memory limits)

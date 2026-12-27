@@ -43,25 +43,32 @@ private theorem near_trans {first second third : Site} {a b : Nat}
     Near (a + b) first third := by
   obtain ⟨_, _, _, _⟩ := firstNear
   obtain ⟨_, _, _, _⟩ := secondNear
-  unfold Near InSquare displacement at *
-  omega
+  simp only [Near, InSquare, displacement] at *
+  exact ⟨by omega, by omega, by omega, by omega⟩
 
 private theorem near_mono {origin site : Site} {a b : Nat}
     (near : Near a origin site) (larger : a ≤ b) : Near b origin site := by
   obtain ⟨_, _, _, _⟩ := near
-  unfold Near InSquare displacement at *
-  omega
+  simp only [Near, InSquare, displacement] at *
+  exact ⟨by omega, by omega, by omega, by omega⟩
 
 private def locations (board : Board limits) (offsets : List (Offset limits)) : List Site :=
   offsets.map (fun offset => shift board.pos offset.val)
+
+private theorem coordinate_near (coordinate : Int) (radius : Nat)
+    (bound : coordinate.natAbs ≤ radius) :
+    -(radius : Int) ≤ coordinate ∧ coordinate ≤ (radius : Int) := by
+  cases coordinate <;> simp_all [Int.natAbs] <;> omega
 
 private theorem locations_near (board : Board limits) (offsets : List (Offset limits)) :
     ∀ site ∈ locations board offsets, Near limits.radius board.pos site := by
   intro site member
   obtain ⟨offset, _, rfl⟩ := List.mem_map.mp member
   obtain ⟨x, y⟩ := offset.property
-  unfold Near InSquare displacement shift
-  omega
+  obtain ⟨left, right⟩ := coordinate_near _ _ x
+  obtain ⟨bottom, top⟩ := coordinate_near _ _ y
+  simp only [Near, InSquare, displacement, shift]
+  exact ⟨by omega, by omega, by omega, by omega⟩
 
 private theorem agrees_sample {delta : Site} {first second : Board limits}
     (position : second.pos = shift first.pos delta) {offsets : List (Offset limits)}
@@ -345,12 +352,13 @@ private theorem recallResult_pos (memory : Memory limits) (board : Board limits)
 private theorem step_near {memory : Memory limits} {state next : State limits} {interval : Interval}
     (step : Step memory state interval next) :
     Near interval.ticks state.board.pos next.board.pos := by
-  cases step with
-  | move board stack offset rest =>
+  cases step
+  case move board stack offset rest =>
     have unit := offset.property
-    unfold Near InSquare displacement shift
-    simp [physical, walk]
-    omega
+    obtain ⟨left, right⟩ := coordinate_near offset.val.1 1 (by omega)
+    obtain ⟨bottom, top⟩ := coordinate_near offset.val.2 1 (by omega)
+    simp [Near, InSquare, displacement, shift, physical, walk] <;>
+      exact ⟨by omega, by omega, by omega, by omega⟩
   all_goals simp [Near, InSquare, displacement, lookupResult_pos, recallResult_pos, finishDeposit_pos, take_board]
 
 private theorem Run.replay {memory : Memory limits} {state output : State limits} {trace : Trace}

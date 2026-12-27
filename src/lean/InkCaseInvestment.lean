@@ -51,7 +51,7 @@ private theorem lookup_cue_iff {table : Table limits} {rest : Term limits}
   cases inputs : table.inputs.isEmpty with
   | true => simp [casesAt, inputs]
   | false =>
-    simp only [casesAt, inputs, Bool.false_eq_true, if_false, eq_self, true_and]
+    simp only [casesAt, inputs, Bool.false_eq_true, ite_false, eq_self, true_and]
     constructor
     · rintro ⟨response, stored⟩
       obtain ⟨row, member, association⟩ := List.mem_filterMap.mp stored

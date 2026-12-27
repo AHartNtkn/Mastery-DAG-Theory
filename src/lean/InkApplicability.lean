@@ -259,30 +259,79 @@ theorem finishes_with_resume (stack : List (Frame limits)) (onSuccess onDecline 
         exact resumes prior board accepted checked
   exact go start returns.1 [] (.refl _)
 
-/-- Reachability starts at the learned standing entry in the same memory used at the call. -/
-def Reachable (memory : Memory limits) (input : Board limits) (state : State limits) : Prop :=
-  ∃ entry ∈ memory.procedures, memory.entry = some entry ∧
-    ∃ trace, Run memory (State.start entry input) trace state
+/-- A completed call's actual trace splits at its first callee reply. -/
+theorem split_resume {stack : List (Frame limits)} {success onDecline : Term limits}
+    {source final : State limits} {trace : Trace} (ran : Run memory source trace final)
+    (unstacked : final.stack = []) :
+    ∀ localStart, source = localStart.withSuffix (.call success onDecline :: stack) →
+      ∃ calleeTrace board accepted tail,
+        Run memory localStart calleeTrace (State.returned board accepted) ∧
+        Run memory ⟨board, enter (if accepted then success else onDecline), stack⟩ tail final ∧
+        trace = calleeTrace.map (Interval.withSuspended (Frame.call success onDecline :: stack).length) ++
+          physical (.call success onDecline :: stack) 1 0 0 :: tail := by
+  classical
+  induction ran with
+  | refl source =>
+    intro localStart aligned
+    rw [aligned] at unstacked
+    simp [State.withSuffix] at unstacked
+  | step head remaining ih =>
+    intro localStart aligned
+    by_cases replied : IsReply localStart
+    · obtain ⟨board, accepted, rfl⟩ := replied
+      rw [aligned] at head
+      change Step memory ⟨board, .reply accepted, .call success onDecline :: stack⟩ _ _ at head
+      cases head
+      exact ⟨[], board, accepted, _, .refl _, remaining, rfl⟩
+    · obtain ⟨paid, next, stepped, paidAligned, nextAligned⟩ :=
+        step_of_withSuffix (.call success onDecline :: stack) head localStart aligned replied
+      obtain ⟨calleeTrace, board, accepted, tail, called, resumed, equalTrace⟩ := ih unstacked next nextAligned
+      exact ⟨paid :: calleeTrace, board, accepted, tail, .step stepped called, resumed,
+        by simp [paidAligned, equalTrace]⟩
 
-/-- A local proof at every reached invocation suffices for universal success after that call. -/
+/-- On each admitted input, certify any reached invocation by checking every local
+reply and its actual caller continuation. The task sees the complete paid trace. -/
 theorem applicable_at_reachable_calls (target : Term limits)
-    (learned : target ∈ memory.procedures)
+    (admitted : Board limits → Prop)
     (passed : Board limits → Trace → Board limits → Bool → Prop)
-    (callee : ∀ input board stack success onDecline,
-      Reachable memory input ⟨board, .enter (.call target success onDecline), stack⟩ →
+    (task : Board limits → Board limits → Trace → Prop)
+    (callee : ∀ input, admitted input → ∀ entry, entry ∈ memory.procedures →
+      memory.entry = some entry → ∀ prior board stack success onDecline,
+      Run memory (State.start entry input) prior ⟨board, .enter (.call target success onDecline), stack⟩ →
       Returns memory (State.start target board) (passed board))
-    (caller : ∀ input board stack success onDecline,
-      Reachable memory input ⟨board, .enter (.call target success onDecline), stack⟩ →
-      ∀ trace output accepted, passed board trace output accepted →
-        Finishes memory ⟨output, enter (if accepted then success else onDecline), stack⟩)
-    {input board : Board limits} {stack : List (Frame limits)} {success onDecline : Term limits}
-    (reached : Reachable memory input ⟨board, .enter (.call target success onDecline), stack⟩) :
-    Finishes memory ⟨board, .enter (.call target success onDecline), stack⟩ := by
-  refine .advance ⟨_, _, Step.call board stack target success onDecline learned⟩ ?_
-  intro interval next stepped
-  cases stepped
-  exact finishes_with_resume stack success onDecline (callee input board stack success onDecline reached)
-    (caller input board stack success onDecline reached)
+    {input board : Board limits} {entry success onDecline : Term limits}
+    {stack : List (Frame limits)} {prior : Trace}
+    (allowed : admitted input) (entryKnown : entry ∈ memory.procedures)
+    (linked : memory.entry = some entry) (learned : target ∈ memory.procedures)
+    (reached : Run memory (State.start entry input) prior
+      ⟨board, .enter (.call target success onDecline), stack⟩)
+    (caller : ∀ calleeTrace output accepted, passed board calleeTrace output accepted →
+      Finishes memory ⟨output, enter (if accepted then success else onDecline), stack⟩ ∧
+      ∀ tail final, Run memory ⟨output, enter (if accepted then success else onDecline), stack⟩
+        tail (State.returned final true) →
+        task input final (prior ++ [physical stack 1 1 0] ++
+          calleeTrace.map (Interval.withSuspended (Frame.call success onDecline :: stack).length) ++
+          [physical (.call success onDecline :: stack) 1 0 0] ++ tail)) :
+    Finishes memory ⟨board, .enter (.call target success onDecline), stack⟩ ∧
+      ∀ trace final, Run memory ⟨board, .enter (.call target success onDecline), stack⟩
+        trace (State.returned final true) → task input final (prior ++ trace) := by
+  have returns := callee input allowed entry entryKnown linked prior board stack success onDecline reached
+  constructor
+  · refine .advance ⟨_, _, Step.call board stack target success onDecline learned⟩ ?_
+    intro interval next stepped
+    cases stepped
+    exact finishes_with_resume stack success onDecline returns
+      (fun trace output accepted checked => (caller trace output accepted checked).1)
+  · intro trace final ran
+    cases ran with
+    | step transfer body =>
+      cases transfer
+      obtain ⟨calleeTrace, output, accepted, tail, called, resumed, rfl⟩ :=
+        split_resume body rfl (State.start target board) rfl
+      obtain ⟨actualBoard, actualAccepted, returned, checked⟩ :=
+        returns.2 called (fun _ _ => Step.not_returned)
+      cases returned
+      simpa [List.append_assoc] using (caller calleeTrace output accepted checked).2 tail final resumed
 
 end Applicability
 end Ink.Control

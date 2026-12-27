@@ -174,4 +174,31 @@ theorem served_tag (tag : Tag) (prices : Weights) (law : Overlap.Law)
     (by simpa only [sameOutput] using correct) prices law
   rwa [displayed] at guaranteed
 
+/-- A physically evaluated signed worksheet can be checked directly using its readout. -/
+theorem serves_printed (tag : Tag) (prices : Weights) (law : Overlap.Law)
+    (solved : ∀ input : Suite.Input tag, ∃ output actions,
+      Procedure.Runs (Joint.program tag) (printedBody tag (Joint.display tag input))
+        (output, true) actions ∧
+      (Suite.tasks tag).decoded.accepts input
+        (Joint.readout tag (eraseHeader (worksheetCursor tag) output)))
+    (board : (representations tag).ValidDisplay) :
+    Guarantees prices law (controllerMemory Joint.program) board.val
+      (fun output _ => (representations tag).concreteTask.accepts board
+        ((representations tag).abstractOutput output)) := by
+  let input := (representations tag).abstractInput board
+  have displayed : display tag input = board.val := board.property.choose_spec
+  obtain ⟨output, actions, ⟨fuel, trace, labelled⟩, accepts⟩ := solved input
+  have evaluated := Ink.Procedure.eval_iff_exists_actions.mpr ⟨actions, labelled⟩
+  obtain ⟨_, _, terminates, sound⟩ :=
+    controller_guarantees Joint.program tag (Joint.display tag input) output evaluated
+      (prices := prices) (law := law)
+  change Guarantees prices law (controllerMemory Joint.program) board.val
+    (fun output _ => (Suite.tasks tag).decoded.accepts input
+      (Joint.readout tag (eraseHeader (worksheetCursor tag) output)))
+  rw [← displayed]
+  refine ⟨terminates, ?_⟩
+  intro paid submitted result
+  obtain ⟨rfl, _⟩ := sound paid submitted result
+  exact accepts
+
 end Grade4.Standing

@@ -239,7 +239,8 @@ theorem preparedClientRun_match {Input : Type} {task : Task Input Answer}
     (initialMatch : ∀ (display : candidateRepresentation.ValidDisplay) trace returned answer,
       Submitted candidate.memory display.val trace returned →
       candidateRepresentation.abstractOutput returned = some answer →
-      ∃ (baselineDisplay : baselineRepresentation.ValidDisplay) baselineTrace baselineReturned,
+      ∃ (baselineDisplay : baselineRepresentation.ValidDisplay) (baselineTrace : Trace)
+        (baselineReturned : Board limits),
         baselineRepresentation.abstractInput baselineDisplay =
           candidateRepresentation.abstractInput display ∧
         Submitted baseline.memory baselineDisplay.val baselineTrace baselineReturned ∧
@@ -257,7 +258,7 @@ theorem preparedClientRun_match {Input : Type} {task : Task Input Answer}
       signalPreparation candidatePreparation candidateRepresentation.abstractOutput answer
       history display.val initialView transcript candidateTotal) :
     task.accepts (candidateRepresentation.abstractInput display) answer ∧
-    ∃ (baselineDisplay : baselineRepresentation.ValidDisplay) baselineTotal,
+    ∃ (baselineDisplay : baselineRepresentation.ValidDisplay) (baselineTotal : SkillCost),
       baselineRepresentation.abstractInput baselineDisplay =
         candidateRepresentation.abstractInput display ∧
       PreparedClientRun client prices law capacity baseline

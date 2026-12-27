@@ -221,7 +221,8 @@ private theorem resumeSweepRun (board : Board limits) (stack : List (Frame limit
   cases next
   exact ⟨rfl, rfl⟩
 
-/-- A completed source evaluation determines a paid execution for any learned memory and caller stack. -/
+/-- A completed source evaluation determines a paid execution for any learned memory and caller stack.
+Its physical charges agree interval by interval, with recognition recorded by the controller. -/
 theorem ofCode_execution {fuel : Nat} {code : Code limits} {input output : Board limits}
     {accepted : Bool} {oldTrace : SkillModel.Trace (Code limits)}
     (ran : Ink.eval fuel code input = some ((output, accepted), oldTrace))
@@ -313,7 +314,7 @@ theorem ofCode_execution {fuel : Nat} {code : Code limits} {input output : Board
               Option.some.injEq, Prod.mk.injEq] at ran
             obtain ⟨⟨rfl, rfl⟩, rfl⟩ := ran
             refine ⟨_, head.append (bodyPath.append resumed), ?_⟩
-            simp only [List.singleton_append, List.map_cons, List.map_append, List.append_nil,
+            simp only [List.singleton_append, List.map_cons, List.map_append,
               physicalHead, physicalBody, sourceCharges_inside] <;> rfl
           | true =>
             cases again : Ink.eval fuel (.sweep sensor body rest) board with

@@ -35,19 +35,26 @@ theorem display_header_blank (tag : Tag) (input : Suite.Input tag) :
     have east := panel_east input
     have left : ¬ (InkFractionArithmetic.panelX input ≤ -6) := by omega
     have right : ¬ (InkFractionArithmetic.panelX input ≤ -5) := by omega
-    simp (disch := omega) [Joint.display, worksheetCursor, InkFractionArithmetic.origin, InkMultiply.height, firstSite, secondSite, shift, InkFractionArithmetic.display,
-      left, right, InkTranslate.translate, InkFractionCompare.display,
+    have roof : (35 : Int) ≠ 30 + 7 * (InkFractionCompare.bands input : Int) + 4 := by omega
+    have west₁ : (-6 : Int) ≠ InkFractionArithmetic.panelX input - 3 := by omega
+    have west₂ : (-5 : Int) ≠ InkFractionArithmetic.panelX input - 3 := by omega
+    simp [Joint.display, worksheetCursor, InkFractionArithmetic.origin, InkMultiply.height, firstSite, secondSite, shift, InkFractionArithmetic.display,
+      left, right, roof, west₁, west₂, InkTranslate.translate, InkFractionCompare.display,
       InkFractionCompare.displayCell, InkFractionArithmetic.worksheetRails]
   case subtractFraction =>
     have east := panel_east input.val
     have left : ¬ (InkFractionArithmetic.panelX input.val ≤ -6) := by omega
     have right : ¬ (InkFractionArithmetic.panelX input.val ≤ -5) := by omega
-    simp (disch := omega) [Joint.display, worksheetCursor, InkFractionArithmetic.origin, InkMultiply.height, firstSite, secondSite, shift, InkFractionArithmetic.subtractDisplay,
-      InkFractionArithmetic.display, left, right, InkTranslate.translate, InkFractionCompare.display,
+    have roof : (35 : Int) ≠ 30 + 7 * (InkFractionCompare.bands input.val : Int) + 4 := by omega
+    have west₁ : (-6 : Int) ≠ InkFractionArithmetic.panelX input.val - 3 := by omega
+    have west₂ : (-5 : Int) ≠ InkFractionArithmetic.panelX input.val - 3 := by omega
+    simp [Joint.display, worksheetCursor, InkFractionArithmetic.origin, InkMultiply.height, firstSite, secondSite, shift, InkFractionArithmetic.subtractDisplay,
+      InkFractionArithmetic.display, left, right, roof, west₁, west₂, InkTranslate.translate, InkFractionCompare.display,
       InkFractionCompare.displayCell, InkFractionArithmetic.worksheetRails]
   case multiplyFractionWhole =>
-    simp (disch := omega) [Joint.display, worksheetCursor, InkFractionArithmetic.origin, InkMultiply.height, firstSite, secondSite, shift, InkFractionArithmetic.wholeDisplay,
-      InkTranslate.translate, InkMultiply.displayOperands, InkFractionArithmetic.worksheetRails]
+    have roof : (35 : Int) ≠ 30 + 7 * (InkMultiply.width input.2 : Int) + 4 := by omega
+    simp [Joint.display, worksheetCursor, InkFractionArithmetic.origin, InkMultiply.height, firstSite, secondSite, shift, InkFractionArithmetic.wholeDisplay,
+      InkTranslate.translate, InkMultiply.displayOperands, InkFractionArithmetic.worksheetRails, roof]
 
 def worksheetCells (old : Site) (p : Site) : Prop := p ≠ firstSite old ∧ p ≠ secondSite old
 
@@ -71,15 +78,15 @@ private theorem erase_display (tag : Tag) (input : Suite.Input tag) :
   by_cases first : p = firstSite (worksheetCursor tag)
   · change (if worksheetCells (worksheetCursor tag) p then (display tag input).ink p else none) =
       (Joint.display tag input).ink p
-    rw [if_neg (fun inside => inside.1 first), first, firstBlank]
+    rw [ite_eq_right (fun inside => inside.1 first), first, firstBlank]
   by_cases second : p = secondSite (worksheetCursor tag)
   · change (if worksheetCells (worksheetCursor tag) p then (display tag input).ink p else none) =
       (Joint.display tag input).ink p
-    rw [if_neg (fun inside => inside.2 second), second, secondBlank]
+    rw [ite_eq_right (fun inside => inside.2 second), second, secondBlank]
   change (if worksheetCells (worksheetCursor tag) p then (display tag input).ink p else none) =
     (Joint.display tag input).ink p
-  rw [if_pos ⟨first, second⟩]
-  simp only [display, withHeader, printedBody, display_cursor tag input, first, second, if_false]
+  rw [ite_eq_left ⟨first, second⟩]
+  simp only [display, withHeader, printedBody, display_cursor tag input, first, second, ite_false]
 
 theorem display_injective (tag : Tag) : Function.Injective (display tag) := by
   intro a b same
@@ -101,7 +108,7 @@ private theorem printed_overlay (tag : Tag) (old : Board limits) :
     simp [Procedure.overlay, inside, printedBody, first, second]
   · change (if worksheetCells old.pos p then old.ink p else (printedBody tag old).ink p) =
       (printedBody tag old).ink p
-    rw [if_neg inside]
+    rw [ite_eq_right inside]
 
 private theorem erase_overlay (tag : Tag) (old output : Board limits)
     (firstBlank : output.ink (firstSite old.pos) = none)

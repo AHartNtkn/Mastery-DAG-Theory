@@ -164,7 +164,7 @@ variable {Tag : Type} {Input Output : Tag → Type} {InputView ReturnView : Type
 isolated client receives at its interface. -/
 def checks (organization : DAG.Organization limits) (preparation : SkillCost)
     (check : Check InputView ReturnView) : Prop :=
-  ∃ tag (display : (representations tag).ValidDisplay) trace returned,
+  ∃ (tag : Tag) (display : (representations tag).ValidDisplay) (trace : Trace) (returned : Board limits),
     Submitted organization.memory display.val trace returned ∧
       check = ((observeInput tag display, observeReturn returned),
         preparation.add (executionCost prices law trace))

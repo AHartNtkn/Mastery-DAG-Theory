@@ -246,7 +246,7 @@ theorem occupied_tens_fails :
     let board := write (displayOperands 7 5) high.target (digitGlyph 0)
     ¬ Finishes memory (State.start (.recall operands) board) := by
   let board := write (displayOperands 7 5) high.target (digitGlyph 0)
-  let partial := write board low.target (digitGlyph 5)
+  let withUnits := write board low.target (digitGlyph 5)
   let table := tensTable 7 5
   change ¬ Finishes memory (State.start (.recall operands) board)
   intro finishes
@@ -256,11 +256,11 @@ theorem occupied_tens_fails :
     simp only [matching_unique, List.mem_singleton]
   have recalled := finishes.after_step (Step.recall board [] operands _ available)
   have continued : (recallResult memory operands board [] (unitsWrite 7 5)).2 =
-      ⟨partial, .enter (.inferAt table .stop), []⟩ := rfl
+      ⟨withUnits, .enter (.inferAt table .stop), []⟩ := rfl
   rw [continued] at recalled
-  have failed := recalled.after_step (Step.lookup partial [] table .stop)
-  have stuck : (lookupResult memory table .stop partial []).2 = ⟨partial, .stuck, []⟩ := rfl
+  have failed := recalled.after_step (Step.lookup withUnits [] table .stop)
+  have stuck : (lookupResult memory table .stop withUnits []).2 = ⟨withUnits, .stuck, []⟩ := rfl
   rw [stuck] at failed
-  exact Finishes.not_stuck partial [] failed
+  exact Finishes.not_stuck withUnits [] failed
 
 end Grade4.InkStandingProduct

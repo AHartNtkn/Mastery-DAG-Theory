@@ -30,8 +30,38 @@ private def preserves (delta : Site) (first second updated replayed : Board limi
   ∀ site, first.ink site = second.ink (shift site delta) →
     updated.ink site = replayed.ink (shift site delta)
 
+/-- The square of cursor-relative sites within the given radius. -/
+def InSquare (radius : Nat) (site : Site) : Prop :=
+  -(radius : Int) ≤ site.1 ∧ site.1 ≤ (radius : Int) ∧
+  -(radius : Int) ≤ site.2 ∧ site.2 ≤ (radius : Int)
+
+private def Near (radius : Nat) (origin site : Site) : Prop :=
+  InSquare radius (displacement origin site)
+
+private theorem near_trans {first second third : Site} {a b : Nat}
+    (firstNear : Near a first second) (secondNear : Near b second third) :
+    Near (a + b) first third := by
+  obtain ⟨_, _, _, _⟩ := firstNear
+  obtain ⟨_, _, _, _⟩ := secondNear
+  unfold Near InSquare displacement at *
+  omega
+
+private theorem near_mono {origin site : Site} {a b : Nat}
+    (near : Near a origin site) (larger : a ≤ b) : Near b origin site := by
+  obtain ⟨_, _, _, _⟩ := near
+  unfold Near InSquare displacement at *
+  omega
+
 private def locations (board : Board limits) (offsets : List (Offset limits)) : List Site :=
   offsets.map (fun offset => shift board.pos offset.val)
+
+private theorem locations_near (board : Board limits) (offsets : List (Offset limits)) :
+    ∀ site ∈ locations board offsets, Near limits.radius board.pos site := by
+  intro site member
+  obtain ⟨offset, _, rfl⟩ := List.mem_map.mp member
+  obtain ⟨x, y⟩ := offset.property
+  unfold Near InSquare displacement shift
+  omega
 
 private theorem agrees_sample {delta : Site} {first second : Board limits}
     (position : second.pos = shift first.pos delta) {offsets : List (Offset limits)}
@@ -123,7 +153,8 @@ private theorem mapM_agrees {α β : Type} (sites : List α) (first second : α 
 private theorem replay_lookup (memory : Memory limits) (table : Table limits) (rest : Term limits)
     (board : Board limits) (stack : List (Frame limits))
     (live : (lookupResult memory table rest board stack).2.current ≠ .stuck) :
-    ∃ sites, sites.length + 1 ≤ (lookupResult memory table rest board stack).1.ticks ∧
+    ∃ sites, (∀ site ∈ sites, Near limits.radius board.pos site) ∧
+      sites.length + 1 ≤ (lookupResult memory table rest board stack).1.ticks ∧
       (∀ site, site ∉ sites → (lookupResult memory table rest board stack).2.board.ink site = board.ink site) ∧
       ∀ (delta : Site) (other : Board limits), other.pos = shift board.pos delta →
       agrees delta board other sites →
@@ -141,7 +172,7 @@ private theorem replay_lookup (memory : Memory limits) (table : Table limits) (r
     List.mem_append_left _ present
   have paid := deposit_support board stack table.target glyph rest table.inputs.length table.inputs.length
     (by simpa [lookupResult, resolved] using live)
-  refine ⟨locations board offsets, ?_, ?_, ?_⟩
+  refine ⟨locations board offsets, locations_near board _, ?_, ?_, ?_⟩
   · simp only [locations, List.length_map, offsets, List.length_append, List.length_singleton,
       lookupResult, resolved]
     split <;> simpa [readMoment] using (Nat.le_of_eq paid.1)
@@ -172,7 +203,8 @@ private theorem replay_lookup (memory : Memory limits) (table : Table limits) (r
 private theorem replay_recall (memory : Memory limits) (field : Field limits) (board : Board limits)
     (stack : List (Frame limits)) (selected : Consequence limits)
     (live : (recallResult memory field board stack selected).2.current ≠ .stuck) :
-    ∃ sites, sites.length + 1 ≤ (recallResult memory field board stack selected).1.ticks ∧
+    ∃ sites, (∀ site ∈ sites, Near limits.radius board.pos site) ∧
+      sites.length + 1 ≤ (recallResult memory field board stack selected).1.ticks ∧
       (∀ site, site ∉ sites → (recallResult memory field board stack selected).2.board.ink site = board.ink site) ∧
       ∀ (delta : Site) (other : Board limits), other.pos = shift board.pos delta →
       agrees delta board other sites →
@@ -185,7 +217,7 @@ private theorem replay_recall (memory : Memory limits) (field : Field limits) (b
   | deposit target glyph rest =>
     have paid := deposit_support board stack target glyph rest field.sites.length field.sites.length
       (by simpa [recallResult] using live)
-    refine ⟨locations board (field.sites ++ [target]), ?_, ?_, ?_⟩
+    refine ⟨locations board (field.sites ++ [target]), locations_near board _, ?_, ?_, ?_⟩
     · simpa [locations, recallResult, readMoment] using (Nat.le_of_eq paid.1)
     · intro site outside
       apply paid.2 site
@@ -201,7 +233,7 @@ private theorem replay_recall (memory : Memory limits) (field : Field limits) (b
         field.sites.length field.sites.length (fun site present => agreement site (List.mem_append_right _ present))
       exact ⟨observed, by simp only [recallResult, observed, interval], related⟩
   | _ =>
-    exact ⟨locations board field.sites, by simp [locations, recallResult, readMoment, physical],
+    exact ⟨locations board field.sites, locations_near board _, by simp [locations, recallResult, readMoment, physical],
       fun _ _ => rfl, fun delta other position agreement => by
         have observed := agrees_observe position agreement
         exact ⟨observed, by simp only [recallResult, observed], replayedState.take position _ _⟩⟩
@@ -209,7 +241,8 @@ private theorem replay_recall (memory : Memory limits) (field : Field limits) (b
 
 private theorem Step.replay {memory : Memory limits} {state next : State limits} {interval : Interval}
     (stepped : Step memory state interval next) (live : next.current ≠ .stuck) :
-    ∃ sites : List Site, sites.length + 1 ≤ interval.ticks ∧
+    ∃ sites : List Site, (∀ site ∈ sites, Near limits.radius state.board.pos site) ∧
+      sites.length + 1 ≤ interval.ticks ∧
       (∀ site, site ∉ sites → next.board.ink site = state.board.ink site) ∧
       ∀ (delta : Site) (other : Board limits), other.pos = shift state.board.pos delta →
         agrees delta state.board other sites →
@@ -217,33 +250,33 @@ private theorem Step.replay {memory : Memory limits} {state next : State limits}
           replayedState delta state.board other next replayed := by
   cases stepped with
   | move board stack offset rest =>
-    refine ⟨[], by simp [physical, walk], fun _ _ => rfl, fun delta other position _ => ⟨_, Step.move other stack offset rest, ?_⟩⟩
+    refine ⟨[], by simp, by simp [physical, walk], fun _ _ => rfl, fun delta other position _ => ⟨_, Step.move other stack offset rest, ?_⟩⟩
     simpa [replayedState, preserves, position] using shift_commute board.pos delta offset.val
   | decline board stack =>
-    exact ⟨[], by simp [physical], fun _ _ => rfl, fun _ other position _ =>
+    exact ⟨[], by simp, by simp [physical], fun _ _ => rfl, fun _ other position _ =>
       ⟨_, Step.decline other stack, position, rfl, rfl, fun _ equal => equal⟩⟩
   | call board stack target yes no learned =>
-    exact ⟨[], by simp [physical], fun _ _ => rfl, fun _ other position _ =>
+    exact ⟨[], by simp, by simp [physical], fun _ _ => rfl, fun _ other position _ =>
       ⟨_, Step.call other stack target yes no learned, position, rfl, rfl, fun _ equal => equal⟩⟩
   | resumeCall board stack yes no accepted =>
-    exact ⟨[], by simp [physical], fun _ _ => rfl, fun _ other position _ =>
+    exact ⟨[], by simp, by simp [physical], fun _ _ => rfl, fun _ other position _ =>
       ⟨_, Step.resumeCall other stack yes no accepted, position, rfl, rfl, fun _ equal => equal⟩⟩
   | resumeSweep board stack sensor body rest accepted =>
-    exact ⟨[], by simp [physical], fun _ _ => rfl, fun _ other position _ =>
+    exact ⟨[], by simp, by simp [physical], fun _ _ => rfl, fun _ other position _ =>
       ⟨_, Step.resumeSweep other stack sensor body rest accepted, position, rfl, rfl, fun _ equal => equal⟩⟩
   | lookup board stack table rest =>
-    obtain ⟨sites, budget, unchanged, supported⟩ := replay_lookup memory table rest board stack live
-    refine ⟨sites, budget, unchanged, fun delta other position agreement => ?_⟩
+    obtain ⟨sites, near, budget, unchanged, supported⟩ := replay_lookup memory table rest board stack live
+    refine ⟨sites, near, budget, unchanged, fun delta other position agreement => ?_⟩
     obtain ⟨interval, related⟩ := supported delta other position agreement
     exact ⟨_, interval.symm ▸ Step.lookup other stack table rest, related⟩
   | deposit board stack target glyph rest =>
     have paid := deposit_support board stack target glyph rest 0 0 live
-    refine ⟨locations board [target], by simpa [locations] using (Nat.le_of_eq paid.1), paid.2,
+    refine ⟨locations board [target], locations_near board _, by simpa [locations] using (Nat.le_of_eq paid.1), paid.2,
       fun _ other position agreement => ?_⟩
     obtain ⟨interval, related⟩ := agrees_deposit position stack target glyph rest 0 0 agreement
     exact ⟨_, interval.symm ▸ Step.deposit other stack target glyph rest, related⟩
   | branch board stack field cases arms =>
-    refine ⟨locations board field.sites, by simp [locations, readMoment, physical],
+    refine ⟨locations board field.sites, locations_near board _, by simp [locations, readMoment, physical],
       fun _ _ => by rw [take_board], fun _ other position agreement => ?_⟩
     have observed : field.observe board = field.observe other := agrees_observe position agreement
     have response : branchResponse field cases arms board = branchResponse field cases arms other := by
@@ -254,7 +287,7 @@ private theorem Step.replay {memory : Memory limits} {state next : State limits}
     · simpa only [← response] using replayedState.take position stack (branchResponse field cases arms board)
   | occupied board stack offset rest =>
     let field := sensorField (Sensor.occupied offset)
-    refine ⟨locations board field.sites, by simp [locations, field, sensorField, readMoment, physical],
+    refine ⟨locations board field.sites, locations_near board _, by simp [locations, field, sensorField, readMoment, physical],
       fun _ _ => by rw [take_board], fun _ other position agreement => ?_⟩
     have observed : field.observe board = field.observe other := agrees_observe position agreement
     have response : occupiedResponse offset rest board = occupiedResponse offset rest other := by
@@ -265,7 +298,7 @@ private theorem Step.replay {memory : Memory limits} {state next : State limits}
       simpa only [← observed, ← response] using Step.occupied (memory := memory) other stack offset rest
     · simpa only [← response] using replayedState.take position stack (occupiedResponse offset rest board)
   | sweep board stack sensor body rest =>
-    refine ⟨locations board (sensorField sensor).sites, by simp [locations, sensorField, readMoment, physical],
+    refine ⟨locations board (sensorField sensor).sites, locations_near board _, by simp [locations, sensorField, readMoment, physical],
       fun _ _ => by rw [take_board], fun _ other position agreement => ?_⟩
     have observed : (sensorField sensor).observe board = (sensorField sensor).observe other :=
       agrees_observe position agreement
@@ -276,8 +309,8 @@ private theorem Step.replay {memory : Memory limits} {state next : State limits}
     · simpa only [← observed, ← response] using Step.sweep (memory := memory) other stack sensor body rest
     · simpa only [← response] using replayedState.take position stack (sweepResponse sensor body rest board)
   | «recall» board stack field selected available =>
-    obtain ⟨sites, budget, unchanged, supported⟩ := replay_recall memory field board stack selected live
-    refine ⟨sites, budget, unchanged, fun delta other position agreement => ?_⟩
+    obtain ⟨sites, near, budget, unchanged, supported⟩ := replay_recall memory field board stack selected live
+    refine ⟨sites, near, budget, unchanged, fun delta other position agreement => ?_⟩
     obtain ⟨observed, interval, related⟩ := supported delta other position agreement
     have stillAvailable : memory.OpenCases field other selected := by
       simpa only [Memory.OpenCases, ← observed] using available
@@ -291,9 +324,40 @@ private theorem Run.not_stuck {memory : Memory limits} {state output : State lim
   | refl => exact live
   | step head _ => cases head <;> simp
 
+private theorem finishDeposit_pos (board : Board limits) (stack : List (Frame limits))
+    (target : Offset limits) (glyph : Glyph limits) (rest : Term limits)
+    (ticks slots : Nat) :
+    (finishDeposit board stack target glyph rest ticks slots).2.board.pos = board.pos := by
+  unfold finishDeposit depositAt
+  by_cases fresh : (sample board target).isNone = true <;> simp [fresh]
+
+private theorem lookupResult_pos (memory : Memory limits) (board : Board limits)
+    (stack : List (Frame limits)) (table : Table limits) (rest : Term limits) :
+    (lookupResult memory table rest board stack).2.board.pos = board.pos := by
+  unfold lookupResult
+  cases lookupResponse table rest board <;> simp [take_board, finishDeposit_pos]
+
+private theorem recallResult_pos (memory : Memory limits) (board : Board limits)
+    (stack : List (Frame limits)) (field : Field limits) (selected : Consequence limits) :
+    (recallResult memory field board stack selected).2.board.pos = board.pos := by
+  cases selected <;> simp [recallResult, take_board, finishDeposit_pos]
+
+private theorem step_near {memory : Memory limits} {state next : State limits} {interval : Interval}
+    (step : Step memory state interval next) :
+    Near interval.ticks state.board.pos next.board.pos := by
+  cases step with
+  | move board stack offset rest =>
+    have unit := offset.property
+    unfold Near InSquare displacement shift
+    simp [physical, walk]
+    omega
+  all_goals simp [Near, InSquare, displacement, lookupResult_pos, recallResult_pos, finishDeposit_pos, take_board]
+
 private theorem Run.replay {memory : Memory limits} {state output : State limits} {trace : Trace}
     (ran : Run memory state trace output) (live : output.current ≠ .stuck) :
-    ∃ sites : List Site, sites.length + trace.length ≤ (trace.map Interval.ticks).sum ∧
+    ∃ sites : List Site,
+      (∀ site ∈ sites, Near ((trace.map Interval.ticks).sum + limits.radius) state.board.pos site) ∧
+      sites.length + trace.length ≤ (trace.map Interval.ticks).sum ∧
       (∀ site, site ∉ sites → output.board.ink site = state.board.ink site) ∧
       ∀ (delta : Site) (other : Board limits), other.pos = shift state.board.pos delta →
         agrees delta state.board other sites →
@@ -301,13 +365,17 @@ private theorem Run.replay {memory : Memory limits} {state output : State limits
           replayedState delta state.board other output replayed := by
   induction ran with
   | refl state =>
-    exact ⟨[], by simp, fun _ _ => rfl, fun _ other position _ =>
+    exact ⟨[], by simp, by simp, fun _ _ => rfl, fun _ other position _ =>
       ⟨_, Run.refl _, position, rfl, rfl, fun _ equal => equal⟩⟩
   | @step state next output interval tail head remaining ih =>
-    obtain ⟨firstSites, firstBudget, firstUnchanged, firstReplay⟩ :=
+    obtain ⟨firstSites, firstNear, firstBudget, firstUnchanged, firstReplay⟩ :=
       head.replay (remaining.not_stuck live)
-    obtain ⟨restSites, restBudget, restUnchanged, restReplay⟩ := ih live
-    refine ⟨firstSites ++ restSites, ?_, ?_, ?_⟩
+    obtain ⟨restSites, restNear, restBudget, restUnchanged, restReplay⟩ := ih live
+    refine ⟨firstSites ++ restSites, ?_, ?_, ?_, ?_⟩
+    · intro site member
+      rcases List.mem_append.mp member with front | tail
+      · exact near_mono (firstNear site front) (by simp)
+      · simpa [Nat.add_assoc] using near_trans (step_near head) (restNear site tail)
     · simp only [List.length_append, List.length_cons, List.map_cons, List.sum_cons]
       omega
     · intro site outside
@@ -330,9 +398,11 @@ private theorem Run.replay {memory : Memory limits} {state output : State limits
 with the same intervals and final displacement. Each interval reserves one tick in addition to
 the sites it observes. Every changed site occurs in the list, and replay preserves final agreement
 at every initially agreeing site. -/
-theorem Submitted.replay_budget {memory : Memory limits} {input output : Board limits} {trace : Trace}
+theorem Submitted.replay_square {memory : Memory limits} {input output : Board limits} {trace : Trace}
     (submitted : Submitted memory input trace output) :
-    ∃ sites : List Site, sites.length + trace.length ≤ (trace.map Interval.ticks).sum ∧
+    ∃ sites : List Site,
+      (∀ site ∈ sites, InSquare ((trace.map Interval.ticks).sum + limits.radius) site) ∧
+      sites.length + trace.length ≤ (trace.map Interval.ticks).sum ∧
       (∀ site, site ∉ sites →
         output.ink (shift input.pos site) = input.ink (shift input.pos site)) ∧
       ∀ other : Board limits,
@@ -342,8 +412,11 @@ theorem Submitted.replay_budget {memory : Memory limits} {input output : Board l
           (∀ site, input.ink (shift input.pos site) = other.ink (shift other.pos site) →
             output.ink (shift input.pos site) = replayed.ink (shift other.pos site)) := by
   obtain ⟨entry, learned, standing, ran⟩ := submitted
-  obtain ⟨sites, budget, unchanged, replay⟩ := ran.replay (by simp [State.returned])
-  refine ⟨sites.map (displacement input.pos), by simpa using budget, ?_, ?_⟩
+  obtain ⟨sites, near, budget, unchanged, replay⟩ := ran.replay (by simp [State.returned])
+  refine ⟨sites.map (displacement input.pos), ?_, by simpa using budget, ?_, ?_⟩
+  · intro site member
+    obtain ⟨original, present, rfl⟩ := List.mem_map.mp member
+    exact near original present
   · intro site outside
     apply unchanged
     intro present
@@ -375,6 +448,21 @@ theorem Submitted.replay_budget {memory : Memory limits} {input output : Board l
   · intro site equal
     rw [← translate] at equal ⊢
     exact ink _ equal
+
+/-- The replay footprint also preserves the original tick-count bound. -/
+theorem Submitted.replay_budget {memory : Memory limits} {input output : Board limits} {trace : Trace}
+    (submitted : Submitted memory input trace output) :
+    ∃ sites : List Site, sites.length + trace.length ≤ (trace.map Interval.ticks).sum ∧
+      (∀ site, site ∉ sites →
+        output.ink (shift input.pos site) = input.ink (shift input.pos site)) ∧
+      ∀ other : Board limits,
+        (∀ site ∈ sites, input.ink (shift input.pos site) = other.ink (shift other.pos site)) →
+        ∃ replayed, Submitted memory other trace replayed ∧
+          (∀ site, output.pos = shift input.pos site → replayed.pos = shift other.pos site) ∧
+          (∀ site, input.ink (shift input.pos site) = other.ink (shift other.pos site) →
+            output.ink (shift input.pos site) = replayed.ink (shift other.pos site)) := by
+  obtain ⟨sites, _, budget, unchanged, replay⟩ := submitted.replay_square
+  exact ⟨sites, budget, unchanged, replay⟩
 
 /-- Agreement on a list of sites relative to the starting cursor suffices to replay a submission
 with the same intervals and final displacement. The list length is bounded by the physical ticks.

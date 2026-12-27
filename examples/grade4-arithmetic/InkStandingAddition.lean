@@ -517,4 +517,115 @@ theorem column_passes_peak_limit (law : Overlap.Law) :
     change max preparation.peak 0 ≤ 103 at check
     omega
 
+/-- A lower bound from the written moves, lookups and sweeps. This calculation
+counts no bindings in portions studied through intact reuse. -/
+private def writtenWork (demand : Nat → Nat) : Term limits → Nat
+  | .move _ rest => 1 + writtenWork demand rest
+  | .inferAt table rest => table.inputs.length + 2 + demand (max 1 table.rows.length) + writtenWork demand rest
+  | .sweep _ body rest => 3 + demand 1 + writtenWork demand body + writtenWork demand rest
+  | _ => 0
+
+private theorem splice_work (source : Code limits) (rest : Term limits) :
+    writtenWork (fun _ => 0) (Term.splice source rest) ≤
+      writtenWork (fun _ => 0) (Term.ofCode source) + writtenWork (fun _ => 0) rest := by
+  induction source generalizing rest with
+  | stop => exact Nat.le_refl _
+  | move step tail ih =>
+    have lower := ih rest
+    simp only [Term.ofCode, Term.splice, writtenWork] at lower ⊢
+    omega
+  | inferAt table tail ih =>
+    have lower := ih rest
+    simp only [Term.ofCode, Term.splice, writtenWork] at lower ⊢
+    omega
+  | require sensor tail ih =>
+    cases sensor <;> exact Nat.zero_le _
+  | sweep sensor body tail bodyIH tailIH =>
+    have lower := tailIH rest
+    simp only [Term.ofCode, Term.splice, writtenWork] at lower ⊢
+    omega
+
+private theorem work_bounds {earlier resulting : Memory limits}
+    {mode : Study.Mode} {scope : Study.Scope limits} {term : Term limits} {work peak : Nat}
+    (derived : Study.Derives weights earlier resulting mode scope term work peak) :
+    writtenWork (fun _ => 0) term ≤ work ∧
+      (earlier.procedures = [] → mode = .study → writtenWork id term ≤ work) := by
+  induction derived with
+  | @move mode scope step rest work peak tail ih =>
+    have physical := ih.1
+    exact ⟨Nat.add_le_add_left physical _, fun empty studied =>
+      Nat.add_le_add_left (ih.2 empty studied) _⟩
+  | @lookup mode scope table rest work peak tail ih =>
+    have physical := ih.1
+    cases mode
+    · constructor
+      · change table.inputs.length + 2 + 0 + writtenWork (fun _ => 0) rest ≤
+          table.inputs.length + 2 + max 1 table.rows.length + work
+        omega
+      · intro empty _
+        exact Nat.add_le_add_left (ih.2 empty rfl) _
+    · exact ⟨Nat.add_le_add_left physical _, fun _ equal => by cases equal⟩
+  | @sweep mode scope sensor body rest bodyWork bodyPeak restWork restPeak child tail childIH tailIH =>
+    have bodyPhysical := childIH.1
+    have restPhysical := tailIH.1
+    cases mode
+    · constructor
+      · change 3 + 0 + writtenWork (fun _ => 0) body + writtenWork (fun _ => 0) rest ≤
+          3 + 1 + bodyWork + restWork
+        omega
+      · intro empty _
+        have bodyCold := childIH.2 empty rfl
+        have restCold := tailIH.2 empty rfl
+        change 3 + 1 + writtenWork id body + writtenWork id rest ≤ 3 + 1 + bodyWork + restWork
+        omega
+    · constructor
+      · change 3 + 0 + writtenWork (fun _ => 0) body + writtenWork (fun _ => 0) rest ≤
+          3 + 0 + bodyWork + restWork
+        omega
+      · intro _ equal
+        cases equal
+  | reuse _ known _ _ sourceIH tailIH =>
+    exact ⟨Nat.le_trans (splice_work _ _) (Nat.add_le_add sourceIH.1 tailIH.1),
+      fun empty _ => by simp [empty] at known⟩
+  | _ => exact ⟨Nat.zero_le _, fun _ _ => Nat.zero_le _⟩
+
+private theorem column_preparation_investment {paid : SkillCost}
+    (prepared : DAG.Prepares weights capacity (organization .column) paid) :
+    213 ≤ paid.investment := by
+  obtain ⟨_, _, effort, learned, rfl⟩ := prepared
+  have noPrior : ((organization .column).ancestors columnTerm).procedures = [] := by
+    have absent (term : Term limits) : ¬ Before .column term columnTerm := by intro edge; cases edge
+    simp [DAG.Organization.ancestors, organization, vertices, absent]
+  have columnKnown : columnTerm ∈ (organization .column).dag.vertices := by simp [organization, vertices]
+  have columnBound : 193 ≤ (effort columnTerm).work :=
+    (work_bounds (learned columnTerm columnKnown)).2 noPrior rfl
+  have sweepBound : 18 ≤ (effort sweepTerm).work :=
+    (work_bounds (learned sweepTerm (entry_learned .column))).1
+  change 213 ≤ (effort columnTerm).work + ((effort sweepTerm).work + 2)
+  omega
+
+private def investmentLimit (test : Study.Check AdditionInput) : Prop := test.2.investment ≤ 199
+
+/-- The direct preparation passes an investment ceiling that rules out every
+preparation of the column-before-sweep organization. -/
+theorem direct_passes_investment_limit (law : Overlap.Law) :
+    DAG.Passes InkAdditionRepresentation.canonical weights law capacity (organization .direct) investmentLimit ∧
+      ¬ DAG.Passes InkAdditionRepresentation.canonical weights law capacity (organization .column)
+        investmentLimit := by
+  constructor
+  · refine ⟨_, feasible .direct law, ?_⟩
+    rintro ⟨⟨tag, input⟩, actual⟩ ⟨shown, trace, output, means, submitted, rfl⟩
+    exact Nat.le_refl 199
+  · rintro ⟨_, ⟨preparation, prepared, solved, rfl⟩, within⟩
+    obtain ⟨shown, means⟩ := (InkAdditionRepresentation.canonical ()).covers (0, 0)
+    obtain ⟨entry, learned, linked, finishes⟩ := (solved () shown).1
+    obtain ⟨trace, output, ran⟩ := finishes.some_submission
+    let execution := charge weights law trace
+    let total := preparation.add ⟨0, 0, execution.work, execution.live, execution.marks⟩
+    have check := within (⟨⟨(), (0, 0)⟩, total⟩ : Study.Check AdditionInput)
+      ⟨shown, trace, output, means, ⟨entry, learned, linked, ran⟩, rfl⟩
+    have lower := column_preparation_investment prepared
+    change preparation.investment + 0 ≤ 199 at check
+    omega
+
 end Grade4.InkStandingAddition

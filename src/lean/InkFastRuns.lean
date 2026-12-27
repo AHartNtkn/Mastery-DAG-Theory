@@ -322,7 +322,7 @@ private theorem case_nodup {term : Term limits} {cue : Observation limits} {resp
   | occupied offset rest =>
     obtain ⟨value, _, equal⟩ := List.mem_map.mp belongs
     cases equal
-    simp [Sample.facts, singletonSample, sensorField]
+    simp
   | sweep sensor body rest =>
     obtain ⟨value, _, equal⟩ := List.mem_map.mp belongs
     cases equal

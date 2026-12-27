@@ -133,7 +133,7 @@ theorem Study.Derives.new_root_cues_paid {prices : Weights} {earlier resulting :
       obtain ⟨_, stored⟩ := exposed cue member
       obtain ⟨_, _, same⟩ := List.mem_map.mp stored
       have length := congrArg (fun entry : Observation limits × Consequence limits => entry.1.length) same
-      exact (by simpa [twoSites cue member] using length : False))
+      simp [twoSites cue member] at length)
     simp [empty]
   | @branch mode scope field cases arms work peak allowed armPreparation ih =>
     subst mode

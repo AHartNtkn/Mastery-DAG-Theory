@@ -34,7 +34,7 @@ theorem Derives.tick_le_work {prices : Weights} {earlier resulting : Memory limi
       exact Nat.le_trans (outline (by cases sensor <;> simp [Term.ofCode, Term.splice, Term.require]))
         (Nat.le_add_right _ _)
     | move | inferAt | sweep =>
-      exact Nat.le_trans (outline (by simp [Term.ofCode, Term.splice, Term.require]))
+      exact Nat.le_trans (outline (by simp [Term.ofCode, Term.splice]))
         (Nat.le_add_right _ _)
 
 open Classical in

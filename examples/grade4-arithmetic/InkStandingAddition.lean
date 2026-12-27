@@ -210,7 +210,7 @@ theorem solves (plan : Plan) (law : Overlap.Law) :
   · intro billed board submitted
     rw [← shown] at submitted
     obtain ⟨rfl, _⟩ := guaranteed.2 billed board submitted
-    exact ((InkAdditionRepresentation.canonical tag).accepts_readout_iff displayed output).mpr
+    exact ((InkAdditionRepresentation.canonical tag).accepts_readout_iff displayed board).mpr
       ⟨input.1 + input.2, answer, rfl⟩
 
 theorem feasible (plan : Plan) (law : Overlap.Law) :
@@ -273,11 +273,11 @@ theorem column_preserves_profiles (observed : Observation limits) (selected : Co
   classical
   constructor
   · exact Overlap.profile_extensional (fun association =>
-      ⟨priced_mem (fun item => (same_associations_plain item).mp),
-       priced_mem (fun item => (same_associations_plain item).mpr)⟩) (fun _ => Iff.rfl) _
+      ⟨fun member => priced_mem (fun item => (same_associations_plain item).mp) member,
+       fun member => priced_mem (fun item => (same_associations_plain item).mpr) member⟩) (fun _ => Iff.rfl) _
   · exact Overlap.profile_extensional (fun association =>
-      ⟨priced_mem (fun item => (same_associations_facts item).mp),
-       priced_mem (fun item => (same_associations_facts item).mpr)⟩) (fun _ => Iff.rfl) _
+      ⟨fun member => priced_mem (fun item => (same_associations_facts item).mp) member,
+       fun member => priced_mem (fun item => (same_associations_facts item).mpr) member⟩) (fun _ => Iff.rfl) _
 
 /-- In isolation, adding digit facts can only increase the price of a fixed read
 at a common recognition law. -/
@@ -287,6 +287,148 @@ theorem facts_read_price (law : Overlap.Law) (observed : Observation limits)
       law.price (responseProfile (organization .facts).memory observed selected) := by
   classical
   exact law.monotone (Overlap.profile_monotone (priced_mem direct_associations_in_facts) _ _)
+
+private theorem no_terminal_lookup {table : Table limits} {tail : Term limits}
+    {cue : Observation limits} {response : Consequence limits}
+    (nonterminal : tail ≠ .stop) (known : (cue, response) ∈ casesAt (.inferAt table tail)) :
+    response.responseKey ≠ .deposit pairPort 0 .stop := by
+  simp only [casesAt] at known
+  split at known
+  · simp at known
+  · obtain ⟨row, _, entry⟩ := List.mem_filterMap.mp known
+    cases resolved : answer table row.2 with
+    | none => simp [resolved] at entry
+    | some value =>
+      have same : Consequence.deposit table.target value tail = response := by
+        simpa [resolved] using congrArg (Option.map Prod.snd) entry
+      subst response
+      cases tail <;> simp [Consequence.responseKey, Term.responseKey] at nonterminal ⊢
+
+private theorem no_terminal_in_direct {cue : Observation limits} {response : Consequence limits}
+    (known : (cue, response) ∈ (organization .direct).memory.associations) :
+    response.responseKey ≠ .deposit pairPort 0 .stop := by
+  change (cue, response) ∈ (instructions sweepTerm).flatMap casesAt ++ [] at known
+  simp only [List.append_nil] at known
+  obtain ⟨term, instruction, learned⟩ := List.mem_flatMap.mp known
+  simp only [sweepTerm, Term.ofCode, program, column, finishColumn, Term.splice, instructions,
+    List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at instruction
+  rcases instruction with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · obtain ⟨value, _, entry⟩ := List.mem_map.mp learned
+    have same := congrArg (fun entry : Association => entry.2.responseKey) entry
+    intro bad
+    rw [bad] at same
+    simp only [sweepCase] at same
+    split at same <;> cases same
+  · exact no_terminal_lookup (by intro same; cases same) learned
+  · exact no_terminal_lookup (by intro same; cases same) learned
+  · exact no_terminal_lookup (by intro same; cases same) learned
+  · exact no_terminal_lookup (by intro same; cases same) learned
+  · simp [casesAt] at learned
+  · simp [casesAt] at learned
+  · simp [casesAt] at learned
+
+private abbrev zeroBoard := displayRows [(0, 0)]
+private abbrev zeroObservation : Observation limits := [(leftPort, some 0), (rightPort, some 0)]
+
+private theorem terminal_is_learned :
+    (zeroObservation, Consequence.deposit pairPort 0 .stop) ∈
+      (organization .facts).memory.associations := by
+  change _ ∈ (instructions factTerm).flatMap casesAt ++ ((instructions sweepTerm).flatMap casesAt ++ [])
+  apply List.mem_append_left
+  apply List.mem_flatMap.mpr
+  refine ⟨factTerm, List.mem_cons_self, ?_⟩
+  change _ ∈ casesAt (.inferAt pairTable .stop)
+  rw [casesAt, if_neg (by decide : ¬ pairTable.inputs.isEmpty = true)]
+  apply List.mem_filterMap.mpr
+  refine ⟨(0, [0, 0]), pair_mem.mpr ⟨0, 0, rfl⟩, ?_⟩
+  rw [show answer pairTable [0, 0] = some 0 by decide +kernel]
+  rfl
+
+/-- For 0 + 0 the first sum lookup has an extra compatible response when
+standalone facts were studied. The rival deposits the same glyph and then stops.
+The sweep's lookup deposits it and continues the column. -/
+theorem facts_add_a_compatible_rival :
+    let observed := operandFacts pairTable zeroBoard
+    let selected := lookupResponse pairTable (Term.ofCode finishColumn) zeroBoard
+    (responseProfile (organization .direct).memory observed selected).compatibleRivals <
+      (responseProfile (organization .facts).memory observed selected).compatibleRivals := by
+  classical
+  let observed := operandFacts pairTable zeroBoard
+  let selected := lookupResponse pairTable (Term.ofCode finishColumn) zeroBoard
+  let rival : Consequence limits := .deposit pairPort 0 .stop
+  let direct := Overlap.mapResponses Consequence.responseKey (organization .direct).memory.associations
+  let facts := Overlap.mapResponses Consequence.responseKey (organization .facts).memory.associations
+  have distinct : rival ≠ selected.responseKey := by
+    have resolved : selected = .deposit pairPort 0 (Term.ofCode finishColumn) := by
+      have readAnswer : (pairTable.inputs.mapM (sample zeroBoard)).bind (answer pairTable) = some 0 := by
+        decide +kernel
+      simp [selected, lookupResponse, readAnswer]
+    rw [resolved]
+    intro equal
+    cases equal
+  have sameRead : observed = zeroObservation := rfl
+  have familiar : rival ∈ Overlap.compatibleResponses facts observed selected.responseKey := by
+    apply Overlap.mem_compatibleResponses.mpr
+    refine ⟨distinct, observed, ?_, ?_, ?_⟩
+    · rw [sameRead]
+      exact List.mem_map.mpr ⟨(zeroObservation, rival), terminal_is_learned, rfl⟩
+    · exact ⟨(leftPort, some 0), by rw [sameRead]; simp, by rw [sameRead]; simp⟩
+    · rw [sameRead]
+      simp [Overlap.Compatible, zeroObservation, leftPort, rightPort]
+  have fresh : rival ∉ Overlap.compatibleResponses direct observed selected.responseKey := by
+    intro member
+    obtain ⟨_, cue, acquired, _, _⟩ := Overlap.mem_compatibleResponses.mp member
+    obtain ⟨⟨_, source⟩, known, eq⟩ := List.mem_map.mp acquired
+    obtain ⟨rfl, same⟩ := Prod.mk.inj eq
+    exact no_terminal_in_direct known same
+  have included :
+      rival :: Overlap.compatibleResponses direct observed selected.responseKey ⊆
+        Overlap.compatibleResponses facts observed selected.responseKey := by
+    intro response present
+    rcases List.mem_cons.mp present with rfl | alternative
+    · exact familiar
+    · obtain ⟨different, cue, learned, shared, compatible⟩ := Overlap.mem_compatibleResponses.mp alternative
+      exact Overlap.mem_compatibleResponses.mpr
+        ⟨different, cue, priced_mem direct_associations_in_facts learned, shared, compatible⟩
+  have nodup := List.nodup_cons.mpr ⟨fresh, Overlap.compatibleResponses_nodup direct observed selected.responseKey⟩
+  exact nodup.length_le_of_subset included
+
+private def physicalBill (trace : List (Nat × Nat × Nat)) : Effort :=
+  ⟨(trace.map (fun interval => weights.tick * interval.1)).sum,
+    trace.foldr (fun interval peak => max (weights.slot * interval.2.1) peak) 0,
+    (trace.map (fun interval => interval.2.2)).sum⟩
+
+private theorem zero_bill (trace : Ink.Control.Trace) :
+    charge weights Overlap.zeroLaw trace = physicalBill (trace.map Interval.physicalCharges) := by
+  unfold charge physicalBill
+  simp only [List.map_map, List.foldr_map, Interval.physicalCharges]
+  congr 1
+  apply congrArg List.sum
+  apply List.map_congr_left
+  intro interval _
+  cases interval.recognition <;> rfl
+
+/-- On every input all four standing entries have exactly the same execution
+charge when the shared price of recognition is zero. The statement concerns
+actual submissions, including the physical slots and marks. -/
+theorem common_execution_at_zero_law (input : Nat × Nat) :
+    ∃ execution : Effort, ∀ plan, ∃ output trace,
+      Submitted (organization plan).memory (display input) trace output ∧
+      charge weights Overlap.zeroLaw trace = execution ∧
+      Guarantees weights Overlap.zeroLaw (organization plan).memory (display input)
+        (fun board cost => readout board = some (input.1 + input.2) ∧ cost = execution) := by
+  obtain ⟨output, sourceTrace, evaluated, answer⟩ := solves_addition input
+  refine ⟨physicalBill (sourceTrace.map (sourceCharges 0)), ?_⟩
+  intro plan
+  obtain ⟨trace, path, physical⟩ := ofCode_execution evaluated (organization plan).memory []
+  have paid := (zero_bill trace).trans (congrArg physicalBill physical)
+  refine ⟨output, trace, ⟨sweepTerm, entry_learned plan, rfl, path.run⟩, paid, ?_, ?_⟩
+  · exact ⟨sweepTerm, entry_learned plan, rfl, path.finishes (.submit output)⟩
+  · rintro other board ⟨entry, _, linked, ran⟩
+    have same : entry = sweepTerm := (Option.some.inj linked).symm
+    subst entry
+    obtain ⟨rfl, rfl⟩ := path.only_return rfl ran
+    exact ⟨answer, paid⟩
 
 /-- A comparison of the attained witnesses. The direct preparation uses less
 investment, while all three preparations with reuse have the same lower study peak. -/

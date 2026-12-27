@@ -1,5 +1,6 @@
 import InkProductReuse
 import InkCodeExecution
+import InkDAG
 
 /-! Standing recall of the adjacent worksheet's two-write elementary product. -/
 
@@ -17,7 +18,7 @@ private abbrev sevenFiveCue : List (Glyph limits) := [digitGlyph 7, digitGlyph 5
 
 /-- The operands at their ordinary adjacent-column sites. -/
 def operands : Field limits :=
-  ⟨low.inputs, by decide, low.order⟩
+  ⟨low.inputs, by decide, low.ordered⟩
 
 private def remaining (table : Table limits) : Table limits :=
   {table with
@@ -32,17 +33,86 @@ private abbrev otherHigh := remaining high
 def otherProducts : Code limits :=
   .inferAt otherLow (.inferAt otherHigh .stop)
 
-/-- The standing entry observes both operands once and recalls an acquired units write. -/
-def memory : Memory limits :=
-  ⟨[.recall operands, Term.ofCode sevenFive, Term.ofCode otherProducts], some (.recall operands)⟩
+private abbrev entry : Term limits := .recall operands
+private abbrev specialTerm := Term.ofCode sevenFive
+private abbrev remainingTerm := Term.ofCode otherProducts
+
+private inductive Before : Term limits → Term limits → Prop where
+  | special : Before specialTerm entry
+  | remaining : Before remainingTerm entry
+
+private def initialRowCount : Term limits → Nat
+  | .inferAt table _ => table.rows.length
+  | _ => 0
+
+private theorem products_distinct : specialTerm ≠ remainingTerm := by
+  intro same
+  have lengths := congrArg initialRowCount same
+  change 1 = 99 at lengths
+  omega
+
+/-- The two written product procedures precede the standing recall. -/
+def organization : DAG.Organization limits where
+  entry := entry
+  dag :=
+    { vertices := [entry, specialTerm, remainingTerm]
+      nodup := by
+        have first : entry ≠ specialTerm := by intro same; cases same
+        have second : entry ≠ remainingTerm := by intro same; cases same
+        simp [first, second, products_distinct]
+      before := Before
+      ends := by intro _ _ earlier; cases earlier <;> simp
+      irrefl := by intro _ earlier; cases earlier
+      trans := by intro _ _ _ first second; cases first <;> cases second }
+
+/-- Both product procedures are acquired, with the operand recall as standing entry. -/
+def memory : Memory limits := organization.memory
+
+private theorem fits : Fits memory.addresses.length memory := by
+  classical
+  let encode (address : {value // value ∈ memory.addresses}) : Fin memory.addresses.length :=
+    ⟨memory.addresses.idxOf address.val, List.idxOf_lt_length_iff.mpr address.property⟩
+  refine ⟨encode, ?_⟩
+  intro first second same
+  apply Subtype.ext
+  have indices : memory.addresses.idxOf first.val = memory.addresses.idxOf second.val :=
+    congrArg Fin.val same
+  have foundFirst := List.getElem_idxOf (List.idxOf_lt_length_iff.mpr first.property)
+  have foundSecond := List.getElem_idxOf (List.idxOf_lt_length_iff.mpr second.property)
+  simpa only [indices, foundSecond] using foundFirst.symm
+
+/-- The actual three-vertex memory has a finite preparation including its standing link. -/
+theorem prepares (prices : Weights) :
+    ∃ charge, DAG.Prepares prices memory.addresses.length organization charge := by
+  classical
+  have acquires (term : Term limits) (inDAG : term ∈ organization.dag.vertices) :
+      ∃ work peak,
+        let earlier := organization.ancestors term
+        let resulting := Study.install earlier term
+        Study.Derives prices earlier resulting .study (Study.Completed resulting term) term work peak := by
+    change term ∈ [entry, specialTerm, remainingTerm] at inDAG
+    simp only [List.mem_cons, List.mem_singleton] at inDAG
+    rcases inDAG with rfl | rfl | rfl
+    · exact ⟨_, _, .recall (by decide)⟩
+    · exact ⟨_, _, .lookup (.lookup .stop)⟩
+    · exact ⟨_, _, .lookup (.lookup .stop)⟩
+  let cost (term : Term limits) : Effort :=
+    if member : term ∈ organization.dag.vertices then
+      ⟨(acquires term member).choose, (acquires term member).choose_spec.choose, 0⟩
+    else ⟨0, 0, 0⟩
+  refine ⟨DAG.preparationCharge prices organization cost, by simp [organization], fits, cost, ?_, rfl⟩
+  intro term member
+  simpa only [cost, dif_pos member] using (acquires term member).choose_spec.choose_spec
+
+private def tensTerm (first second : Digit) : Term limits :=
+  if first = 7 ∧ second = 5 then
+    match Term.ofCode sevenFive with
+    | .inferAt _ rest => rest
+    | term => term
+  else .inferAt otherHigh .stop
 
 private def unitsWrite (first second : Digit) : Consequence limits :=
-  .deposit low.target (digitGlyph (productLow first second))
-    (if first = 7 ∧ second = 5 then
-      match Term.ofCode sevenFive with
-      | .inferAt _ rest => rest
-      | term => term
-    else .inferAt otherHigh .stop)
+  .deposit low.target (digitGlyph (productLow first second)) (tensTerm first second)
 
 private def afterUnits (first second : Digit) : Board limits :=
   write (displayOperands first second) low.target (digitGlyph (productLow first second))
@@ -77,13 +147,6 @@ theorem recall_unique (first second : Digit) (response : Consequence limits) :
       response = unitsWrite first second := by
   rw [open_iff, matching_unique, List.mem_singleton]
 
-private def tensTerm (first second : Digit) : Term limits :=
-  if first = 7 ∧ second = 5 then
-    match Term.ofCode sevenFive with
-    | .inferAt _ rest => rest
-    | term => term
-  else .inferAt otherHigh .stop
-
 private def tensTable (first second : Digit) : Table limits :=
   match tensTerm first second with
   | .inferAt table _ => table
@@ -113,13 +176,18 @@ private theorem tens_shape (first second : Digit) :
     (tensTable first second).inputs = low.inputs := by
   by_cases special : first = 7 ∧ second = 5 <;> simp [tensTable, tensTerm, special] <;> rfl
 
+private noncomputable def recallInterval (first second : Digit) : Interval :=
+  readMoment memory (operands.observe (displayOperands first second)).facts
+    (unitsWrite first second) (physical ([] : List (Frame limits)) 4 3 1)
+
+private noncomputable def tensInterval (first second : Digit) : Interval :=
+  readMoment memory (operandFacts (tensTable first second) (afterUnits first second))
+    (.deposit high.target (digitGlyph (productHigh first second)) .stop)
+    (physical ([] : List (Frame limits)) 4 3 1)
+
 /-- The two paid reads carry the controller's rivalry profiles in the actual prepared memory. -/
 noncomputable def productTrace (first second : Digit) : Ink.Control.Trace :=
-  [readMoment memory (operands.observe (displayOperands first second)).facts
-      (unitsWrite first second) (physical ([] : List (Frame limits)) 4 3 1),
-   readMoment memory (operandFacts (tensTable first second) (afterUnits first second))
-      (.deposit high.target (digitGlyph (productHigh first second)) .stop)
-      (physical ([] : List (Frame limits)) 4 3 1)]
+  [recallInterval first second, tensInterval first second]
 
 private theorem path (first second : Digit) :
     UniqueRun memory (State.start (.recall operands) (displayOperands first second))
@@ -129,31 +197,24 @@ private theorem path (first second : Digit) :
   let table := tensTable first second
   let middle : State limits := ⟨units, .enter (.inferAt table .stop), []⟩
   have allowed := (recall_unique first second (unitsWrite first second)).mpr rfl
-  have firstStep : (recallResult memory operands board [] (unitsWrite first second)) =
-      ((productTrace first second).head!, middle) := by
-    change recallResult memory operands board [] (.deposit low.target
-      (digitGlyph (productLow first second)) (tensTerm first second)) = _
+  have continuation : enter (tensTerm first second) = .enter (.inferAt table .stop) := by
     rw [identifies_tens]
-    change recallResult memory operands board [] (.deposit low.target
-      (digitGlyph (productLow first second)) (.inferAt table .stop)) = _
-    simp only [recallResult, finishDeposit, deposits_units, board, middle, productTrace,
-      List.head!_cons]
-    rw [show unitsWrite first second = .deposit low.target (digitGlyph (productLow first second))
-      (.inferAt table .stop) from congrArg (Consequence.deposit low.target
-        (digitGlyph (productLow first second))) (identifies_tens first second)]
-    rfl
+    have shown : table.inputs = low.inputs := tens_shape first second
+    simp only [enter, shown] <;> rfl
+  have firstStep : recallResult memory operands board [] (unitsWrite first second) =
+      (recallInterval first second, middle) := by
+    simp only [recallResult, unitsWrite, finishDeposit, board, deposits_units, continuation] <;> rfl
   have lastStep : lookupResult memory table .stop units [] =
-      ((productTrace first second)[1], State.returned (writtenProduct first second) true) := by
-    simp only [lookupResult, table, units, resolves_tens, finishDeposit, deposits_tens, tens_shape]
-    rfl
-  refine .step ?_ ?_ (.step ?_ ?_ (.refl _))
+      (tensInterval first second, State.returned (writtenProduct first second) true) := by
+    simp only [lookupResult, table, units, resolves_tens, finishDeposit, deposits_tens, tens_shape] <;> rfl
+  refine .step (next := middle) ?_ ?_ (.step ?_ ?_ (.refl _))
   · have stepped := Step.recall board [] operands (unitsWrite first second) allowed
     rw [firstStep] at stepped
     exact stepped
   · intro _ _ other
     change Step memory ⟨board, .enter (.recall operands), []⟩ _ _ at other
     cases other with
-    | recall _ _ _ selected available =>
+    | «recall» _ _ _ selected available =>
       obtain rfl := (recall_unique first second selected).mp available
       rw [firstStep]
       exact ⟨rfl, rfl⟩
@@ -173,9 +234,9 @@ theorem serves (first second : Digit) (prices : Weights) (law : Overlap.Law) :
     Guarantees prices law memory (displayOperands first second)
       (fun output billed => output = writtenProduct first second ∧
         billed = charge prices law (productTrace first second)) := by
-  refine ⟨⟨.recall operands, by simp [memory], rfl, (path first second).finishes (.submit _)⟩, ?_⟩
+  refine ⟨⟨.recall operands, by simp [memory, DAG.Organization.memory, organization], rfl, (path first second).finishes (.submit _)⟩, ?_⟩
   rintro trace output ⟨entry, _, started, ran⟩
-  have same : entry = .recall operands := by simpa [memory] using started.symm
+  have same : entry = .recall operands := by simpa [memory, DAG.Organization.memory, organization] using started.symm
   subst entry
   obtain ⟨rfl, rfl⟩ := (path first second).only_return rfl ran
   exact ⟨rfl, rfl⟩

@@ -164,10 +164,10 @@ private theorem filter_resolving_rows (table : Table limits) (values : List (Gly
     · have same := congrArg (fun tuple => (answer table tuple).isSome) agrees
       have tupleMatch : (values == row.2) = true := beq_iff_eq.mpr agrees
       cases resolved : (answer table values).isSome <;>
-        simp [List.filter_cons, tupleMatch, ← same, resolved, ih]
+        simp [tupleMatch, ← same, resolved, ih]
     · cases resolved : (answer table values).isSome <;>
         cases otherResolved : (answer table row.2).isSome <;>
-          simp [agrees, resolved, otherResolved, List.filter_cons, ih]
+          simp [agrees, resolved, otherResolved, ih]
 
 /-- Removing unresolved tuples preserves every answer, including failure. -/
 theorem answer_tableKey (table : Table limits) (values : List (Glyph limits)) :

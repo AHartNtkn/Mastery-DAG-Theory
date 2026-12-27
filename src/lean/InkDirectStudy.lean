@@ -184,7 +184,7 @@ theorem Schedule.direct {prices : Weights} {capacity : Nat} {permits : Term limi
     Schedule prices capacity permits empty [.acquire entry, .link entry]
       ⟨[entry], some entry⟩
       ⟨work + (prices.tick + prices.bind), max peak (prices.slot + prices.focus), 0, 0, 0⟩ := by
-  simpa [SkillCost.studyCharge, SkillCost.add, SkillCost.zero, install, empty] using
+  simpa [linkCharge, SkillCost.studyCharge, SkillCost.add, SkillCost.zero, install, empty] using
     Schedule.next (.acquire permitted (by simp [empty]) fits cold)
       (Schedule.next (.link (term := entry) (by simp [install]) (by simp [install, empty])) .done)
 
@@ -214,7 +214,7 @@ theorem strict_direct_study {prices : Weights} {law : Overlap.Law} {capacity : N
     let directChecks := checks representations prices law directMemory directCharge
     let baselineChecks := checks representations prices law memory preparation
     Schedule prices capacity (· ∈ repertoire) empty [.acquire entry, .link entry] directMemory directCharge ∧
-    Feasible representations prices law capacity repertoire directChecks ∧
+    Catalog.Feasible representations prices law capacity repertoire directChecks ∧
     Order.Includes (Order.Hull CheckLe baselineChecks) directChecks ∧
     ¬ Order.Includes (Order.Hull CheckLe directChecks) baselineChecks := by
   have acquired := schedule.entry_known (by simp [empty]) entry linked

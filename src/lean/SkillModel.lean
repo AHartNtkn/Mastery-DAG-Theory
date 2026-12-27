@@ -342,6 +342,32 @@ private theorem maximal_member (items : List Program) (nonempty : items ≠ []) 
         · exact beforeHead
         · exact maximal other inTail
 
+/-- Every finite strict prerequisite order has a linear extension. -/
+theorem MasteryDAG.exists_linear_extension (dag : MasteryDAG Program) :
+    ∃ order : List Program,
+      order.Perm dag.vertices ∧ order.Pairwise (fun earlier later => ¬ dag.before later earlier) := by
+  have extend (size : Nat) (items : List Program) (length : items.length = size) :
+      ∃ order : List Program,
+        order.Perm items ∧ order.Pairwise (fun earlier later => ¬ dag.before later earlier) := by
+    induction size using Nat.strongRecOn generalizing items with
+    | ind size smaller =>
+      by_cases empty : items = []
+      · subst items
+        exact ⟨[], .nil, .nil⟩
+      obtain ⟨last, member, maximal⟩ := maximal_member dag items empty
+      obtain ⟨head, tail, rfl⟩ := List.append_of_mem member
+      have shorter : (head ++ tail).length < size := by simp at length ⊢; omega
+      obtain ⟨ordered, enumerates, respects⟩ := smaller (head ++ tail).length shorter (head ++ tail) rfl
+      have rebuilt : (head ++ tail ++ [last]).Perm (head ++ last :: tail) :=
+        (List.perm_append_singleton last (head ++ tail)).trans List.perm_middle.symm
+      refine ⟨ordered ++ [last], (enumerates.append_right [last]).trans rebuilt,
+        List.pairwise_append.mpr ⟨respects, by simp, ?_⟩⟩
+      intro earlier earlierIn later laterIn
+      obtain rfl := List.mem_singleton.mp laterIn
+      have belongs := rebuilt.mem_iff.mp (List.mem_append_left _ (enumerates.mem_iff.mp earlierIn))
+      exact maximal earlier belongs
+  exact extend dag.vertices.length dag.vertices rfl
+
 private theorem filter_shorter {items : List Program} {item : Program} {keep : Program → Bool}
     (member : item ∈ items) (drops : keep item = false) :
     (items.filter keep).length < items.length := by

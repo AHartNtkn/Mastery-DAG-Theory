@@ -125,9 +125,9 @@ private theorem Schedule.drop_links {prices : Weights} {capacity : Nat}
       refine ⟨acquisitions, retained, ?_, ?_, by simp [StudyStep.isLink]⟩
       · refine SkillCost.orderedCost.le_trans cheaper ?_
         change SkillCost.le _ _
-        simp [SkillCost.le, SkillCost.add, SkillCost.studyCharge, Nat.le_max_right]
+        simp [linkCharge, SkillCost.le, SkillCost.add, SkillCost.studyCharge, Nat.le_max_right]
       · simp only [List.countP_cons, StudyStep.isLink, ↓reduceIte, Nat.add_mul,
-          Nat.one_mul, SkillCost.add, SkillCost.studyCharge]
+          Nat.one_mul, linkCharge, SkillCost.add, SkillCost.studyCharge]
         rw [← Nat.add_assoc, investment, Nat.add_comm]
 
 private theorem Schedule.append {prices : Weights} {capacity : Nat} {permits : Term limits → Prop}
@@ -181,12 +181,12 @@ theorem Schedule.keep_final_link {prices : Weights} {capacity : Nat}
       have oneLinkPaid := Nat.mul_le_mul_right (prices.tick + prices.bind) (Nat.succ_le_of_lt atLeastOne)
       refine ⟨_, retained.append finalLink, ?_, ?_⟩
       · obtain ⟨_, peak, time, live, marks⟩ := cheaper
-        simp only [SkillCost.le, SkillCost.add, SkillCost.studyCharge, SkillCost.zero, Nat.add_zero,
+        simp only [linkCharge, SkillCost.le, SkillCost.add, SkillCost.studyCharge, SkillCost.zero, Nat.add_zero,
           Nat.max_zero, Nat.max_le]
         exact ⟨by omega, ⟨peak, lowerPeak⟩, time, live, marks⟩
       · intro twice
         have twoLinksPaid := Nat.mul_le_mul_right (prices.tick + prices.bind) twice
-        simp only [SkillCost.add, SkillCost.studyCharge, SkillCost.zero, Nat.add_zero]
+        simp only [linkCharge, SkillCost.add, SkillCost.studyCharge, SkillCost.zero, Nat.add_zero]
         omega
 
 /-- Eliminating extra paid links strictly improves a solving schedule's
@@ -201,7 +201,7 @@ theorem strict_link_elimination {Tag : Type} {Input Output : Tag → Type}
     (inhabited : Nonempty (Σ tag, (representations tag).ValidDisplay))
     (multiple : 2 ≤ steps.countP StudyStep.isLink) :
     ∃ replacement,
-      Feasible representations prices law capacity repertoire
+      Catalog.Feasible representations prices law capacity repertoire
         (checks representations prices law final replacement) ∧
       Order.Includes (Order.Hull CheckLe (checks representations prices law final total))
         (checks representations prices law final replacement) ∧

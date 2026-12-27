@@ -1,4 +1,5 @@
-import InkExecution
+import InkControlPruning
+import InkDAG
 
 /-! Red and blue controls for learned alternatives and directed entry. -/
 
@@ -6,7 +7,7 @@ set_option autoImplicit false
 
 namespace Ink.Control.Examples
 
-open SkillModel
+open SkillModel Contracts Study
 
 private def limits : Limits := ⟨2, 1, 2, 2⟩
 private def origin : Offset limits := ⟨(0, 0), by decide⟩
@@ -21,7 +22,7 @@ private def declinesOnBlue : Term limits := .require blueTest .decline
 private def declinesOnRed : Term limits := .require redTest .decline
 private def openEntry : Term limits := .recall field
 private def unambiguous : Memory limits := ⟨[openEntry, succeeds, declinesOnBlue], some openEntry⟩
-private def ambiguous : Memory limits := ⟨unambiguous.procedures ++ [declinesOnRed], some openEntry⟩
+private def ambiguous : Memory limits := install unambiguous declinesOnRed
 private def directed : Memory limits := { ambiguous with entry := some succeeds }
 
 private def redFact : Fact limits := (origin, some red)
@@ -40,7 +41,7 @@ private theorem competing_case : casesAt declinesOnRed = [([redFact], decline)] 
 
 private theorem red_memory : unambiguous.associations = [([redFact], success), ([blueFact], decline)] := rfl
 private theorem red_memory_extended :
-    ambiguous.associations = [([redFact], success), ([blueFact], decline), ([redFact], decline)] := rfl
+    ambiguous.associations = [([redFact], decline), ([redFact], success), ([blueFact], decline)] := rfl
 
 private theorem share_singleton {fact : Fact limits} : Overlap.Shares [fact] [redFact] ↔ fact = redFact := by
   simp [Overlap.Shares, eq_comm]
@@ -77,11 +78,11 @@ theorem red_profiles :
       Prod.mk.injEq, List.not_mem_nil, or_false]
     constructor
     · rintro ⟨other, cue, ⟨_, rfl⟩ | (⟨_, rfl⟩ | ⟨_, rfl⟩), _, _⟩
+      · rfl
       · exact (other rfl).elim
       · rfl
-      · rfl
     · rintro rfl
-      exact ⟨decline_ne_success, [redFact], Or.inr (Or.inr ⟨rfl, rfl⟩),
+      exact ⟨decline_ne_success, [redFact], Or.inl ⟨rfl, rfl⟩,
         share_singleton.mpr rfl, by simp [Overlap.Compatible]⟩
   have individualExtended : Overlap.factResponses ambiguous.associations redFact success = [decline] := by
     apply List.Perm.eq_singleton
@@ -91,11 +92,11 @@ theorem red_profiles :
       Prod.mk.injEq, List.not_mem_nil, or_false]
     constructor
     · rintro ⟨other, cue, ⟨_, rfl⟩ | (⟨_, rfl⟩ | ⟨_, rfl⟩), _⟩
+      · rfl
       · exact (other rfl).elim
       · rfl
-      · rfl
     · rintro rfl
-      exact ⟨decline_ne_success, [redFact], Or.inr (Or.inr ⟨rfl, rfl⟩), List.mem_cons_self⟩
+      exact ⟨decline_ne_success, [redFact], Or.inl ⟨rfl, rfl⟩, List.mem_cons_self⟩
   simp [compatibleOriginal, individualOriginal, compatibleExtended, individualExtended]
 
 private theorem red_available : unambiguous.OpenCases field redBoard success := by
@@ -118,8 +119,9 @@ private theorem unambiguous_choice {selected : Consequence limits}
     rw [red_observation, List.mem_singleton] at blueRead
     exact (red_ne_blue blueRead.symm).elim
 
-private theorem competing_available : ambiguous.OpenCases field redBoard decline := by
-  refine ⟨declinesOnRed, by simp [ambiguous], [redFact], ?_, ?_⟩
+private theorem competing_available {memory : Memory limits}
+    (mastered : declinesOnRed ∈ memory.procedures) : memory.OpenCases field redBoard decline := by
+  refine ⟨declinesOnRed, mastered, [redFact], ?_, ?_⟩
   · simp [competing_case]
   · rw [red_observation]
     exact fun _ member => member
@@ -129,10 +131,12 @@ private def law : Overlap.Law := Overlap.additiveLaw 2 id (by decide) rfl (fun o
 
 private noncomputable def onlyRead : Interval := (recallResult unambiguous field redBoard [] success).1
 
-private theorem onlyRead_price : charge prices law [onlyRead] = ⟨2, 1, 0⟩ := by
+private theorem onlyRead_price (calibration : Overlap.Law) :
+    charge prices calibration [onlyRead] = ⟨2, 1, 0⟩ := by
   have profile := red_profiles.1
-  change charge prices law [readMoment unambiguous (field.observe redBoard).facts success (physical (limits := limits) [] 2 1 0)] = _
-  simp [charge, readMoment, physical, profile, prices, law, Overlap.additiveLaw]
+  change charge prices calibration
+    [readMoment unambiguous (field.observe redBoard).facts success (physical (limits := limits) [] 2 1 0)] = _
+  simp [charge, readMoment, physical, profile, prices, calibration.zero]
 
 private theorem recall_step (interval : Interval) (next : State limits)
     (step : Step unambiguous (State.start openEntry redBoard) interval next) :
@@ -162,7 +166,7 @@ private theorem finished_run {memory : Memory limits} {board output : Board limi
   | step head _ => exact (no_step_at_reply head).elim
 
 /-- Automatic recall charges one unary read and guarantees a submission on the red board. -/
-theorem successful_recall : Guarantees prices law unambiguous redBoard
+theorem successful_recall (calibration : Overlap.Law) : Guarantees prices calibration unambiguous redBoard
     (fun output effort => output = redBoard ∧ effort = ⟨2, 1, 0⟩) := by
   constructor
   · refine ⟨openEntry, by simp [unambiguous], rfl, ?_⟩
@@ -180,7 +184,7 @@ theorem successful_recall : Guarantees prices law unambiguous redBoard
       obtain ⟨rfl, next⟩ := recall_step _ _ head
       rw [next] at remaining
       obtain ⟨rfl, rfl⟩ := finished_run remaining
-      exact ⟨rfl, onlyRead_price⟩
+      exact ⟨rfl, onlyRead_price calibration⟩
 
 private theorem false_reply_cannot_finish {memory : Memory limits} {board : Board limits}
     (finishes : Finishes memory (State.returned board false)) : False := by
@@ -190,20 +194,26 @@ private theorem false_reply_cannot_finish {memory : Memory limits} {board : Boar
     obtain ⟨_, _, step⟩ := enabled
     exact no_step_at_reply step
 
-/-- A newly learned red alternative defeats automatic recall by allowing a terminating decline. -/
-theorem new_alternative_defeats_recall :
-    ¬ Guarantees prices law ambiguous redBoard (fun _ _ => True) := by
-  rintro ⟨⟨entry, _, standing, finishes⟩, _⟩
-  change some openEntry = some entry at standing
-  obtain rfl := Option.some.inj standing
-  change Finishes ambiguous ⟨redBoard, .enter (.recall field), []⟩ at finishes
+private theorem rival_defeats_recall {memory : Memory limits}
+    (mastered : declinesOnRed ∈ memory.procedures) :
+    ¬ Finishes memory (State.start openEntry redBoard) := by
+  intro finishes
+  change Finishes memory ⟨redBoard, .enter (.recall field), []⟩ at finishes
   cases finishes with
   | advance _ all =>
-    have afterRecall := all (Step.recall redBoard [] field decline competing_available)
-    change Finishes ambiguous ⟨redBoard, .enter .decline, []⟩ at afterRecall
+    have afterRecall := all (Step.recall redBoard [] field decline (competing_available mastered))
+    change Finishes memory ⟨redBoard, .enter .decline, []⟩ at afterRecall
     cases afterRecall with
     | advance _ next =>
       exact false_reply_cannot_finish (next (Step.decline redBoard []))
+
+/-- A newly learned red alternative defeats automatic recall by allowing a terminating decline. -/
+theorem new_alternative_defeats_recall (calibration : Overlap.Law) :
+    ¬ Guarantees prices calibration ambiguous redBoard (fun _ _ => True) := by
+  rintro ⟨⟨entry, _, standing, finishes⟩, _⟩
+  change some openEntry = some entry at standing
+  obtain rfl := Option.some.inj standing
+  exact rival_defeats_recall List.mem_cons_self finishes
 
 private theorem branch_response : branchResponse field (passing redTest) (fun _ => .stop) redBoard = success := rfl
 
@@ -225,17 +235,20 @@ private theorem directed_step_unique {interval : Interval} {next : State limits}
     rw [branch_response]
     exact ⟨rfl, rfl⟩
 
-private theorem directed_read_price : charge prices law [directedRead] = ⟨5, 1, 0⟩ := by
+private theorem directed_read_price (calibration : Overlap.Law) :
+    charge prices calibration [directedRead] = ⟨2 + calibration.price ⟨1, [1]⟩, 1, 0⟩ := by
   have overlap := red_profiles.2
-  change charge prices law [readMoment directed (field.observe redBoard).facts success (physical (limits := limits) [] 2 1 0)] = _
+  change charge prices calibration
+    [readMoment directed (field.observe redBoard).facts success (physical (limits := limits) [] 2 1 0)] = _
   have same : directed.associations = ambiguous.associations := rfl
-  simp [charge, readMoment, physical, same, overlap, prices, law, Overlap.additiveLaw]
+  simp [charge, readMoment, physical, same, overlap, prices]
 
 /-- Directed entry still succeeds with the red rival present and pays the corresponding surcharge. -/
-theorem directed_entry_pays_for_red_rival : Guarantees prices law directed redBoard
-    (fun output effort => output = redBoard ∧ effort = ⟨5, 1, 0⟩) := by
+theorem directed_entry_pays_for_red_rival (calibration : Overlap.Law) :
+    Guarantees prices calibration directed redBoard
+      (fun output effort => output = redBoard ∧ effort = ⟨2 + calibration.price ⟨1, [1]⟩, 1, 0⟩) := by
   constructor
-  · refine ⟨succeeds, by simp [directed, ambiguous, unambiguous], rfl, ?_⟩
+  · refine ⟨succeeds, by simp [directed, ambiguous, install, unambiguous], rfl, ?_⟩
     apply Finishes.advance
     · exact ⟨directedRead, State.returned redBoard true, directed_step⟩
     · intro _ _ step
@@ -251,7 +264,204 @@ theorem directed_entry_pays_for_red_rival : Guarantees prices law directed redBo
       obtain ⟨rfl, next⟩ := directed_step_unique head
       rw [next] at remaining
       obtain ⟨rfl, rfl⟩ := finished_run remaining
-      exact ⟨rfl, directed_read_price⟩
+      exact ⟨rfl, directed_read_price calibration⟩
+
+private noncomputable def capacity : Nat := ambiguous.addresses.length
+
+private theorem enough_addresses : Fits capacity ambiguous := by
+  classical
+  let addressOf (address : {value // value ∈ ambiguous.addresses}) : Fin capacity :=
+    ⟨ambiguous.addresses.idxOf address.val, List.idxOf_lt_length_of_mem address.property⟩
+  refine ⟨addressOf, ?_⟩
+  intro first second same
+  apply Subtype.ext
+  calc
+    first.val = ambiguous.addresses.get (addressOf first) := (List.getElem_idxOf _).symm
+    _ = ambiguous.addresses.get (addressOf second) := congrArg ambiguous.addresses.get same
+    _ = second.val := List.getElem_idxOf _
+
+private theorem require_outline {earlier resulting : Memory limits} {scope : Scope limits}
+    (site : Offset limits) (glyph : Glyph limits) {rest : Term limits} {work peak : Nat}
+    (arm : Derives prices earlier resulting .study
+      (ArmScope scope (passing (.isGlyph site glyph)) (fun _ => rest) rest) rest work peak) :
+    Derives prices earlier resulting .study scope (.require (.isGlyph site glyph) rest)
+      (3 + work) (max 2 peak) := by
+  let sensor := Sensor.isGlyph site glyph
+  have arms : distinctArms (passing sensor) (fun _ => rest) = [rest] := rfl
+  have demand :
+      branchDemand (.branch (sensorField sensor) (passing sensor) fun _ => rest)
+        (passing sensor).samples.length = 1 := by
+    rw [branchDemand, ite_eq_left ⟨sensor, rest, rfl⟩]
+  have outline := Derives.branch (prices := prices) (earlier := earlier)
+    (resulting := resulting) (mode := .study) (scope := scope)
+    (arms := fun _ : {observed // observed ∈ (passing sensor).samples} => rest)
+    (work := fun _ => work) (peak := fun _ => peak)
+    ((Or.inr ⟨sensor, rest, rfl⟩) : BranchAllowed (sensorField sensor) (passing sensor) fun _ => rest)
+    (by
+      intro selected member
+      rw [arms, List.mem_singleton] at member
+      subst selected
+      exact arm)
+  change Derives prices earlier resulting .study scope (.require sensor rest) _ _ at outline
+  rw [arms, demand] at outline
+  change Derives prices earlier resulting .study scope (.require sensor rest)
+    (3 + (work + 0)) (max 2 (max peak 0)) at outline
+  simpa using outline
+
+private theorem succeeds_ne_blue : succeeds ≠ declinesOnBlue := by
+  intro equal
+  have same := congrArg casesAt equal
+  simp [red_case, blue_case, red_ne_blue] at same
+
+private theorem red_rival_fresh : declinesOnRed ∉ unambiguous.procedures := by
+  intro learned
+  simp only [unambiguous, List.mem_cons, List.not_mem_nil, or_false] at learned
+  rcases learned with recallEqual | check | blue
+  · cases recallEqual
+  · have same := congrArg casesAt check
+    simp [competing_case, red_case, decline_ne_success] at same
+  · have same := congrArg casesAt blue
+    simp [competing_case, blue_case, red_ne_blue] at same
+
+private theorem recall_ne_check : openEntry ≠ succeeds := by
+  intro equal
+  cases equal
+
+private theorem recall_ne_blue : openEntry ≠ declinesOnBlue := by
+  intro equal
+  cases equal
+
+private theorem recall_ne_rival : openEntry ≠ declinesOnRed := by
+  intro equal
+  cases equal
+
+private theorem check_ne_rival : succeeds ≠ declinesOnRed := by
+  intro equal
+  exact red_rival_fresh (by simp [unambiguous, ← equal])
+
+private theorem unambiguous_nodup : unambiguous.procedures.Nodup := by
+  simp [unambiguous, recall_ne_check, recall_ne_blue, succeeds_ne_blue]
+
+private theorem ambiguous_nodup : ambiguous.procedures.Nodup :=
+  List.nodup_cons.mpr ⟨red_rival_fresh, unambiguous_nodup⟩
+
+open Classical in
+private noncomputable def coldCharge (term : Term limits) : Effort :=
+  if term = openEntry ∨ term = succeeds then ⟨3, 2, 0⟩ else ⟨4, 2, 0⟩
+
+private theorem cold_outline (term : Term limits) (member : term ∈ ambiguous.procedures) :
+    Derives prices empty (install empty term) .study
+      (Completed (install empty term) term) term (coldCharge term).work (coldCharge term).live := by
+  simp only [ambiguous, install, unambiguous, List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with rfl | rfl | rfl | rfl
+  · simp [coldCharge, Ne.symm recall_ne_rival, Ne.symm check_ne_rival]
+    exact require_outline origin red Derives.decline
+  · simp [coldCharge]
+    exact Derives.recall (show field.sites.length ≤ limits.arity by decide)
+  · simp [coldCharge]
+    exact require_outline origin red Derives.stop
+  · simp [coldCharge, Ne.symm recall_ne_blue, Ne.symm succeeds_ne_blue]
+    exact require_outline origin blue Derives.decline
+
+private def redTask (_ : Unit) : Task Unit (Board limits) :=
+  ⟨⟨()⟩, fun _ board => board = redBoard, fun _ => ⟨redBoard, rfl⟩⟩
+
+private noncomputable def redFamily (tag : Unit) : Representation (redTask tag) (Board limits) (Board limits) :=
+  .ofDisplay (redTask tag) (fun _ => redBoard) (fun {_ _} _ => Subsingleton.elim _ _) some
+
+private noncomputable def redDisplay : (redFamily ()).ValidDisplay :=
+  ⟨redBoard, ⟨(), rfl⟩⟩
+
+private theorem solves_red {memory : Memory limits} {calibration : Overlap.Law} {effort : Effort}
+    (correct : Guarantees prices calibration memory redBoard
+      (fun output measured => output = redBoard ∧ measured = effort)) :
+    Solves redFamily prices calibration memory := by
+  intro tag display
+  have same : display.val = redBoard := by
+    obtain ⟨_, same⟩ := display.property
+    exact same.symm
+  rw [same]
+  exact ⟨correct.1, fun trace output submitted => ⟨output, rfl, (correct.2 trace output submitted).1⟩⟩
+
+private def edgeless (vertices : List (Term limits)) (unique : vertices.Nodup) (entry : Term limits) :
+    DAG.Organization limits where
+  dag := ⟨vertices, unique, fun _ _ => False, fun _ _ impossible => impossible.elim,
+    fun _ impossible => impossible, fun _ _ _ impossible _ => impossible⟩
+  entry := entry
+
+private def baselineDAG : DAG.Organization limits :=
+  edgeless unambiguous.procedures unambiguous_nodup openEntry
+
+private def rivalDAG : DAG.Organization limits :=
+  edgeless ambiguous.procedures ambiguous_nodup openEntry
+
+private def directedDAG : DAG.Organization limits :=
+  edgeless ambiguous.procedures ambiguous_nodup succeeds
+
+private theorem roots_prepare {vertices : List (Term limits)} {unique : vertices.Nodup}
+    {entry : Term limits} (known : entry ∈ vertices) (included : vertices ⊆ ambiguous.procedures) :
+    ∃ cost, DAG.Prepares prices capacity (edgeless vertices unique entry) cost := by
+  refine ⟨_, known, enough_addresses.of_subset included, coldCharge, ?_, rfl⟩
+  intro term member
+  have noAncestors : (edgeless vertices unique entry).ancestors term = empty := by
+    have noProcedures : ((edgeless vertices unique entry).ancestors term).procedures = [] := by
+      apply List.eq_nil_iff_forall_not_mem.mpr
+      intro prior acquired
+      exact ((edgeless vertices unique entry).mem_ancestors prior term).mp acquired
+    exact congrArg (fun terms => (⟨terms, none⟩ : Memory limits)) noProcedures
+  rw [noAncestors]
+  exact cold_outline term (included member)
+
+/-- Each vertex is legally acquirable at unit prices under the same address capacity,
+and both preparations pay for the same standing entry. -/
+theorem red_dags_preparable :
+    (∃ cost, DAG.Prepares prices capacity baselineDAG cost) ∧
+    (∃ cost, DAG.Prepares prices capacity rivalDAG cost) :=
+  ⟨roots_prepare List.mem_cons_self (fun _ member => List.mem_cons_of_mem _ member),
+    roots_prepare (List.mem_cons_of_mem _ List.mem_cons_self) (fun _ member => member)⟩
+
+/-- The rival DAG adds just the red decline. Both DAGs have the same entry and no prerequisites. -/
+theorem red_dag_adds_one_vertex :
+    (∀ term, term ∈ rivalDAG.dag.vertices ↔ term = declinesOnRed ∨ term ∈ baselineDAG.dag.vertices) ∧
+    declinesOnRed ∉ baselineDAG.dag.vertices ∧
+    rivalDAG.entry = baselineDAG.entry :=
+  ⟨fun _ => List.mem_cons, red_rival_fresh, rfl⟩
+
+/-- Every legal preparation of the rival DAG exposes a decline on the same red input. -/
+theorem rival_dag_infeasible (calibration : Overlap.Law) (footprint : Check (fun _ : Unit => Unit) → Prop) :
+    ¬ DAG.Feasible redFamily prices calibration capacity rivalDAG footprint := by
+  rintro ⟨_, _, solves, _⟩
+  obtain ⟨⟨entry, _, standing, finishes⟩, _⟩ := solves () redDisplay
+  change some openEntry = some entry at standing
+  obtain rfl := Option.some.inj standing
+  exact rival_defeats_recall List.mem_cons_self finishes
+
+/-- Adding the red decline strictly worsens the recall DAG at every recognition price,
+including a zero surcharge. The baseline preparation succeeds on the same input. -/
+theorem red_rival_strictly_worsens_dag (calibration : Overlap.Law) :
+    DAG.StrictlyDominatesAt redFamily redFamily prices calibration capacity baselineDAG rivalDAG := by
+  obtain ⟨cost, preparation⟩ := red_dags_preparable.1
+  have baselineFeasible : DAG.Feasible redFamily prices calibration capacity baselineDAG
+      (checks redFamily prices calibration unambiguous cost) :=
+    ⟨cost, preparation, solves_red (successful_recall calibration), rfl⟩
+  constructor
+  · intro footprint feasible
+    exact (rival_dag_infeasible calibration footprint feasible).elim
+  · intro reverse
+    obtain ⟨footprint, feasible, _⟩ := reverse _ baselineFeasible
+    exact rival_dag_infeasible calibration footprint feasible
+
+/-- Directing the entry to the red check restores feasibility at the shared capacity.
+Its sole execution read charges the red rival's profile. -/
+theorem directed_red_dag_feasible (calibration : Overlap.Law) :
+    (∃ footprint, DAG.Feasible redFamily prices calibration capacity directedDAG footprint) ∧
+    Guarantees prices calibration directedDAG.memory redBoard
+      (fun output effort => output = redBoard ∧ effort = ⟨2 + calibration.price ⟨1, [1]⟩, 1, 0⟩) := by
+  have known : succeeds ∈ ambiguous.procedures := by
+    simp [ambiguous, install, unambiguous]
+  obtain ⟨cost, preparation⟩ := roots_prepare (unique := ambiguous_nodup) known (fun _ member => member)
+  have correct := directed_entry_pays_for_red_rival calibration
+  exact ⟨⟨_, cost, preparation, solves_red correct, rfl⟩, correct⟩
 
 private def loopsOnRed : Term limits := .require redTest openEntry
 private def looping : Memory limits := ⟨[openEntry, succeeds, loopsOnRed], some openEntry⟩

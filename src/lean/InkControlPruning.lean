@@ -30,6 +30,76 @@ private theorem associations_subset (included : smaller.procedures ⊆ larger.pr
   obtain ⟨term, known, supported⟩ := List.mem_flatMap.mp present
   exact List.mem_flatMap.mpr ⟨term, included known, supported⟩
 
+/-- Each recall choice retained after pruning was already licensed. -/
+theorem Memory.OpenCases.mono (included : smaller.procedures ⊆ larger.procedures)
+    {field : Field limits} {board : Board limits} {selected : Consequence limits}
+    (available : smaller.OpenCases field board selected) : larger.OpenCases field board selected := by
+  obtain ⟨term, known, support⟩ := available
+  exact ⟨term, included known, support⟩
+
+private theorem readMoment_eq_of_permutation (same : smaller.procedures.Perm larger.procedures) :
+    readMoment smaller = readMoment larger := by
+  classical
+  funext facts selected interval
+  have associations association : association ∈ smaller.associations ↔ association ∈ larger.associations :=
+    ⟨fun present => associations_subset same.subset present,
+      fun present => associations_subset same.symm.subset present⟩
+  simp only [readMoment, Overlap.profile_extensional associations (fun _ => Iff.rfl) selected]
+
+/-- Reordering acquired procedures preserves every transition and its exact paid interval. -/
+theorem Step.of_procedure_permutation (same : smaller.procedures.Perm larger.procedures)
+    {state next : State limits} {interval : Interval} (stepped : Step smaller state interval next) :
+    Step larger state interval next := by
+  have readSame := readMoment_eq_of_permutation same
+  have lookupSame : lookupResult smaller = lookupResult larger := by
+    funext table rest board stack
+    simp only [lookupResult, readSame]
+  have recallSame : recallResult smaller = recallResult larger := by
+    funext field board stack selected
+    simp only [recallResult, readSame]
+  cases stepped with
+  | move board stack step rest => exact .move board stack step rest
+  | decline board stack => exact .decline board stack
+  | lookup board stack table rest =>
+    simpa only [lookupSame] using Step.lookup (memory := larger) board stack table rest
+  | deposit board stack target glyph rest => exact .deposit board stack target glyph rest
+  | branch board stack field cases arms =>
+    simpa only [readSame] using Step.branch (memory := larger) board stack field cases arms
+  | sweep board stack sensor body rest =>
+    simpa only [readSame] using Step.sweep (memory := larger) board stack sensor body rest
+  | call board stack target yes no learned => exact .call board stack target yes no (same.mem_iff.mp learned)
+  | resumeCall board stack yes no reply => exact .resumeCall board stack yes no reply
+  | resumeSweep board stack sensor body rest reply => exact .resumeSweep board stack sensor body rest reply
+  | «recall» board stack field selected available =>
+    simpa only [recallSame] using Step.recall board stack field selected (available.mono same.subset)
+  | recallMiss board stack field missing =>
+    have missing' : ∀ selected, ¬ larger.OpenCases field board selected := fun selected available =>
+      missing selected (available.mono same.symm.subset)
+    simpa only [recallSame] using Step.recallMiss board stack field missing'
+
+private theorem Run.of_procedure_permutation (same : smaller.procedures.Perm larger.procedures)
+    {start output : State limits} {trace : Trace} (ran : Run smaller start trace output) :
+    Run larger start trace output := by
+  induction ran with
+  | refl => exact .refl _
+  | step head _ tail => exact .step (head.of_procedure_permutation same) tail
+
+private theorem Finishes.of_procedure_permutation (same : smaller.procedures.Perm larger.procedures)
+    {start : State limits} (finished : Finishes smaller start) : Finishes larger start := by
+  induction finished with
+  | submit board => exact .submit board
+  | advance enabled _ all =>
+    obtain ⟨interval, next, stepped⟩ := enabled
+    exact .advance ⟨interval, next, stepped.of_procedure_permutation same⟩
+      (fun head => all (head.of_procedure_permutation same.symm))
+
+private theorem Submitted.of_memory_permutation (same : smaller.procedures.Perm larger.procedures)
+    (entrySame : smaller.entry = larger.entry)
+    {input output : Board limits} {trace : Trace} (submitted : Submitted smaller input trace output) :
+    Submitted larger input trace output := by
+  obtain ⟨entry, known, standing, ran⟩ := submitted
+  exact ⟨entry, same.mem_iff.mp known, entrySame.symm.trans standing, ran.of_procedure_permutation same⟩
+
 /-- Acquiring a subset of procedures uses at most the original address space. -/
 theorem Fits.of_subset {capacity : Nat} (fits : Fits capacity larger)
     (included : smaller.procedures ⊆ larger.procedures) : Fits capacity smaller := by
@@ -41,13 +111,6 @@ theorem Fits.of_subset {capacity : Nat} (fits : Fits capacity larger)
   exact ⟨fun value => encode ⟨value.val, addresses value.property⟩, fun first second equal =>
     Subtype.ext (congrArg (fun value : {address // address ∈ larger.addresses} => value.val)
       (injective equal))⟩
-
-/-- Each recall choice retained after pruning was already licensed. -/
-theorem Memory.OpenCases.mono (included : smaller.procedures ⊆ larger.procedures)
-    {field : Field limits} {board : Board limits} {selected : Consequence limits}
-    (available : smaller.OpenCases field board selected) : larger.OpenCases field board selected := by
-  obtain ⟨term, known, support⟩ := available
-  exact ⟨term, included known, support⟩
 
 private theorem readMoment_charge
     (included : smaller.procedures ⊆ larger.procedures) (facts : Observation limits)
@@ -113,10 +176,11 @@ private theorem lookupResult_match
     simp only [lookupResult, selected, true_and]
     exact matchCharge (physical stack table.inputs.length table.inputs.length 0) _
 
-private theorem Step.match_before_pruning
+private theorem Step.match_in_larger_memory
     (included : smaller.procedures ⊆ larger.procedures)
     {state next : State limits} {first : Interval}
-    (access : RetainsAccess smaller state) (step : Step smaller state first next) :
+    (step : Step smaller state first next)
+    (noMiss : RetainsAccess smaller state ∨ next.current ≠ .stuck) :
     ∃ second, Step larger state second next ∧
       (∀ prices law, (charge prices law [first]).work ≤ (charge prices law [second]).work) ∧
       first.slots = second.slots ∧ first.marks = second.marks := by
@@ -142,8 +206,46 @@ private theorem Step.match_before_pruning
     obtain ⟨same, charges⟩ := recallResult_match included board stack field selected
     exact ⟨_, same ▸ Step.recall board stack field selected (available.mono included), charges⟩
   | recallMiss board stack field missing =>
-    obtain ⟨selected, available⟩ := access (.refl _)
-    exact (missing selected available).elim
+    rcases noMiss with access | continues
+    · obtain ⟨selected, available⟩ := access (.refl _)
+      exact (missing selected available).elim
+    · exact (continues rfl).elim
+
+private theorem Step.match_before_pruning
+    (included : smaller.procedures ⊆ larger.procedures)
+    {state next : State limits} {first : Interval}
+    (access : RetainsAccess smaller state) (step : Step smaller state first next) :
+    ∃ second, Step larger state second next ∧
+      (∀ prices law, (charge prices law [first]).work ≤ (charge prices law [second]).work) ∧
+      first.slots = second.slots ∧ first.marks = second.marks :=
+  step.match_in_larger_memory included (Or.inl access)
+
+private theorem Run.current_ne_stuck {start output : State limits} {trace : Trace}
+    (ran : Run smaller start trace output) (outputNotStuck : output.current ≠ .stuck) :
+    start.current ≠ .stuck := by
+  cases ran with
+  | refl => exact outputNotStuck
+  | step head _ => cases head <;> simp
+
+private theorem Run.match_nonstuck (included : smaller.procedures ⊆ larger.procedures)
+    {start output : State limits} {trace : Trace}
+    (ran : Run smaller start trace output) (outputNotStuck : output.current ≠ .stuck) :
+    ∃ matched, Run larger start matched output := by
+  induction ran with
+  | refl => exact ⟨[], .refl _⟩
+  | step head tail liftTail =>
+    obtain ⟨interval, lifted, _⟩ :=
+      head.match_in_larger_memory included (Or.inr (tail.current_ne_stuck outputNotStuck))
+    obtain ⟨matched, remaining⟩ := liftTail outputNotStuck
+    exact ⟨interval :: matched, .step lifted remaining⟩
+
+/-- Adding acquired procedures preserves each possible completed execution's
+board and reply. The larger memory can change the recognition charges. -/
+theorem Runs.mono (included : smaller.procedures ⊆ larger.procedures)
+    {term : Term limits} {input output : Board limits} {accepted : Bool}
+    (ran : Runs smaller term input output accepted) : Runs larger term input output accepted := by
+  obtain ⟨_, completed⟩ := ran
+  exact completed.match_nonstuck included (by simp [State.returned])
 
 private theorem Step.enabled_after_pruning
     {state next : State limits} {interval : Interval}
@@ -225,6 +327,28 @@ variable {Tag : Type} {Input Output : Tag → Type}
   (representations : ∀ tag, Representation (tasks tag) (Board limits) (Board limits))
   {prices : Weights} {law : Overlap.Law}
   {smallerPreparation largerPreparation : SkillCost}
+
+/-- Reordering acquired procedures preserves the family's assessment guarantee. -/
+theorem Solves.of_memory_permutation (same : smaller.procedures.Perm larger.procedures)
+    (entrySame : smaller.entry = larger.entry) (solved : Solves representations prices law smaller) :
+    Solves representations prices law larger := by
+  intro tag display
+  obtain ⟨⟨entry, known, standing, finished⟩, correct⟩ := solved tag display
+  exact ⟨⟨entry, same.mem_iff.mp known, entrySame.symm.trans standing, finished.of_procedure_permutation same⟩,
+    fun trace output submitted => correct trace output (submitted.of_memory_permutation same.symm entrySame.symm)⟩
+
+/-- The same preparation and standing entry have identical checks after reordering the acquired terms. -/
+theorem checks_eq_of_memory_permutation (same : smaller.procedures.Perm larger.procedures)
+    (entrySame : smaller.entry = larger.entry) (preparation : SkillCost) :
+    checks representations prices law smaller preparation = checks representations prices law larger preparation := by
+  funext point
+  obtain ⟨⟨tag, input⟩, actual⟩ := point
+  apply propext
+  constructor
+  · rintro ⟨display, trace, output, abstracted, submitted, charge⟩
+    exact ⟨display, trace, output, abstracted, submitted.of_memory_permutation same entrySame, charge⟩
+  · rintro ⟨display, trace, output, abstracted, submitted, charge⟩
+    exact ⟨display, trace, output, abstracted, submitted.of_memory_permutation same.symm entrySame.symm, charge⟩
 
 /-- Deleting acquired procedures preserves the family's universal guarantee
 when the standing entry and access along all retained paths are preserved. -/
@@ -310,7 +434,7 @@ theorem Schedule.assessment_zero {capacity : Nat} {permits : Term limits → Pro
   | done => exact ⟨rfl, rfl, rfl⟩
   | next change _ remaining =>
     obtain ⟨time, live, marks⟩ := remaining
-    cases change <;> simp [SkillCost.add, SkillCost.studyCharge, time, live, marks]
+    cases change <;> simp [SkillCost.add, SkillCost.studyCharge, linkCharge, time, live, marks]
 
 /-- Two acquisition schedules serving the same family have strictly ordered
 footprints when the smaller memory preserves access, requires less investment,
@@ -326,9 +450,9 @@ theorem strict_schedule_pruning {capacity : Nat} {repertoire : List (Term limits
     (inhabited : Nonempty (Σ tag, (representations tag).ValidDisplay))
     (investment : smallerPreparation.investment < largerPreparation.investment)
     (peak : smallerPreparation.peak ≤ largerPreparation.peak) :
-    Feasible representations prices law capacity repertoire
+    Catalog.Feasible representations prices law capacity repertoire
         (checks representations prices law smaller smallerPreparation) ∧
-    Feasible representations prices law capacity repertoire
+    Catalog.Feasible representations prices law capacity repertoire
         (checks representations prices law larger largerPreparation) ∧
     Order.Includes (Order.Hull CheckLe (checks representations prices law larger largerPreparation))
         (checks representations prices law smaller smallerPreparation) ∧

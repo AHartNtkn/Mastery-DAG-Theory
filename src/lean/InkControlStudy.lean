@@ -148,6 +148,10 @@ def empty : Memory limits := ⟨[], none⟩
 def install (memory : Memory limits) (term : Term limits) : Memory limits :=
   { memory with procedures := term :: memory.procedures }
 
+/-- Installing a standing link incurs a single binding at its physical work and peak. -/
+def linkCharge (prices : Weights) : SkillCost :=
+  SkillCost.studyCharge ⟨prices.tick + prices.bind, prices.slot + prices.focus, 0⟩
+
 /-- One permitted step changes only long-term memory and incurs its study charge. -/
 inductive Learns (prices : Weights) (capacity : Nat) (permits : Term limits → Prop) :
     Memory limits → StudyStep limits → Memory limits → SkillCost → Prop where
@@ -163,7 +167,7 @@ inductive Learns (prices : Weights) (capacity : Nat) (permits : Term limits → 
       (known : term ∈ before.procedures)
       (changed : before.entry ≠ some term) :
       Learns prices capacity permits before (.link term) { before with entry := some term }
-        (SkillCost.studyCharge ⟨prices.tick + prices.bind, prices.slot + prices.focus, 0⟩)
+        (linkCharge prices)
 
 /-- A schedule is a fixed sequence of study steps, with cumulative work and peak load. -/
 inductive Schedule (prices : Weights) (capacity : Nat) (permits : Term limits → Prop) :
@@ -250,6 +254,22 @@ def checks (prices : Weights) (law : Overlap.Law) (memory : Memory limits)
         let execution := charge prices law trace
         actual = preparation.add ⟨0, 0, execution.work, execution.live, execution.marks⟩
 
+/-- A smaller charge is comparable at the same tag and semantic input. -/
+def CheckLe (smaller larger : Check Input) : Prop :=
+  smaller.1 = larger.1 ∧ SkillCost.le smaller.2 larger.2
+
+theorem CheckLe.refl (point : Check Input) : CheckLe point point :=
+  ⟨rfl, SkillCost.orderedCost.le_refl point.2⟩
+
+theorem CheckLe.trans {smaller middle larger : Check Input}
+    (first : CheckLe smaller middle) (second : CheckLe middle larger) : CheckLe smaller larger :=
+  ⟨first.1.trans second.1, SkillCost.orderedCost.le_trans first.2 second.2⟩
+
+namespace Catalog
+
+/-! A catalog is a menu of permitted terms. A schedule may acquire a subset
+of its terms and pick a standing entry. -/
+
 /-- A footprint comes from one fixed study sequence from empty mastery and a
 single attained standing entry for every request in the family. -/
 def Feasible (prices : Weights) (law : Overlap.Law) (capacity : Nat)
@@ -285,17 +305,6 @@ theorem passes_iff_schedule {prices : Weights} {law : Overlap.Law} {capacity : N
     rintro ⟨⟨tag, input⟩, actual⟩ ⟨display, trace, output, rfl, submitted, rfl⟩
     exact within tag display trace output submitted
 
-/-- A smaller charge is comparable at the same tag and semantic input. -/
-def CheckLe (smaller larger : Check Input) : Prop :=
-  smaller.1 = larger.1 ∧ SkillCost.le smaller.2 larger.2
-
-private theorem checkLe_refl (point : Check Input) : CheckLe point point :=
-  ⟨rfl, SkillCost.orderedCost.le_refl point.2⟩
-
-private theorem checkLe_trans {smaller middle larger : Check Input}
-    (first : CheckLe smaller middle) (second : CheckLe middle larger) : CheckLe smaller larger :=
-  ⟨first.1.trans second.1, SkillCost.orderedCost.le_trans first.2 second.2⟩
-
 /-- Dominance compares feasible schedules at common prices, capacity and
 semantic tasks. The representations may differ. -/
 def DominatesAt
@@ -315,7 +324,7 @@ theorem dominatesAt_iff_downward_limits
       ∀ limit, Order.Lower CheckLe limit →
         Passes baselineRepresentations prices law capacity baseline limit →
         Passes representations prices law capacity candidate limit :=
-  (Order.exactOrder CheckLe checkLe_refl checkLe_trans _ _).symm
+  (Order.exactOrder CheckLe CheckLe.refl CheckLe.trans _ _).symm
 
 /-- Robust dominance means dominance at every common price and recognition law. -/
 def Dominates
@@ -347,6 +356,8 @@ theorem dominates_of_inclusion (capacity : Nat) {candidate baseline : List (Term
   apply (dominates_iff_downward_limits representations representations capacity candidate baseline).mpr
   rintro prices law limit _ ⟨footprint, ⟨steps, memory, preparation, schedule, solves, actual⟩, within⟩
   exact ⟨footprint, ⟨steps, memory, preparation, schedule.mono includes, solves, actual⟩, within⟩
+
+end Catalog
 
 end Family
 

@@ -16,31 +16,23 @@ open Ink Ink.Control SkillModel
 theorem solves (prices : Weights) (law : Overlap.Law) :
     Study.Solves representations prices law (controllerMemory Joint.program) := by
   intro tag
-  cases tag
+  cases tag with
   | add =>
-    apply served_tag .add prices law
-    simpa only [display_cursor] using addition_clearance
+    exact served_tag .add prices law (by simpa only [display_cursor] using addition_clearance)
   | subtract =>
-    apply served_tag .subtract prices law
-    simpa only [display_cursor] using subtraction_clearance
+    exact served_tag .subtract prices law (by simpa only [display_cursor] using subtraction_clearance)
   | compare =>
-    apply served_tag .compare prices law
-    simpa only [display_cursor] using comparison_clearance
+    exact served_tag .compare prices law (by simpa only [display_cursor] using comparison_clearance)
   | divmod =>
-    apply served_tag .divmod prices law
-    simpa only [display_cursor] using divmod_clearance
+    exact served_tag .divmod prices law (by simpa only [display_cursor] using divmod_clearance)
   | roundToPlace =>
-    apply served_tag .roundToPlace prices law
-    simpa only [display_cursor] using rounding_clearance
+    exact served_tag .roundToPlace prices law (by simpa only [display_cursor] using rounding_clearance)
   | improperToMixed =>
-    apply served_tag .improperToMixed prices law
-    simpa only [display_cursor] using improper_to_mixed_clearance
+    exact served_tag .improperToMixed prices law (by simpa only [display_cursor] using improper_to_mixed_clearance)
   | fractionToDecimal =>
-    apply served_tag .fractionToDecimal prices law
-    simpa only [display_cursor] using fraction_to_decimal_clearance
+    exact served_tag .fractionToDecimal prices law (by simpa only [display_cursor] using fraction_to_decimal_clearance)
   | placeValue =>
-    apply served_tag .placeValue prices law
-    simpa only [display_cursor] using place_value_clearance
+    exact served_tag .placeValue prices law (by simpa only [display_cursor] using place_value_clearance)
   | evalExpr => exact serves_printed .evalExpr prices law expression_printed
   | isPrime => exact serves_printed .isPrime prices law prime_printed_correct
   | gcd => exact serves_printed .gcd prices law gcd_printed_correct

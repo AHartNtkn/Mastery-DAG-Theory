@@ -81,11 +81,15 @@ theorem radix_injective (base length : Nat) :
     have secondBound := (second 0).isLt
     have highEq : highFirst.val = highSecond.val := by
       apply Nat.le_antisymm
-      · by_contra! reversed
+      · by_cases ordered : highFirst.val ≤ highSecond.val
+        · exact ordered
+        have reversed : highSecond.val < highFirst.val := by omega
         have upper := Nat.mul_le_mul_left base (Nat.succ_le_of_lt reversed)
         rw [Nat.mul_succ] at upper
         omega
-      · by_contra! reversed
+      · by_cases ordered : highSecond.val ≤ highFirst.val
+        · exact ordered
+        have reversed : highFirst.val < highSecond.val := by omega
         have upper := Nat.mul_le_mul_left base (Nat.succ_le_of_lt reversed)
         rw [Nat.mul_succ] at upper
         omega
@@ -173,5 +177,115 @@ theorem capacity_bound {length cells glyphs : Nat} {window : Site → Prop}
   apply fin_le_of_injective (fun id => radix glyphs cells (configuration (recorded (bits length id))))
   intro first second equal
   exact bits_injective length (required _ _ (adequate _ _ (radix_injective glyphs cells equal)))
+
+private def squareCoordinates (radius : Nat) (site : {site : Site // InSquare radius site}) :
+    Fin 2 → Fin (2 * radius + 1) :=
+  Fin.cases
+    ⟨(site.val.1 + radius).toNat, by have bounds := site.property; unfold InSquare at bounds; omega⟩
+    (fun _ =>
+      ⟨(site.val.2 + radius).toNat, by have bounds := site.property; unfold InSquare at bounds; omega⟩)
+
+private theorem squareCoordinates_injective (radius : Nat) :
+    Function.Injective (squareCoordinates radius) := by
+  intro first second equal
+  have x := congrArg Fin.val (congrFun equal 0)
+  have y := congrArg Fin.val (congrFun equal 1)
+  change (first.val.1 + radius).toNat = (second.val.1 + radius).toNat at x
+  change (first.val.2 + radius).toNat = (second.val.2 + radius).toNat at y
+  have firstBounds := first.property
+  have secondBounds := second.property
+  unfold InSquare at firstBounds secondBounds
+  exact Subtype.ext (Prod.ext (by omega) (by omega))
+
+private def squareIndex (radius : Nat) (site : {site : Site // InSquare radius site}) :
+    Fin ((2 * radius + 1) ^ 2) :=
+  radix (2 * radius + 1) 2 (squareCoordinates radius site)
+
+private theorem squareIndex_injective (radius : Nat) :
+    Function.Injective (squareIndex radius) :=
+  fun _ _ equal => squareCoordinates_injective radius (radix_injective _ _ equal)
+
+private def cellCode : Option (Glyph limits) → Fin (limits.glyphs + 1)
+  | none => 0
+  | some glyph => glyph.succ
+
+private theorem cellCode_injective : Function.Injective (cellCode (limits := limits)) := by
+  intro first second equal
+  cases first <;> cases second <;> simp [cellCode, Fin.ext_iff] at equal ⊢ <;> omega
+
+private noncomputable def windowCode (radius : Nat) (board : Board limits)
+    (index : Fin ((2 * radius + 1) ^ 2)) : Fin (limits.glyphs + 1) :=
+  open Classical in
+  if occupied : ∃ site, squareIndex radius site = index then
+    cellCode (board.ink (shift board.pos (Classical.choose occupied).val))
+  else 0
+
+private theorem windowCode_read (radius : Nat) (board : Board limits)
+    (site : {site : Site // InSquare radius site}) :
+    windowCode radius board (squareIndex radius site) =
+      cellCode (board.ink (shift board.pos site.val)) := by
+  unfold windowCode
+  rw [dif_pos ⟨site, rfl⟩]
+  rw [squareIndex_injective radius (Classical.choose_spec (show ∃ other, squareIndex radius other =
+    squareIndex radius site from ⟨site, rfl⟩))]
+
+/-- A public index signal writes prescribed relative cells; it can leave a
+cell alone or supply a blank or glyph. It leaves the actual cursor in place. -/
+def withSignal (signal : Site → Option (Option (Glyph limits))) (board : Board limits) :
+    Board limits :=
+  { board with ink := fun site =>
+    match signal (site.1 - board.pos.1, site.2 - board.pos.2) with
+    | none => board.ink site
+    | some cell => cell }
+
+private theorem withSignal_agrees {window : Site → Prop}
+    (signal : Site → Option (Option (Glyph limits))) {first second : Board limits}
+    (same : Agrees window first second) : Agrees window (withSignal signal first) (withSignal signal second) := by
+  intro site inside
+  have cellFirst : (shift first.pos site).1 - first.pos.1 = site.1 := by unfold shift; omega
+  have rowFirst : (shift first.pos site).2 - first.pos.2 = site.2 := by unfold shift; omega
+  have cellSecond : (shift second.pos site).1 - second.pos.1 = site.1 := by unfold shift; omega
+  have rowSecond : (shift second.pos site).2 - second.pos.2 = site.2 := by unfold shift; omega
+  simp only [withSignal, cellFirst, rowFirst, cellSecond, rowSecond, same site inside]
+  cases site
+  rfl
+
+/-- An index supplied by a common relative signal and a retrieval run
+bounded by physical ticks can distinguish at most the contents of its
+reachable square. The alphabet includes one additional value for blank. -/
+theorem square_capacity {length ticks : Nat}
+    (memory : Memory limits)
+    (recorded : (Fin length → Bool) → Board limits)
+    (signal : Fin length → Site → Option (Option (Glyph limits)))
+    (answerSite : Site) (read : Option (Glyph limits) → Bool)
+    (answerLocal : InSquare (ticks + limits.radius) answerSite)
+    (finishes : ∀ bits index, ∃ trace returned,
+      Submitted memory (withSignal (signal index) (recorded bits)) trace returned)
+    (correct : ∀ bits index trace returned,
+      Submitted memory (withSignal (signal index) (recorded bits)) trace returned →
+      read (returned.ink (shift (recorded bits).pos answerSite)) = bits index)
+    (budget : ∀ bits index trace returned,
+      Submitted memory (withSignal (signal index) (recorded bits)) trace returned →
+      (trace.map Interval.ticks).sum ≤ ticks) :
+    2 ^ length ≤ (limits.glyphs + 1) ^ ((2 * (ticks + limits.radius) + 1) ^ 2) := by
+  apply capacity_bound recorded (windowCode (ticks + limits.radius))
+  · intro first second equal site inside
+    have readEq := congrFun equal (squareIndex (ticks + limits.radius) ⟨site, inside⟩)
+    rw [windowCode_read, windowCode_read] at readEq
+    exact cellCode_injective readEq
+  apply recorded_windows_separate recorded memory
+    (fun index => withSignal (signal index)) answerSite read answerLocal
+    (fun index _ _ same => withSignal_agrees (signal index) same) finishes correct
+  intro bits index trace returned ran
+  obtain ⟨sites, localSupport, _, _, replay⟩ := ran.replay_square
+  refine ⟨sites, ?_, ?_⟩
+  · intro site member
+    have bound := localSupport site member
+    have cost := budget bits index trace returned ran
+    unfold InSquare at bound ⊢
+    omega
+  · intro other agreement
+    obtain ⟨replayed, replayedRun, _, matches⟩ := replay other agreement
+    exact ⟨replayed, replayedRun, matches⟩
 
 end Ink.Control.IndexedRetrieval

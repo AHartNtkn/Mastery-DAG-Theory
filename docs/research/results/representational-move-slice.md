@@ -77,7 +77,7 @@ The guarantee concerns supplied inputs, profiles, representations and prices. It
 
 ## 5. Executable prototype and verification
 
-The Python prototype in [src/mastery_dag/](../../../src/mastery_dag/) uses the same construction for the arithmetic/algebra and word probes, with exact rational effort.
+The Python prototype in [src/mastery_dag/](https://github.com/AHartNtkn/Mastery-DAG-Theory/tree/61445e4e259e61e1f628b701e826f179c541b26d/src/mastery_dag) uses the same construction for the arithmetic/algebra and word probes, with exact rational effort.
 
 - [verify_m1.py](../../../scripts/verify_m1.py) verified 23 arithmetic/algebra and 5 word candidates, checked trace contracts and reproduced the effort and set-function examples.
 - [verify_m2.py](../../../scripts/verify_m2.py) passed 924 checks. On AddDigit, MulDigit, Row and Standard, the native family has 13 states and the backbone admits 12. Standard can be prepared by AddDigit alone or by MulDigit and Row together. The backbone omits the state containing Standard with just the latter preparation. On all five word skills the native family and the DAG agree on 24 states.

@@ -31,7 +31,7 @@ Of 35 misses, **27 produced no candidate for verification**, **three failed fitt
 
 ### Three regressions before transfer
 
-The reservation branch in [requests()](../../../scripts/run_apex_grade4_full.py) takes every fourth fitting row at offset two and sets the call law to the narrow family check. [The original loader](../../../scripts/run_apex_grade4_31.py) also accepts wider G1 witnesses. The root can accept their answers while [Family.accepts](../../../scripts/reference_grade4/grade4_c1.py) rejects **every** answer on those inputs. The outer invocation must satisfy both. This is enough to make all three impossible on unchanged G3.
+The reservation branch in [requests()](../../../scripts/run_apex_grade4_full.py) takes every fourth fitting row at offset two and sets the call law to the narrow family check. [The original loader](../../../scripts/run_apex_grade4_31.py) also accepts wider G1 witnesses. The root can accept their answers while [Family.accepts](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/61445e4e259e61e1f628b701e826f179c541b26d/scripts/reference_grade4/grade4_c1.py) rejects **every** answer on those inputs. The outer invocation must satisfy both. This is enough to make all three impossible on unchanged G3.
 
 | Family | Ineligible fit / actual | Ineligible unseen / actual | G3 fitting rejections | G1 / G3 / eligible split verified programs in diagnostic |
 |---|---:|---:|---:|---:|

@@ -31,7 +31,12 @@ def operationSample (tag : Tag) : Sample operationField :=
   ⟨[some (firstGlyph tag), some (secondGlyph tag)], rfl⟩
 
 def operationCases : Cases operationField :=
-  ⟨tags.map operationSample, by decide⟩
+  ⟨tags.map operationSample, by
+    letI : DecidableLT (Option (Glyph limits)) := fun a b =>
+      inferInstanceAs (Decidable (Option.lt (· < ·) a b))
+    letI : DecidableRel (fun s t : Sample operationField => s.val < t.val) :=
+      fun s t => List.decidableLex (· < ·) s.val t.val
+    decide⟩
 
 private def decodeOperation (observed : Sample operationField) : Option Tag :=
   tags.find? (fun tag => operationSample tag == observed)
@@ -70,11 +75,12 @@ theorem observes_printed (tag : Tag) (old : Board limits) :
     intro equal
     have east := congrArg Prod.fst equal
     simp [firstSite, secondSite, shift] at east
-    omega
   apply Subtype.ext
   change [sample (withHeader tag old) firstPort, sample (withHeader tag old) secondPort] =
     [some (firstGlyph tag), some (secondGlyph tag)]
-  simp [sample, withHeader, first_sample_site, second_sample_site, printedBody, distinct]
+  simp only [sample, withHeader]
+  rw [first_sample_site, second_sample_site]
+  simp [printedBody, distinct]
 
 private def east : UnitStep := ⟨(1, 0), by decide⟩
 private def south : UnitStep := ⟨(0, -1), by decide⟩
@@ -101,7 +107,7 @@ theorem selects_program (program : Tag → Code limits) (tag : Tag) (old : Board
 
 private theorem oneMove (memory : Memory limits) (board : Board limits)
     (step : UnitStep) (rest : Term limits) :
-    UniqueRun memory (State.start (.move step rest) board) [physical [] 1 0 0]
+    UniqueRun memory (State.start (.move step rest) board) [physical (limits := limits) [] 1 0 0]
       (State.start rest { board with pos := shift board.pos step.val }) := by
   refine .step (.move board [] step rest) ?_ (.refl _)
   intro _ _ next
@@ -115,7 +121,7 @@ private theorem readsOperation (memory : Memory limits) (program : Tag → Code 
       (State.start (approach (Term.ofCode (program tag))) (withHeader tag old)) := by
   let board := withHeader tag old
   let response := branchResponse operationField operationCases (arm program) board
-  let interval := readMoment memory (operationField.observe board).facts response (physical [] 3 2 0)
+  let interval := readMoment memory (operationField.observe board).facts response (physical (limits := limits) [] 3 2 0)
   have deterministic : UniqueRun memory (State.start (controller program) board)
       [interval] (State.take board [] response) := by
     refine .step (.branch board [] operationField operationCases (arm program)) ?_ (.refl _)
@@ -131,7 +137,7 @@ private theorem readsOperation (memory : Memory limits) (program : Tag → Code 
 private theorem walksToBody (memory : Memory limits) (tag : Tag) (old : Board limits)
     (body : Term limits) :
     UniqueRun memory (State.start (approach body) (withHeader tag old))
-      [physical [] 1 0 0, physical [] 1 0 0, physical [] 1 0 0]
+      [physical (limits := limits) [] 1 0 0, physical (limits := limits) [] 1 0 0, physical (limits := limits) [] 1 0 0]
       (State.start body (printedBody tag old)) := by
   let start := withHeader tag old
   let next := { start with pos := shift start.pos east.val }
@@ -154,9 +160,9 @@ theorem controller_execution (memory : Memory limits) (program : Tag → Code li
     (evaluated : Ink.eval fuel (program tag) (printedBody tag old) = some ((output, true), trace)) :
     ∃ paid, UniqueRun memory (State.start (controller program) (withHeader tag old)) paid
       (State.returned output true) := by
-  obtain ⟨prefix, scan⟩ := readsOperation memory program tag old
+  obtain ⟨readTrace, scan⟩ := readsOperation memory program tag old
   obtain ⟨paid, evaluatedPath, _⟩ := ofCode_execution evaluated memory []
-  exact ⟨prefix ++ [physical [] 1 0 0, physical [] 1 0 0, physical [] 1 0 0] ++ paid,
+  exact ⟨readTrace ++ [physical (limits := limits) [] 1 0 0, physical (limits := limits) [] 1 0 0, physical (limits := limits) [] 1 0 0] ++ paid,
     (scan.append (walksToBody memory tag old (Term.ofCode (program tag)))).append evaluatedPath⟩
 
 def controllerMemory (program : Tag → Code limits) : Memory limits :=

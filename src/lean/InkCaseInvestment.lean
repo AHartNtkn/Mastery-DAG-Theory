@@ -116,7 +116,7 @@ theorem Study.Derives.new_root_cues_paid {prices : Weights} {earlier resulting :
   | stop => exact empty_root_cues_paid rfl exposed
   | decline => exact empty_root_cues_paid rfl exposed
   | move => exact empty_root_cues_paid rfl exposed
-  | recall => exact empty_root_cues_paid rfl exposed
+  | «recall» => exact empty_root_cues_paid rfl exposed
   | call => exact empty_root_cues_paid rfl exposed
   | @lookup mode scope table rest work peak tail ih =>
     subst mode

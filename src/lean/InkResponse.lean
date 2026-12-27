@@ -162,9 +162,9 @@ private theorem filter_resolving_rows (table : Table limits) (values : List (Gly
   | cons row tail ih =>
     by_cases agrees : values = row.2
     · have same := congrArg (fun tuple => (answer table tuple).isSome) agrees
-      have matches : (values == row.2) = true := beq_iff_eq.mpr agrees
+      have tupleMatch : (values == row.2) = true := beq_iff_eq.mpr agrees
       cases resolved : (answer table values).isSome <;>
-        simp [List.filter_cons, matches, ← same, resolved, ih]
+        simp [List.filter_cons, tupleMatch, ← same, resolved, ih]
     · cases resolved : (answer table values).isSome <;>
         cases otherResolved : (answer table row.2).isSome <;>
           simp [agrees, resolved, otherResolved, List.filter_cons, ih]
@@ -176,8 +176,9 @@ theorem answer_tableKey (table : Table limits) (values : List (Glyph limits)) :
     (fun row => values == row.2)).map Prod.fst) = _
   rw [filter_resolving_rows]
   by_cases supported : (answer table values).isSome = true
-  · rw [if_pos supported]
-  · rw [if_neg supported]
+  · rw [ite_eq_left supported]
+    rfl
+  · rw [ite_eq_right supported]
     cases result : answer table values with
     | none => rfl
     | some glyph => exact (supported (by simp [result])).elim

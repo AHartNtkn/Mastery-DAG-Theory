@@ -22,7 +22,7 @@ private theorem printed_expression_initial (input : Suite.Input .evalExpr) :
 
 private theorem erase_expression_readout (board : Board InkDecimal.limits) :
     InkExpr.readout (eraseHeader (worksheetCursor .evalExpr) board) = InkExpr.readout board := by
-  apply InkExpr.readout_eq_of_row (eraseHeader (worksheetCursor .evalExpr) board) board rfl
+  apply InkExpr.readout_eq_of_row board (eraseHeader (worksheetCursor .evalExpr) board) rfl
   intro x
   simp [eraseHeader, worksheetCells, worksheetCursor, firstSite, secondSite, shift]
 

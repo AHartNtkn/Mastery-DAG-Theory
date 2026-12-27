@@ -1,5 +1,4 @@
 import InkPreparation
-import Repertoire
 import Suite
 
 /-! Decimal addition on an oriented Ink board, with the least significant column at the cursor. -/
@@ -570,26 +569,12 @@ theorem rejects_uncarried_submission :
     ¬ task.accepts (99, 1) (readout uncarriedSubmission) :=
   rejected_readout _ _ (by decide)
 
-/-- The fixed Ink interface used for arithmetic assessment. -/
-def ports (_ : Unit) : Contracts.Port task (Board limits) (Board limits) := ⟨display, readout⟩
-
-open SkillModel Preparation Comparison Order
+open SkillModel Preparation
 /-- No Ink programs have been acquired at entry. -/
 def empty : MasteryState (Code limits) := fun _ => False
 
 /-- Unit prices for the study comparison. -/
-def weights : Weights := ⟨1, 1, 1, 1, 1, by decide⟩
-
-private theorem facts_ne_column : digitFacts ≠ column := by
-  intro same
-  cases (Code.inferAt.inj same).2
-
-/-- The supplied staged repertoire includes digit facts, a carrying column, and the complete sweep. -/
-def staged : Repertoire limits := ⟨[digitFacts, column, program], by
-  simp [digitFacts, column, program, finishColumn]⟩
-
-/-- Direct study offers the whole carrying sweep from the start. -/
-def direct : Repertoire limits := ⟨[program], by simp⟩
+def weights : Weights := ⟨1, 1, 1, 1, by decide⟩
 
 abbrev afterFacts := gain empty digitFacts
 abbrev afterColumn := gain afterFacts column
@@ -662,100 +647,5 @@ private theorem sweep_starts :
 theorem sweep_acquirable : Achievable weights afterColumn program 19 5 := by
   refine ⟨program, Procedure.Equivalent.refl _, ?_⟩
   exact .sweep (.reuse sweep_starts column_known .stop) .stop
-
-/-- Each successive staged step is ready under the actual repertoire semantics. -/
-theorem staged_study :
-    Repertoire.StudyReady weights staged empty ⟨digitFacts, 104, 103⟩ ∧
-    Repertoire.StudyReady weights staged afterFacts ⟨column, 93, 41⟩ ∧
-    Repertoire.StudyReady weights staged afterColumn ⟨program, 19, 5⟩ := by
-  refine ⟨⟨fun _ h => h.elim, by simp [staged], id, facts_acquirable⟩,
-    ⟨?_, by simp [staged], ?_, column_acquirable⟩,
-    ⟨?_, by simp [staged], ?_, sweep_acquirable⟩⟩
-  · rintro _ (false | rfl)
-    · exact false.elim
-    · simp [staged]
-  · rintro (false | same)
-    · exact false.elim
-    · exact facts_ne_column same.symm
-  · rintro _ ((false | rfl) | rfl)
-    · exact false.elim
-    · simp [staged]
-    · simp [staged]
-  · rintro ((false | same) | same)
-    · exact false.elim
-    · cases same
-    · cases same
-
-/-- Direct study is also ready, with its own certified charge. -/
-theorem direct_study : Repertoire.StudyReady weights direct empty ⟨program, 197, 105⟩ :=
-  ⟨fun _ h => h.elim, by simp [direct], id, sweep_cold⟩
-
-
-abbrev directMastery := gain empty program
-abbrev stagedMastery := gain afterColumn program
-
-theorem direct_license :
-    Licensed direct.curriculum () directMastery [[program]] := by
-  have ideal : Ideal direct.toMasteryDAG directMastery := by
-    simp [Ideal, direct, Repertoire.toMasteryDAG, directMastery, gain, empty]
-  exact ⟨ideal, by simp [SkillModel.Available, direct, Repertoire.toMasteryDAG, Repertoire.curriculum,
-    openCurriculum, directMastery, gain]⟩
-
-private theorem staged_license :
-    Licensed staged.curriculum () stagedMastery [[program]] := by
-  have ideal : Ideal staged.toMasteryDAG stagedMastery := by
-    simp [Ideal, staged, Repertoire.toMasteryDAG, stagedMastery, afterColumn, afterFacts, gain, empty, or_assoc]
-  exact ⟨ideal, by simp [SkillModel.Available, staged, Repertoire.toMasteryDAG, Repertoire.curriculum,
-    openCurriculum, stagedMastery, gain]⟩
-
-/-- The same successful Ink execution is assessed in both repertoires. The two added
-programs add two units of assessment time at the one open-cue retrieval. -/
-theorem checked_calls (input : Nat × Nat) :
-    ∃ directCharge stagedCharge,
-      (direct.ops weights ports).call directMastery () [[program]] input = some directCharge ∧
-      (staged.ops weights ports).call stagedMastery () [[program]] input = some stagedCharge ∧
-      stagedCharge.time = directCharge.time + 2 := by
-  obtain ⟨output, trace, ran, correct⟩ := solves_addition input
-  have fired := (fire_iff (machine limits) (lawful limits) _ _ _ _).mpr ⟨_, ran⟩
-  have played : play (machine limits) [[program]] (display input) =
-      some (output, trace, [program]) := by simp [play, attempt, fired]
-  have result (repertoire : Repertoire limits) (mastered : MasteryState (Code limits))
-      (license : Licensed repertoire.curriculum () mastered [[program]]) :
-      (repertoire.ops weights ports).call mastered () [[program]] input =
-        some (assessCost (machine limits) weights repertoire.curriculum () mastered trace [program]) := by
-    exact (exact_toPortCandidate_call (machine limits) weights repertoire.curriculum
-      (fun _ : Unit => ()) ports (fun _ : Unit => empty)).mpr
-        ⟨license, output, trace, [program], played, ⟨_, correct, rfl⟩, rfl⟩
-  refine ⟨_, _, result direct directMastery direct_license, result staged stagedMastery staged_license, ?_⟩
-  have one : rivalCount direct.curriculum () directMastery = 1 := by
-    simp [rivalCount, rivals, direct, Repertoire.curriculum, openCurriculum, Repertoire.toMasteryDAG,
-      directMastery, gain]
-  have three : rivalCount staged.curriculum () stagedMastery = 3 := by
-    simp [rivalCount, rivals, staged, Repertoire.curriculum, openCurriculum, Repertoire.toMasteryDAG,
-      stagedMastery, afterColumn, afterFacts, gain]
-  simp [assessCost, one, three, weights]
-
-
-/-- Checked whole-path study charges under unit prices. The staged path trades
-nineteen more units of investment for a peak two units lower than this direct path. -/
-theorem checked_study_charges :
-    Study SkillCost.orderedCost (direct.ops weights ports) [⟨program, 197, 105⟩]
-      empty SkillCost.zero = some (directMastery, ⟨197, 105, 0, 0, 0⟩) ∧
-    Study SkillCost.orderedCost (staged.ops weights ports)
-      [⟨digitFacts, 104, 103⟩, ⟨column, 93, 41⟩, ⟨program, 19, 5⟩]
-      empty SkillCost.zero = some (stagedMastery, ⟨216, 103, 0, 0, 0⟩) := by
-  have first := (Repertoire.learn_eq_some_iff weights ports).mpr
-    ⟨staged_study.1, rfl, rfl⟩
-  have second := (Repertoire.learn_eq_some_iff weights ports).mpr
-    ⟨staged_study.2.1, rfl, rfl⟩
-  have third := (Repertoire.learn_eq_some_iff weights ports).mpr
-    ⟨staged_study.2.2, rfl, rfl⟩
-  have whole := (Repertoire.learn_eq_some_iff weights ports).mpr
-    ⟨direct_study, rfl, rfl⟩
-  constructor
-  · simp only [study_cons, whole, Option.bind_some, study_nil]
-    rfl
-  · simp only [study_cons, first, second, third, Option.bind_some, study_nil]
-    rfl
 
 end Grade4.InkDecimal

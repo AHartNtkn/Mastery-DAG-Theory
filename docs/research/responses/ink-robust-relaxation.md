@@ -14,7 +14,7 @@ To interpret a counterfactual as the demand field of `SkillModel.Computation` on
 
 Write `L_D(K,q)` for the maximum live load of a moment in the study outline of `q` with known keys `K`, taking the maximum to be zero on an empty outline. Define `C_D(p)` as the maximum of `L_D(O_q,q)` over `q = p` and all old strict predecessors `q` of `p`.
 
-The `prior_fits` field of [`OrderRelaxation`](../../../src/lean/OrderRelaxation.lean) requires that every cap at which each old cone procedure fits at its own old predecessor state also admit `p` at its new predecessor state. The old premise holds exactly at caps at least `C_D(p)`, so the field is equivalent to `L_D(N_p,p) ≤ C_D(p)` for every vertex `p`.
+The `prior_fits` field of [`OrderRelaxation`](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/61445e4/src/lean/OrderRelaxation.lean) requires that every cap at which each old cone procedure fits at its own old predecessor state also admit `p` at its new predecessor state. The old premise holds exactly at caps at least `C_D(p)`, so the field is equivalent to `L_D(N_p,p) ≤ C_D(p)` for every vertex `p`.
 
 ## Finite check
 

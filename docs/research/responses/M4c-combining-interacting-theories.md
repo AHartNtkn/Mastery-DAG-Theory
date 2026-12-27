@@ -223,7 +223,7 @@ can miss a deadlock. This completes the comparisons. $\square$
 
 ## 4. Verification contract for `scripts/verify_m4c.py`
 
-The following values were checked in memory against the baseline [engine](../../../src/mastery_dag/).
+The following values were checked in memory against the baseline [engine](https://github.com/AHartNtkn/Mastery-DAG-Theory/tree/61445e4e259e61e1f628b701e826f179c541b26d/src/mastery_dag).
 Use `observe`, `PreparationModel`, `PreparedEffort` and `construct_optimal_prepared_dag`.
 Use rational $\theta=(2,1,1,1,3,1/2,1/2,1,1,1,1/2)$, $\alpha_q=1$,
 [C, L, A, R](../../../scripts/verify_m3.py) respectively $(100,10,0,0),(100,3,1,0),(10,3,1,30),(0,0,1,0)$.

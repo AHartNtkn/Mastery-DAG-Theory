@@ -23,87 +23,40 @@ flowchart LR
     C --> S
 ```
 
-Each arrow shows a successive study choice along a checked path. Earlier programs remain available. The prices for ticks, bindings, slots, focus, and rival retrieval are all one. Peak is the greatest study load reached along the path. Assessment runs the same carrying sweep from the same open cue on every path.
-
-| Programs studied in order | Study work | Study peak | Extra assessment time |
-|---|---:|---:|---:|
-| Sweep | 197 | 105 | 0 |
-| Column → sweep | 212 | 103 | 1 |
-| Ordered digit lookup → column → sweep | 216 | 103 | 2 |
-
-[InkAdditionDominance.lean](InkAdditionDominance.lean) proves that the repertoire containing the column and sweep strictly dominates the sweep-only repertoire for addition under these board conventions and prices. The repertoire that also includes the ordered digit lookup preserves this gain. Any equivalent realization of the sweep studied from empty mastery needs a peak of at least 105. Studying the column first passes a peak limit of 103 on every addition input.
+The checked preparation witnesses charge 104 work at peak 103 for the ordered digit lookup, 93 work at peak 41 for the column after that lookup, and 19 work at peak 5 for the sweep after the column. These standalone `Code` study witnesses leave controller acquisition to a separate proof. [InkDecimal.lean](InkDecimal.lean)
 
 [InkFactReuse.lean](InkFactReuse.lean) is a separate example with a glyph that holds the intermediate product 35. Its units column invokes the individually mastered lookup for 7 × 5 when multiplying any number from 7 through 97 ending in 7 by 5. Learning the fact costs 5 first. Preparing the worksheet procedure then costs 18, compared with a least achievable work of 19 from empty mastery. The same reuse rule handles the lookup, the carrying columns, and the full arithmetic procedures.
 
-On the ordinary adjacent multiplication worksheet, the two-write skill for 7 × 5 writes 5 in the units site and 3 in the tens site, exactly as the full digit-product procedure does. Mastering that skill alone leaves every attainable preparation work and peak pair for the full procedure unchanged. On 0 × 0, the learned procedure cannot complete before either write or after both writes. Every equivalent realization has that same execution, so the preparation rule cannot reuse the learned procedure anywhere in the full lesson. [InkProductReuse.lean](InkProductReuse.lean)
+On the ordinary adjacent multiplication worksheet, the two-write skill for 7 × 5 writes 5 in the units site and 3 in the tens site, exactly as the full digit-product procedure does. Mastering that skill alone leaves every attainable preparation work and peak pair for the full procedure unchanged. On 0 × 0, the learned procedure cannot complete before either write or after both writes. Every equivalent realization has that same execution, so the preparation rule cannot reuse the learned procedure anywhere in the full procedure. [InkProductReuse.lean](InkProductReuse.lean)
+
+### Proposed digit-product recall trial
+
+Acquire two two-write terms at the same relative worksheet ports. Restrict both lookups of `sevenFive` to the ordered pair `7 × 5`, and restrict both lookups of the other term to the remaining 99 pairs. Use a standing recall that samples both operand sites. Across all 100 pairs with fresh units and tens cells, the prediction is one matching root per pair. Its first deposit carries the high-digit lookup as the continuation. The predicted submission takes eight physical ticks and makes two marks, with recognition work charged separately. Prefixing `sevenFive` with east then west should retain its internal associations while removing its direct recall case. An occupied tens cell should prevent submission. These are unproved predictions. Any study or assessment gain needs a separate comparison. [Product control](InkProductReuse.lean) · [Controller](../../src/lean/InkControl.lean) · [Paid execution](../../src/lean/InkExecution.lean)
+
+### Proposed standing-entry addition trial
+
+Use the same aligned decimal worksheet, written-sum readout, and standing sweep entry for all pairs of natural numbers. Compare four organizations under common address capacity and charges.
+
+| Acquired terms | Prerequisites for the sweep |
+| --- | --- |
+| Sweep | None |
+| Standalone ordered digit lookup and sweep | Digit lookup before sweep |
+| Carrying column and sweep | Carrying column before sweep |
+| Standalone ordered digit lookup, carrying column, and sweep | Digit lookup before carrying column before sweep |
+
+Check the full-domain guarantee for each organization before comparing preparation work, study peak, and execution charges. The standing sweep uses directed instructions and has no open recalls. Test whether the standalone lookup adds a competing response that writes the intended digit but carries a different continuation. This can increase recognition work. The directed sweep still follows its fixed instructions. The standing-entry verdicts for this trial are open. [DAG model](../../src/lean/InkDAG.lean) · [Recognition law](../../src/lean/InkOverlap.lean)
 
 ## Comparing addition worksheet conventions
 
 The same frozen addition task accepts a natural-number sum under both worksheet conventions. The canonical worksheet uses the shortest common width that fits the operands. The padded worksheet allows any common width that fits, including arbitrarily many additional zeros at the most significant end. Every operand pair has a worksheet under both conventions. One carrying sweep solves every valid worksheet and takes 18 ticks per column plus two ticks for the final test. [InkAdditionRepresentation.lean](InkAdditionRepresentation.lean)
 
-With the same sweep-only repertoire, the canonical convention strictly dominates the padded convention. Any successful padded prescription works on the canonical worksheets, since they are among the padded worksheets with the same semantic inputs and readout. A time limit of 18 ticks per canonical column plus two separates the two conventions. For `0 + 0`, the limit is 20 ticks, and a legal worksheet with one extra column costs at least 38 ticks. Both conventions offer exactly the same knowledge. The gain comes from assessing fewer legal worksheets per operand pair. A comparison that intends to isolate mastery gains must account for that difference in what learners are asked to handle.
+Each added high zero column takes 18 more sweep ticks for the same semantic input under the fixed-padding construction. For example, the sweep takes 20 ticks on the canonical display of `0 + 0` and 38 ticks with one extra column. [Fixed-padding tick theorem](InkAdditionRepresentation.lean)
 
-A fixed-padding control gives each operand pair exactly one worksheet on each side. Adding a fixed number of high zero columns costs 18 assessment ticks per added column for the same mastered sweep. With one extra column, the canonical-width time limit passes under the canonical convention and fails under the fixed-padding convention for every licensed prescription. This separation measures the extra written work even when the number of legal worksheets per input is equal. [InkAdditionRepresentation.lean](InkAdditionRepresentation.lean)
+## Grade 4 worksheets and joint assessment
 
-## Joint Ink study and assessment
+[Suite.lean](Suite.lean) gives all 22 frozen tasks typed mathematical inputs and answers. [Joint.lean](Joint.lean) checks that each provided worksheet procedure runs and submits an accepted answer for every valid worksheet of its task. Initial worksheet setup, including guide marks and padding, is supplied by the display. Runtime reads, writes, movements, and control are carried out by the procedures.
 
-[Suite.lean](Suite.lean) gives all 22 frozen tasks typed mathematical inputs and answers. [Joint.lean](Joint.lean) checks one sequence of 33 mastered programs. Twenty serve as complete assessed procedures for the twenty-two task contracts. After the common study sequence, the assessor may choose any one task label and any valid worksheet for that task. The worksheets are exactly the boards produced by the existing display conventions. For a fixed task label, each valid board determines its mathematical input. The assessment rejects submissions whose written answers cannot be decoded. The strict-dominance theorems above concern addition alone. The separately verified methods in [Methods.lean](Methods.lean) witness that each contract has answers.
-
-[Open the joint Ink study graph (SVG)](diagrams/ink-study.svg). The diagram tracks mastery and reuse. The separate [Methods call graph](DAG.md) records calls in the mathematical methods.
-
-Initial worksheet setup, including printed padding and guide marks, is free in this Ink model. The execution charges cover runtime reads, writes, movements, and control.
-
-The arrows show reuse in the checked study sequence. Independent steps can start without mastered programs. Each node gives its investment and study peak under unit prices.
-
-```mermaid
-flowchart LR
-    A["Ordered digit lookup · 104 / 103"] --> C["Carrying column · 93 / 41"]
-    C --> S["Addition · 19 / 5"]
-    C --> D["Subtraction · 35 / 14"]
-    D --> Q["Whole-number comparison · 67 / 35"]
-    D --> L["Long division and improper-to-mixed conversion · 403 / 20"]
-    L --> G["Greatest common divisor · 505 / 18"]
-    L --> E["Test a divisor and mark its pair · 536 / 105"]
-    E --> FS["Factor listing · 755 / 29"]
-    E --> PS["Primality · 755 / 29"]
-    Q --> Z["Decimal comparison · 74 / 15"]
-    S --> R["Rounding · 39 / 12"]
-    U["Write both product digits · 208 / 103"] --> M["Multiplication column · 380 / 103"]
-    M --> P["Multiplication and mixed-to-improper conversion · 71 / 7"]
-    B["Interleaved multiplication column · 582 / 103"] --> K["Fraction comparison · 317 / 105"]
-    LA["Add a base to a multiple · 209 / 103"]
-    LC["Compare the current multiples · 163 / 105"]
-    LA --> LL["Advance one list · 36 / 5"]
-    LL --> LM["Least common multiple · 223 / 18"]
-    LC --> LM
-    B --> FP["Paired cross-products · 157 / 14"]
-    FN["Add cross-products · 211 / 105"]
-    FD["Subtract cross-products · 224 / 105"]
-    P --> FH["Denominator product and handoff · 3984 / 6"]
-    G --> FR["Reduce fraction · 8528 / 16"]
-    L --> FR
-    FR --> DF["Decimal-to-fraction conversion · 7323 / 14"]
-    FP --> FA["Fraction addition · 11007 / 7"]
-    FP --> FB["Fraction subtraction · 11010 / 7"]
-    FN --> FA
-    FD --> FB
-    FH --> FA
-    FH --> FB
-    FR --> FA
-    FR --> FB
-    FR --> FW["Fraction times whole · 9113 / 7"]
-    P --> FW
-    S --> X["Expression evaluation · 13204 / 12"]
-    D --> X
-    P --> X
-    L --> X
-    V["Place-value extraction · 29 / 25"]
-    F["Fraction-to-decimal conversion · 14 / 3"]
-```
-
-The 33-program sequence demonstrates reuse across tasks and costs **70,378 investment** at **peak 105**. Mastering the digit lookup before the addition column adds four units of work across those two study steps. Mastering the product-writing procedure before the multiplication column adds eight. The joint peak of 105 is reached elsewhere in the schedule. Every assessment visits its full procedure once. At the shared open cue, its time charge is its execution ticks plus thirty-two for the other mastered programs.
-
-The verified preparation paths for [addition](InkDecimal.lean), [subtraction](InkSubtract.lean), [whole-number comparison](InkCompare.lean), [decimal comparison](InkCompareDecimal.lean), [rounding](InkRound.lean), and [multiplication](InkMultiplyStudy.lean) use the arrows above. [InkPlaces.lean](InkPlaces.lean) implements place-value extraction and fraction-to-decimal conversion. Multiplication starts with a zero accumulator. The joint multiplication column uses the same recall rule. Its first two lookups write the units and tens of a product of two decimal digits. That exact two-lookup procedure is a separate mastery item. Once mastered, invoking it while studying the column lowers work from 580 to 380. Studying the procedure first costs 208, for a total of 588 across the two steps. [Mixed-number conversion](InkMixed.lean) starts the same program with the given remainder and reads the unchanged denominator from the worksheet. Both readouts validate the written numerator or product. Mixed conversion starts on a prearranged multiplication worksheet. Recognizing ordinary mixed-number notation and setting up that worksheet are outside the verified execution. Work done by the display to set up a board is outside the Ink execution charge.
+The individual correctness proofs select a procedure by task label. The same joint presentation cannot be served by one standing Ink controller. The two requests \(1/2+1/2\) and \(1/2-1/2\) start from the identical board and use the same reduced-fraction readout. That readout would have to assign the common submission both the value one and the value zero. Lean proves the obstruction for every standing memory, at all prices and recognition laws. [Shared fraction display](InkJointSharedDisplay.lean)
 
 [Long division](InkDivideFrame.lean) brings down each dividend digit and tries subtraction until the carry reports the first failure. It writes the quotient and remainder in fresh bands and retains the divisor for improper-to-mixed conversion. [Euclidean GCD](InkGcdCorrect.lean) runs the same division program and copies each computed divisor and remainder into the next worksheet. It stops when the written remainder is zero. The steps that copy and align the next pair are part of the charged Ink execution.
 
@@ -117,7 +70,7 @@ The verified preparation paths for [addition](InkDecimal.lean), [subtraction](In
 | Is 29 prime? | 5 | 9,365 | 1,290 | 270 | 20 | 6,103 | 17 | 17,065 |
 | Factors of 121 | 11 | 25,812 | 4,191 | 759 | 44 | 19,697 | 35 | 50,538 |
 
-The execution counts include copying the original dividend back onto a fresh band, incrementing the trial divisor, and charging the checks that move or stop the search. The joint assessment adds the open-cue time charge to those counts.
+The execution counts include copying the original dividend back onto a fresh band, incrementing the trial divisor, and charging the checks that move or stop the search.
 
 [Least common multiple](InkLcmCorrect.lean) keeps two written lists of multiples. The worksheet presents each given base beside its identical first list entry. At each comparison it advances the smaller entry by one copy of its base. Equal entries end the search. The proof gives exactly `lcm/a + lcm/b − 2` advances. The [study path](InkLcmStudy.lean) adds four mastered programs at 631 incremental investment and peak 105. It prepares the advancing column and comparison on their own worksheets, recalls the advancing column when studying how to extend a list, and recalls the comparison and list procedures in the full LCM search. The copied entries, return movements, and branch decisions incur their Ink charges. Direct study of the same worksheet has an achievable charge of 745 investment at peak 109. Each advance adds a full decimal band, so execution work grows with the advance count and the padded width.
 

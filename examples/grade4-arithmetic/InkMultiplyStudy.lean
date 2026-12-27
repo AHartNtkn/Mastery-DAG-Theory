@@ -8,7 +8,7 @@ set_option maxRecDepth 10000
 set_option maxHeartbeats 12000000
 
 namespace Grade4.InkMultiply
-open Ink Ink.Procedure Ink.Preparation SkillModel Comparison
+open Ink Ink.Procedure Ink.Preparation SkillModel
 open InkDecimal (Digit digitGlyph limits weights empty)
 open InkDivide (coldCharge derives_cold)
 

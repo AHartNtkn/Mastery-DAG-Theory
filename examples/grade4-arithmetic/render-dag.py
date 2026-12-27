@@ -135,53 +135,12 @@ def render_family(graph, owners, family, title, target):
     subprocess.run(["dot", "-Tsvg", "-o", str(target)], input="\n".join(lines), text=True, check=True)
 
 
-def render_study(guide, target):
-    """Render the joint-study Mermaid source alongside the method-call views."""
-    section = guide.read_text().split("## Joint Ink study and assessment", 1)[1]
-    source = section.split("```mermaid", 1)[1].split("```", 1)[0].strip()
-    nodes, edges = {}, []
-    for line in source.splitlines()[1:]:
-        parts = line.strip().split(" --> ")
-        names = []
-        for part in parts:
-            match = re.fullmatch(r'([A-Z]+)(?:\["([^"]+)"\])?', part)
-            if not match:
-                raise ValueError(f"Unsupported study graph statement: {line}")
-            name, label = match.groups()
-            names.append(name)
-            if label:
-                nodes[name] = label
-        edges.extend(zip(names, names[1:]))
-    if any(name not in nodes for edge in edges for name in edge):
-        raise ValueError("Study graph contains an unlabeled endpoint")
-    assessed = set("S D Q L G FS PS Z R P K LM FR DF FA FB FW X V F".split())
-    lines = [
-        "digraph study {",
-        'graph [rankdir=TB, splines=polyline, bgcolor="#f8fafc", pad=0.3, nodesep=0.24, '
-        'ranksep=0.48, fontname="DejaVu Sans", labelloc=t, labeljust=l, '
-        'label="Joint Ink study\\nBlue boxes are assessed procedures · arrows show reuse · labels give work / peak"];',
-        'node [shape=box, style="rounded,filled", fontname="DejaVu Sans", '
-        'fontsize=11, color="#94a3b8", fontcolor="#172554", margin="0.12,0.08"];',
-        'edge [color="#64748b", arrowsize=0.55];',
-    ]
-    for name, label in nodes.items():
-        title, charge = label.rsplit(" · ", 1)
-        wrapped = fill(title, width=24) + "\n" + charge
-        color = "#dbeafe" if name in assessed else "white"
-        lines.append(f'{name} [label={json.dumps(wrapped, ensure_ascii=False)}, fillcolor="{color}"];')
-    lines.extend(f"{a} -> {b};" for a, b in edges)
-    lines.append("}")
-    subprocess.run(["dot", "-Tsvg", "-o", str(target)], input="\n".join(lines),
-                   text=True, check=True)
-
-
 def main():
     project = Path(__file__).resolve().parent
     graph = read_graph(project / "DAG.md")
     owners = locate_methods(graph)
     output = project / "diagrams"
     output.mkdir(exist_ok=True)
-    render_study(project / "Grade4.md", output / "ink-study.svg")
     for family, (title, _) in FAMILIES.items():
         render_family(graph, owners, family, title, output / f"{family}.svg")
 

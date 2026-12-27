@@ -11,7 +11,7 @@ open Ink Ink.Procedure Ink.Preparation SkillModel
 
 private abbrev limits : Limits := ⟨100, 2, 3, 10⟩
 private abbrev Digit := Fin 10
-private abbrev prices : Weights := ⟨1, 1, 1, 1, 1, by decide⟩
+private abbrev prices : Weights := ⟨1, 1, 1, 1, by decide⟩
 
 private abbrev unitsPort : Offset limits := ⟨(-1, 0), by decide⟩
 private abbrev multiplierPort : Offset limits := ⟨(-1, 1), by decide⟩

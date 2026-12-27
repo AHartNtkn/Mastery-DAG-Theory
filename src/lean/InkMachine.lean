@@ -1,4 +1,5 @@
 import SkillModel
+import TaskContract
 
 /-! Local inference and scoped sweeps on an oriented integer grid. -/
 
@@ -488,17 +489,7 @@ private theorem attention_direct {program : Code limits} {moment : Event limits}
 
 section Execution
 
-variable {Cue : Type} {curriculum : Curriculum (Code limits) Cue} {cue : Cue}
-  {mastered : MasteryState (Code limits)} {method : Method (Code limits)}
-  {input output : Board limits} {trace : Trace (Code limits)} {visits : List (Code limits)}
-
-/-- Every held key in a licensed execution has a direct binding in a mastered outline. -/
-theorem execution_attention_easy (licensed : Licensed curriculum cue mastered method)
-    (played : play (machine limits) method input = some (output, trace, visits)) :
-    ∀ moment ∈ trace, ∀ frame ∈ moment.attention, ∀ key ∈ frame, easy (machine limits) mastered key := by
-  intro moment member frame active key held
-  obtain ⟨program, learned, _, occurs⟩ := play_accounted (lawful limits) licensed played moment member
-  exact ⟨program, learned, attention_direct (program := program) occurs active held⟩
+variable {mastered : MasteryState (Code limits)} {trace : Trace (Code limits)}
 
 /-- If all held keys have zero cold demand, live load charges only shared slots. -/
 theorem measure_live_eq_slots_of_cold_zero (weights : Weights)
@@ -522,36 +513,6 @@ theorem measure_live_eq_slots_of_cold_zero (weights : Weights)
     have later := ih (fun item member => zero item (List.mem_cons_of_mem _ member))
     simp only [SkillModel.measure, List.foldr_cons, free] at later ⊢
     rw [later]
-
-private theorem slots_only (weights : Weights)
-    (automatic : ∀ moment ∈ trace, ∀ frame ∈ moment.attention,
-      ∀ key ∈ frame, easy (machine limits) mastered key) :
-    (SkillModel.measure (machine limits) weights mastered trace).live =
-      trace.foldr (fun moment peak => max (weights.slot * moment.shared) peak) 0 :=
-  measure_live_eq_slots_of_cold_zero weights fun moment member frame active key held =>
-    cold_eq_zero_of_easy _ (automatic moment member frame active key held)
-
-/-- Only the peak shared-slot charge remains live during a licensed ink execution. -/
-theorem execution_live_eq_slots (weights : Weights)
-    (licensed : Licensed curriculum cue mastered method)
-    (played : play (machine limits) method input = some (output, trace, visits)) :
-    (assessCost (machine limits) weights curriculum cue mastered trace visits).live =
-      trace.foldr (fun moment peak => max (weights.slot * moment.shared) peak) 0 :=
-  slots_only weights (execution_attention_easy licensed played)
-
-/-- Unindexed helpers preserve the entire assessment charge of a licensed ink execution. -/
-theorem execution_helpers_neutral (weights : Weights) {expanded : MasteryState (Code limits)}
-    (grows : ∀ program, mastered program → expanded program)
-    (hidden : ∀ program, expanded program → ¬ mastered program → ¬ curriculum.indexed cue program)
-    (licensed : Licensed curriculum cue mastered method)
-    (played : play (machine limits) method input = some (output, trace, visits)) :
-    assessCost (machine limits) weights curriculum cue mastered trace visits =
-      assessCost (machine limits) weights curriculum cue expanded trace visits := by
-  apply (SkillModel.helpers_neutral (computation := machine limits) weights grows hidden trace visits).2.2.mpr
-  have automatic := execution_attention_easy licensed played
-  rw [slots_only weights automatic, slots_only weights]
-  exact fun moment member frame active key held =>
-    easy_mono _ grows (automatic moment member frame active key held)
 
 end Execution
 

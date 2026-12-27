@@ -242,45 +242,4 @@ theorem before_iff_unavoidable {dag : MasteryDAG Program}
     exact (before_iff_ideal_subset dag vertex).mpr
       ⟨distinct, fun state ideal => forced state ((represents state).mp ideal)⟩
 
-/-- For an edgeless curriculum, load-derived reachability is exactly the compiled
-comparison model's peak-bounded study reachability from empty mastery. This
-applies to Ink by instantiating the computation with the Ink machine. -/
-theorem reachable_iff_comparison_reach
-    {Cue Tag Entrant : Type} {Input Output : Tag → Type}
-    {tasks : ∀ tag, Contracts.Task (Input tag) (Output tag)}
-    (curriculum : Curriculum Program Cue)
-    (edgeless : ∀ first second, ¬ curriculum.before first second)
-    (cueOf : Tag → Cue) (ports : ∀ tag, Contracts.Port (tasks tag) Display Display)
-    (entry : Entrant) :
-    let ops := Contracts.compile (toPortCandidate computation weights curriculum cueOf ports
-      (fun (_ : Entrant) (_ : Program) => False))
-    Reachable computation weights (fun item => item ∈ curriculum.vertices) cap state ↔
-      Comparison.Reach SkillCost.orderedCost SkillCost.peakBound ops entry cap state := by
-  dsimp only
-  constructor
-  · intro reached
-    unfold Comparison.Reach
-    induction reached with
-    | start => exact .start
-    | @step mastered program reached ready ih =>
-      have ideal : Ideal curriculum.toMasteryDAG mastered :=
-        ⟨fun item known => by
-          obtain ⟨_, _, _, step⟩ := acquisition reached known
-          exact step.1, fun first second before => (edgeless first second before).elim⟩
-      have front : Front curriculum.toMasteryDAG mastered program :=
-        ⟨ready.1, ready.2.1, fun prior before => (edgeless prior program before).elim⟩
-      exact .step ih ⟨program, SkillCost.studyCharge (study computation weights mastered program),
-        ready.2.2, front,
-        (exact_toPortCandidate_learn computation weights curriculum cueOf ports _).mpr
-          ⟨_, ⟨ideal, front, rfl, rfl⟩, rfl⟩⟩
-  · intro reached
-    unfold Comparison.Reach at reached
-    induction reached with
-    | start => exact .start
-    | step _ transition ih =>
-      obtain ⟨program, charge, fits, _, learned⟩ := transition
-      obtain ⟨_, ⟨_, front, rfl, rfl⟩, rfl⟩ :=
-        (exact_toPortCandidate_learn computation weights curriculum cueOf ports _).mp learned
-      exact .step ih ⟨front.1, front.2.1, fits⟩
-
 end SkillModel.DerivedPreparation

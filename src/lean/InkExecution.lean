@@ -73,7 +73,7 @@ noncomputable def readMoment (memory : Memory limits) (facts : Observation limit
   { interval with recognition := some (Overlap.profile memory.associations facts selected) }
 
 /-- Time and marks accumulate. Live load is the largest simultaneous slot charge.
-Read interference uses the overlap law in place of the earlier open-repertoire `Weights.rival` tariff. -/
+The overlap law prices read interference. -/
 def charge (prices : Weights) (law : Overlap.Law) (trace : Trace) : Effort :=
   ⟨(trace.map fun interval => prices.tick * interval.ticks +
       (interval.recognition.map law.price).getD 0).sum,

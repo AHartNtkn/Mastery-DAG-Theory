@@ -126,7 +126,7 @@ private theorem competing_available {memory : Memory limits}
   · rw [red_observation]
     exact fun _ member => member
 
-private def prices : Weights := ⟨1, 1, 1, 1, 1, by decide⟩
+private def prices : Weights := ⟨1, 1, 1, 1, by decide⟩
 private def law : Overlap.Law := Overlap.additiveLaw 2 id (by decide) rfl (fun order => order)
 
 private noncomputable def onlyRead : Interval := (recallResult unambiguous field redBoard [] success).1

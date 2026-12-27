@@ -3,7 +3,7 @@ import InkExecution
 /-! Acquisition and family assessment for the controller in
 `docs/research/responses/ink-cognitive-control.md`. Ordinary Ink intervals and
 whole-prefix preparation follow `InkMachine` and `InkPreparation`. The
-recognition law supplies execution rivalry prices in place of `Weights.rival`. -/
+recognition law supplies execution rivalry prices. -/
 
 set_option autoImplicit false
 
@@ -278,84 +278,6 @@ def Feasible (prices : Weights) (law : Overlap.Law) (capacity : Nat)
     Schedule prices capacity (· ∈ repertoire) empty steps memory preparation ∧
     Solves representations prices law memory ∧
     footprint = checks representations prices law memory preparation
-
-/-- The family passes when one feasible footprint meets the limit in full. -/
-def Passes (prices : Weights) (law : Overlap.Law) (capacity : Nat)
-    (repertoire : List (Term limits)) (limit : Check Input → Prop) : Prop :=
-  Order.Passes (Feasible representations prices law capacity repertoire) limit
-
-/-- Passage checks all actual submission charges from the same study schedule. -/
-theorem passes_iff_schedule {prices : Weights} {law : Overlap.Law} {capacity : Nat}
-    {repertoire : List (Term limits)} {limit : Check Input → Prop} :
-    Passes representations prices law capacity repertoire limit ↔
-      ∃ steps memory preparation,
-        Schedule prices capacity (· ∈ repertoire) empty steps memory preparation ∧
-        Solves representations prices law memory ∧
-        ∀ tag (display : (representations tag).ValidDisplay) trace output,
-          Submitted memory display.val trace output →
-          let execution := charge prices law trace
-          limit ⟨⟨tag, (representations tag).abstractInput display⟩,
-            preparation.add ⟨0, 0, execution.work, execution.live, execution.marks⟩⟩ := by
-  constructor
-  · rintro ⟨_, ⟨steps, memory, preparation, schedule, solves, rfl⟩, within⟩
-    exact ⟨steps, memory, preparation, schedule, solves, fun tag display trace output submitted =>
-      within _ ⟨display, trace, output, rfl, submitted, rfl⟩⟩
-  · rintro ⟨steps, memory, preparation, schedule, solves, within⟩
-    refine ⟨_, ⟨steps, memory, preparation, schedule, solves, rfl⟩, ?_⟩
-    rintro ⟨⟨tag, input⟩, actual⟩ ⟨display, trace, output, rfl, submitted, rfl⟩
-    exact within tag display trace output submitted
-
-/-- Dominance compares feasible schedules at common prices, capacity and
-semantic tasks. The representations may differ. -/
-def DominatesAt
-    (baselineRepresentations : ∀ tag, Representation (tasks tag) (Board limits) (Board limits))
-    (prices : Weights) (law : Overlap.Law) (capacity : Nat)
-    (candidate baseline : List (Term limits)) : Prop :=
-  Order.FootprintDominates CheckLe
-    (Feasible representations prices law capacity candidate)
-    (Feasible baselineRepresentations prices law capacity baseline)
-
-/-- Dominance at fixed prices is preservation of passage for every downward limit. -/
-theorem dominatesAt_iff_downward_limits
-    (baselineRepresentations : ∀ tag, Representation (tasks tag) (Board limits) (Board limits))
-    (prices : Weights) (law : Overlap.Law) (capacity : Nat)
-    (candidate baseline : List (Term limits)) :
-    DominatesAt representations baselineRepresentations prices law capacity candidate baseline ↔
-      ∀ limit, Order.Lower CheckLe limit →
-        Passes baselineRepresentations prices law capacity baseline limit →
-        Passes representations prices law capacity candidate limit :=
-  (Order.exactOrder CheckLe CheckLe.refl CheckLe.trans _ _).symm
-
-/-- Robust dominance means dominance at every common price and recognition law. -/
-def Dominates
-    (baselineRepresentations : ∀ tag, Representation (tasks tag) (Board limits) (Board limits))
-    (capacity : Nat) (candidate baseline : List (Term limits)) : Prop :=
-  ∀ prices law,
-    DominatesAt representations baselineRepresentations prices law capacity candidate baseline
-
-/-- Robust dominance preserves passage for every downward limit at every common price. -/
-theorem dominates_iff_downward_limits
-    (baselineRepresentations : ∀ tag, Representation (tasks tag) (Board limits) (Board limits))
-    (capacity : Nat) (candidate baseline : List (Term limits)) :
-    Dominates representations baselineRepresentations capacity candidate baseline ↔
-      ∀ prices law limit, Order.Lower CheckLe limit →
-        Passes baselineRepresentations prices law capacity baseline limit →
-        Passes representations prices law capacity candidate limit := by
-  constructor
-  · intro dominates prices law
-    exact (dominatesAt_iff_downward_limits representations baselineRepresentations
-      prices law capacity candidate baseline).mp (dominates prices law)
-  · intro preserves prices law
-    exact (dominatesAt_iff_downward_limits representations baselineRepresentations
-      prices law capacity candidate baseline).mpr (preserves prices law)
-
-/-- Enlarging the permitted repertoire leaves every existing schedule available. -/
-theorem dominates_of_inclusion (capacity : Nat) {candidate baseline : List (Term limits)}
-    (includes : ∀ term ∈ baseline, term ∈ candidate) :
-    Dominates representations representations capacity candidate baseline := by
-  apply (dominates_iff_downward_limits representations representations capacity candidate baseline).mpr
-  rintro prices law limit _ ⟨footprint, ⟨steps, memory, preparation, schedule, solves, actual⟩, within⟩
-  exact ⟨footprint, ⟨steps, memory, preparation, schedule.mono includes, solves, actual⟩, within⟩
 
 end Catalog
 

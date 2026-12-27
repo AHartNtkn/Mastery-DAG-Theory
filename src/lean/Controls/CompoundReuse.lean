@@ -12,7 +12,7 @@ private def limits : Limits := ⟨2, 0, 1, 1⟩
 private abbrev Program := Code limits
 private def occupied : Sensor limits := .occupied ⟨(0, 0), by decide⟩
 private def east : UnitStep := ⟨(1, 0), by decide⟩
-private def prices : Weights := ⟨1, 1, 1, 1, 1, by decide⟩
+private def prices : Weights := ⟨1, 1, 1, 1, by decide⟩
 private def check : Program := .require occupied .stop
 private def checkAndMove : Program := .require occupied (.move east .stop)
 private def filled : Board limits := ⟨fun _ => some ⟨0, by decide⟩, (0, 0)⟩

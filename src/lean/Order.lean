@@ -238,9 +238,4 @@ theorem OrderedCost.le_add_right {K : Type} (cost : OrderedCost K) (first second
     cost.le second (cost.add first second) := by
   simpa only [cost.zero_add] using cost.add_le_add (cost.zero_le first) (cost.le_refl second)
 
-/-- Peak feasibility is downward closed in the charge order. -/
-structure PeakBound {K : Type} (ordered : OrderedCost K) (B : Type) where
-  fits : K → B → Prop
-  fits_le : ∀ {charge smaller bound}, ordered.le smaller charge → fits charge bound → fits smaller bound
-
 end Order

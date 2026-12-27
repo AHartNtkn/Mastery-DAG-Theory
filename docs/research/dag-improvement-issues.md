@@ -93,9 +93,9 @@ Keep unresolved objections visible while investigating how to judge improvements
 [gaming]: ../../src/lean/Gaming.lean
 [task]: ../../src/lean/Task.lean
 [split]: ../../src/lean/Decomposition.lean
-[comparison]: ../../src/lean/Comparison.lean
-[taskcontract]: ../../src/lean/TaskContract.lean
-[computation]: ../../src/lean/Computation.lean
+[comparison]: https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/8cdca5291e1c2aa3926707b88b75cfb1d3faefa0/src/lean/Comparison.lean
+[taskcontract]: https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/8cdca5291e1c2aa3926707b88b75cfb1d3faefa0/src/lean/TaskContract.lean
+[computation]: https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/8cdca5291e1c2aa3926707b88b75cfb1d3faefa0/src/lean/Computation.lean
 [g4]: responses/G4-reuse-duplication-and-identity.md
 [g5]: responses/G5-acquisition-load-and-granularity.md
 [orders]: results/preservation-and-prerequisites.md

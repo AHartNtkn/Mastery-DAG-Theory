@@ -42,7 +42,7 @@ A returning run records the actual submission, successor and bill. Failure or di
 
 `PortDominates D C tests` compares passes on the chosen J1 test family under one P and view. Fix admissible starts, demands, downward limits and optional peak bounds independently of the courses. The wrapper checks both port indices before compile projects the candidates to Ops.
 
-The following block targets [Comparison.lean](../../../src/lean/Comparison.lean) with Lean 4.35.0. The evaluator must justify the fields independently of both authors. The types alone cannot enforce that provenance.
+The following block targets [Comparison.lean](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/61445e4/src/lean/Comparison.lean) with Lean 4.35.0. The evaluator must justify the fields independently of both authors. The types alone cannot enforce that provenance.
 
 ```lean
 import Comparison

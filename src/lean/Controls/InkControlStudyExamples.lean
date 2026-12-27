@@ -10,7 +10,7 @@ namespace Ink.Control.Study.Example
 open SkillModel Contracts
 
 private def limits : Limits := ⟨1, 1, 1, 1⟩
-private def unitPrices : Weights := ⟨1, 1, 1, 1, 1, by decide⟩
+private def unitPrices : Weights := ⟨1, 1, 1, 1, by decide⟩
 private def origin : Offset limits := ⟨(0, 0), by decide⟩
 private def sensor : Sensor limits := .occupied origin
 private def east : UnitStep := ⟨(1, 0), by decide⟩

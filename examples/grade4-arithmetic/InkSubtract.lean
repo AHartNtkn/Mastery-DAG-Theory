@@ -242,6 +242,44 @@ No sentinel or auxiliary input is required for the subtraction itself. -/
 def Unseeded (board : Board limits) (x : Int) (cols : Columns) : Prop :=
   InkDecimal.read board x 2 = none ∧ Ready (write board (offset 0 2) (carryGlyph 1)) x cols 1
 
+/-- Subtraction readiness transfers to a board with the same active columns. -/
+theorem Unseeded.on_worksheet {reference ambient : Board limits} {x : Int} {cols : Columns}
+    (ready : Unseeded reference x cols) (cursor : ambient.pos = reference.pos)
+    (agrees : ∀ u v, x ≤ u → InkDecimal.read ambient u v = InkDecimal.read reference u v) :
+    Unseeded ambient x cols := by
+  have written (u v : Int) (east : x ≤ u) :
+      InkDecimal.read (write ambient (offset 0 2) (carryGlyph 1)) u v =
+        InkDecimal.read (write reference (offset 0 2) (carryGlyph 1)) u v := by
+    have cells := agrees u v east
+    simp only [InkDecimal.read] at cells
+    simp [InkDecimal.read, write, cursor, cells]
+  refine ⟨?_, cursor.trans ready.2.cursor, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [agrees _ _ (by omega)]
+    exact ready.1
+  · intro i
+    rw [written _ _ (by omega)]
+    exact ready.2.left i
+  · intro i
+    rw [written _ _ (by omega)]
+    exact ready.2.right i
+  · rw [written _ _ (by omega)]
+    exact ready.2.incoming
+  · intro i
+    rw [written _ _ (by omega)]
+    exact ready.2.carryFresh i
+  · intro i
+    rw [written _ _ (by omega)]
+    exact ready.2.complementFresh i
+  · intro i
+    rw [written _ _ (by omega)]
+    exact ready.2.pairFresh i
+  · intro i
+    rw [written _ _ (by omega)]
+    exact ready.2.totalFresh i
+  · intro i
+    rw [written _ _ (by omega)]
+    exact ready.2.digitFresh i
+
 /-- Execute subtraction at any horizontal position on the row. The result carries the
 low digits and terminal carry, with every cell outside the working columns preserved. -/
 theorem program_runs (cols : Columns) (input : Board limits) (x : Int)

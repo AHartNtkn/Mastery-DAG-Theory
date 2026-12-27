@@ -214,18 +214,30 @@ theorem display_initialSearch (a b : Nat) :
   exact ⟨columns, digits, loaded, rfl, by simp [columns,digits], leftValue, rightValue, initialZero _, paddedLimit⟩
 
 /-- The frozen primality contract is decided by the visible trial search. -/
-theorem solves_is_prime (input : PrimeInput) :
-    ∃ output actions answer, Runs primeProgram (displayPrime input) (output,true) actions ∧
+theorem solves_is_prime_on_worksheet (input : PrimeInput) (original : Board limits)
+    (cursor : original.pos = (0,0))
+    (workspace : ∀ u v : Int, v ≤ 4 ∨ (u,v) = (0,7) →
+      InkDecimal.read original u v = InkDecimal.read (displayPrime input) u v) :
+    ∃ output actions answer, Runs primeProgram original (output,true) actions ∧
       readPrime output = some answer ∧ isPrimeCorrect input answer := by
   obtain ⟨cols, digits, loaded, blank, width, left, right, zero, padded⟩ :=
     display_initialSearch input.val 2
+  have loadedOriginal := loaded.on_worksheet (original := original) cursor
+    (fun u v low => workspace u v (.inl (by omega)))
+  have blankOriginal : InkDecimal.read original 0 7 = none :=
+    (workspace 0 7 (.inr rfl)).trans blank
   obtain ⟨output, actions, answer, ran, read, correct⟩ :=
-    prime_search_runs (displayPrime input) 0 cols digits loaded blank width
+    prime_search_runs original 0 cols digits loadedOriginal blankOriginal width
       (by simpa [left] using input.property) (by simp [right]) (by simpa [left] using padded)
       (by have := input.property; rw [left,right]; omega) zero
       (fun d hd before => by simp [right] at before; omega)
   exact ⟨output, actions, answer, ran, read (by decide), by
     change answer = true ↔ onlyTrivialFactors input.val
     simpa [left] using correct⟩
+
+theorem solves_is_prime (input : PrimeInput) :
+    ∃ output actions answer, Runs primeProgram (displayPrime input) (output,true) actions ∧
+      readPrime output = some answer ∧ isPrimeCorrect input answer := by
+  exact solves_is_prime_on_worksheet input (displayPrime input) rfl (fun _ _ _ => rfl)
 
 end Grade4.InkFactors

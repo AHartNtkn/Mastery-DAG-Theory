@@ -40,26 +40,34 @@ private theorem numeratorSheet (i : FractionForm × FractionForm) :
 
 /-- On the actual displayed worksheet, the paired multiplication and numerator
 combination run with the complete fixed route and denominator panel present. -/
-theorem worksheet_numerator_runs (i : FractionForm × FractionForm) (op : Operation)
+theorem numerator_on_routing_worksheet (i : FractionForm × FractionForm) (op : Operation)
+    (original : Board limits) (cursor : original.pos = (0,origin))
+    (paper : ∀ x y, routingCells x y → read original x y = read (display i) x y)
     (nonnegative : op = .subtract → i.2.num*i.1.den ≤ i.1.num*i.2.den) :
     ∃ out actions ds,
-      Runs (InkFractionNumerator.numeratorProgram op) (display i) (out,true) actions ∧
+      Runs (InkFractionNumerator.numeratorProgram op) original (out,true) actions ∧
       ResultRow out (worksheetTop i) (modelWidth i) (sumValue op (i.1.num*i.2.den) (i.2.num*i.1.den)) ds ∧
       (∀ x y : Int, let v := y-origin
         let top := InkMultiply.height (modelBands i)
         (x < 0 ∨ 4*(modelWidth i : Int) < x ∨ (v = top+3 ∧ x%4 = 1) ∨
           (v ≠ top-1 ∧ v ≠ top+1 ∧ v ≠ top+2 ∧ v ≠ top+3)) →
         (∀ j < modelBands i, ¬ InkFractionCompare.bandWrites (InkMultiply.height j) (modelWidth i) x v) →
-        read out x y = read (display i) x y) ∧
+        read out x y = read original x y) ∧
       (∀ x : Int, x < 0 ∨ 4*(modelWidth i : Int) < x ∨ x%4 = 1 →
-        read out x (worksheetTop i+3) = read (display i) x (worksheetTop i+3)) := by
-  let input := InkTranslate.translate 0 (-origin) (display i)
+        read out x (worksheetTop i+3) = read original x (worksheetTop i+3)) := by
+  let input := InkTranslate.translate 0 (-origin) original
+  have localCursor : input.pos = (0,0) := by simp [input, InkTranslate.translate, cursor] <;> omega
+  have localSheet : InkFractionCompare.OnWorksheet i input := by
+    intro x y west east below above
+    refine Eq.trans ?_ (numeratorSheet i x y west east below above)
+    simpa only [input, InkTranslate.translate, InkDecimal.read, Int.sub_zero] using
+      paper x (y - -origin) (.inl west)
   obtain ⟨mid,trace,ds,ran,row,frame,above⟩ :=
-    InkFractionNumerator.numerator_on_worksheet op i input rfl (numeratorSheet i) nonnegative
+    InkFractionNumerator.numerator_on_worksheet op i input localCursor localSheet nonnegative
   let out := InkTranslate.translate 0 origin mid
   have verticalEq : worksheetTop i+3-origin = InkMultiply.height (modelBands i)+3 := by unfold worksheetTop; omega
   obtain ⟨actions,executed⟩ := InkTranslate.translate_runs 0 origin ran
-  have entry : InkTranslate.translate 0 origin input = display i := InkTranslate.translate_inverse 0 origin _
+  have entry : InkTranslate.translate 0 origin input = original := InkTranslate.translate_inverse 0 origin _
   refine ⟨out,actions,ds,entry ▸ executed,?_,?_,?_⟩
   · refine ⟨?_,row.size,?_,row.value_eq⟩
     · simp [out,InkTranslate.translate,row.cursor,worksheetTop,Int.add_comm]
@@ -73,6 +81,21 @@ theorem worksheet_numerator_runs (i : FractionForm × FractionForm) (op : Operat
   · intro x outside
     have toGlobal : InkMultiply.height (modelBands i)+3+origin = worksheetTop i+3 := by unfold worksheetTop; omega
     simpa [input,out,InkTranslate.translate,InkDecimal.read,verticalEq,toGlobal] using above x outside
+
+theorem worksheet_numerator_runs (i : FractionForm × FractionForm) (op : Operation)
+    (nonnegative : op = .subtract → i.2.num*i.1.den ≤ i.1.num*i.2.den) :
+    ∃ out actions ds,
+      Runs (InkFractionNumerator.numeratorProgram op) (display i) (out,true) actions ∧
+      ResultRow out (worksheetTop i) (modelWidth i) (sumValue op (i.1.num*i.2.den) (i.2.num*i.1.den)) ds ∧
+      (∀ x y : Int, let v := y-origin
+        let top := InkMultiply.height (modelBands i)
+        (x < 0 ∨ 4*(modelWidth i : Int) < x ∨ (v = top+3 ∧ x%4 = 1) ∨
+          (v ≠ top-1 ∧ v ≠ top+1 ∧ v ≠ top+2 ∧ v ≠ top+3)) →
+        (∀ j < modelBands i, ¬ InkFractionCompare.bandWrites (InkMultiply.height j) (modelWidth i) x v) →
+        read out x y = read (display i) x y) ∧
+      (∀ x : Int, x < 0 ∨ 4*(modelWidth i : Int) < x ∨ x%4 = 1 →
+        read out x (worksheetTop i+3) = read (display i) x (worksheetTop i+3)) :=
+  numerator_on_routing_worksheet i op (display i) rfl (fun _ _ _ => rfl) nonnegative
 
 private theorem top_notnegative (i : FractionForm × FractionForm) :
     30 ≤ worksheetTop i := by unfold worksheetTop origin InkMultiply.height; omega
@@ -123,7 +146,7 @@ private theorem worksheet_display_clear (i : FractionForm × FractionForm) (x y 
 /-- Ordinary raw headers, transport guides and unstarted panel cells remain
 outside the written numerator footprint. -/
 def NumeratorFrame (i : FractionForm × FractionForm) (b : Board limits) : Prop :=
-  ∀ x y : Int, let v := y-origin
+  ∀ x y : Int, routingCells x y → let v := y-origin
     let top := InkMultiply.height (modelBands i)
     (x < 0 ∨ 4*(modelWidth i : Int) < x ∨ (v = top+3 ∧ x%4 = 1) ∨
       (v ≠ top-1 ∧ v ≠ top+1 ∧ v ≠ top+2 ∧ v ≠ top+3)) →
@@ -139,7 +162,7 @@ private theorem frame_clear {i : FractionForm × FractionForm} {b : Board limits
     change y-30 < InkMultiply.height (modelBands i)-1
     change 30 ≤ 30 + InkMultiply.height (modelBands i) at h
     omega
-  rw [frame x y (.inr (.inr (.inr (by omega)))) ?_]
+  rw [frame x y (.inr (.inr (.inl (by unfold origin; omega)))) (.inr (.inr (.inr (by omega)))) ?_]
   · exact worksheet_display_clear i x y below side
   · intro j prior present
     have bound := (InkFractionCompare.localBandWrites prior present).2.2.1
@@ -166,15 +189,15 @@ private theorem readLeft (i : FractionForm × FractionForm) (x y : Int) (away : 
   simp [display,InkDecimal.read,InkTranslate.translate,show ¬ panelX i ≤ x by omega,worksheetTop]
 
 private theorem preparedWest {i : FractionForm × FractionForm} {b : Board limits}
-    (frame : NumeratorFrame i b) (x y : Int) (west : x < 0) :
+    (frame : NumeratorFrame i b) (x y : Int) (west : x < 0) (relevant : routingCells x y) :
     read b x y = read (display i) x y :=
-  frame x y (.inl west) (fun _ prior writes => by
+  frame x y relevant (.inl west) (fun _ prior writes => by
     exact InkFractionCompare.bandWrites_negative west writes)
 
 private theorem preparedEast {i : FractionForm × FractionForm} {b : Board limits}
     (frame : NumeratorFrame i b) (x y : Int) (east : 4*(modelWidth i : Int)+6 < x) :
     read b x y = read (display i) x y :=
-  frame x y (.inr (.inl (by omega))) (fun _ prior writes =>
+  frame x y (.inl (by omega)) (.inr (.inl (by omega))) (fun _ prior writes =>
     by have bounded := (InkFractionCompare.localBandWrites prior writes).2.1; omega)
 
 private theorem preparedHeader {i : FractionForm × FractionForm} {b : Board limits}
@@ -207,7 +230,7 @@ private theorem preparedHeader {i : FractionForm × FractionForm} {b : Board lim
     simp [worksheetRails,floor,high,show l ≠ -10 by exact fun h => by cases x <;> omega,
       show l ≠ panelX i-3 by exact fun h => by cases x <;> omega]
   change read b l (origin+v) = _
-  rw [frame _ _ (.inr (.inr (.inr (by simpa [usable] using verticalFrame)))) (by simpa [usable] using noWrites),
+  rw [frame _ _ (.inl (by omega)) (.inr (.inr (.inr (by simpa [usable] using verticalFrame)))) (by simpa [usable] using noWrites),
     readLeft _ _ _ (by cases x <;> omega),noRail,Option.or_none,usable]
   exact InkFractionCompare.display_header i right j
 
@@ -275,7 +298,7 @@ theorem header_ready {i : FractionForm × FractionForm} {b : Board limits}
         cases right <;> simp [l,denominatorHeaderLane,HeaderLane.sentX] <;> omega
       simp [worksheetRails,aside,floor,roof]
     change read b l.sentX (l.sourceY j) = _
-    rw [preparedWest frame _ _ west,readLeft _ _ _ (by omega),rawOutside i _ _ (.inl west),rail]
+    rw [preparedWest frame _ _ west (.inr (.inr (.inr (by unfold HeaderLane.sourceY origin; omega)))),readLeft _ _ _ (by omega),rawOutside i _ _ (.inl west),rail]
     simp
   · intro j lo hi
     change j < (modelBands i : Int) at hi
@@ -292,12 +315,12 @@ theorem header_ready {i : FractionForm × FractionForm} {b : Board limits}
     have cap : v ≤ worksheetTop i := hi
     change 19 ≤ v at lo
     have noRoof : v ≠ worksheetTop i+4 := by omega
-    rw [preparedWest frame _ _ (by decide),readLeft _ _ _ (by omega),rawOutside i _ _ (.inl (by decide))]
+    rw [preparedWest frame _ _ (by decide) (.inr (.inl rfl)),readLeft _ _ _ (by omega),rawOutside i _ _ (.inl (by decide))]
     simp [worksheetRails,cap,noRoof,show 5 ≤ v by omega]
     by_cases tone : 20 ≤ v <;> simp [tone] <;> decide
   · intro x lo hi
     change (read b x 20).isSome = decide (-10 ≤ x ∧ x ≤ panelX i)
-    have h := frame x 20 (.inr (.inr (.inr (by
+    have h := frame x 20 (.inr (.inr (.inl (by decide)))) (.inr (.inr (.inr (by
       change (20 : Int)-30 ≠ InkMultiply.height (modelBands i)-1 ∧
         (20 : Int)-30 ≠ InkMultiply.height (modelBands i)+1 ∧
         (20 : Int)-30 ≠ InkMultiply.height (modelBands i)+2 ∧
@@ -555,9 +578,11 @@ private theorem denominator_stamp_blank (i : FractionForm × FractionForm) (j : 
 
 /-- On the actual two-fraction input, every route and both numerical operations
 run before handing exact unreduced values to the reduction strip. -/
-theorem fraction_operands_runs (i : FractionForm × FractionForm) (op : Operation)
+theorem fraction_operands_on_worksheet (i : FractionForm × FractionForm) (op : Operation)
+    (original : Board limits) (cursor : original.pos = (0,origin))
+    (paper : ∀ x y, routingCells x y → read original x y = read (display i) x y)
     (nonnegative : op = .subtract → i.2.num*i.1.den ≤ i.1.num*i.2.den) :
-    ∃ out actions, Runs (operandsProgram op) (display i) (out,true) actions ∧
+    ∃ out actions, Runs (operandsProgram op) original (out,true) actions ∧
       UnreducedHandoff out
         (sumValue op (i.1.num*i.2.den) (i.2.num*i.1.den)) (i.1.den*i.2.den) ∧
       (∀ x y : Int, 0 ≤ x → 0 < y → y ≤ 19 → read out x y = none) := by
@@ -572,7 +597,15 @@ theorem fraction_operands_runs (i : FractionForm × FractionForm) (op : Operatio
   have t := top_notnegative i
   have sep := worksheet_separation i
   have posP : 0 ≤ p := by dsimp [p]; omega
-  obtain ⟨numeratorBoard,aNum,num,ranNum,numRow,numFrame,numOutside⟩ := worksheet_numerator_runs i op nonnegative
+  obtain ⟨numeratorBoard,aNum,num,ranNum,numRow,frame,outside⟩ :=
+    numerator_on_routing_worksheet i op original cursor paper nonnegative
+  have numFrame : NumeratorFrame i numeratorBoard := fun x y relevant combine products =>
+    (frame x y combine products).trans (paper x y relevant)
+  have numOutside (x : Int) (edge : x < 0 ∨ 4*(modelWidth i : Int) < x ∨ x%4 = 1) :
+      read numeratorBoard x (worksheetTop i+3) = read (display i) x (worksheetTop i+3) :=
+    (outside x edge).trans (paper _ _ (.inr (.inr (.inr (by
+      unfold worksheetTop origin InkMultiply.height
+      omega)))))
   let headerBoard := atSite numeratorBoard (0,origin)
   obtain ⟨first,rewound⟩ := reachRawHeaders_runs numRow numFrame numOutside
   obtain ⟨panelBoard,loads,loaded,ready,loadFrame⟩ := loaded_denominator_panel
@@ -618,7 +651,8 @@ theorem fraction_operands_runs (i : FractionForm × FractionForm) (op : Operatio
       omega
     rw [panelUntouched _ _ (.inr (.inr (.inl (by omega)))),
       outsideLoad _ _ notHeader (by change top+4 ≠ 26; omega),
-      numFrame _ _ (.inr (.inr (.inr (by unfold top worksheetTop; omega))))
+      numFrame _ _ (.inr (.inr (.inr (by unfold top worksheetTop origin InkMultiply.height; omega))))
+        (.inr (.inr (.inr (by unfold top worksheetTop; omega))))
         (fun j prior ink => by have highest := InkFractionCompare.bandWrite_top ink
                                unfold top worksheetTop InkMultiply.height at *
                                omega)]
@@ -646,7 +680,7 @@ theorem fraction_operands_runs (i : FractionForm × FractionForm) (op : Operatio
           (u-panelX i,InkMultiply.height (modelBands i)+4) = none from empty,rail]
   have vertical (v : Int) (lo : 4 ≤ v) (hi : v ≤ top+1) :
       (read result (-10) v).isSome = decide (5 ≤ v ∧ v ≤ top) := by
-    rw [panelUntouched _ _ (.inl (by omega)),westOfLoad _ _ (by decide),preparedWest numFrame _ _ (by decide),
+    rw [panelUntouched _ _ (.inl (by omega)),westOfLoad _ _ (by decide),preparedWest numFrame _ _ (by decide) (.inr (.inl rfl)),
       readLeft _ _ _ (by dsimp [p] at posP; omega),rawOutside i _ _ (.inl (by decide))]
     have noFloor : ¬ (v = 20 ∧ ¬ v ≤ top) := by omega
     have noRoof : v ≠ top+4 := by omega
@@ -733,7 +767,7 @@ theorem fraction_operands_runs (i : FractionForm × FractionForm) (op : Operatio
   have denPositive : 0 < digitValue den := denValue.symm ▸ Nat.mul_pos i.1.den_pos i.2.den_pos
   obtain ⟨out,tail,shipped,rows,upperBlank⟩ := shipProducts_runs top p t posP num den result
     (by simpa [p,w,top,denLength,worksheetTop] using resultPos) width denPositive clear lower upper
-  have allRun : ∃ actions, Runs (operandsProgram op) (display i) (out,true) actions := by
+  have allRun : ∃ actions, Runs (operandsProgram op) original (out,true) actions := by
     unfold operandsProgram denominatorAndHandoff
     apply runs_then ⟨aNum,ranNum⟩
     apply seq_cons_runs ⟨first,rewound⟩
@@ -743,5 +777,13 @@ theorem fraction_operands_runs (i : FractionForm × FractionForm) (op : Operatio
     exact ⟨[],⟨1,[],rfl⟩⟩
   obtain ⟨actions,ran⟩ := allRun
   exact ⟨out,actions,ran,by simpa [denValue,product,numeratorValue,numRow.value_eq] using rows,upperBlank⟩
+
+theorem fraction_operands_runs (i : FractionForm × FractionForm) (op : Operation)
+    (nonnegative : op = .subtract → i.2.num*i.1.den ≤ i.1.num*i.2.den) :
+    ∃ out actions, Runs (operandsProgram op) (display i) (out,true) actions ∧
+      UnreducedHandoff out
+        (sumValue op (i.1.num*i.2.den) (i.2.num*i.1.den)) (i.1.den*i.2.den) ∧
+      (∀ x y : Int, 0 ≤ x → 0 < y → y ≤ 19 → read out x y = none) :=
+  fraction_operands_on_worksheet i op (display i) rfl (fun _ _ _ => rfl) nonnegative
 
 end Grade4.InkFractionArithmetic

@@ -326,13 +326,20 @@ theorem factors_search_runs (input : Board limits) (y : Int) (columns : Columns)
 termination_by budget
 
 /-- The frozen factor-listing contract is solved by the written ordered pairs. -/
-theorem solves_factors (input : FactorsInput) :
-    ∃ output actions answer, Runs factorsProgram (displayFactors input) (output,true) actions ∧
+theorem solves_factors_on_worksheet (input : FactorsInput) (original : Board limits)
+    (cursor : original.pos = (0,0))
+    (workspace : ∀ u v : Int, v ≤ 4 ∨ (u,v) = (0,7) →
+      InkDecimal.read original u v = InkDecimal.read (displayFactors input) u v) :
+    ∃ output actions answer, Runs factorsProgram original (output,true) actions ∧
       readFactors output = some answer ∧ factorsCorrect input answer := by
   obtain ⟨cols, digits, loaded, blank, width, left, right, zero, padded⟩ :=
     display_initialSearch input.val 1
+  have loadedOriginal := loaded.on_worksheet (original := original) cursor
+    (fun u v low => workspace u v (.inl (by omega)))
+  have blankOriginal : InkDecimal.read original 0 7 = none :=
+    (workspace 0 7 (.inr rfl)).trans blank
   obtain ⟨output, actions, bottom, ran, cursor, reaches, below, final, decoded, _, _⟩ :=
-    factors_search_runs (displayFactors input) 0 cols digits input.val loaded blank width
+    factors_search_runs original 0 cols digits input.val loadedOriginal blankOriginal width
       (by simp [right]) (by simpa [left] using padded) (by simp [right,left]) zero (by rw [left,right]; omega)
   have depth : cols.length ≤ (-bottom).toNat := by omega
   have written := decoded (-bottom).toNat depth
@@ -346,5 +353,10 @@ theorem solves_factors (input : FactorsInput) :
   obtain ⟨mark, found, valid⟩ := finalMark
   simp [readFactors, cursor, below, found, valid, written, guard, bind, Option.bind, pure,
     Methods.factors, factorSides_append input.val 1 input.val (by decide)]
+
+theorem solves_factors (input : FactorsInput) :
+    ∃ output actions answer, Runs factorsProgram (displayFactors input) (output,true) actions ∧
+      readFactors output = some answer ∧ factorsCorrect input answer := by
+  exact solves_factors_on_worksheet input (displayFactors input) rfl (fun _ _ _ => rfl)
 
 end Grade4.InkFactors

@@ -28,20 +28,32 @@ def readout (board : Board limits) : Option FractionForm := do
   let den ← readHeader board 0 (board.pos.2/7).toNat
   if positive : 0 < den then some ⟨num, den, positive⟩ else none
 
+/-- Readout depends on the multiplication answer, the cursor's row and the denominator column. -/
+theorem readout_congr {a b : Board limits}
+    (result : InkMultiply.readout a = InkMultiply.readout b)
+    (sameRow : a.pos.2 = b.pos.2)
+    (denominator : ∀ y, InkDecimal.read a 0 y = InkDecimal.read b 0 y) :
+    readout a = readout b := by
+  have sameHeader (j count : Nat) : readHeader a j count = readHeader b j count := by
+    induction count generalizing j with
+    | zero => simp [readHeader, denominator]
+    | succ count ih => simp [readHeader, denominator, ih]
+  simp only [readout, result, sameRow, sameHeader]
+
 private theorem header_value (board : Board limits) (j count value : Nat)
-    (printed : ∀ i : Nat, InkDecimal.read board 0 (height (j+i)) =
+    (printed : ∀ i : Nat, i ≤ count → InkDecimal.read board 0 (height (j+i)) =
       if i < count then some (digitGlyph (digitAt value i)) else none) :
     readHeader board j count = some (value % 10^count) := by
   induction count generalizing j value with
   | zero =>
-    have empty : InkDecimal.read board 0 (height j) = none := by simpa using printed 0
+    have empty : InkDecimal.read board 0 (height j) = none := by simpa using printed 0 (by omega)
     simp [readHeader, empty, Nat.mod_one]
   | succ count ih =>
     have first : InkDecimal.read board 0 (height j) = some (digitGlyph (units value)) := by
-      simpa [digitAt_zero] using printed 0
-    have tail (i : Nat) : InkDecimal.read board 0 (height (j+1+i)) =
+      simpa [digitAt_zero] using printed 0 (by omega)
+    have tail (i : Nat) (inside : i ≤ count) : InkDecimal.read board 0 (height (j+1+i)) =
         if i < count then some (digitGlyph (digitAt (value/10) i)) else none := by
-      simpa [show j+1+i = j+(i+1) by omega, digitAt_succ] using printed (i+1)
+      simpa [show j+1+i = j+(i+1) by omega, digitAt_succ] using printed (i+1) (by omega)
     have digit : value % 10 < 10 := Nat.mod_lt _ (by decide)
     simp [readHeader, first, InkDecimal.digitGlyph, InkDecimal.glyph, units, digit,
       ih _ _ tail, bind, Option.bind, pure, guard]
@@ -59,22 +71,29 @@ private theorem numerator_bound (input : MixedForm) :
       Nat.mul_lt_mul_of_pos_left (width_bound input.den) (by omega)
     _ ≤ _ := Nat.mul_le_mul_right _ (width_bound input.whole)
 
-theorem solves_mixed_to_improper (input : MixedForm) :
-    ∃ out actions answer, Runs InkMultiply.program (display input) (out,true) actions ∧
+theorem solves_on_worksheet (input : MixedForm) (original : Board limits)
+    (cursor : original.pos = (0,0))
+    (sheet : InkMultiply.OnWorksheet original (display input) (width input.den)) :
+    ∃ out actions answer, Runs InkMultiply.program original (out,true) actions ∧
       readout out = some answer ∧ mixedToImproperCorrect input answer := by
   have positive : 0 < responseWidth input := by
     have := width_pos input.whole
     unfold responseWidth
     omega
-  obtain ⟨out, actions, ran, numerator, row, headers⟩ :=
-    solves_with_accumulator input.whole input.den input.rem (responseWidth input)
-      positive (numerator_bound input)
+  obtain ⟨out, actions, ran, numerator, row, _, headers, _⟩ :=
+    InkMultiply.solves_on_worksheet input.whole input.den input.rem (responseWidth input) (width input.den)
+      original cursor sheet (width_pos input.den) (width_bound input.den) positive (numerator_bound input)
   have heightCount : (out.pos.2 / 7).toNat = width input.den := by
     simp [row, height]
   have denominator : readHeader out 0 (width input.den) = some input.den := by
-    rw [header_value out 0 _ input.den (by simpa using headers), Nat.mod_eq_of_lt (width_bound input.den)]
+    rw [header_value out 0 _ input.den (by intro i inside; simpa using headers i inside), Nat.mod_eq_of_lt (width_bound input.den)]
   have denPos : 0 < input.den := by have := input.den_ge; omega
   refine ⟨out, actions, ⟨_, input.den, denPos⟩, ran, ?_, ⟨rfl,rfl⟩⟩
   simp [readout, numerator, heightCount, denominator, denPos, bind, Option.bind]
+
+theorem solves_mixed_to_improper (input : MixedForm) :
+    ∃ out actions answer, Runs InkMultiply.program (display input) (out,true) actions ∧
+      readout out = some answer ∧ mixedToImproperCorrect input answer :=
+  solves_on_worksheet input (display input) rfl (fun _ _ _ _ _ => rfl)
 
 end Grade4.InkMixed

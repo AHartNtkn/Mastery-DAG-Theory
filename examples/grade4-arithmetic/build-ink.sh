@@ -33,3 +33,4 @@ compile "$project_dir" InkProductReuse
 compile "$project_dir" InkAdditionRepresentation
 compile "$project_dir" InkJointSharedDisplay
 compile "$project_dir" InkBand
+compile "$project_dir" InkStandingSuite

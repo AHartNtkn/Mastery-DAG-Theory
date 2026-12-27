@@ -76,26 +76,32 @@ private theorem scaleDigits_cell (width places i : Nat) :
   · simp [scaleDigits, inside]
 
 /-- Physical place counting produces exactly the divisor row consumed by reduction. -/
-theorem denominatorSweep_runs (input : DecimalForm) :
-    ∃ output actions, Runs denominatorSweep (decimalDisplay input) (output,true) actions ∧
+theorem denominatorSweep_on_worksheet (input : DecimalForm) (original : Board limits)
+    (cursor : original.pos = (0,0))
+    (worksheet : ∀ u v : Int, v ≤ 4 ∨ v = 6 ∨ 0 ≤ u →
+      original.ink (u,v) = (decimalDisplay input).ink (u,v)) :
+    ∃ output actions, Runs denominatorSweep original (output,true) actions ∧
       Operands output 0 ((coefficientDigits input).zip
         (scaleDigits (coefficientDigits input).length (fractionalWidth input.scale))) ∧
       (∀ u v : Int, 0 ≤ u → 4 < v → v ≤ 19 → output.ink (u,v) = none) := by
-  let original := decimalDisplay input
   let ds := coefficientDigits input
   let e := fractionalWidth input.scale
   let width := ds.length
   have eBound : e < width := by simp [e, width, ds, coefficientDigits]
   have numerator : InkGcd.DigitRow original 0 (-2) ds := by
     intro u
-    by_cases sign : 0 ≤ u <;> simp [original, decimalDisplay, ds, sign]
-  have initiallyBlank (u : Int) : original.ink (u,0) = none := by simp [original, decimalDisplay]
+    change original.ink (u,-2) = _
+    rw [worksheet u (-2) (.inl (by decide))]
+    by_cases sign : 0 ≤ u <;> simp [decimalDisplay, ds, sign]
+  have initiallyBlank (u : Int) : original.ink (u,0) = none := by
+    rw [worksheet u 0 (.inl (by decide))]
+    simp [decimalDisplay]
   let inv (n : Nat) (b : Board limits) : Prop :=
     b.pos = ((n : Int),2) ∧ ∀ u v, b.ink (u,v) =
       if v = 0 ∧ 0 ≤ u ∧ u < (n : Int) then some (digitGlyph 0) else original.ink (u,v)
   obtain ⟨start, steps, startRun, startInk, startPos⟩ := InkDivide.walkBy_runs north 2 original
   have initial : inv 0 start := by
-    refine ⟨by simp [startPos, shift, original, decimalDisplay], ?_⟩
+    refine ⟨by simp [startPos, shift, cursor], ?_⟩
     intro u v
     rw [startInk, ite_eq_right (by omega)]
   have detects (i : Nat) (b : Board limits) (state : inv i b) :
@@ -104,7 +110,7 @@ theorem denominatorSweep_runs (input : DecimalForm) :
     rw [state.1]
     have xAddr : shift ((i : Int),2) (-4,4) = ((i : Int)-4,6) := by simp [shift]; omega
     rw [xAddr,state.2]
-    simp [original,decimalDisplay,show -4 ≤ (i : Int)-4 by omega,show (i : Int)-4+4=i by omega,e]
+    simp [worksheet _ 6 (.inr (.inl rfl)), decimalDisplay,show -4 ≤ (i : Int)-4 by omega,show (i : Int)-4+4=i by omega,e]
     split <;> simp_all
   have stampOnce (i : Nat) (b : Board limits) (state : inv i b) (digit : Digit) :
       ∃ next actions, Runs (append (stamp digit) (.move east .stop)) b (next,true) actions ∧
@@ -212,12 +218,19 @@ theorem denominatorSweep_runs (input : DecimalForm) :
       simp [initiallyBlank, show u ≠ e by omega, sign]
   · intro u v below high low
     rw [stable, other _ _ (.inl (by omega)), markedHead]
-    simp [original, decimalDisplay, show v ≠ 0 by omega, show v ≠ -2 by omega, show v ≠ 6 by omega]
+    simp [worksheet u v (.inl below), decimalDisplay, show v ≠ 0 by omega, show v ≠ -2 by omega, show v ≠ 6 by omega]
   · intro u v nonnegative high below
     rw [stable, other _ _ (.inl (by omega)), markedHead]
     have placeBound : fractionalWidth input.scale ≤ 2 := by cases input.scale <;> decide
-    simp [original,decimalDisplay,show v ≠ 0 by omega,show v ≠ -2 by omega,
+    simp [worksheet u v (.inr (.inr nonnegative)), decimalDisplay,show v ≠ 0 by omega,show v ≠ -2 by omega,
       show ¬ (u+4).toNat < fractionalWidth input.scale by omega]
+
+theorem denominatorSweep_runs (input : DecimalForm) :
+    ∃ output actions, Runs denominatorSweep (decimalDisplay input) (output,true) actions ∧
+      Operands output 0 ((coefficientDigits input).zip
+        (scaleDigits (coefficientDigits input).length (fractionalWidth input.scale))) ∧
+      (∀ u v : Int, 0 ≤ u → 4 < v → v ≤ 19 → output.ink (u,v) = none) :=
+  denominatorSweep_on_worksheet input _ rfl (fun _ _ _ => rfl)
 
 private theorem digitValue_append (front rest : List Digit) :
     digitValue (front ++ rest) = digitValue front + 10 ^ front.length * digitValue rest := by

@@ -38,7 +38,7 @@ abbrev Tag := Suite.Tag
 abbrev Input := Suite.Input
 abbrev tasks := Suite.tasks
 
-private def display : (tag : Tag) → Input tag → Board limits
+def display : (tag : Tag) → Input tag → Board limits
   | .add => InkDecimal.display
   | .subtract => InkSubtract.display
   | .compare => InkCompare.display
@@ -62,7 +62,7 @@ private def display : (tag : Tag) → Input tag → Board limits
   | .subtractFraction => InkFractionArithmetic.subtractDisplay
   | .multiplyFractionWhole => InkFractionArithmetic.wholeDisplay
 
-private def readout : (tag : Tag) → Board limits → Option (Suite.Answer tag)
+def readout : (tag : Tag) → Board limits → Option (Suite.Answer tag)
   | .add => InkDecimal.readout
   | .subtract => InkSubtract.readout
   | .compare => InkCompare.readout
@@ -86,7 +86,7 @@ private def readout : (tag : Tag) → Board limits → Option (Suite.Answer tag)
   | .subtractFraction => InkReduction.readReduced
   | .multiplyFractionWhole => InkReduction.readReduced
 
-private theorem display_injective (tag : Tag) : Function.Injective (display tag) := by
+theorem display_injective (tag : Tag) : Function.Injective (display tag) := by
   cases tag with
   | add => exact fun _ _ equal => InkDecimal.display_injective equal
   | subtract => exact InkSuiteDisplay.subtraction
@@ -139,7 +139,7 @@ def program : Tag → Code limits
   | .subtractFraction => InkFractionArithmetic.subtractProgram
   | .multiplyFractionWhole => InkFractionArithmetic.wholeProgram
 
-private theorem reducer : InkFractionArithmetic.ReductionSolves := by
+theorem reducer : InkFractionArithmetic.ReductionSolves := by
   intro input num den handoff clear
   obtain ⟨⟨columns, ready, numerator, denominator⟩, positive⟩ := handoff
   obtain ⟨out, actions, result, ran, decoded, reduced⟩ :=

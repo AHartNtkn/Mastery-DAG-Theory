@@ -23,7 +23,7 @@ structure VisibleRows (b : Board limits) (y : Int) (w a d left right : Nat) : Pr
 structure BandReady (b : Board limits) (y : Int) (w a d left right : Nat) : Prop where
   cursor : b.pos = (0,y)
   visible : VisibleRows b y w a d left right
-  clear : ∀ u v : Int, y-2 ≤ v → read b u v = none
+  clear : ∀ u v : Int, -4 ≤ u → y-2 ≤ v → read b u v = none
 
 theorem laneBounds (x y : Int) (w : Nat) (u v : Int)
     (used : touchedByLane x y w u v) :
@@ -61,7 +61,7 @@ bases to the next band. -/
 theorem update_runs (adv : Bool) (b : Board limits) (y : Int) (w a d left right : Nat)
     (position : b.pos = (columnX 0 w,y))
     (rows : VisibleRows b y w a d left right)
-    (above : ∀ u v : Int, y < v → read b u v = none) :
+    (above : ∀ u v : Int, -4 ≤ u → y < v → read b u v = none) :
     ∃ out acts, Runs (update adv) b (out,true) acts ∧
       BandReady out (y+7) w a d (if adv then a+left else left) (if !adv then d+right else right) := by
   obtain ⟨start,back,rewound,same,startPos⟩ := retreat_runs b 0 y w position
@@ -78,7 +78,7 @@ theorem update_runs (adv : Bool) (b : Board limits) (y : Int) (w a d left right 
     (by simpa [InkDecimal.read,same,sideX] using rows.leftMargin false)
     (fun u v used => by
       have bounds := laneBounds _ _ _ _ _ used
-      simpa [InkDecimal.read,same] using above u v (by omega))
+      simpa [InkDecimal.read,same] using above u v (by omega) (by omega))
   obtain ⟨onRight,eastward,movedEast,rightInk,rightPos⟩ := walkBy_runs east 2 middle
   have rightStart : onRight.pos = (2,y) := by simp [rightPos,middlePos,shift]
   have keepsLeft (u v : Int) (safe : ¬ touchedByLane 0 y w u v) : read onRight u v = read b u v := by
@@ -91,7 +91,7 @@ theorem update_runs (adv : Bool) (b : Board limits) (y : Int) (w a d left right 
       have other := laneBounds _ _ _ _ _ places
       omega
     rw [keepsLeft _ _ away]
-    exact above _ _ (by omega)
+    exact above _ _ (by omega) (by omega)
   have oldBelow (u v : Int) (below : v < y+1) : read onRight u v = read b u v :=
     keepsLeft _ _ (fun written => by have := (laneBounds _ _ _ _ _ written).2.1; omega)
   obtain ⟨rightBoard,second,ranSecond,secondPos,baseR,numberR,frameR⟩ :=
@@ -115,12 +115,12 @@ theorem update_runs (adv : Bool) (b : Board limits) (y : Int) (w a d left right 
       omega
     simpa [InkDecimal.read,outInk,homeInk,rightInk] using frameR u v away
   have rightOnly (u v : Int) : read out u v = read rightBoard u v := by simp [InkDecimal.read,outInk,homeInk]
-  have readUpper (u v : Int) (aboveBoard : y+5 ≤ v) : read out u v = none := by
+  have readUpper (u v : Int) (east : -4 ≤ u) (aboveBoard : y+5 ≤ v) : read out u v = none := by
     rw [untouched _ _ (fun hit => by have := (laneBounds _ _ _ _ _ hit).2.2.1; omega)
       (fun hit => by have := (laneBounds _ _ _ _ _ hit).2.2.1; omega)]
-    exact above _ _ (by omega)
+    exact above _ _ east (by omega)
   have final : BandReady out (y+7) w a d (if adv then a+left else left) (if !adv then d+right else right) := by
-    refine ⟨?_,⟨?_,?_,?_⟩,fun u v high => readUpper u v (by omega)⟩
+    refine ⟨?_,⟨?_,?_,?_⟩,fun u v east high => readUpper u v east (by omega)⟩
     · simp [outPos,homePos,secondPos,shift]
     · intro side i within
       have atY : y+7-4 = y+3 := by omega
@@ -140,7 +140,7 @@ theorem update_runs (adv : Bool) (b : Board limits) (y : Int) (w a d left right 
             · have eq := (laneBounds _ _ _ _ _ hit).2.2.2
               simp [sideX,columnX] at eq <;> omega
             · exact laneSentinel _ _ _ _ _ (.inl rfl) (.inr (Int.le_refl _)) hit)]
-        rw [above (columnX (sideX side) w) (y+3) (by omega)]
+        rw [above (columnX (sideX side) w) (y+3) (by cases side <;> simp [sideX,columnX] <;> omega) (by omega)]
         simp
     · intro side i within
       have atY : y+7-3 = y+4 := by omega
@@ -160,14 +160,14 @@ theorem update_runs (adv : Bool) (b : Board limits) (y : Int) (w a d left right 
             · have eq := (laneBounds _ _ _ _ _ hit).2.2.2
               simp [sideX,columnX] at eq <;> omega
             · exact laneSentinel _ _ _ _ _ (.inr rfl) (.inr (Int.le_refl _)) hit)]
-        rw [above (columnX (sideX side) w) (y+4) (by omega)]
+        rw [above (columnX (sideX side) w) (y+4) (by cases side <;> simp [sideX,columnX] <;> omega) (by omega)]
         simp
     · intro side
       have atY : y+7-3 = y+4 := by omega
       rw [atY,untouched _ _
         (fun hit => laneSentinel _ _ _ _ _ (.inr rfl) (.inl (by cases side <;> decide)) hit)
         (fun hit => laneSentinel _ _ _ _ _ (.inr rfl) (.inl (by cases side <;> decide)) hit)]
-      exact above _ _ (by omega)
+      exact above _ _ (by cases side <;> decide) (by omega)
   suffices executed : ∃ acts, Runs (update adv) b (out,true) acts by
     obtain ⟨acts,ran⟩ := executed
     exact ⟨out,acts,ran,final⟩
@@ -188,11 +188,11 @@ theorem compareBand_runs {b : Board limits} {y : Int} {w a d left right : Nat}
     ∃ out acts mark, Runs compareBand b (out,true) acts ∧ out.pos = (columnX 0 w,y) ∧
       read out (columnX 0 w) (y-2) = some (glyph (by decide) mark) ∧
       InkFractionOrder.decode mark = compare left right ∧ VisibleRows out y w a d left right ∧
-      (∀ u v : Int, y < v → read out u v = none) := by
+      (∀ u v : Int, -4 ≤ u → y < v → read out u v = none) := by
   let seedBoard := write b order (digitGlyph 1)
   have seedBlank : sample b order = none := by
     simpa [sample,shift,ready.cursor,InkDecimal.read,Int.sub_eq_add_neg] using
-      ready.clear 0 (y-2) (by omega)
+      ready.clear 0 (y-2) (by omega) (by omega)
   have seedFill : fill compareSeed b = some seedBoard :=
     seed_probe (table := compareSeed) rfl rfl seedBlank
   have seedFrame (u v : Int) (safe : v ≠ y-2) :
@@ -217,7 +217,7 @@ theorem compareBand_runs {b : Board limits} {y : Int} {w a d left right : Nat}
     refine ⟨?_,?_,?_,?_⟩
     all_goals simp [seedBoard,write,shift,ready.cursor,InkDecimal.read,columnX,Int.sub_eq_add_neg,
       ready.clear,show y + -2 ≤ y + -1 by omega,show 4*(i : Int)+1 ≠ 0 by omega,show 4*((i : Int)+1) ≠ 0 by omega]
-    all_goals exact ready.clear _ _ (by omega)
+    all_goals exact ready.clear _ _ (by omega) (by omega)
   obtain ⟨out,acts,mark,ran,pos,written,result,unchanged⟩ :=
     InkFractionOrder.compareRows_to_sentinel seedBoard 0 y w left right ready.cursor leftRow rightRow emitted work
   obtain ⟨actions,executed⟩ := runs_then ⟨_,standalone_lookup_runs seedFill⟩ ⟨acts,ran⟩
@@ -234,9 +234,9 @@ theorem compareBand_runs {b : Board limits} {y : Int} {w a d left right : Nat}
   · intro side
     rw [frame _ _ (by omega) (by omega)]
     exact ready.visible.leftMargin side
-  · intro u v high
+  · intro u v east high
     rw [frame _ _ (by omega) (by omega)]
-    exact ready.clear _ _ (by omega)
+    exact ready.clear _ _ east (by omega)
 
 private theorem mark_lt : ∀ m : InkFractionOrder.OrderMark,
     InkFractionOrder.decode m = .lt → m = 0 := by decide +kernel
@@ -255,7 +255,7 @@ private theorem orderView {b : Board limits} {x y : Int} {m : InkFractionOrder.O
 private theorem freshOrder {b : Board limits} {y : Int} {w a d left right : Nat}
     (ready : BandReady b y w a d left right) : sample b order = none := by
   simpa [sample,shift,ready.cursor,InkDecimal.read,Int.sub_eq_add_neg] using
-    ready.clear 0 (y-2) (by omega)
+    ready.clear 0 (y-2) (by omega) (by omega)
 
 /-- One band advances precisely the lagging list. -/
 theorem band_advances {b : Board limits} {y : Int} {w a d left right : Nat}

@@ -831,11 +831,13 @@ theorem pairedProducts_runs (input : FractionForm × FractionForm) :
     (fun _ _ _ _ _ _ => rfl)
   exact ⟨board,actions,ran,rows⟩
 
-theorem solves_with_products (input : FractionForm × FractionForm) :
-    ∃ out actions answer, Procedure.Runs program (display input) (out,true) actions ∧
+theorem solves_with_products_on_worksheet (input : FractionForm × FractionForm)
+    (original : Board limits) (cursor : original.pos = (0,0))
+    (sheet : OnWorksheet input original) :
+    ∃ out actions answer, Procedure.Runs program original (out,true) actions ∧
       readout out = some answer ∧ compareFractionCorrect input answer ∧
       ∃ products front, Procedure.Runs (.sweep (.occupied (offset 0 0)) twoProductsBand .stop)
-        (display input) (products,true) front ∧ products.pos = (0,height (bands input)) ∧
+        original (products,true) front ∧ products.pos = (0,height (bands input)) ∧
         cell products 0 (height (bands input)-3) =
           some (digitGlyph (units (input.1.num*input.2.den))) ∧
         cell products 2 (height (bands input)-3) =
@@ -845,7 +847,8 @@ theorem solves_with_products (input : FractionForm × FractionForm) :
   let m := bands input
   let w := columns input
   let cross (side : Bool) := numerator input side * denominator input (!side)
-  obtain ⟨products,front,computed,cursor,terminal,left,right,same,_,_,work⟩ := pairedProducts_runs input
+  obtain ⟨products,front,computed,rows,_⟩ := pairedProducts_on_worksheet input original cursor sheet
+  obtain ⟨cursor,terminal,left,right,same,_,_,work⟩ := rows
   obtain ⟨out, tail, order, compared, atEnd, mark, ordered, frame⟩ :=
     InkFractionOrder.compareRows_to_sentinel products 0 (height m) w (cross false) (cross true)
       cursor left right same work
@@ -893,6 +896,19 @@ theorem solves_with_products (input : FractionForm × FractionForm) :
         cross, numerator, denominator, InkMultiply.digitAt_zero] using right 0 positive
     · simpa [col, InkMultiply.columnXFor, InkMultiply.ColumnSpacing.stride] using (work 0 positive).2.1
     · simpa [col, InkMultiply.columnXFor, InkMultiply.ColumnSpacing.stride] using (work 0 positive).1
+
+theorem solves_with_products (input : FractionForm × FractionForm) :
+    ∃ out actions answer, Procedure.Runs program (display input) (out,true) actions ∧
+      readout out = some answer ∧ compareFractionCorrect input answer ∧
+      ∃ products front, Procedure.Runs (.sweep (.occupied (offset 0 0)) twoProductsBand .stop)
+        (display input) (products,true) front ∧ products.pos = (0,height (bands input)) ∧
+        cell products 0 (height (bands input)-3) =
+          some (digitGlyph (units (input.1.num*input.2.den))) ∧
+        cell products 2 (height (bands input)-3) =
+          some (digitGlyph (units (input.2.num*input.1.den))) ∧
+        cell products 1 (height (bands input)-1) = none ∧
+        cell products 0 (height (bands input)-1) = none := by
+  exact solves_with_products_on_worksheet input (display input) rfl (fun _ _ _ _ _ _ => rfl)
 
 theorem solves_compareFraction (input : FractionForm × FractionForm) :
     ∃ out actions answer, Procedure.Runs program (display input) (out,true) actions ∧

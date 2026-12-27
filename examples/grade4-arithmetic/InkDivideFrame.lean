@@ -738,6 +738,18 @@ private theorem initial_fits (input : DivmodInput) :
   exact Nat.le_trans (Nat.le_of_lt bound)
     (Nat.pow_le_pow_right (by decide) (Nat.le_max_right _ _))
 
+/-- On the printed worksheet, all division accesses stay in its working region. -/
+theorem display_confined_runs (input : DivmodInput) :
+    ∃ output actions, Runs program (display input) (output,true) actions ∧
+      confines (DivisionRegion (dividendDigits input).length (initialColumns input).length 0)
+        (display input).pos actions := by
+  obtain ⟨zero, den⟩ := initial_values input
+  have positive := input.2.property
+  simpa using program_confined_runs (display input) 0 (initialColumns input)
+    (dividendDigits input) [] 0 (display_band input) (by simpa [den] using positive)
+    (by simpa [den] using initial_fits input) (by simp [zero,den,positive])
+    (by simp [zero,InkBand.digitValue])
+
 /-- The standalone program completes on every admitted input, with all result digits
 physically written and the divisor retained beside them. -/
 theorem display_runs (input : DivmodInput) :

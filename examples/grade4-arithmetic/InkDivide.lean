@@ -978,6 +978,34 @@ structure Band (board : Board limits) (y : Int) (columns : Columns) (digits quot
   flagMark : InkDecimal.read board (-1) y = if enabled then some (digitGlyph 1) else none
   blank : ∀ u v, v ≤ y+4 → ¬ BandSlots y columns.length u v → InkDecimal.read board u v = none
 
+/-- A division band depends only on its cursor and on reads at or below its upper edge. -/
+theorem Band.on_worksheet {reference original : Board limits} {y : Int} {columns : Columns}
+    {digits quotient : List Digit} {enabled : Bool}
+    (ready : Band reference y columns digits quotient enabled)
+    (cursor : original.pos = reference.pos)
+    (workspace : ∀ u v : Int, v ≤ y+4 → InkDecimal.read original u v = InkDecimal.read reference u v) :
+    Band original y columns digits quotient enabled := by
+  refine ⟨cursor.trans ready.cursor, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro i
+    rw [workspace _ _ (by omega)]
+    exact ready.remainder i
+  · intro i
+    rw [workspace _ _ (by omega)]
+    exact ready.divisor i
+  · intro i
+    change InkDecimal.read original (-2-(i : Int)) y = _
+    rw [workspace _ _ (by omega)]
+    exact ready.unreadTrack i
+  · intro i
+    change InkDecimal.read original (-2-(i : Int)) (y+1) = _
+    rw [workspace _ _ (by omega)]
+    exact ready.quotientTrack i
+  · rw [workspace _ _ (by omega)]
+    exact ready.flagMark
+  · intro u v high outside
+    rw [workspace _ _ high]
+    exact ready.blank u v high outside
+
 /-- The inner guard reads only the continuation mark. -/
 theorem Band.sees_flag {board : Board limits} {y : Int} {columns : Columns}
     {digits quotient : List Digit} {enabled : Bool} (ready : Band board y columns digits quotient enabled) :

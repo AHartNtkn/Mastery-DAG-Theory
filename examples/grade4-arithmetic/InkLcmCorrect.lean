@@ -27,7 +27,7 @@ theorem initialRows (input : GcdLcmInput) :
     · cases side <;> simp [display,InkDecimal.read,sideX,columnX,inside,leftIndex,rightIndex] <;> omega
   · intro side
     cases side <;> simp [display,InkDecimal.read,sideX]
-  · intro u v above
+  · intro u v _ above
     simp [display,InkDecimal.read,show v ≠ -4 by omega,show v ≠ -3 by omega]
 
 private theorem readsDigits (b : Board limits) (x y : Int) (w value : Nat)
@@ -127,8 +127,10 @@ decreasing_by
 
 /-- Executes the actual Ink worksheet, reads the written LCM, and identifies
 the number of constructed successor bands on every positive input. -/
-theorem solves_lcm (input : GcdLcmInput) :
-    ∃ out acts result, Runs program (display input) (out,true) acts ∧
+theorem solves_lcm_on_worksheet (input : GcdLcmInput) (original : Board limits)
+    (cursor : original.pos = (0,0))
+    (workspace : ∀ u v : Int, -4 ≤ u → read original u v = read (display input) u v) :
+    ∃ out acts result, Runs program original (out,true) acts ∧
       readout out = some result ∧ lcmCorrect input result ∧
       out.pos.2 = 7 * (result / input.1.val + result / input.2.val - 2 : Nat) := by
   let a := input.1.val
@@ -136,9 +138,24 @@ theorem solves_lcm (input : GcdLcmInput) :
   let w := worksheetWidth a d
   let num := Nat.lcm a d
   let p := startCounters input.1.property input.2.property
-  have ready : BandReady (display input) 0 w a d p.leftValue p.rightValue := by
-    simpa [p,Counters.leftValue,Counters.rightValue,startCounters,a,d,w] using initialRows input
-  obtain ⟨out,acts,ran,pos,mark,rows⟩ := boardLoop a d input.1.property input.2.property p (display input) 0 ready
+  have ready : BandReady original 0 w a d p.leftValue p.rightValue := by
+    have reference := initialRows input
+    have initial : BandReady original 0 w a d a d := by
+      refine ⟨cursor, ⟨?_, ?_, ?_⟩, ?_⟩
+      · intro side i inside
+        rw [workspace _ _ (by cases side <;> simp [sideX,columnX] <;> omega)]
+        exact reference.visible.bases side i inside
+      · intro side i inside
+        rw [workspace _ _ (by cases side <;> simp [sideX,columnX] <;> omega)]
+        exact reference.visible.multiples side i inside
+      · intro side
+        rw [workspace _ _ (by cases side <;> decide)]
+        exact reference.visible.leftMargin side
+      · intro u v east high
+        rw [workspace _ _ east]
+        exact reference.clear u v east high
+    simpa [p,Counters.leftValue,Counters.rightValue,startCounters,a,d,w] using initial
+  obtain ⟨out,acts,ran,pos,mark,rows⟩ := boardLoop a d input.1.property input.2.property p original 0 ready
   let y : Int := 7*(p.remaining : Int)
   have atOut : out.pos = (4*(w : Int),y) := by simpa [w,y,columnX] using pos
   have tag : read out (4*(w : Int)) (y-2) = some (digitGlyph 1) := by simpa [w,y,columnX] using mark
@@ -165,5 +182,11 @@ theorem solves_lcm (input : GcdLcmInput) :
   · rw [atOut]
     change 7*(p.remaining : Int) = _
     rw [advance_budget input.1.property input.2.property]
+
+theorem solves_lcm (input : GcdLcmInput) :
+    ∃ out acts result, Runs program (display input) (out,true) acts ∧
+      readout out = some result ∧ lcmCorrect input result ∧
+      out.pos.2 = 7 * (result / input.1.val + result / input.2.val - 2 : Nat) := by
+  exact solves_lcm_on_worksheet input (display input) rfl (fun _ _ _ => rfl)
 
 end Grade4.InkLcm

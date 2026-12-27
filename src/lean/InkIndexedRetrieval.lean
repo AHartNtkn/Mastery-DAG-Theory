@@ -221,9 +221,9 @@ private theorem cellCode_injective : Function.Injective (cellCode (limits := lim
   intro first second equal
   cases first <;> cases second <;> simp [cellCode, Fin.ext_iff] at equal ⊢ <;> omega
 
+open Classical in
 private noncomputable def windowCode (radius : Nat) (board : Board limits)
     (index : Fin ((2 * radius + 1) ^ 2)) : Fin (limits.glyphs + 1) :=
-  open Classical in
   if occupied : ∃ site, squareIndex radius site = index then
     cellCode (board.ink (shift board.pos (Classical.choose occupied).val))
   else 0

@@ -143,8 +143,10 @@ def bits : (length : Nat) → Fin (2 ^ length) → Fin length → Bool
   | 0, _, index => Fin.elim0 index
   | length + 1, id, index =>
     Fin.cases (id.val % 2 == 1) (bits length ⟨id.val / 2, by
-      have bound := id.isLt
-      rw [Nat.pow_succ] at bound
+      have bound : id.val < 2 ^ length * 2 :=
+        calc
+          id.val < 2 ^ (length + 1) := id.isLt
+          _ = 2 ^ length * 2 := Nat.pow_succ _ _
       omega⟩) index
 
 theorem bits_injective (length : Nat) : Function.Injective (bits length) := by
@@ -157,12 +159,16 @@ theorem bits_injective (length : Nat) : Function.Injective (bits length) := by
     have head := congrFun equal 0
     change (x.val % 2 == 1) = (y.val % 2 == 1) at head
     have xBound : x.val / 2 < 2 ^ length := by
-      have bound := x.isLt
-      rw [Nat.pow_succ] at bound
+      have bound : x.val < 2 ^ length * 2 :=
+        calc
+          x.val < 2 ^ (length + 1) := x.isLt
+          _ = 2 ^ length * 2 := Nat.pow_succ _ _
       omega
     have yBound : y.val / 2 < 2 ^ length := by
-      have bound := y.isLt
-      rw [Nat.pow_succ] at bound
+      have bound : y.val < 2 ^ length * 2 :=
+        calc
+          y.val < 2 ^ (length + 1) := y.isLt
+          _ = 2 ^ length * 2 := Nat.pow_succ _ _
       omega
     have tails : bits length ⟨x.val / 2, xBound⟩ = bits length ⟨y.val / 2, yBound⟩ :=
       funext (fun index => congrFun equal index.succ)
@@ -171,8 +177,10 @@ theorem bits_injective (length : Nat) : Function.Injective (bits length) := by
     by_cases parity : x.val % 2 = 1
     · have other : y.val % 2 = 1 := by simpa [parity] using head.symm
       omega
-    · have other : y.val % 2 ≠ 1 := by simpa [parity] using head.symm
-      omega
+    · have xEven : x.val % 2 = 0 := by omega
+      by_cases other : y.val % 2 = 1
+      · simp [xEven, other] at head
+      · omega
 
 /-- A faithful encoding of all local windows as fixed-length words must
 reserve at least one configuration for each recorded bit string. -/
@@ -233,7 +241,7 @@ private theorem windowCode_read (radius : Nat) (board : Board limits)
     windowCode radius board (squareIndex radius site) =
       cellCode (board.ink (shift board.pos site.val)) := by
   unfold windowCode
-  rw [dif_pos ⟨site, rfl⟩]
+  rw [dite_eq_left ⟨site, rfl⟩]
   rw [squareIndex_injective radius (Classical.choose_spec (show ∃ other, squareIndex radius other =
     squareIndex radius site from ⟨site, rfl⟩))]
 

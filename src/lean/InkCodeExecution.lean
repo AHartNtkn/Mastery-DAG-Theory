@@ -123,8 +123,8 @@ private theorem inferRun (board updated : Board limits) (stack : List (Frame lim
       · intro _ _ next
         cases next
         exact ⟨rfl, rfl⟩
-      · simp [lookupResult, lookupResponse, result, finishDeposit, deposited, Ink.lookup, empty,
-        readMoment, physical, Interval.physicalCharges, sourceCharges]
+      · simp only [lookupResult, lookupResponse, result, finishDeposit, deposited]
+        simp [Ink.lookup, empty, readMoment, physical, Interval.physicalCharges, sourceCharges]
 
 private theorem take_enter (board : Board limits) (stack : List (Frame limits)) (rest : Term limits) :
     State.take board stack (enter rest) = ⟨board, enter rest, stack⟩ := by
@@ -160,7 +160,15 @@ private theorem requireRun (board : Board limits) (stack : List (Frame limits))
         sees board sensor = true := by
       rw [sees_eq_sensorPasses]
       simp [sensor, glyphCases, Field.observe, sensorField, sensorOffset, singletonSample,
-        sensorPasses, List.mem_cons, List.not_mem_nil, or_false, Subtype.ext_iff]
+        sensorPasses]
+      constructor
+      · intro present
+        have samplesEqual := congrArg Subtype.val (List.mem_singleton.mp present)
+        simpa using samplesEqual
+      · intro sampled
+        apply List.mem_singleton.mpr
+        apply Subtype.ext
+        simp [sampled]
     have response : State.take board stack
         (branchResponse (sensorField sensor) (glyphCases offset glyph) (fun _ => rest) board) =
         ⟨board, if sees board sensor then enter rest else .reply false, stack⟩ := by
@@ -170,7 +178,7 @@ private theorem requireRun (board : Board limits) (stack : List (Frame limits))
         simp only [passingTest.mp present, ite_true, take_enter]
       · rename_i missing
         have fails : ¬ sees board sensor = true := fun h => missing (passingTest.mpr h)
-        simp only [fails, ite_false]
+        simp only [fails]
         rfl
     change ∃ interval, UniqueRun memory
       ⟨board, .enter (.branch (sensorField sensor) (glyphCases offset glyph) (fun _ => rest)), stack⟩ [interval]
@@ -305,8 +313,8 @@ theorem ofCode_execution {fuel : Nat} {code : Code limits} {input output : Board
               Option.some.injEq, Prod.mk.injEq] at ran
             obtain ⟨⟨rfl, rfl⟩, rfl⟩ := ran
             refine ⟨_, head.append (bodyPath.append resumed), ?_⟩
-            simp [sourceCharges_inside, physicalHead, physicalBody, physical, Interval.physicalCharges,
-              sourceCharges, Ink.resumeAt]
+            simp only [List.singleton_append, List.map_cons, List.map_append, List.append_nil,
+              physicalHead, physicalBody, sourceCharges_inside] <;> rfl
           | true =>
             cases again : Ink.eval fuel (.sweep sensor body rest) board with
             | none => simp [Ink.eval, passes, child, again, bind, Option.bind] at ran
@@ -317,8 +325,8 @@ theorem ofCode_execution {fuel : Nat} {code : Code limits} {input output : Board
               obtain ⟨⟨rfl, rfl⟩, rfl⟩ := ran
               obtain ⟨trace, tail, physicalTail⟩ := ih again stack
               refine ⟨_, head.append (bodyPath.append (resumed.append tail)), ?_⟩
-              simp [sourceCharges_inside, physicalHead, physicalBody, physicalTail, physical,
-                Interval.physicalCharges, sourceCharges, Ink.resumeAt]
+              simp only [List.singleton_append, List.map_cons, List.map_append, physicalHead,
+                physicalBody, physicalTail, sourceCharges_inside] <;> rfl
 
 /-- If the standing entry is the evaluated original program, every execution has its board and charge. -/
 theorem ofCode_guarantees {fuel : Nat} {code : Code limits} {input output : Board limits}

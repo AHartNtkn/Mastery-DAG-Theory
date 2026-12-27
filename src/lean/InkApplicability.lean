@@ -21,7 +21,7 @@ variable (suffix : List (Frame limits))
 @[simp] theorem physical_append (stack : List (Frame limits)) (ticks slots marks : Nat) :
     physical (stack ++ suffix) ticks slots marks =
       (physical stack ticks slots marks).withSuspended suffix.length := by
-  simp [physical, Interval.withSuspended, Nat.add_assoc, Nat.add_left_comm, Nat.add_comm]
+  simp [physical, Interval.withSuspended, Nat.add_assoc, Nat.add_comm]
 
 @[simp] theorem readMoment_withSuspended (facts : Observation limits)
     (selected : Consequence limits) (count : Nat) (interval : Interval) :
@@ -84,7 +84,7 @@ theorem step_withSuffix (stepped : Step memory state interval next) :
   | resumeSweep board stack sensor body rest accepted =>
     rw [← physical_append]
     exact Step.resumeSweep (memory := memory) board (stack ++ suffix) sensor body rest accepted
-  | recall board stack field selected available =>
+  | «recall» board stack field selected available =>
     simpa [State.withSuffix, recallResult_append] using
       Step.recall board (stack ++ suffix) field selected available
   | recallMiss board stack field missing =>
@@ -172,7 +172,7 @@ theorem step_of_withSuffix {source : State limits} (stepped : Step memory source
       obtain ⟨rfl, rfl⟩ := frames
       refine ⟨_, _, Step.resumeSweep _ localStack sensor body rest accepted, ?_, rfl⟩
       exact physical_append suffix (_ :: localStack) 1 0 0
-  | recall board stack field selected available =>
+  | «recall» board stack field selected available =>
     simp only [State.withSuffix, State.mk.injEq] at aligned
     obtain ⟨rfl, rfl, frames⟩ := aligned
     subst stack
@@ -260,21 +260,21 @@ def Reachable (memory : Memory limits) (input : Board limits) (state : State lim
 theorem applicable_at_reachable_calls (target : Term limits)
     (learned : target ∈ memory.procedures)
     (passed : Board limits → Trace → Board limits → Bool → Prop)
-    (callee : ∀ input board stack success decline,
-      Reachable memory input ⟨board, .enter (.call target success decline), stack⟩ →
+    (callee : ∀ input board stack success onDecline,
+      Reachable memory input ⟨board, .enter (.call target success onDecline), stack⟩ →
       Returns memory (State.start target board) (passed board))
-    (caller : ∀ input board stack success decline,
-      Reachable memory input ⟨board, .enter (.call target success decline), stack⟩ →
+    (caller : ∀ input board stack success onDecline,
+      Reachable memory input ⟨board, .enter (.call target success onDecline), stack⟩ →
       ∀ trace output accepted, passed board trace output accepted →
-        Finishes memory ⟨output, enter (if accepted then success else decline), stack⟩)
-    {input board : Board limits} {stack : List (Frame limits)} {success decline : Term limits}
-    (reached : Reachable memory input ⟨board, .enter (.call target success decline), stack⟩) :
-    Finishes memory ⟨board, .enter (.call target success decline), stack⟩ := by
-  refine .advance ⟨_, _, Step.call board stack target success decline learned⟩ ?_
+        Finishes memory ⟨output, enter (if accepted then success else onDecline), stack⟩)
+    {input board : Board limits} {stack : List (Frame limits)} {success onDecline : Term limits}
+    (reached : Reachable memory input ⟨board, .enter (.call target success onDecline), stack⟩) :
+    Finishes memory ⟨board, .enter (.call target success onDecline), stack⟩ := by
+  refine .advance ⟨_, _, Step.call board stack target success onDecline learned⟩ ?_
   intro interval next stepped
   cases stepped
-  exact finishes_with_resume stack success decline (callee input board stack success decline reached)
-    (caller input board stack success decline reached)
+  exact finishes_with_resume stack success onDecline (callee input board stack success onDecline reached)
+    (caller input board stack success onDecline reached)
 
 end Applicability
 end Ink.Control

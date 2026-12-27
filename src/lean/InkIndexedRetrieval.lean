@@ -245,6 +245,14 @@ private theorem windowCode_read (radius : Nat) (board : Board limits)
   rw [squareIndex_injective radius (Classical.choose_spec (show ∃ other, squareIndex radius other =
     squareIndex radius site from ⟨site, rfl⟩))]
 
+private theorem windowCode_adequate (radius : Nat) {first second : Board limits}
+    (equal : windowCode radius first = windowCode radius second) :
+    Agrees (InSquare radius) first second := by
+  intro site inside
+  have readEq := congrFun equal (squareIndex radius ⟨site, inside⟩)
+  rw [windowCode_read, windowCode_read] at readEq
+  exact cellCode_injective readEq
+
 /-- A public index signal writes prescribed relative cells; it can leave a
 cell alone or supply a blank or glyph. It leaves the actual cursor in place. -/
 def withSignal (signal : Site → Option (Option (Glyph limits))) (board : Board limits) :
@@ -284,10 +292,8 @@ theorem square_capacity {length ticks : Nat}
       (trace.map Interval.ticks).sum ≤ ticks) :
     2 ^ length ≤ (limits.glyphs + 1) ^ ((2 * (ticks + limits.radius) + 1) ^ 2) := by
   apply capacity_bound recorded (windowCode (ticks + limits.radius))
-  · intro first second equal site inside
-    have readEq := congrFun equal (squareIndex (ticks + limits.radius) ⟨site, inside⟩)
-    rw [windowCode_read, windowCode_read] at readEq
-    exact cellCode_injective readEq
+  · intro first second equal
+    exact windowCode_adequate _ equal
   apply recorded_windows_separate recorded memory
     (fun index => withSignal (signal index)) answerSite read answerLocal
     (fun index _ _ same => withSignal_agrees (signal index) same) finishes correct
@@ -302,5 +308,30 @@ theorem square_capacity {length ticks : Nat}
   · intro other agreement
     obtain ⟨replayed, replayedRun, _, sameInk⟩ := replay other agreement
     exact ⟨replayed, replayedRun, sameInk⟩
+
+/-- Indexed retrieval from actual cursor-confined submissions. Every cursor
+prefix may lie within a much smaller square than the total execution time would
+allow. The answer is read at the same local offset from each final cursor. -/
+theorem square_capacity_of_displacement {length radius : Nat}
+    (memory : Memory limits)
+    (recorded : (Fin length → Bool) → Board limits)
+    (signal : Fin length → Site → Option (Option (Glyph limits)))
+    (answerOffset : Offset limits) (read : Option (Glyph limits) → Bool)
+    (finishes : ∀ bits index, ∃ trace returned,
+      ConfinedSubmission memory (withSignal (signal index) (recorded bits)) trace returned radius)
+    (correct : ∀ bits index trace returned,
+      Submitted memory (withSignal (signal index) (recorded bits)) trace returned →
+      read (returned.ink (shift returned.pos answerOffset.val)) = bits index) :
+    2 ^ length ≤ (limits.glyphs + 1) ^ ((2 * (radius + limits.radius) + 1) ^ 2) := by
+  apply capacity_bound recorded (windowCode (radius + limits.radius))
+  · intro first second equal
+    exact windowCode_adequate _ equal
+  intro first second same
+  funext index
+  obtain ⟨trace, returned, ran⟩ := finishes first index
+  obtain ⟨replayed, replayedRun, sameInk⟩ :=
+    ran.replay_final_read answerOffset (withSignal_agrees (signal index) same)
+  rw [← correct first index trace returned ran.submitted,
+    ← correct second index trace replayed replayedRun, sameInk]
 
 end Ink.Control.IndexedRetrieval

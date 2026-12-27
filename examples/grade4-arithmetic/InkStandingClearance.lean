@@ -170,7 +170,7 @@ private theorem gcd_readout_erased (out : Board limits) :
       | succ n ih => simp [InkGcd.readDigits, atRow, ih]
     have cursor : (eraseHeader (0,0) out).pos = out.pos := rfl
     simp [InkGcd.readout, InkGcd.readDigitsResult, cursor, atRow, digits]
-  · simp [InkGcd.readout, eraseHeader, low, guard, bind, Option.bind]
+  · simp [InkGcd.readout, eraseHeader, low, guard, bind, Option.bind] <;> rfl
 
 private theorem prime_readout_erased (out : Board limits) :
     InkFactors.readPrime (eraseHeader (0,0) out) = InkFactors.readPrime out := by
@@ -206,7 +206,8 @@ private theorem factors_readout_erased (out : Board limits) :
     let depth := (-out.pos.2).toNat
     let (front, partners) ← InkFactors.readPairs (eraseHeader (0,0) out) 0 depth (depth+1)
     return front ++ partners) = _
-  rw [mark, pairs _ _ _ (by omega)]
+  have pairStep := pairs ((-out.pos.2).toNat + 1) (-out.pos.2).toNat 0 (by omega)
+  simp only [mark, pairStep]
 
 private theorem lcm_readout_erased (out : Board limits) :
     InkLcm.readout (eraseHeader (0,0) out) = InkLcm.readout out := by
@@ -218,26 +219,28 @@ private theorem lcm_readout_erased (out : Board limits) :
         InkLcm.readDigits out u v n := by
     induction n generalizing u with
     | zero => rfl
-    | succ n ih => simp [InkLcm.readDigits, readEast _ _ east, ih _ (by omega)]
+    | succ n ih =>
+      have tail := ih (u+4) (by omega)
+      simp only [InkLcm.readDigits, readEast _ _ east, tail]
   cases place : out.pos with
   | mk x y =>
     have erasedPlace : (eraseHeader (0,0) out).pos = (x,y) := place
     by_cases east : 0 < x
     · have atEnd (v : Int) := readEast x v (by omega)
       simp [InkLcm.readout, place, erasedPlace, digits _ 0 _ (by omega), atEnd]
-    · simp [InkLcm.readout, place, erasedPlace, east, guard, bind, Option.bind]
+    · simp [InkLcm.readout, place, erasedPlace, east, guard, bind, Option.bind] <;> rfl
 
 private theorem fraction_compare_readout_erased (out : Board limits) :
     InkFractionCompare.readout (eraseHeader (0,0) out) = InkFractionCompare.readout out := by
   by_cases east : 0 < out.pos.1
   · have terminal := erased_read out 0 out.pos.2 (east_header _ _ (by omega))
     have order := erased_read out out.pos.1 (out.pos.2-2) (east_header _ _ (by omega))
+    have cursor : (eraseHeader (0,0) out).pos = out.pos := rfl
     have mark : sample (eraseHeader (0,0) out) InkFractionOrder.currentOrder =
         sample out InkFractionOrder.currentOrder := by
-      simpa [sample, shift, InkDecimal.read, InkFractionOrder.currentOrder, Int.sub_eq_add_neg] using order
-    have cursor : (eraseHeader (0,0) out).pos = out.pos := rfl
+      simpa [sample, shift, InkDecimal.read, InkFractionOrder.currentOrder, Int.sub_eq_add_neg, cursor] using order
     simp [InkFractionCompare.readout, cursor, terminal, mark]
-  · simp [InkFractionCompare.readout, east, guard, bind, Option.bind, eraseHeader]
+  · simp [InkFractionCompare.readout, east, guard, bind, Option.bind, eraseHeader] <;> rfl
 
 theorem fraction_comparison_printed_correct (input : Joint.Input .compareFraction) :
     ∃ out actions, Runs (Joint.program .compareFraction) (printedBody .compareFraction (Joint.display .compareFraction input))

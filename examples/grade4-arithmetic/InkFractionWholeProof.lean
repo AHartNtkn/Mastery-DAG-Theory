@@ -61,13 +61,13 @@ theorem whole_product_on_worksheet (i : FractionForm × Nat) (original : Board l
     rw [← Nat.pow_add] at short
     simpa [w,wholeWidth] using Nat.lt_of_lt_of_le short
       (Nat.pow_le_pow_right (by decide : 0 < (10 : Nat)) (Nat.le_add_right _ (InkMultiply.width i.1.den)))
-  have localCursor : b.pos = (0,0) := by simp [b, InkTranslate.translate, cursor]
+  have localCursor : b.pos = (0,0) := by simp [b, InkTranslate.translate, cursor] <;> omega
   have localSheet : InkMultiply.OnWorksheet b
       (InkMultiply.displayOperands i.1.num i.2 0 w m) m := by
     intro x y west below above
     refine Eq.trans ?_ (whole_sheet i x y west below above)
-    change read original x (y - -origin) = read (wholeDisplay i) x (y - -origin)
-    exact paper _ _ (.inl (by omega))
+    simpa only [b, InkTranslate.translate, InkDecimal.read, Int.sub_zero] using
+      paper x (y - -origin) (.inl (by omega))
   obtain ⟨localOut,acts,ran,_,pos,acc,_,_,frame⟩ :=
     InkMultiply.solves_on_worksheet i.1.num i.2 0 w m b localCursor localSheet
       positive (InkMultiply.width_bound i.2) width fit

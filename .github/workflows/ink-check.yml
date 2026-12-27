@@ -31,6 +31,14 @@ jobs:
           if git diff --quiet HEAD^ HEAD -- examples/grade4-arithmetic .github/workflows; then
             exit "$failed"
           fi
+          case "$(git diff --name-only HEAD^ HEAD)" in
+            examples/grade4-arithmetic/InkStandingAddition.lean)
+              compile "$project_dir" InkStandingAddition
+              exit "$failed" ;;
+            examples/grade4-arithmetic/InkStandingProduct.lean)
+              compile "$project_dir" InkStandingProduct
+              exit "$failed" ;;
+          esac
           shopt -s nullglob
           for file in "$project_dir"/InkStanding*.lean; do
             compile "$project_dir" "$(basename "$file" .lean)"

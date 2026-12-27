@@ -256,9 +256,10 @@ private theorem withSignal_agrees {window : Site → Prop}
   have rowSecond : (shift second.pos site).2 - second.pos.2 = site.2 := by unfold shift; omega
   simp only [withSignal, cellFirst, rowFirst, cellSecond, rowSecond, same site inside] <;> rfl
 
-/-- An index supplied by a common relative signal and a retrieval run
-bounded by physical ticks can distinguish at most the contents of its
-reachable square. The alphabet includes one additional value for blank. -/
+/-- An index supplied by a common relative signal and a retrieval run bounded
+by physical ticks can distinguish at most the contents of its reachable square.
+The answer cell is relative to the retrieval entry cursor. The alphabet includes
+one additional value for blank. -/
 theorem square_capacity {length ticks : Nat}
     (memory : Memory limits)
     (recorded : (Fin length → Bool) → Board limits)

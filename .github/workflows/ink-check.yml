@@ -1,0 +1,25 @@
+name: Check Ink
+on:
+  push:
+    branches: [ink-lean-verification]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          curl -fsSL https://github.com/leanprover/lean4/releases/download/v4.35.0/lean-4.35.0-linux.tar.zst | tar --zstd -x
+          export PATH="$PWD/lean-4.35.0-linux/bin:$PATH"
+          lean --version
+          sed '/^compile "\$project_dir"/d' examples/grade4-arithmetic/build-ink.sh > examples/grade4-arithmetic/check.sh
+          source examples/grade4-arithmetic/check.sh
+          for file in "$mastery_dir"/src/lean/*lean; do
+            module="$(basename "$file" .lean)"
+            compile "$mastery_dir/src/lean" "$module"
+          done
+          bash examples/grade4-arithmetic/build-ink.sh

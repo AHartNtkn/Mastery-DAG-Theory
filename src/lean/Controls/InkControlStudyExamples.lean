@@ -80,8 +80,11 @@ private theorem new_move : checkedMove ∉ afterCheck.procedures := by
   simp only [afterCheck, install, empty, List.mem_singleton]
   intro same
   change Term.occupied origin moveEast = Term.occupied origin .stop at same
-  injection same with tails
-  simpa [moveEast] using tails
+  have equalTail := congrArg (fun term : Term limits => match term with
+    | .occupied _ rest => rest
+    | _ => .stop) same
+  change Term.move east .stop = Term.stop at equalTail
+  cases equalTail
 
 /-- From empty mastery, acquire the check, reuse it in the move, and pay to
 install the composed entry. The same fixed address capacity covers all three steps. -/

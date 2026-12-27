@@ -153,7 +153,7 @@ theorem Study.Derives.new_root_cues_paid {prices : Weights} {earlier resulting :
       change prices.bind * cues.length ≤ prices.tick * (field.sites.length + 1) +
         prices.bind * Study.branchDemand (.branch field cases arms) cases.samples.length +
         ((Study.distinctArms cases arms).map work).sum
-      simp only [Study.branchDemand, if_neg primitive]
+      simp only [Study.branchDemand, ite_eq_right primitive]
       omega
   | sweep =>
     have empty := no_cues (fun cue member => by

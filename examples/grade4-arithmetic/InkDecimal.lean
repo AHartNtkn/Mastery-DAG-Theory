@@ -1,6 +1,6 @@
 import InkPreparation
 import Repertoire
-import Tasks
+import Suite
 
 /-! Decimal addition on an oriented Ink board, with the least significant column at the cursor. -/
 
@@ -337,17 +337,18 @@ private theorem ready_after (board : Board limits) (x : Int) (a b : Digit) (c : 
     have ne : x + ((i : Int) + 1) ≠ x := by omega
     simpa [shiftIndex, ne] using ready.digitFresh (i + 1)
 
-theorem sweep_runs (cols : Columns) (board : Board limits) (x : Int) (c : Carry)
+private theorem sweep_runs_with_ticks (cols : Columns) (board : Board limits) (x : Int) (c : Carry)
     (ready : Ready board x cols c) :
     ∃ output trace, eval (cols.length + 6) program board = some ((output, true), trace) ∧
       outputValue output x cols.length = some (inputValue Prod.fst cols + inputValue Prod.snd cols + c.val) ∧
       output.pos = (x + (cols.length : Int), 0) ∧
-      ∀ z y : Int, z < x → read output z y = read board z y := by
+      (∀ z y : Int, z < x → read output z y = read board z y) ∧
+      (trace.map SkillModel.Moment.ticks).sum = 18 * cols.length + 2 := by
   induction cols generalizing board x c with
   | nil =>
     have unset : sample board leftPort = none := by
       simpa [sample, shift, ready.cursor, read] using ready.left 0
-    refine ⟨board, [test hasColumn column], ?_, ?_, by simpa using ready.cursor, fun _ _ _ => rfl⟩
+    refine ⟨board, [test hasColumn column], ?_, ?_, by simpa using ready.cursor, fun _ _ _ => rfl, rfl⟩
     · simp [program, eval, sees, unset, bind, Option.bind, pure]
     · have left : read board x 0 = none := by simpa using ready.left 0
       have right : read board x 1 = none := by simpa using ready.right 0
@@ -367,10 +368,10 @@ theorem sweep_runs (cols : Columns) (board : Board limits) (x : Int) (c : Carry)
       (by simpa using ready.left 0) (by simpa using ready.right 0) ready.incoming
       (by simpa using ready.pairFresh 0) (by simpa using ready.totalFresh 0)
       (by simpa using ready.digitFresh 0) (by simpa using ready.carryFresh 0) tail.length
-    obtain ⟨output, trace, rest, value, cursor, preserved⟩ :=
+    obtain ⟨output, trace, rest, value, cursor, preserved, ticks⟩ :=
       ih next (x + 1) keep (ready_after board x a b c tail ready)
     refine ⟨output, test hasColumn column :: (inside hasColumn column (outline column) ++
-      resumeAt hasColumn column :: trace), ?_, ?_, ?_, ?_⟩
+      resumeAt hasColumn column :: trace), ?_, ?_, ?_, ?_, ?_⟩
     · change eval (tail.length + 6 + 1) program board = _
       change eval (tail.length + 6) column board = some ((next, true), outline column) at ran
       unfold program at rest
@@ -411,6 +412,21 @@ theorem sweep_runs (cols : Columns) (board : Board limits) (x : Int) (c : Carry)
       have different : z ≠ x := by omega
       have beyond : z ≠ x + 1 := by omega
       simp [next, read_updated board x z y a b c ready.cursor, different, beyond]
+    · change 2 + (4 + (4 + (3 + (3 + (1 + (1 +
+          (trace.map SkillModel.Moment.ticks).sum)))))) = _
+      rw [ticks]
+      simp
+      omega
+
+theorem sweep_runs (cols : Columns) (board : Board limits) (x : Int) (c : Carry)
+    (ready : Ready board x cols c) :
+    ∃ output trace, eval (cols.length + 6) program board = some ((output, true), trace) ∧
+      outputValue output x cols.length = some (inputValue Prod.fst cols + inputValue Prod.snd cols + c.val) ∧
+      output.pos = (x + (cols.length : Int), 0) ∧
+      ∀ z y : Int, z < x → read output z y = read board z y := by
+  obtain ⟨output, trace, ran, value, cursor, preserved, _⟩ :=
+    sweep_runs_with_ticks cols board x c ready
+  exact ⟨output, trace, ran, value, cursor, preserved⟩
 
 def units (n : Nat) : Digit := ⟨n % 10, by omega⟩
 
@@ -420,6 +436,11 @@ def decimalColumns (a b : Nat) : Columns :=
   else (units a, units b) :: decimalColumns (a / 10) (b / 10)
 termination_by a + b
 decreasing_by omega
+
+theorem decimalColumns_positive (input : Nat × Nat) :
+    0 < (decimalColumns input.1 input.2).length := by
+  rw [decimalColumns]
+  split <;> simp
 
 theorem decimalColumns_values (a b : Nat) :
     inputValue Prod.fst (decimalColumns a b) = a ∧
@@ -479,22 +500,49 @@ private theorem display_ready (cols : Columns) : Ready (displayRows cols) 0 cols
     simp (disch := omega) [read, displayRows]
     try omega
 
+/-- The operand-row board uniquely determines its columns. -/
+theorem displayRows_injective {left right : Columns} (equal : displayRows left = displayRows right) :
+    left = right := by
+  apply List.ext_getElem?
+  intro index
+  have first := congrArg (fun board => read board index 0) equal
+  have second := congrArg (fun board => read board index 1) equal
+  have nonnegative : ¬ (index : Int) < 0 := by omega
+  simp [read, displayRows, nonnegative] at first second
+  cases l : left[index]? <;> cases r : right[index]? <;> simp_all
+  rename_i a b
+  exact Prod.ext (glyph_injective _ first) (glyph_injective _ second)
+
+/-- The carrying sweep reads and solves every nonempty display of decimal columns. -/
+theorem solves_rows (cols : Columns) (positive : 0 < cols.length) :
+    ∃ output trace, eval (cols.length + 6) program (displayRows cols) = some ((output, true), trace) ∧
+      readout output = some (inputValue Prod.fst cols + inputValue Prod.snd cols) ∧
+      (trace.map SkillModel.Moment.ticks).sum = 18 * cols.length + 2 := by
+  obtain ⟨output, trace, ran, value, cursor, _, ticks⟩ :=
+    sweep_runs_with_ticks _ _ _ _ (display_ready cols)
+  exact ⟨output, trace, ran, by simpa [readout, cursor, positive] using value, ticks⟩
+
+/-- The canonical decimal worksheet determines both operands. -/
+theorem display_injective {first second : Nat × Nat} (same : display first = display second) :
+    first = second := by
+  have columns := displayRows_injective same
+  have firstValues := decimalColumns_values first.1 first.2
+  have secondValues := decimalColumns_values second.1 second.2
+  rw [columns] at firstValues
+  exact Prod.ext (firstValues.1.symm.trans secondValues.1)
+    (firstValues.2.symm.trans secondValues.2)
+
 /-- The same finite Ink program solves the frozen addition task at every input width. -/
 theorem solves_addition (input : Nat × Nat) :
     ∃ output trace, eval ((decimalColumns input.1 input.2).length + 6) program (display input) =
       some ((output, true), trace) ∧ readout output = some (input.1 + input.2) := by
-  obtain ⟨output, trace, ran, value, cursor, _⟩ :=
-    sweep_runs _ _ _ _ (display_ready (decimalColumns input.1 input.2))
   have operands := decimalColumns_values input.1 input.2
-  have positive : 0 < (decimalColumns input.1 input.2).length := by
-    rw [decimalColumns]
-    split <;> simp
-  exact ⟨output, trace, ran, by simpa [readout, cursor, positive, operands.1, operands.2] using value⟩
+  obtain ⟨output, trace, ran, value, _⟩ := solves_rows _ (decimalColumns_positive input)
+  exact ⟨output, trace, ran, by simpa [operands.1, operands.2] using value⟩
 
 /-- An accepted submission decodes to a number satisfying the frozen addition predicate. -/
 def task : Contracts.Task (Nat × Nat) (Option Nat) :=
-  ⟨⟨(0, 0)⟩, fun input result => ∃ answer, result = some answer ∧ addCorrect input answer,
-    fun input => ⟨some (input.1 + input.2), _, rfl, rfl⟩⟩
+  (Suite.tasks .add).decoded
 
 /-- The task accepts exactly the present readout equal to the mathematical sum. -/
 theorem acceptance_iff (input : Nat × Nat) (result : Option Nat) :
@@ -507,9 +555,8 @@ theorem acceptance_iff (input : Nat × Nat) (result : Option Nat) :
 
 theorem rejected_readout (input : Nat × Nat) (board : Board limits)
     (invalid : readout board = none) : ¬ task.accepts input (readout board) := by
-  rintro ⟨answer, encoded, _⟩
-  rw [invalid] at encoded
-  contradiction
+  rw [invalid]
+  exact (Suite.tasks .add).decoded_rejects_none input
 
 private def uncarriedSubmission : Board limits :=
   let start := displayRows [(9,1), (9,0)]
@@ -647,7 +694,7 @@ theorem direct_study : Repertoire.StudyReady weights direct empty ⟨program, 19
 abbrev directMastery := gain empty program
 abbrev stagedMastery := gain afterColumn program
 
-private theorem direct_license :
+theorem direct_license :
     Licensed direct.curriculum () directMastery [[program]] := by
   have ideal : Ideal direct.toMasteryDAG directMastery := by
     simp [Ideal, direct, Repertoire.toMasteryDAG, directMastery, gain, empty]

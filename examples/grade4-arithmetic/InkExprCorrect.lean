@@ -3,7 +3,6 @@ import InkExprSheetStep
 import InkExprHorizontalCorrect
 import InkExprProductCorrect
 import InkExprDivisionCorrect
-import Suite
 
 /-! A fixed charged Ink procedure solves every admissible expression. -/
 
@@ -189,8 +188,5 @@ theorem solves_evalExpr (input : EvalExprInput) :
   have small := capacity value (evaluates_capacity evaluates)
   exact ⟨output,actions,value,ran,
     read.trans (congrArg some (paddedDigits_reverse_value value width small)),evaluates⟩
-
-def ports : Contracts.Port (Suite.tasks .evalExpr) (Board limits) (Board limits) :=
-  ⟨display, readout⟩
 
 end Grade4.InkExpr

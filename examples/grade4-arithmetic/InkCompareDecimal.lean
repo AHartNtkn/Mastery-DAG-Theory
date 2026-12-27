@@ -308,4 +308,43 @@ theorem comparison_after_whole {mastered : Code limits → Prop}
   exact ⟨program, Equivalent.refl _, .sweep (.lookup (Or.inl rfl) (.lookup (Or.inl rfl) (.move .stop)))
     (.sweep (.move .stop) (.move (.move reuse)))⟩
 
+/-- The written columns determine both decimal forms, including their displayed scales. -/
+theorem display_injective : Function.Injective display := by
+  intro a b equal
+  have printedEqual : printed a = printed b := by
+    apply List.ext_getElem?
+    intro i
+    have left := congrArg (fun board : Board limits => board.ink (i, -5)) equal
+    have right := congrArg (fun board : Board limits => board.ink (i, -6)) equal
+    simp [display, canvas, show ¬ (i : Int) < 0 by omega] at left right
+    cases ha : (printed a)[i]? <;> cases hb : (printed b)[i]? <;>
+      simp_all [Prod.ext_iff]
+    exact ⟨Fin.ext (congrArg (fun g : Glyph limits => g.val) left),
+      Fin.ext (congrArg (fun g : Glyph limits => g.val) right)⟩
+  have first : hundredths a.1 = hundredths b.1 :=
+    congrArg (fun cols : PrintedColumns => (cols.headD (0, 0)).1) printedEqual
+  have second : hundredths a.2 = hundredths b.2 :=
+    congrArg (fun cols : PrintedColumns => (cols.headD (0, 0)).2) printedEqual
+  have decimal_eq (x y : DecimalForm) (p : hundredths x = hundredths y)
+      (value : x.numerator * (100 / x.scale.value) = y.numerator * (100 / y.scale.value)) :
+      x = y := by
+    obtain ⟨xw, xs, xf⟩ := x
+    obtain ⟨yw, ys, yf⟩ := y
+    have xBound := xf.isLt
+    have yBound := yf.isLt
+    have place := congrArg (fun d : Printed => d.val) p
+    cases xs <;> cases ys <;> simp [hundredths, printDigit, units,
+      DecimalForm.numerator, DecimalScale.value] at place value xBound yBound
+    all_goals
+      first
+      | omega
+      | have sameWhole : xw = yw := by omega
+        have sameFraction : xf = yf := Fin.ext (by omega)
+        cases sameWhole; cases sameFraction; rfl
+  apply Prod.ext
+  · apply decimal_eq a.1 b.1 first
+    rw [← (forward_value a).1, ← (forward_value b).1, printedEqual]
+  · apply decimal_eq a.2 b.2 second
+    rw [← (forward_value a).2, ← (forward_value b).2, printedEqual]
+
 end Grade4.InkCompareDecimal

@@ -445,6 +445,114 @@ theorem pass_iff_passes_footprints {demand : Demand Tag Continuation} {cohort li
     exact ⟨(passNode_iff_checks cost ops).mpr ⟨complete, fun a l charge check =>
       ⟨within (a, l, charge) ((footprint (a, l, charge)).mpr ⟨entry, inCohort, check⟩), peak _ _ _ check⟩⟩, ready⟩
 
+section InputAbstraction
+
+variable {Concrete : Tag → Type}
+  (abstractInput : ∀ task, Concrete task → Input task)
+
+/-- A concrete history determines its public semantic input history. -/
+def abstractHistory (log : List (Sigma Concrete)) : List (Sigma Input) :=
+  log.map (fun entry => ⟨entry.1, abstractInput entry.1 entry.2⟩)
+
+/-- Apply a semantic limit to a concrete history after abstracting its inputs. -/
+def pullbackLimit {demand : Demand Tag Continuation} (limit : Limit Charge Input demand) :
+    Limit Charge Concrete demand :=
+  fun position log charge => limit position (abstractHistory abstractInput log) charge
+
+/-- Successive abstractions on histories compose pointwise. -/
+theorem pullbackLimit_comp {Intermediate : Tag → Type} {demand : Demand Tag Continuation}
+    (first : ∀ task, Concrete task → Intermediate task)
+    (second : ∀ task, Intermediate task → Input task) (limit : Limit Charge Input demand) :
+    pullbackLimit first (pullbackLimit second limit) =
+      pullbackLimit (fun task input => second task (first task input)) limit := by
+  funext position log charge
+  simp only [pullbackLimit, abstractHistory, List.map_map, Function.comp_def]
+
+/-- Abstracting each input by the identity leaves the limit unchanged. -/
+theorem pullbackLimit_id {demand : Demand Tag Continuation} (limit : Limit Charge Input demand) :
+    pullbackLimit (fun _ input => input) limit = limit := by
+  funext position log charge
+  have history : abstractHistory (Input := Input) (fun _ input => input) log = log := by
+    induction log with
+    | nil => rfl
+    | cons entry log ih => simp only [abstractHistory, List.map_cons] at ih ⊢; rw [ih]
+  simp only [pullbackLimit, history]
+
+/-- A projected footprint contains all actual checks, with each history abstracted.
+Different concrete histories over the same semantic inputs can contribute different charges. -/
+def ProjectedFootprints (operations : Ops Charge Entrant Lesson State Concrete Method)
+    (cohort : Entrant → Prop) (demand : Demand Tag Continuation) (peakLimit : Option Bound)
+    (footprint : At demand × List (Sigma Input) × Charge → Prop) : Prop :=
+  ∃ concrete, FeasibleFootprints cost peak (view := view) operations cohort demand peakLimit concrete ∧
+    ∀ position log charge, footprint (position, log, charge) ↔
+      ∃ history, concrete (position, history, charge) ∧ abstractHistory abstractInput history = log
+
+/-- Passing the pulled-back limit is exactly inclusion of a projected footprint. -/
+theorem pass_iff_projected_footprints (operations : Ops Charge Entrant Lesson State Concrete Method)
+    {cohort : Entrant → Prop} {demand : Demand Tag Continuation} {peakLimit : Option Bound}
+    {limit : Limit Charge Input demand} :
+    Pass cost peak (view := view) operations cohort demand (pullbackLimit abstractInput limit) peakLimit ↔
+      Passes (ProjectedFootprints cost peak (view := view) abstractInput operations cohort demand peakLimit)
+        (fun check => limit check.1 check.2.1 check.2.2) := by
+  rw [pass_iff_passes_footprints]
+  constructor
+  · rintro ⟨concrete, feasible, within⟩
+    exact ⟨fun check => ∃ history, concrete (check.1, history, check.2.2) ∧
+      abstractHistory abstractInput history = check.2.1, ⟨concrete, feasible, fun _ _ _ => Iff.rfl⟩,
+      fun ⟨position, log, charge⟩ ⟨history, checked, eq⟩ => by
+        change limit position log charge
+        change abstractHistory abstractInput history = log at eq
+        exact eq ▸ within (position, history, charge) checked⟩
+  · rintro ⟨footprint, ⟨concrete, feasible, projected⟩, within⟩
+    exact ⟨concrete, feasible, fun ⟨position, history, charge⟩ checked =>
+      within (position, abstractHistory abstractInput history, charge) ((projected _ _ _).mpr ⟨history, checked, rfl⟩)⟩
+
+/-- Change the inputs to assessment while retaining the study operations. -/
+def Ops.withInputs (operations : Ops Charge Entrant Lesson State Input Method)
+    (assess : State → (task : Tag) → Method task → Concrete task → Option Charge) :
+    Ops Charge Entrant Lesson State Concrete Method :=
+  ⟨operations.init, operations.front, operations.learn, operations.learn_front, assess⟩
+
+/-- Restrict assessment along an input map, checking limits on the mapped histories. -/
+theorem pass_restrict_inputs (operations : Ops Charge Entrant Lesson State Input Method)
+    (restricted : Ops Charge Entrant Lesson State Concrete Method)
+    (sameStudy : restricted = operations.withInputs restricted.call)
+    (sameCalls : ∀ state task method input,
+      restricted.call state task method input = operations.call state task method (abstractInput task input))
+    {cohort : Entrant → Prop} {demand : Demand Tag Continuation} {peakLimit : Option Bound}
+    {limit : Limit Charge Input demand}
+    (pass : Pass cost peak (view := view) operations cohort demand limit peakLimit) :
+    Pass cost peak (view := view) restricted cohort demand (pullbackLimit abstractInput limit) peakLimit := by
+  have node {current charge} {log : List (Sigma Concrete)}
+      {plan : Prescription Lesson Method demand} :
+      ∀ (test : Limit Charge Input demand),
+      PassNode cost operations demand test plan current charge (abstractHistory abstractInput log) →
+      PassNode cost restricted demand (pullbackLimit abstractInput test) plan current charge log := by
+    clear pass limit
+    induction demand generalizing current charge log with
+    | node tags live next child ih =>
+      intro test passed
+      obtain ⟨studied, total, study, calls⟩ := passed
+      refine ⟨studied, total, ?_, fun task offered input => ?_⟩
+      · rw [sameStudy]
+        exact study
+      · obtain ⟨stepCharge, call, check, continuations⟩ := calls task offered (abstractInput task input)
+        refine ⟨stepCharge, (sameCalls _ _ _ _).trans call, ?_, fun branch available => ?_⟩
+        · simpa only [pullbackLimit, abstractHistory, List.map_append, List.map_cons, List.map_nil] using check
+        · apply ih task offered branch available
+          simpa only [abstractHistory, List.map_append, List.map_cons, List.map_nil] using continuations branch available
+  intro observation occupied
+  obtain ⟨plan, plays⟩ := pass observation occupied
+  refine ⟨plan, fun entrant viewed => ?_⟩
+  obtain ⟨checks, ready⟩ := plays entrant viewed
+  have sameInit : restricted.init = operations.init := by rw [sameStudy]; rfl
+  rw [sameInit]
+  exact ⟨node (log := []) _ checks, fun bound eq => by
+    rw [sameStudy]
+    exact ready bound eq⟩
+
+end InputAbstraction
+
 private theorem downward_lower {demand : Demand Tag Continuation} {limit : Limit Charge Input demand} :
     Downward cost limit ↔ Lower (CheckLe cost) (fun (z : At demand × List (Sigma Input) × Charge) => limit z.1 z.2.1 z.2.2) := by
   constructor
@@ -456,6 +564,31 @@ private theorem downward_lower {demand : Demand Tag Continuation} {limit : Limit
   · intro lower a l charge k' le checked
     exact lower (a, l, k') (a, l, charge) ⟨rfl, rfl, le⟩ checked
 
+/-- Inclusion on downward limits is equivalent to matching each baseline footprint inside its hull. -/
+theorem footprint_dominance_iff {demand : Demand Tag Continuation}
+    {baseline candidate : (At demand × List (Sigma Input) × Charge → Prop) → Prop} :
+    (∀ limit : Limit Charge Input demand, Downward cost limit →
+      Passes baseline (fun check => limit check.1 check.2.1 check.2.2) →
+      Passes candidate (fun check => limit check.1 check.2.1 check.2.2)) ↔
+    FootprintDominates (CheckLe cost) candidate baseline := by
+  rw [← exactOrder (CheckLe cost) (checkLe_refl cost) (fun xy yz => checkLe_trans cost xy yz)]
+  exact ⟨fun preserve limit lower => preserve (fun a l charge => limit (a, l, charge))
+    ((downward_lower cost).mpr lower),
+    fun preserve limit down => preserve _ ((downward_lower cost).mp down)⟩
+
+/-- A downward limit separates the classes exactly when a candidate hull contains no baseline footprint. -/
+theorem footprint_gain_iff {demand : Demand Tag Continuation}
+    {baseline candidate : (At demand × List (Sigma Input) × Charge → Prop) → Prop} :
+    (∃ limit : Limit Charge Input demand, Downward cost limit ∧
+      Passes candidate (fun check => limit check.1 check.2.1 check.2.2) ∧
+      ¬ Passes baseline (fun check => limit check.1 check.2.1 check.2.2)) ↔
+    FootprintHasGain (CheckLe cost) candidate baseline := by
+  rw [← strictOrder (CheckLe cost) (checkLe_refl cost) (fun xy yz => checkLe_trans cost xy yz)]
+  exact ⟨fun ⟨limit, down, pass, rejects⟩ => ⟨fun check => limit check.1 check.2.1 check.2.2,
+    (downward_lower cost).mp down, pass, rejects⟩,
+    fun ⟨limit, lower, pass, rejects⟩ => ⟨fun a l charge => limit (a, l, charge),
+      (downward_lower cost).mpr lower, pass, rejects⟩⟩
+
 section FootprintOrder
 
 variable {targetOps : Ops Charge Entrant TargetLesson TargetState Input TargetMethod}
@@ -465,36 +598,16 @@ theorem dominates_downward_iff {demand : Demand Tag Continuation} {cohort peakLi
     (∀ limit, Downward cost limit → Pass cost peak (view := view) sourceOps cohort demand limit peakLimit → Pass cost peak (view := view) targetOps cohort demand limit peakLimit) ↔
       ∀ baselineFootprint, FeasibleFootprints cost peak (view := view) sourceOps cohort demand peakLimit baselineFootprint →
         ∃ candidateFootprint, FeasibleFootprints cost peak (view := view) targetOps cohort demand peakLimit candidateFootprint ∧ Includes (Hull (CheckLe cost) baselineFootprint) candidateFootprint := by
-  rw [← exactOrder (CheckLe cost) (checkLe_refl cost) (fun xy yz => checkLe_trans cost xy yz)]
-  constructor
-  · intro implies lowerLimit lower pass
-    let limit : Limit Charge Input demand := fun a l charge => lowerLimit (a, l, charge)
-    have lower' : Lower (CheckLe cost) (fun (z : At demand × List (Sigma Input) × Charge) => limit z.1 z.2.1 z.2.2) :=
-      fun x y le checked => lower x y le checked
-    exact (pass_iff_passes_footprints cost peak targetOps).mp
-      (implies limit ((downward_lower cost).mpr lower') ((pass_iff_passes_footprints cost peak sourceOps).mpr pass))
-  · intro implies limit down pass
-    exact (pass_iff_passes_footprints cost peak targetOps).mpr
-      (implies _ ((downward_lower cost).mp down) ((pass_iff_passes_footprints cost peak sourceOps).mp pass))
+  simp only [pass_iff_passes_footprints]
+  exact footprint_dominance_iff cost
 
 /-- A separating downward limit exists exactly when a candidate hull covers no baseline footprint. -/
 theorem strict_downward_iff {demand : Demand Tag Continuation} {cohort peakLimit} :
     (∃ limit, Downward cost limit ∧ Pass cost peak (view := view) targetOps cohort demand limit peakLimit ∧ ¬ Pass cost peak (view := view) sourceOps cohort demand limit peakLimit) ↔
       ∃ candidateFootprint, FeasibleFootprints cost peak (view := view) targetOps cohort demand peakLimit candidateFootprint ∧
         ¬ ∃ baselineFootprint, FeasibleFootprints cost peak (view := view) sourceOps cohort demand peakLimit baselineFootprint ∧ Includes (Hull (CheckLe cost) candidateFootprint) baselineFootprint := by
-  change _ ↔ ∃ footprint, FeasibleFootprints cost peak (view := view) targetOps cohort demand peakLimit footprint ∧
-    ¬ Passes (FeasibleFootprints cost peak (view := view) sourceOps cohort demand peakLimit) (Hull (CheckLe cost) footprint)
-  rw [← strictOrder (CheckLe cost) (checkLe_refl cost)
-    (fun first second => checkLe_trans cost first second)]
-  constructor
-  · rintro ⟨limit, down, pass, rejects⟩
-    exact ⟨fun check => limit check.1 check.2.1 check.2.2, (downward_lower cost).mp down,
-      (pass_iff_passes_footprints cost peak targetOps).mp pass,
-      fun feasible => rejects ((pass_iff_passes_footprints cost peak sourceOps).mpr feasible)⟩
-  · rintro ⟨lowerLimit, lower, feasible, rejects⟩
-    exact ⟨fun position log charge => lowerLimit (position, log, charge),
-      (downward_lower cost).mpr lower, (pass_iff_passes_footprints cost peak targetOps).mpr feasible,
-      fun pass => rejects ((pass_iff_passes_footprints cost peak sourceOps).mp pass)⟩
+  simp only [pass_iff_passes_footprints]
+  exact footprint_gain_iff cost
 
 end FootprintOrder
 

@@ -101,18 +101,18 @@ def Feasible (repertoire : Repertoire limits) (demand : Demand Tag Continuation)
 /-- Weak dominance matches every feasible baseline footprint with a feasible
 candidate footprint whose checks are bounded at the same positions and public input histories. -/
 def Dominates (Continuation : Type) (candidate baseline : Repertoire limits) : Prop :=
-  ∀ (demand : Demand Tag Continuation) baselineFootprint,
-    Feasible weights ports baseline demand baselineFootprint →
-    ∃ candidateFootprint, Feasible weights ports candidate demand candidateFootprint ∧
-      Includes (Hull (CheckLe SkillCost.orderedCost) baselineFootprint) candidateFootprint
+  ∀ demand : Demand Tag Continuation,
+    FootprintDominates (CheckLe SkillCost.orderedCost)
+      (Feasible weights ports candidate demand)
+      (Feasible weights ports baseline demand)
 
 /-- A gain is a feasible candidate footprint whose downward hull contains no
 feasible baseline footprint at the same demand tree. -/
 def HasGain (Continuation : Type) (candidate baseline : Repertoire limits) : Prop :=
-  ∃ demand : Demand Tag Continuation, ∃ candidateFootprint,
-    Feasible weights ports candidate demand candidateFootprint ∧
-    ¬ ∃ baselineFootprint, Feasible weights ports baseline demand baselineFootprint ∧
-      Includes (Hull (CheckLe SkillCost.orderedCost) candidateFootprint) baselineFootprint
+  ∃ demand : Demand Tag Continuation,
+    FootprintHasGain (CheckLe SkillCost.orderedCost)
+      (Feasible weights ports candidate demand)
+      (Feasible weights ports baseline demand)
 
 /-- Strict dominance is weak dominance with a gain. -/
 def StrictlyDominates (Continuation : Type) (candidate baseline : Repertoire limits) : Prop :=
@@ -244,6 +244,193 @@ theorem no_gain_of_same_members {candidate baseline : Repertoire limits}
   apply reject
   unfold Passes at *
   rwa [ops_eq_of_same_members weights ports sameMembers] at pass
+
+section Represented
+
+private theorem assessment_eq_of_ports
+    {OtherInput OtherOutput : Tag → Type}
+    {otherTasks : ∀ tag, Task (OtherInput tag) (OtherOutput tag)}
+    (otherPorts : ∀ tag, Port (otherTasks tag) (Board limits) (Board limits))
+    (translate : ∀ tag, OtherInput tag → Input tag)
+    (sameDisplay : ∀ tag input, (otherPorts tag).display input = (ports tag).display (translate tag input))
+    (sameAcceptance : ∀ tag input submission,
+      (otherTasks tag).accepts input ((otherPorts tag).readout submission) ↔
+      (tasks tag).accepts (translate tag input) ((ports tag).readout submission))
+    (repertoire : Repertoire limits) (state : MasteryState (Code limits))
+    (tag : Tag) (method : Method (Code limits)) (input : OtherInput tag) :
+    assessment weights otherPorts repertoire state tag method input =
+      assessment weights ports repertoire state tag method (translate tag input) := by
+  apply Option.ext
+  intro charge
+  simp only [assessment, exact_call, sameDisplay, sameAcceptance]
+  rfl
+
+variable
+  (representations : ∀ tag, Representation (tasks tag) (Board limits) (Board limits))
+
+/-- A repertoire passes a semantic demand when one prescription passes on all
+valid boards for each offered task, under the limit on abstract histories. -/
+def RepresentedPasses (repertoire : Repertoire limits) (demand : Demand Tag Continuation)
+    (limit : Limit SkillCost Input demand) : Prop :=
+  Pass SkillCost.orderedCost SkillCost.peakBound (view := id)
+    (ops weights (fun tag => (representations tag).port) repertoire)
+    (fun _ => True) demand (pullbackLimit (fun tag => (representations tag).abstractInput) limit) none
+
+/-- A feasible represented footprint records one successful prescription's
+charges on semantic histories, across all valid boards on which it is assessed. -/
+def RepresentedFeasible (repertoire : Repertoire limits) (demand : Demand Tag Continuation)
+    (footprint : At demand × List (Sigma Input) × SkillCost → Prop) : Prop :=
+  ProjectedFootprints SkillCost.orderedCost SkillCost.peakBound (view := id)
+    (fun tag => (representations tag).abstractInput)
+    (ops weights (fun tag => (representations tag).port) repertoire)
+    (fun _ => True) demand none footprint
+
+/-- Passage means a feasible projected footprint lies within the semantic limit. -/
+theorem representedPasses_iff_footprints {repertoire : Repertoire limits}
+    {demand : Demand Tag Continuation} {limit : Limit SkillCost Input demand} :
+    RepresentedPasses weights representations repertoire demand limit ↔
+      Order.Passes (RepresentedFeasible weights representations repertoire demand)
+        (fun check => limit check.1 check.2.1 check.2.2) :=
+  pass_iff_projected_footprints SkillCost.orderedCost SkillCost.peakBound _ _
+
+variable (baselineRepresentations : ∀ tag, Representation (tasks tag) (Board limits) (Board limits))
+
+/-- A represented repertoire dominates another when every feasible baseline
+footprint covers a feasible candidate footprint in its downward hull. -/
+def RepresentedDominates (Continuation : Type) (candidate baseline : Repertoire limits) : Prop :=
+  ∀ demand : Demand Tag Continuation,
+    FootprintDominates (CheckLe SkillCost.orderedCost)
+      (RepresentedFeasible weights representations candidate demand)
+      (RepresentedFeasible weights baselineRepresentations baseline demand)
+
+/-- A represented gain is a feasible candidate footprint whose downward hull
+contains no feasible baseline footprint. -/
+def RepresentedHasGain (Continuation : Type) (candidate baseline : Repertoire limits) : Prop :=
+  ∃ demand : Demand Tag Continuation,
+    FootprintHasGain (CheckLe SkillCost.orderedCost)
+      (RepresentedFeasible weights representations candidate demand)
+      (RepresentedFeasible weights baselineRepresentations baseline demand)
+
+/-- Strict represented dominance is dominance with a gain. -/
+def RepresentedStrictlyDominates (Continuation : Type) (candidate baseline : Repertoire limits) : Prop :=
+  RepresentedDominates weights representations baselineRepresentations Continuation candidate baseline ∧
+  RepresentedHasGain weights representations baselineRepresentations Continuation candidate baseline
+
+/-- Represented footprint dominance is preservation of every downward semantic limit. -/
+theorem representedDominates_iff_downward_limits {candidate baseline : Repertoire limits} :
+    RepresentedDominates weights representations baselineRepresentations Continuation candidate baseline ↔
+      ∀ (demand : Demand Tag Continuation) limit, Downward SkillCost.orderedCost limit →
+        RepresentedPasses weights baselineRepresentations baseline demand limit →
+        RepresentedPasses weights representations candidate demand limit := by
+  unfold RepresentedDominates
+  simp only [representedPasses_iff_footprints, footprint_dominance_iff]
+
+/-- A represented gain exists exactly when a downward semantic limit separates the repertoires. -/
+theorem representedHasGain_iff_separating_limit {candidate baseline : Repertoire limits} :
+    RepresentedHasGain weights representations baselineRepresentations Continuation candidate baseline ↔
+      ∃ demand : Demand Tag Continuation, ∃ limit, Downward SkillCost.orderedCost limit ∧
+        RepresentedPasses weights representations candidate demand limit ∧
+        ¬ RepresentedPasses weights baselineRepresentations baseline demand limit := by
+  unfold RepresentedHasGain
+  simp only [representedPasses_iff_footprints, footprint_gain_iff]
+
+/-- Adding programs at a fixed representation preserves passage under every downward semantic limit. -/
+theorem representedDominates_of_inclusion {candidate baseline : Repertoire limits}
+    (includes : ∀ program ∈ baseline.vertices, program ∈ candidate.vertices) :
+    RepresentedDominates weights representations representations Continuation candidate baseline := by
+  apply (representedDominates_iff_downward_limits weights representations representations).mpr
+  intro demand limit down
+  have preserves := (dominates_iff_downward_limits (Continuation := Continuation) weights
+    (fun tag => (representations tag).port)).mp
+      (dominates_of_inclusion weights (fun tag => (representations tag).port) includes)
+  exact preserves demand _ (fun position log {_ _} le => down position
+    (abstractHistory (fun tag => (representations tag).abstractInput) log) le)
+
+/-- Restricting the valid boards preserves semantic passage when their meanings
+and the submission readout agree. -/
+theorem representedPasses_of_restriction
+    (includes : ∀ tag board, (representations tag).valid board → (baselineRepresentations tag).valid board)
+    (sameInput : ∀ tag (board : (representations tag).ValidDisplay),
+      (baselineRepresentations tag).abstractInput ⟨board.val, includes tag board.val board.property⟩ =
+        (representations tag).abstractInput board)
+    (sameReadout : ∀ tag board,
+      (baselineRepresentations tag).abstractOutput board = (representations tag).abstractOutput board)
+    {repertoire : Repertoire limits} {demand : Demand Tag Continuation} {limit : Limit SkillCost Input demand}
+    (passed : RepresentedPasses weights baselineRepresentations repertoire demand limit) :
+    RepresentedPasses weights representations repertoire demand limit := by
+  let embed tag (board : (representations tag).ValidDisplay) :
+      (baselineRepresentations tag).ValidDisplay :=
+    ⟨board.val, includes tag board.val board.property⟩
+  have transported := pass_restrict_inputs SkillCost.orderedCost SkillCost.peakBound
+    embed (ops weights (fun tag => (baselineRepresentations tag).port) repertoire)
+    (ops weights (fun tag => (representations tag).port) repertoire) rfl
+    (assessment_eq_of_ports weights (fun tag => (baselineRepresentations tag).port)
+      (fun tag => (representations tag).port) embed (fun _ _ => rfl) (by
+        intro tag input submission
+        change (tasks tag).decoded.accepts ((representations tag).abstractInput input)
+            ((representations tag).abstractOutput submission) ↔
+          (tasks tag).decoded.accepts ((baselineRepresentations tag).abstractInput (embed tag input))
+            ((baselineRepresentations tag).abstractOutput submission)
+        rw [sameReadout, sameInput]) repertoire) passed
+  rw [pullbackLimit_comp] at transported
+  simpa only [RepresentedPasses, embed, sameInput] using transported
+
+/-- A fixed port is equivalent to its valid-display representation when the
+display is injective and both interfaces agree on acceptance. -/
+theorem representedPasses_iff_fixed
+    {SemanticOutput : Tag → Type} (semanticTasks : ∀ tag, Task (Input tag) (SemanticOutput tag))
+    (injective : ∀ tag {first second}, (ports tag).display first = (ports tag).display second → first = second)
+    (readout : ∀ tag, Board limits → Option (SemanticOutput tag))
+    (sameAcceptance : ∀ tag input submission,
+      (semanticTasks tag).decoded.accepts input (readout tag submission) ↔
+        (tasks tag).accepts input ((ports tag).readout submission))
+    {repertoire : Repertoire limits} {demand : Demand Tag Continuation} {limit : Limit SkillCost Input demand} :
+    RepresentedPasses weights
+      (fun tag => Representation.ofDisplay (semanticTasks tag) (ports tag).display (injective tag) (readout tag))
+      repertoire demand limit ↔ Passes weights ports repertoire demand limit := by
+  let canonical tag := Representation.ofDisplay (semanticTasks tag) (ports tag).display (injective tag) (readout tag)
+  let encode tag (input : Input tag) : (canonical tag).ValidDisplay := Representation.encode input
+  let decode tag (board : (canonical tag).ValidDisplay) : Input tag := (canonical tag).abstractInput board
+  have decodeEncode (tag : Tag) (input : Input tag) : decode tag (encode tag input) = input :=
+    Representation.abstractInput_encode input
+  have encodeDecode (tag : Tag) (board : (canonical tag).ValidDisplay) : encode tag (decode tag board) = board :=
+    Representation.encode_abstractInput board
+  have calls := assessment_eq_of_ports weights ports (fun tag => (canonical tag).port) decode
+    (fun tag board => (congrArg Subtype.val (encodeDecode tag board)).symm)
+    (fun tag board submission => sameAcceptance tag (decode tag board) submission) repertoire
+  constructor
+  · intro passed
+    have transported := pass_restrict_inputs SkillCost.orderedCost SkillCost.peakBound encode
+      (ops weights (fun tag => (canonical tag).port) repertoire) (ops weights ports repertoire) rfl
+      (fun state tag method input => by
+        have call := calls state tag method (encode tag input)
+        rw [decodeEncode] at call
+        exact call.symm) passed
+    have identity : (fun tag input => (canonical tag).abstractInput (encode tag input)) =
+        (fun (_ : Tag) input => input) := by
+      funext tag input
+      exact decodeEncode tag input
+    rw [pullbackLimit_comp, identity, pullbackLimit_id] at transported
+    exact transported
+  · intro passed
+    exact pass_restrict_inputs SkillCost.orderedCost SkillCost.peakBound decode
+      (ops weights ports repertoire) (ops weights (fun tag => (canonical tag).port) repertoire) rfl calls passed
+
+/-- Agreement on passage for all demands and limits preserves the strict verdict. -/
+theorem representedStrictlyDominates_iff_fixed {candidate baseline : Repertoire limits}
+    (candidatePass : ∀ (demand : Demand Tag Continuation) limit,
+      RepresentedPasses weights representations candidate demand limit ↔
+        Passes weights ports candidate demand limit)
+    (baselinePass : ∀ (demand : Demand Tag Continuation) limit,
+      RepresentedPasses weights baselineRepresentations baseline demand limit ↔
+        Passes weights ports baseline demand limit) :
+    RepresentedStrictlyDominates weights representations baselineRepresentations Continuation candidate baseline ↔
+      StrictlyDominates weights ports Continuation candidate baseline := by
+  simp only [RepresentedStrictlyDominates, StrictlyDominates, representedDominates_iff_downward_limits,
+    dominates_iff_downward_limits, representedHasGain_iff_separating_limit, hasGain_iff_separating_limit,
+    candidatePass, baselinePass]
+
+end Represented
 
 end Repertoire
 

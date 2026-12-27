@@ -84,9 +84,6 @@ def Answer : Tag → Type
   | .factors => List Nat
   | .placeValue => Nat
 
-/-- An absent answer represents a readout that could not be decoded. -/
-abbrev Output (tag : Tag) := Option (Answer tag)
-
 private def positive : PositiveNat := ⟨1, by decide⟩
 
 private def half : FractionForm := ⟨1, 2, by decide⟩
@@ -95,12 +92,11 @@ private def zeroDecimal : DecimalForm := ⟨0, .tenths, ⟨0, by decide⟩⟩
 
 private def taskOf {I A : Type} (sample : I) (correct : I → A → Prop)
     (method : I → A) (solves : ∀ input, correct input (method input)) :
-    Contracts.Task I (Option A) :=
-  ⟨⟨sample⟩, fun input result => ∃ answer, result = some answer ∧ correct input answer,
-    fun input => ⟨some (method input), method input, rfl, solves input⟩⟩
+    Contracts.Task I A :=
+  ⟨⟨sample⟩, correct, fun input => ⟨method input, solves input⟩⟩
 
-/-- Each task accepts a decoded answer satisfying its mathematical correctness relation. -/
-def tasks : (tag : Tag) → Contracts.Task (Input tag) (Output tag)
+/-- Each task accepts answers satisfying its mathematical correctness relation. -/
+def tasks : (tag : Tag) → Contracts.Task (Input tag) (Answer tag)
   | .add =>
       taskOf (0, 0) addCorrect Methods.add Methods.add_spec
   | .subtract =>
@@ -145,10 +141,5 @@ def tasks : (tag : Tag) → Contracts.Task (Input tag) (Output tag)
       taskOf positive factorsCorrect Methods.factors Methods.factors_spec
   | .placeValue =>
       taskOf (0, .ones) placeValueCorrect Methods.placeValue Methods.placeValue_spec
-
-/-- An absent readout is rejected for every task in the suite. -/
-theorem rejects_none (tag : Tag) (input : Input tag) :
-    ¬ (tasks tag).accepts input none := by
-  cases tag <;> simp [tasks, taskOf]
 
 end Grade4.Suite

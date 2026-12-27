@@ -125,6 +125,16 @@ def Hull {Z : Type} (le : Z → Z → Prop) (footprint : Z → Prop) (point : Z)
 def Passes {Z : Type} (footprints : (Z → Prop) → Prop) (limit : Z → Prop) : Prop :=
   ∃ footprint, footprints footprint ∧ Includes limit footprint
 
+/-- Every feasible baseline footprint has a feasible candidate footprint in its downward hull. -/
+def FootprintDominates {Z : Type} (le : Z → Z → Prop)
+    (candidate baseline : (Z → Prop) → Prop) : Prop :=
+  ∀ footprint, baseline footprint → Passes candidate (Hull le footprint)
+
+/-- Some feasible candidate footprint has no feasible baseline footprint in its downward hull. -/
+def FootprintHasGain {Z : Type} (le : Z → Z → Prop)
+    (candidate baseline : (Z → Prop) → Prop) : Prop :=
+  ∃ footprint, candidate footprint ∧ ¬ Passes baseline (Hull le footprint)
+
 private theorem hull_lower {Z : Type} {le : Z → Z → Prop}
     (trans : ∀ {point middle upper}, le point middle → le middle upper → le point upper)
     (footprint : Z → Prop) : Lower le (Hull le footprint) :=
@@ -136,9 +146,7 @@ theorem exactOrder {Z : Type} (le : Z → Z → Prop)
     (trans : ∀ {point middle upper}, le point middle → le middle upper → le point upper)
     (candidate baseline : (Z → Prop) → Prop) :
     (∀ limit, Lower le limit → Passes baseline limit → Passes candidate limit) ↔
-      ∀ footprint, baseline footprint →
-        ∃ candidateFootprint, candidate candidateFootprint ∧
-          Includes (Hull le footprint) candidateFootprint := by
+      FootprintDominates le candidate baseline := by
   constructor
   · intro implies footprint feasible
     exact implies _ (hull_lower (le := le) trans footprint)
@@ -155,7 +163,7 @@ theorem strictOrder {Z : Type} (le : Z → Z → Prop)
     (trans : ∀ {point middle upper}, le point middle → le middle upper → le point upper)
     (candidate baseline : (Z → Prop) → Prop) :
     (∃ limit, Lower le limit ∧ Passes candidate limit ∧ ¬ Passes baseline limit) ↔
-      ∃ footprint, candidate footprint ∧ ¬ Passes baseline (Hull le footprint) := by
+      FootprintHasGain le candidate baseline := by
   constructor
   · rintro ⟨limit, lower, ⟨footprint, feasible, within⟩, rejects⟩
     refine ⟨footprint, feasible, ?_⟩

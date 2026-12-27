@@ -1,4 +1,7 @@
 import Suite
+import InkSuiteDecimalDisplay
+import InkSuiteFractionDisplay
+import InkExprDisplay
 import InkSubtract
 import InkTriangle
 import InkCompare
@@ -102,30 +105,85 @@ abbrev Tag := Suite.Tag
 abbrev Input := Suite.Input
 abbrev tasks := Suite.tasks
 
-/-- Each task presents and reads a written calculation at the same open cue. -/
-def ports : (tag : Tag) → Port (tasks tag) (Board limits) (Board limits)
-  | .add => ⟨InkDecimal.display, InkDecimal.readout⟩
-  | .subtract => ⟨InkSubtract.display, InkSubtract.readout⟩
-  | .compare => ⟨InkCompare.display, InkCompare.readout⟩
-  | .placeValue => ⟨InkPlaces.displayPlace, InkPlaces.readPlace⟩
-  | .fractionToDecimal => ⟨InkPlaces.displayFraction, InkPlaces.readFraction⟩
-  | .multiply => ⟨InkMultiply.display, InkMultiply.readout⟩
-  | .mixedToImproper => ⟨InkMixed.display, InkMixed.readout⟩
-  | .roundToPlace => ⟨InkRound.displayRound, InkRound.readRound⟩
-  | .compareDecimal => ⟨InkCompareDecimal.display, InkCompareDecimal.readout⟩
-  | .divmod => ⟨InkDivide.display, InkDivide.readout⟩
-  | .improperToMixed => ⟨InkDivide.displayImproper, InkDivide.readoutMixed⟩
-  | .gcd => ⟨InkGcd.display, InkGcd.readout⟩
-  | .compareFraction => ⟨InkFractionCompare.display, InkFractionCompare.readout⟩
-  | .factors => ⟨InkFactors.displayFactors, InkFactors.readFactors⟩
-  | .isPrime => ⟨InkFactors.displayPrime, InkFactors.readPrime⟩
-  | .lcm => ⟨InkLcm.display, InkLcm.readout⟩
-  | .evalExpr => ⟨InkExpr.display, InkExpr.readout⟩
-  | .reduceFraction => ⟨InkReduction.fractionDisplay, InkReduction.readReduced⟩
-  | .decimalToFraction => ⟨InkReduction.decimalDisplay, InkReduction.readReduced⟩
-  | .addFraction => ⟨InkFractionArithmetic.display, InkReduction.readReduced⟩
-  | .subtractFraction => ⟨InkFractionArithmetic.subtractDisplay, InkReduction.readReduced⟩
-  | .multiplyFractionWhole => ⟨InkFractionArithmetic.wholeDisplay, InkReduction.readReduced⟩
+private def display : (tag : Tag) → Input tag → Board limits
+  | .add => InkDecimal.display
+  | .subtract => InkSubtract.display
+  | .compare => InkCompare.display
+  | .placeValue => InkPlaces.displayPlace
+  | .fractionToDecimal => InkPlaces.displayFraction
+  | .multiply => InkMultiply.display
+  | .mixedToImproper => InkMixed.display
+  | .roundToPlace => InkRound.displayRound
+  | .compareDecimal => InkCompareDecimal.display
+  | .divmod => InkDivide.display
+  | .improperToMixed => InkDivide.displayImproper
+  | .gcd => InkGcd.display
+  | .compareFraction => InkFractionCompare.display
+  | .factors => InkFactors.displayFactors
+  | .isPrime => InkFactors.displayPrime
+  | .lcm => InkLcm.display
+  | .evalExpr => InkExpr.display
+  | .reduceFraction => InkReduction.fractionDisplay
+  | .decimalToFraction => InkReduction.decimalDisplay
+  | .addFraction => InkFractionArithmetic.display
+  | .subtractFraction => InkFractionArithmetic.subtractDisplay
+  | .multiplyFractionWhole => InkFractionArithmetic.wholeDisplay
+
+private def readout : (tag : Tag) → Board limits → Option (Suite.Answer tag)
+  | .add => InkDecimal.readout
+  | .subtract => InkSubtract.readout
+  | .compare => InkCompare.readout
+  | .placeValue => InkPlaces.readPlace
+  | .fractionToDecimal => InkPlaces.readFraction
+  | .multiply => InkMultiply.readout
+  | .mixedToImproper => InkMixed.readout
+  | .roundToPlace => InkRound.readRound
+  | .compareDecimal => InkCompareDecimal.readout
+  | .divmod => InkDivide.readout
+  | .improperToMixed => InkDivide.readoutMixed
+  | .gcd => InkGcd.readout
+  | .compareFraction => InkFractionCompare.readout
+  | .factors => InkFactors.readFactors
+  | .isPrime => InkFactors.readPrime
+  | .lcm => InkLcm.readout
+  | .evalExpr => InkExpr.readout
+  | .reduceFraction => InkReduction.readReduced
+  | .decimalToFraction => InkReduction.readReduced
+  | .addFraction => InkReduction.readReduced
+  | .subtractFraction => InkReduction.readReduced
+  | .multiplyFractionWhole => InkReduction.readReduced
+
+private theorem display_injective (tag : Tag) : Function.Injective (display tag) := by
+  cases tag with
+  | add => exact fun _ _ equal => InkDecimal.display_injective equal
+  | subtract => exact InkSuiteDisplay.subtraction
+  | multiply => exact InkSuiteDisplay.multiply
+  | divmod => exact InkSuiteDisplay.division
+  | compare => exact InkSuiteDisplay.subtractionOperands
+  | roundToPlace => exact InkSuiteDisplay.rounding
+  | evalExpr => exact InkExpr.display_injective
+  | isPrime => exact fun _ _ equal => Subtype.ext (congrArg Prod.fst (InkSuiteDisplay.gcdOperands equal))
+  | gcd => exact InkSuiteDisplay.gcd
+  | lcm => exact InkSuiteDisplay.lcm
+  | reduceFraction => exact InkSuiteDisplay.reduction
+  | compareFraction => exact InkSuiteDisplay.compareFraction
+  | addFraction => exact InkSuiteDisplay.fractionArithmetic
+  | subtractFraction => exact fun _ _ equal => Subtype.ext (InkSuiteDisplay.fractionArithmetic equal)
+  | multiplyFractionWhole => exact InkSuiteDisplay.wholeFraction
+  | improperToMixed => exact InkSuiteDisplay.improper
+  | mixedToImproper => exact InkSuiteDisplay.mixed
+  | fractionToDecimal => exact InkSuiteDisplay.fractionToDecimal
+  | decimalToFraction => exact InkSuiteDisplay.decimalToFraction
+  | compareDecimal => exact InkCompareDecimal.display_injective
+  | factors => exact fun _ _ equal => Subtype.ext (congrArg Prod.fst (InkSuiteDisplay.gcdOperands equal))
+  | placeValue => exact InkSuiteDisplay.placeValue
+
+/-- Each task is assessed on all boards produced by its written display convention. -/
+noncomputable def representations (tag : Tag) :
+    Representation (tasks tag) (Board limits) (Board limits) :=
+  Representation.ofDisplay (tasks tag) (display tag) (fun equal => display_injective tag equal) (readout tag)
+
+private noncomputable abbrev ports (tag : Tag) := (representations tag).port
 
 def program : Tag → Code limits
   | .add => InkDecimal.program
@@ -250,8 +308,8 @@ private theorem reducer : InkFractionArithmetic.ReductionSolves := by
 
 private theorem program_runs (tag : Tag) (input : Input tag) :
     ∃ output trace,
-      (machine limits).run (program tag) ((ports tag).display input) (output, true) trace ∧
-      (tasks tag).accepts input ((ports tag).readout output) := by
+      (machine limits).run (program tag) (display tag input) (output, true) trace ∧
+      (tasks tag).decoded.accepts input (readout tag output) := by
   cases tag with
   | add =>
     obtain ⟨output, trace, ran, correct⟩ := InkDecimal.solves_addition input
@@ -260,6 +318,7 @@ private theorem program_runs (tag : Tag) (input : Input tag) :
     obtain ⟨output, trace, ran, correct⟩ := InkSubtract.solves_subtraction input
     refine ⟨output, trace, ⟨_, ran⟩, ⟨_, correct, ?_⟩⟩
     have valid := input.property
+    change subtractCorrect input _
     unfold subtractCorrect
     omega
   | compare =>
@@ -278,35 +337,35 @@ private theorem program_runs (tag : Tag) (input : Input tag) :
     obtain ⟨fuel, trace, evaluated⟩ := ran
     exact ⟨output, trace, ⟨fuel, by
       rw [← Procedure.evaluate_forget]
-      simp [program, ports, evaluated]⟩,
+      simp [program, display, evaluated]⟩,
       ⟨answer, read, correct⟩⟩
   | fractionToDecimal =>
     obtain ⟨output, actions, answer, ran, read, correct⟩ := InkPlaces.solves_fractionToDecimal input
     obtain ⟨fuel, trace, evaluated⟩ := ran
     exact ⟨output, trace, ⟨fuel, by
       rw [← Procedure.evaluate_forget]
-      simp [program, ports, evaluated]⟩,
+      simp [program, display, evaluated]⟩,
       ⟨answer, read, correct⟩⟩
   | multiply =>
     obtain ⟨output, actions, answer, ran, read, correct⟩ := InkMultiply.solves_multiply_task input
     obtain ⟨fuel, trace, evaluated⟩ := ran
     exact ⟨output, trace, ⟨fuel, by
       rw [← Procedure.evaluate_forget]
-      simp [program, ports, evaluated]⟩,
+      simp [program, display, evaluated]⟩,
       ⟨answer, read, correct⟩⟩
   | mixedToImproper =>
     obtain ⟨output, actions, answer, ran, read, correct⟩ := InkMixed.solves_mixed_to_improper input
     obtain ⟨fuel, trace, evaluated⟩ := ran
     exact ⟨output, trace, ⟨fuel, by
       rw [← Procedure.evaluate_forget]
-      simp [program, ports, evaluated]⟩,
+      simp [program, display, evaluated]⟩,
       ⟨answer, read, correct⟩⟩
   | roundToPlace =>
     obtain ⟨output, actions, answer, ran, read, correct⟩ := InkRound.solves_roundToPlace input
     obtain ⟨fuel, trace, evaluated⟩ := ran
     exact ⟨output, trace, ⟨fuel, by
       rw [← Procedure.evaluate_forget]
-      simp [program, ports, evaluated]⟩,
+      simp [program, display, evaluated]⟩,
       ⟨answer, read, correct⟩⟩
 
   | compareDecimal =>
@@ -314,7 +373,7 @@ private theorem program_runs (tag : Tag) (input : Input tag) :
     obtain ⟨fuel, trace, evaluated⟩ := ran
     exact ⟨output, trace, ⟨fuel, by
       rw [← Procedure.evaluate_forget]
-      simp [program, ports, evaluated]⟩,
+      simp [program, display, evaluated]⟩,
       ⟨answer, read, correct⟩⟩
 
   | divmod =>
@@ -322,28 +381,28 @@ private theorem program_runs (tag : Tag) (input : Input tag) :
     obtain ⟨fuel, trace, evaluated⟩ := ran
     exact ⟨output, trace, ⟨fuel, by
       rw [← Procedure.evaluate_forget]
-      simp [program, ports, evaluated]⟩,
+      simp [program, display, evaluated]⟩,
       ⟨answer, read, correct⟩⟩
   | improperToMixed =>
     obtain ⟨output, actions, answer, ran, read, correct⟩ := InkDivide.solves_improper_to_mixed input
     obtain ⟨fuel, trace, evaluated⟩ := ran
     exact ⟨output, trace, ⟨fuel, by
       rw [← Procedure.evaluate_forget]
-      simp [program, ports, evaluated]⟩,
+      simp [program, display, evaluated]⟩,
       ⟨answer, read, correct⟩⟩
   | gcd =>
     obtain ⟨output, actions, answer, ran, read, correct⟩ := InkGcd.gcd_runs input
     obtain ⟨fuel, trace, evaluated⟩ := ran
     exact ⟨output, trace, ⟨fuel, by
       rw [← Procedure.evaluate_forget]
-      simp [program, ports, evaluated]⟩,
+      simp [program, display, evaluated]⟩,
       ⟨answer, read, correct⟩⟩
   | compareFraction =>
     obtain ⟨output, actions, answer, ran, read, correct⟩ := InkFractionCompare.solves_compareFraction input
     obtain ⟨fuel, trace, evaluated⟩ := ran
     exact ⟨output, trace, ⟨fuel, by
       rw [← Procedure.evaluate_forget]
-      simp [program, ports, evaluated]⟩,
+      simp [program, display, evaluated]⟩,
       ⟨answer, read, correct⟩⟩
 
   | factors =>
@@ -351,14 +410,14 @@ private theorem program_runs (tag : Tag) (input : Input tag) :
     obtain ⟨fuel, trace, evaluated⟩ := ran
     exact ⟨output, trace, ⟨fuel, by
       rw [← Procedure.evaluate_forget]
-      simp [program, ports, evaluated]⟩,
+      simp [program, display, evaluated]⟩,
       ⟨answer, read, correct⟩⟩
   | isPrime =>
     obtain ⟨output, actions, answer, ran, read, correct⟩ := InkFactors.solves_is_prime input
     obtain ⟨fuel, trace, evaluated⟩ := ran
     exact ⟨output, trace, ⟨fuel, by
       rw [← Procedure.evaluate_forget]
-      simp [program, ports, evaluated]⟩,
+      simp [program, display, evaluated]⟩,
       ⟨answer, read, correct⟩⟩
 
   | lcm =>
@@ -366,7 +425,7 @@ private theorem program_runs (tag : Tag) (input : Input tag) :
     obtain ⟨fuel, trace, evaluated⟩ := ran
     exact ⟨output, trace, ⟨fuel, by
       rw [← Procedure.evaluate_forget]
-      simp [program, ports, evaluated]⟩,
+      simp [program, display, evaluated]⟩,
       ⟨answer, read, correct⟩⟩
 
   | reduceFraction =>
@@ -374,52 +433,55 @@ private theorem program_runs (tag : Tag) (input : Input tag) :
     obtain ⟨fuel, trace, evaluated⟩ := ran
     exact ⟨output, trace, ⟨fuel, by
       rw [← Procedure.evaluate_forget]
-      simp [program, ports, evaluated]⟩, ⟨answer, read, correct⟩⟩
+      simp [program, display, evaluated]⟩, ⟨answer, read, correct⟩⟩
   | decimalToFraction =>
     obtain ⟨output, actions, answer, ran, read, correct⟩ := InkReduction.decimal_to_fraction_runs input
     obtain ⟨fuel, trace, evaluated⟩ := ran
     exact ⟨output, trace, ⟨fuel, by
       rw [← Procedure.evaluate_forget]
-      simp [program, ports, evaluated]⟩, ⟨answer, read, correct⟩⟩
+      simp [program, display, evaluated]⟩, ⟨answer, read, correct⟩⟩
   | addFraction =>
     obtain ⟨output, actions, answer, ran, read, correct⟩ := InkFractionArithmetic.solves_add reducer input
     obtain ⟨fuel, trace, evaluated⟩ := ran
     exact ⟨output, trace, ⟨fuel, by
       rw [← Procedure.evaluate_forget]
-      simp [program, ports, evaluated]⟩, ⟨answer, read, correct⟩⟩
+      simp [program, display, evaluated]⟩, ⟨answer, read, correct⟩⟩
   | subtractFraction =>
     obtain ⟨output, actions, answer, ran, read, correct⟩ := InkFractionArithmetic.solves_subtraction reducer input
     obtain ⟨fuel, trace, evaluated⟩ := ran
     exact ⟨output, trace, ⟨fuel, by
       rw [← Procedure.evaluate_forget]
-      simp [program, ports, evaluated]⟩, ⟨answer, read, correct⟩⟩
+      simp [program, display, evaluated]⟩, ⟨answer, read, correct⟩⟩
   | multiplyFractionWhole =>
     obtain ⟨output, actions, answer, ran, read, correct⟩ := InkFractionArithmetic.solves_times_whole reducer input
     obtain ⟨fuel, trace, evaluated⟩ := ran
     exact ⟨output, trace, ⟨fuel, by
       rw [← Procedure.evaluate_forget]
-      simp [program, ports, evaluated]⟩, ⟨answer, read, correct⟩⟩
+      simp [program, display, evaluated]⟩, ⟨answer, read, correct⟩⟩
 
   | evalExpr =>
     obtain ⟨output, actions, answer, ran, read, correct⟩ := InkExpr.solves_evalExpr input
     obtain ⟨fuel, trace, evaluated⟩ := ran
     exact ⟨output, trace, ⟨fuel, by
       rw [← Procedure.evaluate_forget]
-      simp [program, ports, evaluated]⟩, ⟨answer, read, correct⟩⟩
+      simp [program, display, evaluated]⟩, ⟨answer, read, correct⟩⟩
 
 /-- Each checked answer visits its own full procedure and pays for thirty-three other mastered programs. -/
-theorem checked_calls (tag : Tag) (input : Input tag) :
+theorem checked_calls (tag : Tag) (board : (representations tag).ValidDisplay) :
     ∃ output trace charge,
-      play (machine limits) (method tag) ((ports tag).display input) =
+      play (machine limits) (method tag) board.val =
         some (output, trace, [program tag]) ∧
-      repertoire.assessment InkDecimal.weights ports mastered tag (method tag) input =
+      repertoire.assessment InkDecimal.weights ports mastered tag (method tag) board =
         some charge ∧ charge.time = (trace.map Moment.ticks).sum + 33 := by
-  obtain ⟨output, trace, run, correct⟩ := program_runs tag input
+  let input := (representations tag).abstractInput board
+  have displayed : display tag input = board.val := board.property.choose_spec
+  obtain ⟨output, trace, run, accepted⟩ := program_runs tag input
   have known : mastered (program tag) := by
     apply (mastered_iff_member _).mpr
     cases tag <;> simp [program, repertoire]
+  rw [displayed] at run
   obtain ⟨charge, played, called, time⟩ := checked_singleton ports repertoire mastered
-    (fun code => (mastered_iff_member code).mp) known tag input run correct
+    (fun code => (mastered_iff_member code).mp) known tag board run accepted
   exact ⟨output, trace, charge, played, called, by simpa [thirty_four_rivals] using time⟩
 
 /-- The carrying column is learned once and reused to study addition and subtraction. -/
@@ -642,10 +704,12 @@ theorem checked_study :
 
 /-- One prescription prepares all twenty-two tasks under a common study-peak limit. -/
 theorem passes_joint :
-    repertoire.Passes InkDecimal.weights ports demand (fun _ _ charge => charge.peak ≤ 58) := by
+    Repertoire.RepresentedPasses InkDecimal.weights representations repertoire demand
+      (fun _ _ charge => charge.peak ≤ 58) := by
+  change repertoire.Passes InkDecimal.weights ports demand (fun _ _ charge => charge.peak ≤ 58)
   apply pass_exam ports checked_study method
-  intro tag input
-  obtain ⟨_, _, charge, _, called, _⟩ := checked_calls tag input
+  intro tag board
+  obtain ⟨_, _, charge, _, called, _⟩ := checked_calls tag board
   obtain ⟨_, _, _, _, _, _, rfl⟩ :=
     (exact_toPortCandidate_call (machine limits) InkDecimal.weights repertoire.curriculum
       (fun _ : Tag => ()) ports (fun _ : Unit => InkDecimal.empty)).mp called

@@ -10,6 +10,8 @@ When multiple requests present the same concrete board, any solving standing con
 
 The Grade 4 addition control verifies that every added high zero column takes 18 extra physical ticks under one fixed sweep, even with exactly one display per operand pair in each worksheet convention. This separates the work of processing padding from the number of legal displays. [Worksheet control](../../../examples/grade4-arithmetic/InkAdditionRepresentation.lean)
 
+Each successful Ink submission replays on boards agreeing at a list of cursor-relative sites whose length is bounded by its physical ticks. If initial ink also agrees at designated answer sites, replay preserves the relative exit and submitted ink there. For a controller guaranteed to solve every valid board, every submission on a valid board pays at least one tick per distinct cell whose isolated change produces a valid alternative requiring a disjoint relative reply, with initial ink at the answer sites held fixed. A controller cannot guarantee conflicting relative replies on identical cursor-relative ink, or report blankness by relative exit when a mark may occur arbitrarily far away. [Replay theorem](../../../src/lean/InkObservation.lean) · [Read obligations](../../../src/lean/InkDistinction.lean) · [Draft analysis](../responses/ink-observable-distinction.md)
+
 ## Independent results
 
 Equality of public execution graphs for original Ink programs preserves completed executions and their physical accounting. These graphs retain the final board, return outcome, and public actions. They omit unused lookup rows and unreachable suffixes. The labelled evaluator reduces to the original evaluator when the labels are forgotten. [Program execution graphs](../../../src/lean/InkProcedure.lean)

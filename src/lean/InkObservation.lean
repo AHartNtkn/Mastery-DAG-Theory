@@ -391,7 +391,7 @@ private theorem Run.confined_ticks {memory : Memory limits} {state output : Stat
   induction ran with
   | refl state => exact .refl state (by simp [InSquare, displacement])
   | step head _ ih =>
-    exact .step (by simp [InSquare, displacement]) head (ih.recenter (step_near head))
+    exact .step (by simp [InSquare, displacement] <;> omega) head (ih.recenter (step_near head))
 
 private theorem ConfinedRun.final_near {memory : Memory limits} {origin : Site} {radius : Nat}
     {state output : State limits} {trace : Trace}
@@ -462,7 +462,7 @@ theorem Submitted.confined_of_ticks_le {memory : Memory limits} {input output : 
     ConfinedSubmission memory input trace output radius := by
   obtain ⟨entry, learned, standing, ran⟩ := submitted.confined_ticks
   have center : Near (radius - (trace.map Interval.ticks).sum) input.pos input.pos := by
-    simp [Near, InSquare, displacement]
+    simp [Near, InSquare, displacement] <;> omega
   have positionBound := ran.recenter center
   have width : radius - (trace.map Interval.ticks).sum + (trace.map Interval.ticks).sum = radius := by
     omega

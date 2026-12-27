@@ -1,6 +1,7 @@
 import InkStandingDispatch
 import Joint
 import InkWorkspace
+import InkControlStudy
 
 /-! Worksheet interpretation after printing a separate operation sign. -/
 
@@ -145,5 +146,32 @@ theorem checked_worksheet (tag : Tag) (input : Suite.Input tag) {output : Board 
   have secondOutput := (Procedure.confines_frame region ran safe _ second).trans secondInput
   rw [← atCursor, erase_overlay tag old output firstOutput secondOutput]
   exact accepts
+
+/-- The original correctness proof applies to every confined run of that program. -/
+theorem served_tag (tag : Tag) (prices : Weights) (law : Overlap.Law)
+    (confined : ∀ input : Suite.Input tag, ∃ output actions,
+      Procedure.Runs (Joint.program tag) (Joint.display tag input) (output, true) actions ∧
+      Procedure.confines (worksheetCells (worksheetCursor tag)) (worksheetCursor tag) actions)
+    (board : (representations tag).ValidDisplay) :
+    Guarantees prices law (controllerMemory Joint.program) board.val
+      (fun output _ => (representations tag).concreteTask.accepts board
+        ((representations tag).abstractOutput output)) := by
+  let input := (representations tag).abstractInput board
+  have displayed : display tag input = board.val := board.property.choose_spec
+  obtain ⟨output, actions, ran, within⟩ := confined input
+  obtain ⟨fuel, sourceTrace, evaluated⟩ := ran
+  have source : Ink.eval fuel (Joint.program tag) (Joint.display tag input) =
+      some ((output, true), sourceTrace) := by
+    rw [← Procedure.evaluate_forget, evaluated]
+    rfl
+  obtain ⟨correctOutput, correctTrace, ⟨correctFuel, correctRun⟩, correct⟩ := Joint.program_runs tag input
+  have left := Ink.eval_stable (Nat.le_max_left fuel correctFuel) source
+  have right := Ink.eval_stable (Nat.le_max_right fuel correctFuel) correctRun
+  rw [left] at right
+  have sameOutput : output = correctOutput :=
+    congrArg (fun result => result.1.1) (Option.some.inj right)
+  have guaranteed := checked_worksheet tag input ⟨fuel, sourceTrace, evaluated⟩ within
+    (by simpa only [sameOutput] using correct) prices law
+  rwa [displayed] at guaranteed
 
 end Grade4.Standing

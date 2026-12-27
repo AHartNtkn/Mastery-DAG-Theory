@@ -33,6 +33,15 @@ private theorem readout_erased (board : Board limits) :
     read_erased board 0 _ (by decide), read_erased board (-2) _ (by decide),
     digits_erased board _ 0 _ (by decide)]
 
+private theorem printed_on_worksheet (tag : Tag) (original : Board limits) (width : Nat)
+    (cursor : original.pos = (0,0)) :
+    InkMultiply.OnWorksheet (printedBody tag original) original width := by
+  intro x y east _ _
+  obtain ⟨first, second⟩ := west_of_multiplication x y east
+  change InkDecimal.read (printedBody tag original) x y = InkDecimal.read original x y
+  simp [InkDecimal.read, printedBody, cursor,
+    first, second]
+
 theorem serves_multiply (prices : Weights) (law : Overlap.Law)
     (board : (representations .multiply).ValidDisplay) :
     Guarantees prices law (controllerMemory Joint.program) board.val
@@ -50,18 +59,27 @@ theorem serves_multiply (prices : Weights) (law : Overlap.Law)
     rw [show width = InkMultiply.width input.1 + InkMultiply.width input.2 from rfl,
       Nat.pow_add, Nat.add_zero]
     exact Nat.mul_lt_mul_of_lt_of_lt (InkMultiply.width_bound input.1) (InkMultiply.width_bound input.2)
-  have sheet : InkMultiply.OnWorksheet original (InkMultiply.display input) (InkMultiply.width input.2) := by
-    intro x y east _ _
-    obtain ⟨first, second⟩ := west_of_multiplication x y east
-    change InkDecimal.read original x y = InkDecimal.read (InkMultiply.display input) x y
-    simp [InkDecimal.read, original, printedBody, show (InkMultiply.display input).pos = (0,0) from rfl,
-      first, second]
   obtain ⟨output, actions, ran, answer, _⟩ :=
     InkMultiply.solves_on_worksheet input.1 input.2 0 width (InkMultiply.width input.2)
-      original rfl sheet (InkMultiply.width_pos input.2) (InkMultiply.width_bound input.2) widthPositive small
+      original rfl (printed_on_worksheet .multiply _ _ rfl) (InkMultiply.width_pos input.2) (InkMultiply.width_bound input.2) widthPositive small
   refine ⟨output, actions, ran, input.1 * input.2, ?_, rfl⟩
   change InkMultiply.readout (eraseHeader (0,0) output) = some (input.1 * input.2)
   rw [readout_erased]
   simpa using answer
+
+theorem serves_mixed_to_improper (prices : Weights) (law : Overlap.Law)
+    (board : (representations .mixedToImproper).ValidDisplay) :
+    Guarantees prices law (controllerMemory Joint.program) board.val
+      (fun output _ => (representations .mixedToImproper).concreteTask.accepts board
+        ((representations .mixedToImproper).abstractOutput output)) := by
+  apply serves_printed .mixedToImproper prices law _ board
+  intro input
+  obtain ⟨output, actions, answer, ran, read, correct⟩ :=
+    InkMixed.solves_on_worksheet input (printedBody .mixedToImproper (InkMixed.display input))
+      rfl (printed_on_worksheet .mixedToImproper _ _ rfl)
+  refine ⟨output, actions, ran, answer, ?_, correct⟩
+  change InkMixed.readout (eraseHeader (0,0) output) = some answer
+  rw [InkMixed.readout_congr (readout_erased output) rfl (fun y => read_erased output 0 y (by decide))]
+  exact read
 
 end Grade4.Standing

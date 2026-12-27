@@ -35,6 +35,8 @@ Each arrow shows a successive study choice along a checked path. Earlier program
 
 [InkFactReuse.lean](InkFactReuse.lean) is a separate example with a glyph that holds the intermediate product 35. Its units column invokes the individually mastered lookup for 7 × 5 when multiplying any number from 7 through 97 ending in 7 by 5. Learning the fact costs 5 first. Preparing the worksheet procedure then costs 18, compared with a least achievable work of 19 from empty mastery. The same reuse rule handles the lookup, the carrying columns, and the full arithmetic procedures.
 
+On the ordinary adjacent multiplication worksheet, the two-write skill for 7 × 5 writes 5 in the units site and 3 in the tens site, exactly as the full digit-product procedure does. Mastering that skill alone leaves every attainable preparation work and peak pair for the full procedure unchanged. On 0 × 0, the learned procedure cannot complete before either write or after both writes. Every equivalent realization has that same execution, so the preparation rule cannot reuse the learned procedure anywhere in the full lesson. [InkProductReuse.lean](InkProductReuse.lean)
+
 ## Comparing addition worksheet conventions
 
 The same frozen addition task accepts a natural-number sum under both worksheet conventions. The canonical worksheet uses the shortest common width that fits the operands. The padded worksheet allows any common width that fits, including arbitrarily many additional zeros at the most significant end. Every operand pair has a worksheet under both conventions. One carrying sweep solves every valid worksheet and takes 18 ticks per column plus two ticks for the final test. [InkAdditionRepresentation.lean](InkAdditionRepresentation.lean)

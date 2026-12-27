@@ -29,6 +29,7 @@ compile() {
 }
 
 compile "$project_dir" InkFactReuse
+compile "$project_dir" InkProductReuse
 compile "$project_dir" InkAdditionDominance
 compile "$project_dir" InkAdditionRepresentation
 compile "$project_dir" Joint

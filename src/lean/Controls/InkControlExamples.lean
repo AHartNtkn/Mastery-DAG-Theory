@@ -66,9 +66,15 @@ private theorem share_singleton {fact : Fact limits} : Overlap.Shares [fact] [re
 open Classical in
 /-- A learned blue decline has no overlap on red, while adding a red decline contributes both rival counts. -/
 theorem red_profiles :
-    Overlap.profile unambiguous.associations (field.observe redBoard).facts success = ⟨0, []⟩ ∧
-    Overlap.profile ambiguous.associations (field.observe redBoard).facts success = ⟨1, [1]⟩ := by
-  rw [red_observation, Overlap.profile_single_fact, Overlap.profile_single_fact]
+    responseProfile unambiguous (field.observe redBoard).facts success = ⟨0, []⟩ ∧
+    responseProfile ambiguous (field.observe redBoard).facts success = ⟨1, [1]⟩ := by
+  have original :
+      Overlap.mapResponses Consequence.responseKey unambiguous.associations = unambiguous.associations := rfl
+  have extended :
+      Overlap.mapResponses Consequence.responseKey ambiguous.associations = ambiguous.associations := rfl
+  have sameSuccess : success.responseKey = success := rfl
+  unfold responseProfile
+  rw [original, extended, sameSuccess, red_observation, Overlap.profile_single_fact, Overlap.profile_single_fact]
   have compatibleOriginal : Overlap.compatibleResponses unambiguous.associations [redFact] success = [] := by
     apply List.eq_nil_iff_forall_not_mem.mpr
     intro response present
@@ -258,7 +264,11 @@ private theorem directed_read_price (calibration : Overlap.Law) :
   change charge prices calibration
     [readMoment directed (field.observe redBoard).facts success (physical (limits := limits) [] 2 1 0)] = _
   have same : directed.associations = ambiguous.associations := rfl
-  simp [charge, readMoment, physical, same, overlap, prices]
+  have sameProfile :
+      responseProfile directed (field.observe redBoard).facts success =
+        responseProfile ambiguous (field.observe redBoard).facts success := by
+    simp only [responseProfile, same]
+  simp [charge, readMoment, physical, sameProfile, overlap, prices]
 
 /-- Directed entry still succeeds with the red rival present and pays the corresponding surcharge. -/
 theorem directed_entry_pays_for_red_rival (calibration : Overlap.Law) :

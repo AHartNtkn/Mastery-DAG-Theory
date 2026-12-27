@@ -139,7 +139,7 @@ def program : Tag → Code limits
   | .subtractFraction => InkFractionArithmetic.subtractProgram
   | .multiplyFractionWhole => InkFractionArithmetic.wholeProgram
 
-private theorem reducer : InkFractionArithmetic.ReductionSolves := by
+theorem reducer : InkFractionArithmetic.ReductionSolves := by
   intro input num den handoff clear
   obtain ⟨⟨columns, ready, numerator, denominator⟩, positive⟩ := handoff
   obtain ⟨out, actions, result, ran, decoded, reduced⟩ :=

@@ -2,6 +2,7 @@ import InkStandingClearance
 import InkStandingExpression
 import InkStandingMultiply
 import InkStandingReduction
+import InkStandingPreparation
 
 /-! One standing controller serves the complete signed Grade 4 worksheet family. -/
 
@@ -54,5 +55,19 @@ theorem solves (prices : Weights) (law : Overlap.Law) :
   | addFraction => exact serves_add_fraction prices law
   | subtractFraction => exact serves_subtract_fraction prices law
   | multiplyFractionWhole => exact serves_multiply_fraction_whole prices law
+
+/-- The single-vertex organization for the signed worksheet family. -/
+def organization : DAG.Organization limits := organizationFor Joint.program
+
+theorem prepares (prices : Weights) :
+    ∃ charge, DAG.Prepares prices organization.memory.addresses.length organization charge :=
+  prepares_controller prices Joint.program
+
+/-- One finite prepared organization serves every signed Grade 4 worksheet. -/
+theorem feasible (prices : Weights) (law : Overlap.Law) :
+    ∃ footprint, DAG.Feasible representations prices law organization.memory.addresses.length
+      organization footprint := by
+  obtain ⟨charge, paid⟩ := prepares prices
+  exact ⟨_, charge, paid, solves prices law, rfl⟩
 
 end Grade4.Standing

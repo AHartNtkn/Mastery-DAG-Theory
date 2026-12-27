@@ -140,6 +140,86 @@ theorem price_mapResponses_eq (law : Law) (key : Response → Key) (injective : 
 
 end Ink.Overlap
 
+namespace Ink.Control
+
+variable {limits : Limits}
+
+/-- Retain precisely the table rows whose operands determine an answer. -/
+def tableKey (table : Table limits) : Table limits :=
+  let keep := fun row : Glyph limits × List (Glyph limits) => (answer table row.2).isSome
+  { table with
+    rows := table.rows.filter keep
+    bounded := Nat.le_trans (List.length_filter_le ..) table.bounded
+    proper := ⟨table.proper.1.filter _, fun row member =>
+      table.proper.2 row (List.mem_filter.mp member).1⟩ }
+
+private theorem filter_resolving_rows (table : Table limits) (values : List (Glyph limits))
+    (rows : List (Glyph limits × List (Glyph limits))) :
+    (rows.filter fun row => (answer table row.2).isSome).filter (fun row => values == row.2) =
+      if (answer table values).isSome then rows.filter (fun row => values == row.2) else [] := by
+  induction rows with
+  | nil => simp
+  | cons row tail ih =>
+    by_cases agrees : values = row.2
+    · have same := congrArg (fun tuple => (answer table tuple).isSome) agrees
+      have matches : (values == row.2) = true := beq_iff_eq.mpr agrees
+      cases resolved : (answer table values).isSome <;>
+        simp [List.filter_cons, matches, ← same, resolved, ih]
+    · cases resolved : (answer table values).isSome <;>
+        cases otherResolved : (answer table row.2).isSome <;>
+          simp [agrees, resolved, otherResolved, List.filter_cons, ih]
+
+/-- Removing unresolved tuples preserves every answer, including failure. -/
+theorem answer_tableKey (table : Table limits) (values : List (Glyph limits)) :
+    answer (tableKey table) values = answer table values := by
+  change unanimous (((table.rows.filter fun row => (answer table row.2).isSome).filter
+    (fun row => values == row.2)).map Prod.fst) = _
+  rw [filter_resolving_rows]
+  by_cases supported : (answer table values).isSome = true
+  · rw [if_pos supported]
+  · rw [if_neg supported]
+    cases result : answer table values with
+    | none => rfl
+    | some glyph => exact (supported (by simp [result])).elim
+
+/-- A pricing key follows the written continuation, keeping all its control
+and geometry and using resolved tables at its lookup instructions. -/
+def Term.responseKey : Term limits → Term limits
+  | .stop => .stop
+  | .decline => .decline
+  | .move step rest => .move step rest.responseKey
+  | .inferAt table rest => .inferAt (tableKey table) rest.responseKey
+  | .occupied offset rest => .occupied offset rest.responseKey
+  | .branch field cases arms => .branch field cases fun entry => (arms entry).responseKey
+  | .sweep sensor body rest => .sweep sensor body.responseKey rest.responseKey
+  | .call target onSuccess onDecline => .call target.responseKey onSuccess.responseKey onDecline.responseKey
+  | .recall field => .recall field
+termination_by structural term => term
+
+/-- Relabel a consequence solely for comparison at a paid read. -/
+def Consequence.responseKey : Consequence limits → Consequence limits
+  | .enter term => .enter term.responseKey
+  | .deposit target glyph rest => .deposit target glyph rest.responseKey
+  | .iterate sensor body rest => .iterate sensor body.responseKey rest.responseKey
+  | .reply accepted => .reply accepted
+  | .stuck => .stuck
+
+/-- Price the selected response and acquired cues using the same identity. -/
+noncomputable def responseProfile (memory : Memory limits) (facts : Observation limits)
+    (selected : Consequence limits) : Overlap.Profile := by
+  classical
+  exact Overlap.profile (Overlap.mapResponses Consequence.responseKey memory.associations) facts selected.responseKey
+
+/-- The pricing repair weakly lowers every admissible price at a fixed raw read. -/
+theorem responsePrice_le (law : Overlap.Law) (memory : Memory limits)
+    (facts : Observation limits) (selected : Consequence limits) :
+    letI : DecidableEq (Consequence limits) := Classical.typeDecidableEq _
+    law.price (responseProfile memory facts selected) ≤ law.price (Overlap.profile memory.associations facts selected) := by
+  classical
+  exact Overlap.price_mapResponses_le law Consequence.responseKey memory.associations facts selected
+
+end Ink.Control
+
 namespace Ink.Control.ResponseControl
 
 open Ink.Overlap
@@ -338,5 +418,10 @@ theorem identified_guard_profile {Key : Type} [DecidableEq Key]
     (key : Consequence limits → Key) (same : key (continuation true) = key (continuation false)) :
     profile (mapResponses key memory.associations) [gateFact] (key (continuation false)) = ⟨0, []⟩ := by
   simpa [same] using guard_profile key
+
+/-- The operational read price sees no extra rival at the common guard. -/
+theorem repaired_guard_profile : responseProfile memory [gateFact] (continuation false) = ⟨0, []⟩ := by
+  classical
+  exact identified_guard_profile Consequence.responseKey rfl
 
 end Ink.Control.ResponseControl

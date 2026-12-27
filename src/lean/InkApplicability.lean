@@ -72,6 +72,8 @@ theorem step_withSuffix (stepped : Step memory state interval next) :
   | deposit board stack target glyph rest =>
     simpa [State.withSuffix, finishDeposit_append] using
       Step.deposit (memory := memory) board (stack ++ suffix) target glyph rest
+  | occupied board stack offset rest =>
+    simpa [State.withSuffix] using Step.occupied (memory := memory) board (stack ++ suffix) offset rest
   | branch board stack field cases arms =>
     simpa [State.withSuffix] using Step.branch (memory := memory) board (stack ++ suffix) field cases arms
   | sweep board stack sensor body rest =>
@@ -134,6 +136,12 @@ theorem step_of_withSuffix {source : State limits} (stepped : Step memory source
     subst stack
     refine ⟨_, _, Step.deposit _ localStack target glyph rest, ?_, ?_⟩ <;>
       simp [State.withSuffix, finishDeposit_append]
+  | occupied board stack offset rest =>
+    simp only [State.withSuffix, State.mk.injEq] at aligned
+    obtain ⟨rfl, rfl, frames⟩ := aligned
+    subst stack
+    refine ⟨_, _, Step.occupied _ localStack offset rest, ?_, ?_⟩ <;>
+      simp [State.withSuffix]
   | branch board stack field cases arms =>
     simp only [State.withSuffix, State.mk.injEq] at aligned
     obtain ⟨rfl, rfl, frames⟩ := aligned

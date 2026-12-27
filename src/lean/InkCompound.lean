@@ -48,7 +48,7 @@ private theorem splice_bounds (prices : Weights) (source : Code limits) (rest : 
     simp only [Term.ofCode, Term.splice, prefixWork, prefixPeak] at ih ⊢
     obtain ⟨firstWork, firstPeak⟩ := ih
     exact ⟨by omega, by omega⟩
-  | require => simp [Term.splice, Term.require, prefixWork, prefixPeak]
+  | require sensor tail ih => cases sensor <;> simp [Term.splice, Term.require, prefixWork, prefixPeak]
   | sweep => simp [Term.splice, prefixWork, prefixPeak]
 
 /-- A derivation pays at least the physical work and peak of the written

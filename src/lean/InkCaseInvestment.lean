@@ -19,18 +19,6 @@ private theorem mem_case_observations {term : Term limits} {cue : Observation li
   obtain ⟨response, stored⟩ := exposed
   exact List.mem_map.mpr ⟨(cue, response), stored, rfl⟩
 
-private theorem branch_cue_sites {field : Field limits} {cases : Cases field}
-    {arms : {sample // sample ∈ cases.samples} → Term limits} {cue : Observation limits}
-    (exposed : RootCue (.branch field cases arms) cue) : cue.length = field.sites.length := by
-  obtain ⟨response, stored⟩ := exposed
-  obtain ⟨sample, _, association⟩ := List.mem_map.mp stored
-  have facts := congrArg Prod.fst association
-  change sample.val.facts = cue at facts
-  rw [← facts]
-  unfold Sample.facts
-  rw [← List.length_map (as := field.sites.zip sample.val.val) Prod.fst]
-  rw [List.map_fst_zip (Nat.le_of_eq sample.val.property.symm)]
-
 private theorem sweep_cue_sites {sensor : Sensor limits} {body rest : Term limits}
     {cue : Observation limits} (exposed : RootCue (.sweep sensor body rest) cue) :
     cue.length = 1 := by
@@ -75,12 +63,20 @@ private theorem nonempty_splice_root_cue {source : Code limits} {rest : Term lim
   | inferAt =>
     exact lookup_cue_iff.mpr (lookup_cue_iff.mp exposed)
   | require sensor tail =>
-    obtain ⟨_, stored⟩ := exposed
-    obtain ⟨sample, member, association⟩ := List.mem_map.mp stored
-    have sameCue := congrArg Prod.fst association
-    change sample.val.facts = cue at sameCue
-    exact ⟨enter (Term.splice tail .stop),
-      List.mem_map.mpr ⟨sample, member, by simp [sameCue]⟩⟩
+    cases sensor with
+    | occupied offset =>
+      obtain ⟨_, stored⟩ := exposed
+      obtain ⟨glyph, member, association⟩ := List.mem_map.mp stored
+      have sameCue : [(offset, some glyph)] = cue := congrArg Prod.fst association
+      exact ⟨enter (Term.splice tail .stop),
+        List.mem_map.mpr ⟨glyph, member, by simp [sameCue]⟩⟩
+    | isGlyph offset glyph =>
+      obtain ⟨_, stored⟩ := exposed
+      obtain ⟨sample, member, association⟩ := List.mem_map.mp stored
+      have sameCue := congrArg Prod.fst association
+      change sample.val.facts = cue at sameCue
+      exact ⟨enter (Term.splice tail .stop),
+        List.mem_map.mpr ⟨sample, member, by simp [sameCue]⟩⟩
   | sweep sensor body tail =>
     obtain ⟨_, stored⟩ := exposed
     obtain ⟨value, member, association⟩ := List.mem_map.mp stored
@@ -132,29 +128,23 @@ theorem Study.Derives.new_root_cues_paid {prices : Weights} {earlier resulting :
     change prices.bind * cues.length ≤
       prices.tick * (Ink.lookup table).ticks + prices.bind * max 1 table.rows.length + work
     omega
+  | occupied =>
+    have empty := no_cues (fun cue member => by
+      obtain ⟨_, stored⟩ := exposed cue member
+      obtain ⟨_, _, same⟩ := List.mem_map.mp stored
+      have length := congrArg (fun entry : Observation limits × Consequence limits => entry.1.length) same
+      exact (by simpa [twoSites cue member] using length : False))
+    simp [empty]
   | @branch mode scope field cases arms work peak allowed armPreparation ih =>
     subst mode
-    by_cases primitive : PrimitiveTest (.branch field cases arms)
-    · obtain ⟨sensor, rest, same⟩ := primitive
-      have siteCount := congrArg
-        (fun t : Term limits => match t with | .branch field _ _ => field.sites.length | _ => 0) same
-      change field.sites.length = (sensorField sensor).sites.length at siteCount
-      have one : field.sites.length = 1 := by simpa [sensorField] using siteCount
-      have empty := no_cues (fun cue member => by
-        have length := branch_cue_sites (exposed cue member)
-        have two := twoSites cue member
-        omega)
-      simp [empty]
-    · have card : cues.length ≤ cases.samples.length := by
-        simpa [casesAt] using
-          distinct.length_le_of_subset
-            (fun _ member => mem_case_observations (exposed _ member))
-      have paid := Nat.mul_le_mul_left prices.bind (Nat.le_trans card (Nat.le_max_right 1 _))
-      change prices.bind * cues.length ≤ prices.tick * (field.sites.length + 1) +
-        prices.bind * Study.branchDemand (.branch field cases arms) cases.samples.length +
-        ((Study.distinctArms cases arms).map work).sum
-      simp only [Study.branchDemand, ite_eq_right primitive]
-      omega
+    have card : cues.length ≤ cases.samples.length := by
+      simpa [casesAt] using
+        distinct.length_le_of_subset
+          (fun _ member => mem_case_observations (exposed _ member))
+    have paid := Nat.mul_le_mul_left prices.bind (Nat.le_trans card (Nat.le_max_right 1 _))
+    change prices.bind * cues.length ≤ prices.tick * (field.sites.length + 1) +
+      prices.bind * max 1 cases.samples.length + ((Study.distinctArms cases arms).map work).sum
+    omega
   | sweep =>
     have empty := no_cues (fun cue member => by
       have one := sweep_cue_sites (exposed cue member)

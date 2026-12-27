@@ -98,27 +98,10 @@ theorem sees_eq_sensorPasses (board : Board limits) (sensor : Sensor limits) :
     sees board sensor = sensorPasses sensor (sample board (sensorOffset sensor)) := by
   cases sensor <;> rfl
 
-/-- Every passing glyph of a primitive requirement is a learned case. -/
-def passing : (sensor : Sensor limits) → Cases (sensorField sensor)
-  | .isGlyph offset glyph => ⟨[singletonSample (.isGlyph offset glyph) (some glyph)], by simp⟩
-  | .occupied offset =>
-    ⟨(List.finRange limits.glyphs).map fun glyph => singletonSample (.occupied offset) (some glyph), by
-      apply List.Pairwise.map
-      · intro left right (less : left.val < right.val)
-        exact List.Lex.rel (show some left < some right from less)
-      · rw [List.pairwise_iff_getElem]
-        intro first second firstBound secondBound less
-        simpa [List.getElem_finRange] using less⟩
-
-/-- Expanding a primitive requirement gives precisely the samples its original test accepts. -/
-theorem mem_passing (sensor : Sensor limits) (value : Option (Glyph limits)) :
-    singletonSample sensor value ∈ (passing sensor).samples ↔ sensorPasses sensor value = true := by
-  cases sensor with
-  | isGlyph offset glyph => simp [passing, singletonSample, sensorPasses, Subtype.ext_iff]
-  | occupied offset =>
-    cases value with
-    | none => simp [passing, singletonSample, sensorPasses, Subtype.ext_iff]
-    | some glyph => simp [passing, singletonSample, sensorPasses, Subtype.ext_iff, List.mem_finRange]
+/-- The single accepted sample of a literal glyph test. -/
+def glyphCases (offset : Offset limits) (glyph : Glyph limits) :
+    Cases (sensorField (.isGlyph offset glyph)) :=
+  ⟨[singletonSample (.isGlyph offset glyph) (some glyph)], by simp⟩
 
 /-- Exact memorized code. Branches are finite partial maps and calls contain their actual prior terms. -/
 inductive Term (limits : Limits) where
@@ -126,25 +109,25 @@ inductive Term (limits : Limits) where
   | decline
   | move (step : UnitStep) (rest : Term limits)
   | inferAt (table : Table limits) (rest : Term limits)
+  | occupied (offset : Offset limits) (rest : Term limits)
   | branch (field : Field limits) (cases : Cases field)
       (arms : {sample // sample ∈ cases.samples} → Term limits)
   | sweep (sensor : Sensor limits) (body rest : Term limits)
   | call (target onSuccess onDecline : Term limits)
   | recall (field : Field limits)
 
-/-- A primitive requirement is exactly its branch on all passing samples. -/
-def Term.require (sensor : Sensor limits) (rest : Term limits) : Term limits :=
-  .branch (sensorField sensor) (passing sensor) (fun _ => rest)
+/-- Occupancy has one continuation. A literal glyph test is a single written match. -/
+def Term.require : Sensor limits → Term limits → Term limits
+  | .occupied offset, rest => .occupied offset rest
+  | .isGlyph offset glyph, rest =>
+    .branch (sensorField (.isGlyph offset glyph)) (glyphCases offset glyph) (fun _ => rest)
 
-/-- The single-binding branches admitted as original Ink requirements. -/
-def PrimitiveTest (term : Term limits) : Prop :=
-  ∃ sensor rest, term = Term.require sensor rest
-
-/-- Study enforces arity and row bounds, with original primitive tests admitted at their former size. -/
+/-- A written branch obeys the field and row bounds. A literal glyph test is
+also available through Ink's primitive instruction set. -/
 def BranchAllowed (field : Field limits) (cases : Cases field)
     (arms : {sample // sample ∈ cases.samples} → Term limits) : Prop :=
   (field.sites.length ≤ limits.arity ∧ cases.samples.length ≤ limits.rows) ∨
-  PrimitiveTest (.branch field cases arms)
+  ∃ offset glyph rest, .branch field cases arms = Term.require (.isGlyph offset glyph) rest
 
 /-- Continue an intact original Ink prefix at its sequential successful return. -/
 def Term.splice : Code limits → Term limits → Term limits
@@ -185,6 +168,10 @@ def enter : Term limits → Consequence limits
     else .enter (.inferAt table rest)
   | term => .enter term
 
+/-- The observed site selects continuation on a glyph and a fixed decline on blank. -/
+def occupiedCase (rest : Term limits) (value : Option (Glyph limits)) : Consequence limits :=
+  if value.isSome then enter rest else .reply false
+
 /-- The choice exposed by a sweep's guard at a single sampled glyph or blank. -/
 def sweepCase (sensor : Sensor limits) (body rest : Term limits) (value : Option (Glyph limits)) :
     Consequence limits :=
@@ -192,6 +179,8 @@ def sweepCase (sensor : Sensor limits) (body rest : Term limits) (value : Option
 
 /-- Immediate learned associations at one instruction. Fixed defaults produce no association. -/
 def casesAt : Term limits → List (Observation limits × Consequence limits)
+  | .occupied offset rest => (List.finRange limits.glyphs).map fun glyph =>
+      ([(offset, some glyph)], enter rest)
   | .branch field cases arms => cases.samples.attach.map fun entry =>
       (Sample.facts (field := field) entry.val, enter (arms entry))
   | .sweep sensor body rest => (none :: (List.finRange limits.glyphs).map some).map fun value =>
@@ -205,6 +194,10 @@ def casesAt : Term limits → List (Observation limits × Consequence limits)
 theorem casesAt_valid {term : Term limits} {cue : Observation limits} {response : Consequence limits}
     (learned : (cue, response) ∈ casesAt term) : cue ≠ [] ∧ Overlap.IsAssignment cue := by
   cases term with
+  | occupied offset rest =>
+    obtain ⟨glyph, _, equal⟩ := List.mem_map.mp learned
+    cases equal
+    exact (singletonSample (.occupied offset) (some glyph)).valid
   | branch _ _ _ =>
     obtain ⟨entry, _, equal⟩ := List.mem_map.mp learned
     cases equal
@@ -240,6 +233,7 @@ separate acquired procedures. -/
 def instructions : Term limits → List (Term limits)
   | .move step rest => .move step rest :: instructions rest
   | .inferAt table rest => .inferAt table rest :: instructions rest
+  | .occupied offset rest => .occupied offset rest :: instructions rest
   | .branch field cases arms => .branch field cases arms ::
       cases.samples.attach.flatMap fun entry => instructions (arms entry)
   | .sweep sensor body rest => .sweep sensor body rest :: (instructions body ++ instructions rest)
@@ -294,7 +288,7 @@ noncomputable def addressesAt (term : Term limits) : List (Address limits) := by
   exact responseAddresses (enter term) ++
     ((casesAt term).flatMap fun entry => responseAddresses entry.2) ++
     (match term with
-      | .decline => [.active (.reply false)]
+      | .decline | .occupied _ _ => [.active (.reply false)]
       | .branch field cases _ =>
         if ∃ missing : Sample field, missing ∉ cases.samples then [.active (.reply false)] else []
       | .sweep _ _ _ => [.active (.reply false)]

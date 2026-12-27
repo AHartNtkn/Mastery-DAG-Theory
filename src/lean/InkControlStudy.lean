@@ -29,12 +29,6 @@ private def focus (prices : Weights) (mode : Mode) (demand : Nat) : Nat :=
   | .physical => 0
 
 open Classical in
-/-- The binding demand of a branch is one for a primitive test and otherwise
-the number of cases, with a lower bound of one. -/
-noncomputable def branchDemand (branch : Term limits) (cases : Nat) : Nat :=
-  if PrimitiveTest branch then 1 else max 1 cases
-
-open Classical in
 /-- The distinct continuations written in a branch. -/
 noncomputable def distinctArms {field : Field limits} (cases : Cases field)
     (arms : {observed // observed ∈ cases.samples} → Term limits) : List (Term limits) :=
@@ -87,6 +81,12 @@ inductive Derives (prices : Weights) (earlier resulting : Memory limits) :
       Derives prices earlier resulting mode scope (.inferAt table rest)
         (prices.tick * (Ink.lookup table).ticks + binding prices mode (max 1 table.rows.length) + work)
         (max (prices.slot * (Ink.lookup table).shared + focus prices mode (max 1 table.rows.length)) peak)
+  | occupied {mode scope offset rest work peak}
+      (tail : Derives prices earlier resulting mode
+        (fun board => scope board ∧ sees board (.occupied offset) = true) rest work peak) :
+      Derives prices earlier resulting mode scope (.occupied offset rest)
+        (prices.tick * 2 + binding prices mode 1 + work)
+        (max (prices.slot + focus prices mode 1) peak)
   | branch {mode scope} {field : Field limits} {cases : Cases field}
       {arms : {observed // observed ∈ cases.samples} → Term limits}
       {work peak : Term limits → Nat}
@@ -95,10 +95,10 @@ inductive Derives (prices : Weights) (earlier resulting : Memory limits) :
         (ArmScope scope cases arms arm) arm (work arm) (peak arm)) :
       Derives prices earlier resulting mode scope (.branch field cases arms)
         (prices.tick * (field.sites.length + 1) +
-          binding prices mode (branchDemand (.branch field cases arms) cases.samples.length) +
+          binding prices mode (max 1 cases.samples.length) +
           ((distinctArms cases arms).map work).sum)
         (max (prices.slot * field.sites.length +
-          focus prices mode (branchDemand (.branch field cases arms) cases.samples.length))
+          focus prices mode (max 1 cases.samples.length))
           ((distinctArms cases arms).foldr (fun arm load => max (peak arm) load) 0))
   | sweep {mode scope sensor body rest bodyWork bodyPeak restWork restPeak}
       (child : Derives prices earlier resulting mode

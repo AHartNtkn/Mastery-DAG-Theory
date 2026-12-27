@@ -87,6 +87,11 @@ def branchResponse (field : Field limits) (cases : Cases field)
     enter (arms ⟨field.observe board, found⟩)
   else .reply false
 
+/-- Sample the occupied instruction's one site and take its local response. -/
+def occupiedResponse (offset : Offset limits) (rest : Term limits) (board : Board limits) :
+    Consequence limits :=
+  occupiedCase rest (sample board offset)
+
 /-- Use the same guard decision as Ink's original sweep. -/
 def sweepResponse (sensor : Sensor limits) (body rest : Term limits) (board : Board limits) :
     Consequence limits :=
@@ -158,6 +163,10 @@ inductive Step (memory : Memory limits) : State limits → Interval → State li
       (lookupResult memory table rest board stack).1 (lookupResult memory table rest board stack).2
   | deposit (board stack target glyph rest) : Step memory ⟨board, .deposit target glyph rest, stack⟩
       (finishDeposit board stack target glyph rest 0 0).1 (finishDeposit board stack target glyph rest 0 0).2
+  | occupied (board stack offset rest) : Step memory ⟨board, .enter (.occupied offset rest), stack⟩
+      (readMoment memory ((sensorField (.occupied offset)).observe board).facts (occupiedResponse offset rest board)
+        (physical stack 2 1 0))
+      (State.take board stack (occupiedResponse offset rest board))
   | branch (board stack field cases arms) : Step memory ⟨board, .enter (.branch field cases arms), stack⟩
       (readMoment memory (field.observe board).facts (branchResponse field cases arms board)
         (physical stack (field.sites.length + 1) field.sites.length 0))

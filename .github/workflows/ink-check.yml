@@ -24,4 +24,7 @@ jobs:
             module="$(basename "$file" .lean)"
             compile "$mastery_dir/src/lean" "$module"
           done
+          for file in "$mastery_dir"/src/lean/Controls/*.lean; do
+            compile "$mastery_dir/src/lean" "Controls.$(basename "$file" .lean)"
+          done
           exit "$failed"

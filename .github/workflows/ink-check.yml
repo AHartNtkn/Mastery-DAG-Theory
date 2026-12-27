@@ -27,4 +27,8 @@ jobs:
           for file in "$mastery_dir"/src/lean/Controls/*.lean; do
             compile "$mastery_dir/src/lean" "Controls.$(basename "$file" .lean)"
           done
+          shopt -s nullglob
+          for file in "$project_dir"/InkStanding*.lean; do
+            compile "$project_dir" "$(basename "$file" .lean)"
+          done
           exit "$failed"

@@ -1,6 +1,6 @@
 # Who takes the next step in Ink?
 
-**Draft research note.** Keep Ink's learned procedures. Give the learner a place in one of them, including at the start of a problem. Treat remembering where to look next, when to try another procedure and when to finish as part of memorization. The proposal below changes assessment and preparation. It has no Lean implementation.
+**Draft research note.** Keep Ink's learned procedures. Give the learner a place in one of them, including at the start of a problem. Treat remembering where to look next, when to try another procedure and when to finish as part of memorization. The proposal below changes assessment and preparation. The Lean model and its checked scope are recorded in the [settled results](../results/ink-cognitive-control.md).
 
 ## What is missing
 
@@ -75,6 +75,6 @@ Here both versions of the second procedure admit the east body. After R the guar
 
 ## Lean boundary
 
-[SkillModel.Lawful](../../../src/lean/SkillModel.lean) requires positive work on a decline. Making a standalone decline free would violate this condition. Open recall breaks determinism and can execute intervals outside the caller's own outline. A replacement would need accounting against the acquired memory and a universal check for failure and termination. On success retain the **set** of possible charges and propagate every charge through subsequent checks. Picking a favorable run or taking separate coordinate maxima can change passage under general downward limits. [Repertoire assessment](../../../src/lean/Repertoire.lean) currently returns a single optional charge.
+[SkillModel.Lawful](../../../src/lean/SkillModel.lean) requires positive work on a decline. Making a standalone decline free would violate this condition. Open recall breaks determinism and can execute intervals outside the caller's own outline. The [earlier repertoire assessment](../../../src/lean/Repertoire.lean) returns a single optional charge. The control model accounts against the acquired memory and checks every maximal path for submission, with the actual charges of all submissions. Picking a favorable run or taking separate coordinate maxima can change passage under general downward limits. The [Lean implementation](../results/ink-cognitive-control.md) treats a fixed study schedule followed by an independent task family.
 
 **Open issues.** The capacity, study and interference laws are hypotheses. In particular a negative guard result can be informative, a default decline need not be psychologically neutral, and a blank check might influence recall even without a branch. Structural identity can distinguish unreachable continuations. The appropriate invariance for those distinctions, transfer beyond explicit calls, and preservation of existing Lean comparison results remain open.

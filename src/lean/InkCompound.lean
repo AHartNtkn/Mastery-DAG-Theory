@@ -66,8 +66,8 @@ theorem Derives.prefix_floor {prices : Weights} {earlier resulting : Memory limi
     simp only [prefixWork, prefixPeak]
     obtain ⟨firstWork, firstPeak⟩ := ih
     exact ⟨by omega, by omega⟩
-  | reuse invoked known outline tail sourceFloor tailFloor =>
-    obtain ⟨workBound, peakBound⟩ := splice_bounds prices _ _
+  | @reuse scope source rest sourceWork sourcePeak work peak invoked known outline tail sourceFloor tailFloor =>
+    obtain ⟨workBound, peakBound⟩ := splice_bounds prices source rest
     obtain ⟨sourceWork, sourcePeak⟩ := sourceFloor
     obtain ⟨tailWork, tailPeak⟩ := tailFloor
     exact ⟨by omega, by omega⟩
@@ -230,30 +230,30 @@ private theorem append_run {memory : Memory limits} {start middle finish : State
 
 /-- An actual successful call wraps the callee's run with paid dispatch and
 return intervals. The callee runs while the return frame is live. -/
-theorem Run.successful_call {memory : Memory limits} {target success decline : Term limits}
+theorem Run.successful_call {memory : Memory limits} {target success onDecline : Term limits}
     {input output : Board limits} {stack : List (Frame limits)} {trace : Trace}
     (known : target ∈ memory.procedures)
-    (body : Run memory ⟨input, enter target, .call success decline :: stack⟩ trace
-      ⟨output, .reply true, .call success decline :: stack⟩) :
-    Run memory ⟨input, enter (.call target success decline), stack⟩
-      (physical stack 1 1 0 :: (trace ++ [physical (.call success decline :: stack) 1 0 0]))
+    (body : Run memory ⟨input, enter target, .call success onDecline :: stack⟩ trace
+      ⟨output, .reply true, .call success onDecline :: stack⟩) :
+    Run memory ⟨input, enter (.call target success onDecline), stack⟩
+      (physical stack 1 1 0 :: (trace ++ [physical (.call success onDecline :: stack) 1 0 0]))
       ⟨output, enter success, stack⟩ :=
-  .step (.call input stack target success decline known)
-    (append_run body (.step (.resumeCall output stack success decline true) (.refl _)))
+  .step (.call input stack target success onDecline known)
+    (append_run body (.step (.resumeCall output stack success onDecline true) (.refl _)))
 
 /-- Call dispatch and return add two ticks, create no marks, and make the
 return destination live even if the callee has no paid interval. -/
 theorem call_boundary_charge (prices : Weights) (law : Overlap.Law)
-    (stack : List (Frame limits)) (success decline : Term limits) (trace : Trace) :
+    (stack : List (Frame limits)) (success onDecline : Term limits) (trace : Trace) :
     let wrapped := charge prices law
-      (physical stack 1 1 0 :: (trace ++ [physical (.call success decline :: stack) 1 0 0]))
+      (physical stack 1 1 0 :: (trace ++ [physical (.call success onDecline :: stack) 1 0 0]))
     wrapped.work = (charge prices law trace).work + prices.tick * 2 ∧
       wrapped.marks = (charge prices law trace).marks ∧
       prices.slot * (stack.length + 1) ≤ wrapped.live := by
   simp only [charge, physical, List.map_cons, List.map_append, List.map_nil, List.sum_cons,
     List.sum_append, List.sum_nil, List.foldr_cons, Option.map_none, Option.getD,
     Nat.mul_one, Nat.add_zero, Nat.zero_add]
-  exact ⟨by omega, rfl, Nat.le_max_left _ _⟩
+  exact ⟨by omega, True.intro, Nat.le_max_left _ _⟩
 
 /-- A suspended caller raises physical load at every paid interval by one
 slot before applying the slot price. -/
@@ -267,6 +267,7 @@ theorem physical_frame_slots (stack : List (Frame limits)) (frame : Frame limits
 /-- Adding procedures cannot lower read interference for fixed evidence and
 a fixed selected consequence. Splicing can change that consequence, so this
 comparison does not order interference for arbitrary spliced and called runs. -/
+open Classical in
 theorem interference_le_of_procedures_included (law : Overlap.Law)
     {before after : Memory limits} (included : before.procedures ⊆ after.procedures)
     (facts : Observation limits) (selected : Consequence limits) :

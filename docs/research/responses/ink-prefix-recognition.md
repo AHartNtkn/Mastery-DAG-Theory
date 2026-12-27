@@ -1,6 +1,6 @@
 # Draft · Sharing acquired Ink prefixes
 
-A prefix tree can let mastered responses share work before their first distinguishing lookup. This draft extends the recognition mechanism of [Ink recall by lookup field](ink-indexed-recall.md). The tree shares identical acquired commands. The rivalry charge initially proposed for its forks fails the counterexample below.
+A prefix tree can let mastered responses share work before their first distinguishing lookup. This draft analyzes a historical queue-based model with [lookup-field scans](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/fb399ca411c16a6d15cc602713a9632011154e11/docs/research/responses/ink-indexed-recall.md). The tree shares identical acquired commands. The rivalry charge initially proposed for its forks fails the counterexample below.
 
 ## Recognition on a shared path
 
@@ -30,4 +30,4 @@ Synchronizing through a sweep is a substantive change to Ink's current sweep bin
 
 Suppose two mastered responses first move east, then offer different matching lookup fields with $W$ total ports apiece, including the target. With unit tick price, a named attempt under synchronization costs $1+2W+1+r$ through the selected write. Now master a third response that starts with a one-port constant lookup targeting an occupied cell of the original board. The first scan pays one sample and detects a miss, which forces commitment at the initial disagreement with the same two survivors. The selected member then moves east, samples only its own $W$ ports, and writes. The total is $1+1+W+1+r$, saving $W-1$. An entry that cannot act on the input reduces the scan charge by forcing earlier selection. An attempt already committed to a name under the entry draft pays rivalry immediately and avoids the later scans. The counterexample defeats mandatory synchronization until first disagreement as a general law. It leaves voluntary early commitment open.
 
-The [control draft](ink-cognitive-control.md) allows a learned procedure to execute a shared prefix and recall a continuation at a later read. The stored procedure supplies that decision point, and no set of candidates persists through the prefix.
+[Standing Ink control](ink-cognitive-control.md) allows a learned procedure to execute a shared prefix and recall a continuation at a later read. The stored procedure supplies that decision point, and no set of candidates persists through the prefix.

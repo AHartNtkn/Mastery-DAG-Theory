@@ -356,9 +356,11 @@ theorem zero_worksheet_sum_read (plan : Plan) :
       sumInterval.recognition = some (responseProfile memory
         (operandFacts pairTable zeroBoard)
         (lookupResponse pairTable (Term.ofCode finishColumn) zeroBoard)) := by
-  refine ⟨_, _, _, Step.sweep zeroBoard [] hasColumn columnTerm .stop, ?_, ?_⟩
-  · exact Step.lookup zeroBoard [Frame.sweep hasColumn columnTerm .stop] pairTable (Term.ofCode finishColumn)
-  · rfl
+  let memory := (organization plan).memory
+  let stack := [Frame.sweep hasColumn columnTerm (.stop : Term limits)]
+  let result := lookupResult memory pairTable (Term.ofCode finishColumn) zeroBoard stack
+  exact ⟨_, result.1, result.2, Step.sweep zeroBoard [] hasColumn columnTerm .stop,
+    Step.lookup zeroBoard stack pairTable (Term.ofCode finishColumn), rfl⟩
 
 /-- For 0 + 0 the first sum lookup has an extra compatible response when
 standalone facts were studied. The rival deposits the same glyph and then stops.
@@ -454,5 +456,65 @@ theorem attained_tradeoff :
     (attained .facts).peak < (attained .direct).peak ∧
     (attained .facts).peak = (attained .column).peak ∧
     (attained .column).peak = (attained .factsColumn).peak := by decide
+
+private theorem cold_column_peak {earlier resulting : Memory limits}
+    {scope : Study.Scope limits} {term : Term limits} {work peak : Nat}
+    (derived : Study.Derives weights earlier resulting .study scope term work peak)
+    (shape : term = columnTerm) (unprepared : earlier.procedures = []) : 103 ≤ peak := by
+  change term = .inferAt pairTable (Term.ofCode finishColumn) at shape
+  cases derived with
+  | lookup tail =>
+    cases shape
+    exact Nat.le_max_left 103 _
+  | reuse _ known _ _ => simp [unprepared] at known
+  | _ => cases shape
+
+private theorem cold_sweep_peak {earlier resulting : Memory limits}
+    {scope : Study.Scope limits} {term : Term limits} {work peak : Nat}
+    (derived : Study.Derives weights earlier resulting .study scope term work peak)
+    (shape : term = sweepTerm) (unprepared : earlier.procedures = []) : 105 ≤ peak := by
+  change term = .sweep hasColumn columnTerm .stop at shape
+  cases derived with
+  | sweep child _ =>
+    cases shape
+    exact Nat.le_trans (Nat.add_le_add_left (cold_column_peak child rfl unprepared) 2)
+      (Nat.le_max_left _ _)
+  | reuse _ known _ _ => simp [unprepared] at known
+  | _ => cases shape
+
+private theorem direct_preparation_peak {paid : SkillCost}
+    (prepared : DAG.Prepares weights capacity (organization .direct) paid) : 105 ≤ paid.peak := by
+  obtain ⟨_, _, effort, learned, rfl⟩ := prepared
+  have noPrior : ((organization .direct).ancestors sweepTerm).procedures = [] := by
+    have absent : ¬ Before .direct sweepTerm sweepTerm := by intro edge; cases edge
+    simp [DAG.Organization.ancestors, organization, vertices, absent]
+  have peak := cold_sweep_peak (learned sweepTerm (entry_learned .direct)) rfl noPrior
+  exact Nat.le_trans peak (Nat.le_max_left _ _)
+
+private abbrev AdditionInput (_ : Unit) := Nat × Nat
+
+private def peakLimit (test : Study.Check AdditionInput) : Prop := test.2.peak ≤ 103
+
+/-- The column prerequisite passes a study-peak ceiling that rules out every
+preparation of the direct organization. The ceiling applies at every shared
+recognition law because it constrains acquisition. -/
+theorem column_passes_peak_limit (law : Overlap.Law) :
+    DAG.Passes InkAdditionRepresentation.canonical weights law capacity (organization .column) peakLimit ∧
+      ¬ DAG.Passes InkAdditionRepresentation.canonical weights law capacity (organization .direct) peakLimit := by
+  constructor
+  · refine ⟨_, feasible .column law, ?_⟩
+    rintro ⟨⟨tag, input⟩, actual⟩ ⟨shown, trace, output, means, submitted, rfl⟩
+    exact Nat.le_refl 103
+  · rintro ⟨_, ⟨preparation, prepared, solved, rfl⟩, within⟩
+    obtain ⟨shown, means⟩ := (InkAdditionRepresentation.canonical ()).covers (0, 0)
+    obtain ⟨entry, learned, linked, finishes⟩ := (solved () shown).1
+    obtain ⟨trace, output, ran⟩ := finishes.some_submission
+    let execution := charge weights law trace
+    let total := preparation.add ⟨0, 0, execution.work, execution.live, execution.marks⟩
+    have check := within (⟨⟨(), (0, 0)⟩, total⟩ : Study.Check AdditionInput)
+      ⟨shown, trace, output, means, ⟨entry, learned, linked, ran⟩, rfl⟩
+    have lower := direct_preparation_peak prepared
+    change max preparation.peak 0 ≤ 103 at check
+    omega
 
 end Grade4.InkStandingAddition

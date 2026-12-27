@@ -37,10 +37,6 @@ private abbrev entry : Term limits := .recall operands
 private abbrev specialTerm := Term.ofCode sevenFive
 private abbrev remainingTerm := Term.ofCode otherProducts
 
-private inductive Before : Term limits → Term limits → Prop where
-  | special : Before specialTerm entry
-  | remaining : Before remainingTerm entry
-
 private def initialRowCount : Term limits → Nat
   | .inferAt table _ => table.rows.length
   | _ => 0
@@ -51,7 +47,8 @@ private theorem products_distinct : specialTerm ≠ remainingTerm := by
   change 1 = 99 at lengths
   omega
 
-/-- The two written product procedures precede the standing recall. -/
+/-- The two product procedures and the recall instruction are studied independently.
+The acquired products supply the recall responses during execution. -/
 def organization : DAG.Organization limits where
   entry := entry
   dag :=
@@ -60,10 +57,10 @@ def organization : DAG.Organization limits where
         have first : entry ≠ specialTerm := by intro same; cases same
         have second : entry ≠ remainingTerm := by intro same; cases same
         simp [first, second, products_distinct]
-      before := Before
-      ends := by intro _ _ earlier; cases earlier <;> simp
-      irrefl := by intro _ earlier; cases earlier
-      trans := by intro _ _ _ first second; cases first <;> cases second }
+      before := fun _ _ => False
+      ends := fun _ _ absent => absent.elim
+      irrefl := fun _ absent => absent
+      trans := fun _ _ _ absent _ => absent }
 
 /-- Both product procedures are acquired, with the operand recall as standing entry. -/
 def memory : Memory limits := organization.memory
@@ -91,7 +88,7 @@ theorem prepares (prices : Weights) :
         let resulting := Study.install earlier term
         Study.Derives prices earlier resulting .study (Study.Completed resulting term) term work peak := by
     change term ∈ [entry, specialTerm, remainingTerm] at inDAG
-    simp only [List.mem_cons, List.mem_singleton] at inDAG
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at inDAG
     rcases inDAG with rfl | rfl | rfl
     · exact ⟨_, _, .recall (by decide)⟩
     · exact ⟨_, _, .lookup (.lookup .stop)⟩
@@ -102,7 +99,7 @@ theorem prepares (prices : Weights) :
     else ⟨0, 0, 0⟩
   refine ⟨DAG.preparationCharge prices organization cost, by simp [organization], fits, cost, ?_, rfl⟩
   intro term member
-  simpa only [cost, dif_pos member] using (acquires term member).choose_spec.choose_spec
+  simpa only [cost, dite_eq_left member] using (acquires term member).choose_spec.choose_spec
 
 private def tensTerm (first second : Digit) : Term limits :=
   if first = 7 ∧ second = 5 then
@@ -199,8 +196,7 @@ private theorem path (first second : Digit) :
   have allowed := (recall_unique first second (unitsWrite first second)).mpr rfl
   have continuation : enter (tensTerm first second) = .enter (.inferAt table .stop) := by
     rw [identifies_tens]
-    have shown : table.inputs = low.inputs := tens_shape first second
-    simp only [enter, shown] <;> rfl
+    simp only [enter, tens_shape] <;> rfl
   have firstStep : recallResult memory operands board [] (unitsWrite first second) =
       (recallInterval first second, middle) := by
     simp only [recallResult, unitsWrite, finishDeposit, board, deposits_units, continuation] <;> rfl
@@ -244,5 +240,27 @@ theorem serves (first second : Digit) (prices : Weights) (law : Overlap.Law) :
 theorem productTrace_physical (first second : Digit) :
     (productTrace first second).map Interval.physicalCharges = [(4, 3, 1), (4, 3, 1)] :=
   rfl
+
+/-- An occupied tens site still admits the 7 × 5 recall, but blocks its second write. -/
+theorem occupied_tens_fails :
+    let board := write (displayOperands 7 5) high.target (digitGlyph 0)
+    ¬ Finishes memory (State.start (.recall operands) board) := by
+  let board := write (displayOperands 7 5) high.target (digitGlyph 0)
+  let partial := write board low.target (digitGlyph 5)
+  let table := tensTable 7 5
+  change ¬ Finishes memory (State.start (.recall operands) board)
+  intro finishes
+  have available : memory.OpenCases operands board (unitsWrite 7 5) := by
+    rw [open_iff]
+    change unitsWrite 7 5 ∈ matchingResponses memory operands (displayOperands 7 5)
+    simp only [matching_unique, List.mem_singleton]
+  have recalled := finishes.after_step (Step.recall board [] operands _ available)
+  have continued : (recallResult memory operands board [] (unitsWrite 7 5)).2 =
+      ⟨partial, .enter (.inferAt table .stop), []⟩ := rfl
+  rw [continued] at recalled
+  have failed := recalled.after_step (Step.lookup partial [] table .stop)
+  have stuck : (lookupResult memory table .stop partial []).2 = ⟨partial, .stuck, []⟩ := rfl
+  rw [stuck] at failed
+  exact Finishes.not_stuck partial [] failed
 
 end Grade4.InkStandingProduct

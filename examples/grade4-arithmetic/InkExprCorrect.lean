@@ -152,7 +152,6 @@ theorem initialWorksheet_of_offRowFive (width : Nat) (tokens : List Token) (boar
     exact initial.uncopied j i within available
   · intro j i future within
     rw [same _ _ (by decide)]
-    exact initial.future j i future within
   · intro j
     rw [same _ _ (by decide)]
     exact initial.before j

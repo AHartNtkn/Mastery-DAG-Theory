@@ -38,15 +38,17 @@ private theorem whole_sheet (i : FractionForm × Nat) :
 
 /-- The exact multiplication used in the whole-number task, including a frame
 for unused worksheet locations. -/
-theorem whole_product_runs (i : FractionForm × Nat) :
-    ∃ out actions, Runs InkMultiply.program (wholeDisplay i) (out,true) actions ∧
+theorem whole_product_on_worksheet (i : FractionForm × Nat) (original : Board limits)
+    (cursor : original.pos = (0,origin))
+    (paper : ∀ x y, routingCells x y → read original x y = read (wholeDisplay i) x y) :
+    ∃ out actions, Runs InkMultiply.program original (out,true) actions ∧
       out.pos = (2*(wholeWidth i : Int),wholeTop i) ∧
       InkMultiply.Accumulator (InkTranslate.translate 0 (-origin) out)
         (InkMultiply.height (wholeBands i)) (wholeWidth i) (i.1.num*i.2) ∧
       (∀ u v : Int, (∀ j < wholeBands i,
         ¬ InkMultiply.Writes 0 (InkMultiply.height j) (wholeWidth i) u (v-origin)) →
-        read out u v = read (wholeDisplay i) u v) := by
-  let b := InkTranslate.translate 0 (-origin) (wholeDisplay i)
+        read out u v = read original u v) := by
+  let b := InkTranslate.translate 0 (-origin) original
   let w := wholeWidth i
   let m := wholeBands i
   have positive : 0 < m := InkMultiply.width_pos i.2
@@ -59,12 +61,19 @@ theorem whole_product_runs (i : FractionForm × Nat) :
     rw [← Nat.pow_add] at short
     simpa [w,wholeWidth] using Nat.lt_of_lt_of_le short
       (Nat.pow_le_pow_right (by decide : 0 < (10 : Nat)) (Nat.le_add_right _ (InkMultiply.width i.1.den)))
+  have localCursor : b.pos = (0,0) := by simp [b, InkTranslate.translate, cursor]
+  have localSheet : InkMultiply.OnWorksheet b
+      (InkMultiply.displayOperands i.1.num i.2 0 w m) m := by
+    intro x y west below above
+    refine Eq.trans ?_ (whole_sheet i x y west below above)
+    change read original x (y - -origin) = read (wholeDisplay i) x (y - -origin)
+    exact paper _ _ (.inl (by omega))
   obtain ⟨localOut,acts,ran,_,pos,acc,_,_,frame⟩ :=
-    InkMultiply.solves_on_worksheet i.1.num i.2 0 w m b (by rfl) (whole_sheet i)
+    InkMultiply.solves_on_worksheet i.1.num i.2 0 w m b localCursor localSheet
       positive (InkMultiply.width_bound i.2) width fit
   obtain ⟨actions,played⟩ := InkTranslate.translate_runs 0 origin ran
   let out := InkTranslate.translate 0 origin localOut
-  have entry : InkTranslate.translate 0 origin b = wholeDisplay i := InkTranslate.translate_inverse 0 origin _
+  have entry : InkTranslate.translate 0 origin b = original := InkTranslate.translate_inverse 0 origin _
   have exit : InkTranslate.translate 0 (-origin) out = localOut := InkTranslate.translate_inverse 0 (-origin) _
   refine ⟨out,actions,entry ▸ played,?_,?_,?_⟩
   · simp [out,InkTranslate.translate,pos,InkMultiply.columnX,wholeTop,m,w,Int.add_comm]
@@ -72,6 +81,16 @@ theorem whole_product_runs (i : FractionForm × Nat) :
     simpa using acc
   · intro u v safe
     simpa [b,out,InkTranslate.translate,InkDecimal.read] using frame u (v-origin) safe
+
+theorem whole_product_runs (i : FractionForm × Nat) :
+    ∃ out actions, Runs InkMultiply.program (wholeDisplay i) (out,true) actions ∧
+      out.pos = (2*(wholeWidth i : Int),wholeTop i) ∧
+      InkMultiply.Accumulator (InkTranslate.translate 0 (-origin) out)
+        (InkMultiply.height (wholeBands i)) (wholeWidth i) (i.1.num*i.2) ∧
+      (∀ u v : Int, (∀ j < wholeBands i,
+        ¬ InkMultiply.Writes 0 (InkMultiply.height j) (wholeWidth i) u (v-origin)) →
+        read out u v = read (wholeDisplay i) u v) :=
+  whole_product_on_worksheet i (wholeDisplay i) rfl (fun _ _ _ => rfl)
 
 def paddedDigits (n w : Nat) : List Digit :=
   List.ofFn (fun i : Fin w => InkMultiply.digitAt n i)
@@ -223,7 +242,7 @@ private theorem lower_ready (i : FractionForm × Nat) (b : Board limits)
     (cursor : b.pos = (0,wholeTop i))
     (acc : InkMultiply.Accumulator (InkTranslate.translate 0 (-origin) b)
       (InkMultiply.height (wholeBands i)) (wholeWidth i) (i.1.num*i.2))
-    (frame : ∀ u v : Int, (∀ j < wholeBands i,
+    (frame : ∀ u v : Int, routingCells u v → (∀ j < wholeBands i,
         ¬ InkMultiply.Writes 0 (InkMultiply.height j) (wholeWidth i) u (v-origin)) →
         read b u v = read (wholeDisplay i) u v) :
     FerryRows (lowerLane i) (paddedDigits (i.1.num*i.2) (wholeWidth i)) 0 b := by
@@ -247,33 +266,42 @@ private theorem lower_ready (i : FractionForm × Nat) (b : Board limits)
   · intro j
     simp only [lowerLane,FerryLane.sourceX,FerryLane.base,FerryLane.stride,FerryLane.sourceY,
       Bool.false_eq_true,ite_false,Int.zero_add, ← Int.sub_eq_add_neg]
-    rw [frame _ _ (no_writes_prepared _ _ (.inr (.inr (.inr ⟨by omega,rfl⟩))))]
+    rw [frame _ _ (.inr (.inr (.inr (by unfold wholeTop origin InkMultiply.height; omega))))
+          (no_writes_prepared _ _ (.inr (.inr (.inr ⟨by omega,rfl⟩))))]
     simpa [Int.sub_eq_add_neg] using whole_sent_blank i j false
   · intro j
     change read b j (-2) = _
-    rw [frame _ _ (no_writes_prepared _ _ (.inr (.inl (by decide))))]
+    rw [frame _ _ (.inr (.inr (.inl (by decide)))) (no_writes_prepared _ _ (.inr (.inl (by decide))))]
     rw [whole_clear i j (-2) (by decide) (.inl (by decide))]
     simp [transportedDigit,inputDigit] <;> omega
   · intro u lo hi
     change read b u (wholeTop i+4) = _
-    rw [frame _ _ (no_writes_prepared _ _ (.inr (.inr (.inl (by omega))))),cleanHorizontal]
+    rw [frame _ _ (.inr (.inr (.inr (by unfold wholeTop origin InkMultiply.height; omega))))
+          (no_writes_prepared _ _ (.inr (.inr (.inl (by omega))))),cleanHorizontal]
     by_cases inside : -10 ≤ u ∧ u ≤ 0 <;> simp [lowerLane,inside]
   · intro v lo hi
     change (read b (-10) v).isSome = _
-    rw [frame _ _ (no_writes_prepared _ _ (.inl (by decide)))]
+    rw [frame _ _ (.inr (.inl rfl)) (no_writes_prepared _ _ (.inl (by decide)))]
     exact cleanVertical_window i v hi
 
 /-- Across all widths, the whole-number worksheet executes multiplication and
 physically supplies its unreduced numerator and original denominator to reduction. -/
-theorem whole_operands_runs (i : FractionForm × Nat) :
-    ∃ out actions, Runs wholeOperandsProgram (wholeDisplay i) (out,true) actions ∧
+theorem whole_operands_on_worksheet (i : FractionForm × Nat) (original : Board limits)
+    (cursor : original.pos = (0,origin))
+    (paper : ∀ x y, routingCells x y → read original x y = read (wholeDisplay i) x y) :
+    ∃ out actions, Runs wholeOperandsProgram original (out,true) actions ∧
       UnreducedHandoff out (i.1.num*i.2) i.1.den ∧
       (∀ u v : Int, 0 ≤ u → 0 < v → v ≤ 19 → read out u v = none) := by
   let w := wholeWidth i
   let product := paddedDigits (i.1.num*i.2) w
   let denominator := paddedDigits i.1.den w
   have top : 30 ≤ wholeTop i := by unfold wholeTop origin InkMultiply.height; omega
-  obtain ⟨mul,ranMul,multiplied,pos,acc,frame⟩ := whole_product_runs i
+  obtain ⟨mul,ranMul,multiplied,pos,acc,frameOriginal⟩ :=
+    whole_product_on_worksheet i original cursor paper
+  have frame (u v : Int) (inside : routingCells u v)
+      (safe : ∀ j < wholeBands i, ¬ InkMultiply.Writes 0 (InkMultiply.height j) (wholeWidth i) u (v-origin)) :
+      read mul u v = read (wholeDisplay i) u v :=
+    (frameOriginal u v safe).trans (paper u v inside)
   have movedAcc : InkMultiply.Accumulator
       (InkTranslate.translate 0 (-origin) (atSite mul (0,wholeTop i)))
       (InkMultiply.height (wholeBands i)) (wholeWidth i) (i.1.num*i.2) :=
@@ -281,7 +309,7 @@ theorem whole_operands_runs (i : FractionForm × Nat) :
   have sourceLower (j : Int) (left : -1 ≤ j) :
       read mul ((lowerLane i).sourceX j) (lowerLane i).sourceY = inputDigit product j := by
     have trial := lower_ready i (atSite mul (0,wholeTop i)) rfl movedAcc
-      (fun u v safe => frame u v safe)
+      frame
     exact trial.source j left
   obtain ⟨moves,moved⟩ := source_rewind (lowerLane i) product mul w
     (by simp [product,paddedDigits]) sourceLower
@@ -290,7 +318,7 @@ theorem whole_operands_runs (i : FractionForm × Nat) :
     exact ⟨rfl,by simpa [lowerLane,FerryLane.sourceX,FerryLane.base,FerryLane.stride,w] using pos.symm⟩
   rw [atMul] at moved
   let rewound := atSite mul (0,wholeTop i)
-  have ready := lower_ready i rewound rfl movedAcc (fun u v safe => frame u v safe)
+  have ready := lower_ready i rewound rfl movedAcc frame
   obtain ⟨num,actsNum,copiedNum,atHome,numRow,afterNum⟩ := ferry_rewind_runs ready
   have keep (u v : Int) (outside : v ≠ -2) (plane : v ≠ wholeTop i-3) :
       read num u v = read mul u v := by
@@ -303,22 +331,25 @@ theorem whole_operands_runs (i : FractionForm × Nat) :
     · intro j left
       simp [upperLane,FerryLane.sourceX,FerryLane.base,FerryLane.stride,FerryLane.sourceY]
       rw [keep _ _ (by omega) (by omega),
-        frame _ _ (no_writes_prepared _ _ (.inr (.inr (.inl (by omega)))))]
+        frame _ _ (.inr (.inr (.inr (by unfold wholeTop origin InkMultiply.height; omega))))
+          (no_writes_prepared _ _ (.inr (.inr (.inl (by omega)))))]
       exact whole_denSource i j
     · intro j
       simp [upperLane,FerryLane.sourceX,FerryLane.base,FerryLane.stride,FerryLane.sourceY]
       rw [keep _ _ (by omega) (by omega),
-        frame _ _ (no_writes_prepared _ _ (.inr (.inr (.inl (by omega)))))]
+        frame _ _ (.inr (.inr (.inr (by unfold wholeTop origin InkMultiply.height; omega))))
+          (no_writes_prepared _ _ (.inr (.inr (.inl (by omega)))))]
       exact whole_sent_blank i j true
     · intro x
       change read num x 0 = _
-      rw [keep _ _ (by omega) (by omega),frame _ _ (no_writes_prepared _ _ (.inr (.inl (by decide)))),
+      rw [keep _ _ (by omega) (by omega),frame _ _ (.inr (.inr (.inl (by decide)))) (no_writes_prepared _ _ (.inr (.inl (by decide)))),
         whole_clear i x 0 (by decide) (.inl (by decide))]
       simp [transportedDigit,inputDigit] <;> omega
     · intro u lo hi
       change read num u (wholeTop i+4) = _
       rw [keep _ _ (by omega) (by omega),
-        frame _ _ (no_writes_prepared _ _ (.inr (.inr (.inl (by omega))))), cleanHorizontal]
+        frame _ _ (.inr (.inr (.inr (by unfold wholeTop origin InkMultiply.height; omega))))
+          (no_writes_prepared _ _ (.inr (.inr (.inl (by omega))))), cleanHorizontal]
       by_cases inside : -10 ≤ u ∧ u ≤ 0 <;> simp [upperLane,inside]
     · intro v lo hi
       change (read num (-10) v).isSome = _
@@ -328,7 +359,7 @@ theorem whole_operands_runs (i : FractionForm × Nat) :
         have hx := congrArg Prod.fst eq
         simp [lowerLane,FerryLane.sourceX,FerryLane.base,FerryLane.stride] at hx
         omega
-      rw [same,frame _ _ (no_writes_prepared _ _ (.inl (by decide)))]
+      rw [same,frame _ _ (.inr (.inl rfl)) (no_writes_prepared _ _ (.inl (by decide)))]
       exact cleanVertical_window i v hi
   obtain ⟨den,actsDen,copiedDen,both,afterDen⟩ := ferry_runs upperReady
   have keepDen (u v : Int) (outside : v ≠ 0) (plane : v ≠ wholeTop i+3) :
@@ -352,7 +383,8 @@ theorem whole_operands_runs (i : FractionForm × Nat) :
   have remainingClear (u v : Int) (below : v ≤ 19) (side : v ≤ 4 ∨ 0 ≤ u)
       (high : v ≠ -2) (low : v ≠ 0) : read den u v = none := by
     rw [keepDen _ _ low (by omega),keep _ _ high (by omega),
-      frame _ _ (no_writes_prepared _ _ (.inr (.inl (by change v < 26; omega))))]
+      frame _ _ (.inr (.inr (.inl (by unfold origin; omega))))
+        (no_writes_prepared _ _ (.inr (.inl (by change v < 26; omega))))]
     exact whole_clear i u v below side
   have productValue : digitValue product = i.1.num*i.2 := by
     apply paddedDigits_value
@@ -367,7 +399,7 @@ theorem whole_operands_runs (i : FractionForm × Nat) :
     rfl both product denominator upperRow
     (by simp [product,denominator,paddedDigits]) (denValue.symm ▸ i.1.den_pos) lowerRow
     (fun u v below high low => remainingClear u v (by omega) (.inl below) high low)
-  have finalRun : ∃ actions, Runs wholeOperandsProgram (wholeDisplay i) (out,true) actions := by
+  have finalRun : ∃ actions, Runs wholeOperandsProgram original (out,true) actions := by
     unfold wholeOperandsProgram
     apply seq_cons_runs ⟨ranMul,multiplied⟩
     apply seq_cons_runs (show ∃ actions, Runs (rewindProduct false) mul (rewound,true) actions from ⟨moves,moved⟩)
@@ -381,5 +413,11 @@ theorem whole_operands_runs (i : FractionForm × Nat) :
   · intro u v east above below
     exact (unchanged u v (by omega) (by omega)).trans
       (remainingClear u v below (.inr east) (by omega) (by omega))
+
+theorem whole_operands_runs (i : FractionForm × Nat) :
+    ∃ out actions, Runs wholeOperandsProgram (wholeDisplay i) (out,true) actions ∧
+      UnreducedHandoff out (i.1.num*i.2) i.1.den ∧
+      (∀ u v : Int, 0 ≤ u → 0 < v → v ≤ 19 → read out u v = none) :=
+  whole_operands_on_worksheet i (wholeDisplay i) rfl (fun _ _ _ => rfl)
 
 end Grade4.InkFractionArithmetic

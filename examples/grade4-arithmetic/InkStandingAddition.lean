@@ -399,7 +399,7 @@ private theorem terminal_is_learned :
   apply List.mem_flatMap.mpr
   refine ⟨factTerm, List.mem_cons_self, ?_⟩
   change _ ∈ casesAt (.inferAt pairTable .stop)
-  rw [casesAt, if_neg (by decide : ¬ pairTable.inputs.isEmpty = true)]
+  rw [casesAt, ite_eq_right (by decide : ¬ pairTable.inputs.isEmpty = true)]
   apply List.mem_filterMap.mpr
   refine ⟨(0, [0, 0]), pair_mem.mpr ⟨0, 0, rfl⟩, ?_⟩
   rw [show answer pairTable [0, 0] = some 0 by decide +kernel]

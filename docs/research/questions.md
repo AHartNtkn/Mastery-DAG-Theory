@@ -4,6 +4,6 @@ The [charter](charter.md) asks when one supplied mastery DAG improves on another
 
 ## Preparation and comparison
 
-What does earlier mastery make easier to learn or do? Which skills can a learner take up next, and which abilities can they bring to bear together after a given amount of preparation? A theory of prerequisites must explain these differences across possible routes through a curriculum.
+What does the supplied prerequisite structure make easier to learn or do? A theory of prerequisites must explain how mastering earlier skills simplifies learning later ones and which abilities the resulting preparation supports together.
 
-When does a difference in preparation or capability justify calling one curriculum better? A comparison must account for what learners can do, when they can do it, and what they can learn next. It must show when an improvement follows from these differences, when a verdict requires explicit trade-offs, and why purely cosmetic changes to skill names or groupings cannot manufacture a gain.
+When does a difference in preparation or capability justify calling one supplied curriculum better? The comparison must explain which differences establish a genuine improvement, when a verdict requires explicit trade-offs, and why cosmetic changes to skill names or groupings cannot manufacture a gain.

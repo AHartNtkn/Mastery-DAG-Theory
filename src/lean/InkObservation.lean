@@ -220,16 +220,16 @@ private theorem Step.replay {memory : Memory limits} {state next : State limits}
     refine ⟨[], by simp [physical, walk], fun _ _ => rfl, fun delta other position _ => ⟨_, Step.move other stack offset rest, ?_⟩⟩
     simpa [replayedState, preserves, position] using shift_commute board.pos delta offset.val
   | decline board stack =>
-    exact ⟨[], by simp [physical, walk], fun _ _ => rfl, fun _ other position _ =>
+    exact ⟨[], by simp [physical], fun _ _ => rfl, fun _ other position _ =>
       ⟨_, Step.decline other stack, position, rfl, rfl, fun _ equal => equal⟩⟩
   | call board stack target yes no learned =>
-    exact ⟨[], by simp [physical, walk], fun _ _ => rfl, fun _ other position _ =>
+    exact ⟨[], by simp [physical], fun _ _ => rfl, fun _ other position _ =>
       ⟨_, Step.call other stack target yes no learned, position, rfl, rfl, fun _ equal => equal⟩⟩
   | resumeCall board stack yes no accepted =>
-    exact ⟨[], by simp [physical, walk], fun _ _ => rfl, fun _ other position _ =>
+    exact ⟨[], by simp [physical], fun _ _ => rfl, fun _ other position _ =>
       ⟨_, Step.resumeCall other stack yes no accepted, position, rfl, rfl, fun _ equal => equal⟩⟩
   | resumeSweep board stack sensor body rest accepted =>
-    exact ⟨[], by simp [physical, walk], fun _ _ => rfl, fun _ other position _ =>
+    exact ⟨[], by simp [physical], fun _ _ => rfl, fun _ other position _ =>
       ⟨_, Step.resumeSweep other stack sensor body rest accepted, position, rfl, rfl, fun _ equal => equal⟩⟩
   | lookup board stack table rest =>
     obtain ⟨sites, budget, unchanged, supported⟩ := replay_lookup memory table rest board stack live
@@ -327,8 +327,9 @@ private theorem Run.replay {memory : Memory limits} {state output : State limits
 
 
 /-- Agreement on a list of sites relative to the starting cursor suffices to replay a submission
-with the same intervals and final displacement. The list length is bounded by the physical ticks.
-The replay preserves final agreement at every initially agreeing site, including outside the list. -/
+with the same intervals and final displacement. Each interval reserves one tick in addition to
+the sites it observes. Every changed site occurs in the list, and replay preserves final agreement
+at every initially agreeing site. -/
 theorem Submitted.replay_budget {memory : Memory limits} {input output : Board limits} {trace : Trace}
     (submitted : Submitted memory input trace output) :
     ∃ sites : List Site, sites.length + trace.length ≤ (trace.map Interval.ticks).sum ∧

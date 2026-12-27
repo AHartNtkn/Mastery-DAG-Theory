@@ -271,13 +271,17 @@ comparison does not order interference for arbitrary spliced and called runs. -/
 theorem interference_le_of_procedures_included (law : Overlap.Law)
     {before after : Memory limits} (included : before.procedures ⊆ after.procedures)
     (facts : Observation limits) (selected : Consequence limits) :
-    law.price (Overlap.profile before.associations facts selected) ≤
-      law.price (Overlap.profile after.associations facts selected) := by
+    law.price (responseProfile before facts selected) ≤
+      law.price (responseProfile after facts selected) := by
   classical
   have associationsIncluded : before.associations ⊆ after.associations := by
     intro entry present
     obtain ⟨term, mastered, generated⟩ := List.mem_flatMap.mp present
     exact List.mem_flatMap.mpr ⟨term, included mastered, generated⟩
-  exact Overlap.price_monotone law associationsIncluded facts selected
+  unfold responseProfile
+  apply Overlap.price_monotone law
+  intro entry present
+  obtain ⟨raw, learned, same⟩ := List.mem_map.mp present
+  exact List.mem_map.mpr ⟨raw, associationsIncluded learned, same⟩
 
 end Ink.Control

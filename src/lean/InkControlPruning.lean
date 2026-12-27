@@ -30,6 +30,13 @@ private theorem associations_subset (included : smaller.procedures ⊆ larger.pr
   obtain ⟨term, known, supported⟩ := List.mem_flatMap.mp present
   exact List.mem_flatMap.mpr ⟨term, included known, supported⟩
 
+private theorem keyed_associations_subset (included : smaller.procedures ⊆ larger.procedures) :
+    Overlap.mapResponses Consequence.responseKey smaller.associations ⊆
+      Overlap.mapResponses Consequence.responseKey larger.associations := by
+  intro association present
+  obtain ⟨raw, learned, equal⟩ := List.mem_map.mp present
+  exact List.mem_map.mpr ⟨raw, associations_subset included learned, equal⟩
+
 /-- Each recall choice retained after pruning was already licensed. -/
 theorem Memory.OpenCases.mono (included : smaller.procedures ⊆ larger.procedures)
     {field : Field limits} {board : Board limits} {selected : Consequence limits}
@@ -41,10 +48,13 @@ private theorem readMoment_eq_of_permutation (same : smaller.procedures.Perm lar
     readMoment smaller = readMoment larger := by
   classical
   funext facts selected interval
-  have associations association : association ∈ smaller.associations ↔ association ∈ larger.associations :=
-    ⟨fun present => associations_subset same.subset present,
-      fun present => associations_subset same.symm.subset present⟩
-  simp only [readMoment, Overlap.profile_extensional associations (fun _ => Iff.rfl) selected]
+  have associations association :
+      association ∈ Overlap.mapResponses Consequence.responseKey smaller.associations ↔
+      association ∈ Overlap.mapResponses Consequence.responseKey larger.associations :=
+    ⟨fun present => keyed_associations_subset same.subset present,
+      fun present => keyed_associations_subset same.symm.subset present⟩
+  simp only [readMoment, responseProfile,
+    Overlap.profile_extensional associations (fun _ => Iff.rfl) selected.responseKey]
 
 /-- Reordering acquired procedures preserves every transition and its exact paid interval. -/
 theorem Step.of_procedure_permutation (same : smaller.procedures.Perm larger.procedures)
@@ -126,8 +136,8 @@ private theorem readMoment_charge
   classical
   refine ⟨?_, rfl, rfl⟩
   intro prices law
-  simpa [charge, readMoment] using Nat.add_le_add_left
-    (Overlap.price_monotone law (associations_subset included) facts selected) (prices.tick * interval.ticks)
+  simpa [charge, readMoment, responseProfile] using Nat.add_le_add_left
+    (Overlap.price_monotone law (keyed_associations_subset included) facts selected.responseKey) (prices.tick * interval.ticks)
 
 private theorem recallResult_match
     (included : smaller.procedures ⊆ larger.procedures)

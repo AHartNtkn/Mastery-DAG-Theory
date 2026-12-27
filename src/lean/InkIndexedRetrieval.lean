@@ -334,4 +334,24 @@ theorem square_capacity_of_displacement {length radius : Nat}
   rw [← correct first index trace returned ran.submitted,
     ← correct second index trace replayed replayedRun, sameInk]
 
+/-- The final-cursor readout bound also follows from a physical tick budget. -/
+theorem square_capacity_final_ticks {length ticks : Nat}
+    (memory : Memory limits)
+    (recorded : (Fin length → Bool) → Board limits)
+    (signal : Fin length → Site → Option (Option (Glyph limits)))
+    (answerOffset : Offset limits) (read : Option (Glyph limits) → Bool)
+    (finishes : ∀ bits index, ∃ trace returned,
+      Submitted memory (withSignal (signal index) (recorded bits)) trace returned)
+    (correct : ∀ bits index trace returned,
+      Submitted memory (withSignal (signal index) (recorded bits)) trace returned →
+      read (returned.ink (shift returned.pos answerOffset.val)) = bits index)
+    (budget : ∀ bits index trace returned,
+      Submitted memory (withSignal (signal index) (recorded bits)) trace returned →
+      (trace.map Interval.ticks).sum ≤ ticks) :
+    2 ^ length ≤ (limits.glyphs + 1) ^ ((2 * (ticks + limits.radius) + 1) ^ 2) := by
+  apply square_capacity_of_displacement memory recorded signal answerOffset read _ correct
+  intro bits index
+  obtain ⟨trace, returned, ran⟩ := finishes bits index
+  exact ⟨trace, returned, ran.confined_of_ticks_le (budget bits index trace returned ran)⟩
+
 end Ink.Control.IndexedRetrieval

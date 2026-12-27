@@ -8,7 +8,8 @@ namespace Ink.Control
 
 variable {limits : Limits}
 
-private def displacement (origin site : Site) : Site :=
+/-- A site's coordinates relative to the given origin. -/
+def displacement (origin site : Site) : Site :=
   (site.1 - origin.1, site.2 - origin.2)
 
 private theorem shift_displacement (origin site : Site) :
@@ -453,6 +454,19 @@ theorem Submitted.confined_ticks {memory : Memory limits} {input output : Board 
     ConfinedSubmission memory input trace output (trace.map Interval.ticks).sum := by
   obtain ⟨entry, learned, standing, ran⟩ := submitted
   exact ⟨entry, learned, standing, ran.confined_ticks⟩
+
+/-- Any physical tick limit also bounds every prefix cursor displacement. -/
+theorem Submitted.confined_of_ticks_le {memory : Memory limits} {input output : Board limits}
+    {trace : Trace} {radius : Nat} (submitted : Submitted memory input trace output)
+    (bound : (trace.map Interval.ticks).sum ≤ radius) :
+    ConfinedSubmission memory input trace output radius := by
+  obtain ⟨entry, learned, standing, ran⟩ := submitted.confined_ticks
+  have center : Near (radius - (trace.map Interval.ticks).sum) input.pos input.pos := by
+    simp [Near, InSquare, displacement]
+  have positionBound := ran.recenter center
+  have width : radius - (trace.map Interval.ticks).sum + (trace.map Interval.ticks).sum = radius := by
+    omega
+  exact ⟨entry, learned, standing, width ▸ positionBound⟩
 
 /-- A local output offset at the final cursor remains in the expanded entry square. -/
 theorem ConfinedSubmission.read_site {memory : Memory limits} {input output : Board limits}

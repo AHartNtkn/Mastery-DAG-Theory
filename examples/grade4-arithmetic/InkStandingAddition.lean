@@ -344,6 +344,22 @@ private theorem terminal_is_learned :
   rw [show answer pairTable [0, 0] = some 0 by decide +kernel]
   rfl
 
+/-- On the zero worksheet, the standing entry takes the sweep guard and then
+pays to read exactly the two digit operands. -/
+theorem zero_worksheet_sum_read (plan : Plan) :
+    let memory := (organization plan).memory
+    let stack := [Frame.sweep hasColumn columnTerm (.stop : Term limits)]
+    let sumState : State limits := ⟨zeroBoard, .enter columnTerm, stack⟩
+    ∃ guardInterval sumInterval next,
+      Step memory (State.start sweepTerm zeroBoard) guardInterval sumState ∧
+      Step memory sumState sumInterval next ∧
+      sumInterval.recognition = some (responseProfile memory
+        (operandFacts pairTable zeroBoard)
+        (lookupResponse pairTable (Term.ofCode finishColumn) zeroBoard)) := by
+  refine ⟨_, _, _, Step.sweep zeroBoard [] hasColumn columnTerm .stop, ?_, ?_⟩
+  · exact Step.lookup zeroBoard [Frame.sweep hasColumn columnTerm .stop] pairTable (Term.ofCode finishColumn)
+  · rfl
+
 /-- For 0 + 0 the first sum lookup has an extra compatible response when
 standalone facts were studied. The rival deposits the same glyph and then stops.
 The sweep's lookup deposits it and continues the column. -/
@@ -362,10 +378,9 @@ theorem facts_add_a_compatible_rival :
     have resolved : selected = .deposit pairPort 0 (Term.ofCode finishColumn) := by
       have readAnswer : (pairTable.inputs.mapM (sample zeroBoard)).bind (answer pairTable) = some 0 := by
         decide +kernel
-      simp [selected, lookupResponse, readAnswer]
+      simp [selected, lookupResponse, readAnswer, show pairTable.target = pairPort from rfl]
     rw [resolved]
-    intro equal
-    cases equal
+    simp [rival, Consequence.responseKey, Term.ofCode, finishColumn, Term.splice, Term.responseKey]
   have sameRead : observed = zeroObservation := rfl
   have familiar : rival ∈ Overlap.compatibleResponses facts observed selected.responseKey := by
     apply Overlap.mem_compatibleResponses.mpr

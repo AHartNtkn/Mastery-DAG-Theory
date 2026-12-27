@@ -119,9 +119,11 @@ private theorem literalTransition {width index value : Nat} {tokens rest : List 
   exact completeToken_runs handler (removed := []) s (show Runs .stop board (board,true) [] from ⟨1,[],rfl⟩)
     written (by simp [tokenCases]) (show tokenGlyph (.literal value) = tokenGlyph (.literal 0) from rfl) rfl
 
-/-- One fixed Ink program computes the frozen exact-natural expression task. -/
-theorem solves_evalExpr (input : EvalExprInput) :
-    ∃ output actions answer, Runs program (display input) (output,true) actions ∧
+/-- The written expression procedure depends on the initial worksheet invariant. -/
+theorem solves_evalExpr_from (input : EvalExprInput) (start : Board limits)
+    (initial : Worksheet (worksheetWidth input.val) (postorder input.val) 0 []
+      (postorder input.val) start) :
+    ∃ output actions answer, Runs program start (output,true) actions ∧
       readout output = some answer ∧ evalExprCorrect input answer := by
   obtain ⟨value, evaluates⟩ := input.property
   let tokens := postorder input.val
@@ -145,7 +147,7 @@ theorem solves_evalExpr (input : EvalExprInput) :
       (fun _ _ _ a b c kind _ _ _ aFits bFits cFits op s =>
         operatorTransition positive (capacity a aFits) (capacity b bFits) (capacity c cFits)
           (divisorRoom b bFits) op s)
-      (display input) (initialWorksheet width tokens)
+      start initial
   let endIndex := tokens.length-1
   have lengthPositive : 0 < tokens.length := by
     have present := postorder_nonempty input.val
@@ -188,5 +190,11 @@ theorem solves_evalExpr (input : EvalExprInput) :
   have small := capacity value (evaluates_capacity evaluates)
   exact ⟨output,actions,value,ran,
     read.trans (congrArg some (paddedDigits_reverse_value value width small)),evaluates⟩
+
+/-- One fixed Ink program computes the frozen exact-natural expression task. -/
+theorem solves_evalExpr (input : EvalExprInput) :
+    ∃ output actions answer, Runs program (display input) (output,true) actions ∧
+      readout output = some answer ∧ evalExprCorrect input answer :=
+  solves_evalExpr_from input (display input) (initialWorksheet _ _)
 
 end Grade4.InkExpr

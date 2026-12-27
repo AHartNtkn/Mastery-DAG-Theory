@@ -1,4 +1,5 @@
 import InkObservation
+import InkCaseInvestment
 
 /-! A four-tick binary target submission has only one transition. -/
 
@@ -123,9 +124,13 @@ theorem fast_trace_singleton {memory : Memory limits} (solves : problem.Solves m
     · exact secondPresent
     · exact targetPresent
   cases trace with
-  | nil => simp at budget fast; omega
+  | nil =>
+    change sites.length + 0 ≤ 0 at budget
+    omega
   | cons head tail =>
-    have empty : tail.length = 0 := by simp at budget; omega
+    change sites.length + (tail.length + 1) ≤ head.ticks + (tail.map Interval.ticks).sum at budget
+    change head.ticks + (tail.map Interval.ticks).sum ≤ 4 at fast
+    have empty : tail.length = 0 := by omega
     exact ⟨head, by rw [List.length_eq_zero_iff.mp empty]⟩
 
 
@@ -221,20 +226,22 @@ private theorem deposit_target (x y : Glyph limits) {output : Board limits}
     simp only [sample, input] at answer
     have inputBlank := problem.fresh x y
     simp only [sample, input] at inputBlank
-    simp only [shift_eq, different, if_false, inputBlank] at answer
+    simp only [shift_eq, different, ite_false] at answer
+    simp only [shift_eq] at inputBlank
+    rw [inputBlank] at answer
     contradiction
   subst target
   have answer := correct.2.1
   simpa [sample] using answer
 
 private theorem mapM_samples {offsets : List (Offset limits)} {one another : Board limits}
-    (matches : ∀ offset ∈ offsets, sample one offset = sample another offset) :
+    (matching : ∀ offset ∈ offsets, sample one offset = sample another offset) :
     offsets.mapM (sample one) = offsets.mapM (sample another) := by
   induction offsets with
   | nil => rfl
   | cons head tail ih =>
-    simp only [List.mapM_cons, matches head (List.mem_cons_self ..)]
-    rw [ih (fun child present => matches child (List.mem_cons_of_mem _ present))]
+    simp only [List.mapM_cons, matching head (List.mem_cons_self ..)]
+    rw [ih (fun child present => matching child (List.mem_cons_of_mem _ present))]
 
 private theorem lookup_association (table : Table limits) (rest : Term limits) (board : Board limits)
     (nonempty : table.inputs ≠ []) {glyph : Glyph limits}
@@ -362,9 +369,9 @@ private theorem recall_case {memory : Memory limits} (solves : problem.Solves me
       (.deposit problem.target (problem.result x y) rest))
     (arity : field.sites.length ≤ 2) :
     ∃ cue, problem.RootCase memory x y cue := by
-  obtain ⟨term, mastered, cue, belongs, matches⟩ := available
+  obtain ⟨term, mastered, cue, belongs, matching⟩ := available
   have observed : cue ⊆ field.sites.map (fun offset => (offset, sample (problem.input x y) offset)) := by
-    simpa only [field_facts] using matches
+    simpa only [field_facts] using matching
   have operands := problem.missing_operand solves (offsets := cue.map Prod.fst) (x := x) (y := y)
     (fun x' y' agrees => problem.resubmit_write learned standing stopped x' y' _
       field.sites.length field.sites.length (by
@@ -402,8 +409,9 @@ private theorem lookup_case {memory : Memory limits} (solves : problem.Solves me
           unfold lookupResponse at resolved ⊢
           rw [← mapM_samples agrees, resolved]
         have head := Step.lookup (memory := memory) (problem.input x' y') [] table rest
-        refine ⟨_, ?_⟩
-        simpa [State.start, enter, nonempty, lookupResult, same, target] using head))
+        refine ⟨(lookupResult memory table rest (problem.input x' y') []).1, ?_⟩
+        have hasInputs : table.inputs.isEmpty = false := by cases inputs : table.inputs <;> simp_all
+        simpa [State.start, enter, hasInputs, lookupResult, same, target] using head))
   let cue := operandFacts table (problem.input x y)
   have belongs := lookup_association table rest (problem.input x y) nonempty resolved
   have mapSites : cue.map Prod.fst = table.inputs := by
@@ -536,7 +544,7 @@ theorem fast_submission_root_case {memory : Memory limits} (solves : problem.Sol
     subst glyph
     have operands := problem.missing_operand solves (offsets := []) (x := x) (y := y)
       (fun x' y' _ => problem.resubmit_write learned standing finished.2.1 x' y' _ 0 0 (by
-        refine ⟨_, ?_⟩
+        refine ⟨(finishDeposit (problem.input x' y') [] problem.target (problem.result x y) rest 0 0).1, ?_⟩
         simpa [State.start, active] using
           Step.deposit (memory := memory) (problem.input x' y') [] problem.target (problem.result x y) rest))
     simp at operands
@@ -548,6 +556,43 @@ theorem fast_submission_root_case {memory : Memory limits} (solves : problem.Sol
     simp only [State.start] at atStart
     simp only [State.returned, board_take, recallResult] at atEnd
     exact atEnd.trans atStart.symm
+
+
+/-- Every distinct operand pair with a fast submission pays for one binding.
+The finite list states the portion of the task family to be charged. -/
+theorem fast_pairs_investment {prices : SkillModel.Weights} {capacity : Nat}
+    {organization : DAG.Organization limits} {preparation : SkillModel.SkillCost}
+    (prepared : DAG.Prepares prices capacity organization preparation)
+    (solves : problem.Solves organization.memory)
+    (fast : ∀ x y, ∃ trace output, Submitted organization.memory (problem.input x y) trace output ∧
+      (trace.map Interval.ticks).sum ≤ 4)
+    (pairs : List (Glyph limits × Glyph limits)) (distinct : pairs.Nodup) :
+    prices.bind * pairs.length + (prices.tick + prices.bind) ≤ preparation.investment := by
+  classical
+  have covered : ∀ pair : Glyph limits × Glyph limits, ∃ cue,
+      problem.RootCase organization.memory pair.1 pair.2 cue := by
+    intro pair
+    obtain ⟨trace, output, submitted, paid⟩ := fast pair.1 pair.2
+    exact problem.fast_submission_root_case solves submitted paid
+  let cue := fun pair : Glyph limits × Glyph limits => Classical.choose (covered pair)
+  have witnesses : ∀ pair, problem.RootCase organization.memory pair.1 pair.2 (cue pair) :=
+    fun pair => Classical.choose_spec (covered pair)
+  have injective : Function.Injective cue := by
+    intro first second same
+    obtain ⟨_, firstSeen, secondSeen, term, _, response, belongs⟩ := witnesses first
+    obtain ⟨_, firstAgain, secondAgain, _⟩ := witnesses second
+    have assign := (casesAt_valid belongs).2
+    rw [← same] at firstAgain secondAgain
+    exact Prod.ext
+      (Option.some.inj (assign _ firstSeen _ firstAgain rfl))
+      (Option.some.inj (assign _ secondSeen _ secondAgain rfl))
+  have cueDistinct : (pairs.map cue).Nodup :=
+    List.nodup_iff_pairwise_ne.mpr (List.Pairwise.map cue (fun _ _ unequal equal => unequal (injective equal))
+      (List.nodup_iff_pairwise_ne.mp distinct))
+  have bound := prepared.root_cues_investment (pairs.map cue) cueDistinct
+    (fun _ member => by obtain ⟨pair, _, rfl⟩ := List.mem_map.mp member; exact (witnesses pair).1)
+    (fun _ member => by obtain ⟨pair, _, rfl⟩ := List.mem_map.mp member; exact (witnesses pair).2.2.2)
+  simpa only [List.length_map] using bound
 
 end BinaryTarget
 

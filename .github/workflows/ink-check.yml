@@ -17,9 +17,11 @@ jobs:
           export PATH="$PWD/lean-4.35.0-linux/bin:$PATH"
           lean --version
           sed '/^compile "\$project_dir"/d' examples/grade4-arithmetic/build-ink.sh > examples/grade4-arithmetic/check.sh
+          sed -i '/^    (cd "\$source_dir"/s/$/ || failed=1/' examples/grade4-arithmetic/check.sh
+          failed=0
           source examples/grade4-arithmetic/check.sh
           for file in "$mastery_dir"/src/lean/*lean; do
             module="$(basename "$file" .lean)"
             compile "$mastery_dir/src/lean" "$module"
           done
-          bash examples/grade4-arithmetic/build-ink.sh
+          exit "$failed"

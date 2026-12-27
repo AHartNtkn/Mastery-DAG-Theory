@@ -1,4 +1,5 @@
 import InkBand
+import InkWorkspace
 import InkSubtract
 
 /-! Local copying and movement for the division work bands. -/
@@ -44,15 +45,15 @@ def walkBy (step : UnitStep) : Nat → Code limits
   | 0 => .stop
   | n + 1 => .move step (walkBy step n)
 
-theorem walkBy_runs (step : UnitStep) (n : Nat) (board : Board limits) :
+theorem walkBy_confined_runs (region : Site → Prop) (step : UnitStep) (n : Nat) (board : Board limits) :
     ∃ out actions, Runs (walkBy step n) board (out,true) actions ∧
-      out.ink = board.ink ∧
+      confines region board.pos actions ∧ out.ink = board.ink ∧
       out.pos = shift board.pos ((n : Int) * step.val.1, (n : Int) * step.val.2) := by
   induction n generalizing board with
-  | zero => exact ⟨board, [], ⟨1, [], rfl⟩, rfl, by simp [shift]⟩
+  | zero => exact ⟨board, [], ⟨1, [], rfl⟩, trivial, rfl, by simp [shift]⟩
   | succ n ih =>
-    obtain ⟨out, actions, ⟨fuel, trace, ran⟩, ink, position⟩ := ih (moveBy step board)
-    refine ⟨out, Action.move step :: actions, ⟨fuel + 1, Ink.walk :: trace, ?_⟩, ink, ?_⟩
+    obtain ⟨out, actions, ⟨fuel, trace, ran⟩, safe, ink, position⟩ := ih (moveBy step board)
+    refine ⟨out, Action.move step :: actions, ⟨fuel + 1, Ink.walk :: trace, ?_⟩, ⟨fun _ h => by simp [observedAt] at h,safe⟩, ink, ?_⟩
     · change (do
         let (result, acts, account) ← evaluate fuel (walkBy step n) (moveBy step board)
         some (result, Action.move step :: acts, Ink.walk :: account)) = _
@@ -60,6 +61,14 @@ theorem walkBy_runs (step : UnitStep) (n : Nat) (board : Board limits) :
       rfl
     · rw [position]
       simp [moveBy, shift, Int.add_mul, Int.add_assoc, Int.add_comm, Int.add_left_comm]
+
+theorem walkBy_runs (step : UnitStep) (n : Nat) (board : Board limits) :
+    ∃ out actions, Runs (walkBy step n) board (out,true) actions ∧
+      out.ink = board.ink ∧
+      out.pos = shift board.pos ((n : Int) * step.val.1, (n : Int) * step.val.2) := by
+  obtain ⟨out, actions, ran, _, ink, position⟩ :=
+    walkBy_confined_runs (fun _ => True) step n board
+  exact ⟨out,actions,ran,ink,position⟩
 
 /-- Copy or transform successive digits until the first blank. -/
 def transferRow (source target : Offset limits) (separate : target ≠ source)
@@ -77,15 +86,18 @@ private theorem along_succ (start : Site) (step : UnitStep) (n : Nat) :
 
 /-- A transfer sweep writes exactly the requested cells, preserving all other ink.
 The two tracks may start at different columns, on parallel rows. -/
-theorem transferRow_runs (source target : Offset limits) (separate : target ≠ source)
+theorem transferRow_confined_runs (source target : Offset limits) (separate : target ≠ source)
     (step : UnitStep) (horizontal : step.val.2 = 0)
     (differentRows : source.val.2 ≠ target.val.2)
     (transform : Digit → Digit) (input : Board limits) (digits : List Digit)
     (sourceDigits : ∀ i, input.ink (shift (along input.pos step i) source.val) =
       digits[i]?.map digitGlyph)
-    (targetBlank : ∀ i < digits.length, input.ink (shift (along input.pos step i) target.val) = none) :
+    (targetBlank : ∀ i < digits.length, input.ink (shift (along input.pos step i) target.val) = none)
+    (region : Site → Prop)
+    (sourceSafe : ∀ i ≤ digits.length, region (shift (along input.pos step i) source.val))
+    (targetSafe : ∀ i < digits.length, region (shift (along input.pos step i) target.val)) :
     ∃ output actions, Runs (transferRow source target separate step transform) input
-      (output, true) actions ∧ output.pos = along input.pos step digits.length ∧
+      (output, true) actions ∧ confines region input.pos actions ∧ output.pos = along input.pos step digits.length ∧
       (∀ i < digits.length, output.ink (shift (along input.pos step i) target.val) =
         digits[i]?.map (digitGlyph ∘ transform)) ∧
       (∀ site, (∀ i < digits.length, site ≠ shift (along input.pos step i) target.val) →
@@ -114,7 +126,7 @@ theorem transferRow_runs (source target : Offset limits) (separate : target ≠ 
   have advance (i : Nat) (inside : i < digits.length) (board : Board limits)
       (ready : invariant i board) :
       sees board (.occupied source) = true ∧
-      ∃ output actions, Runs body board (output,true) actions ∧ invariant (i+1) output := by
+      ∃ output actions, Runs body board (output,true) actions ∧ confines region board.pos actions ∧ invariant (i+1) output := by
     let digit := digits[i]
     have seen : sample board source = some (digitGlyph digit) := by
       change board.ink (shift board.pos source.val) = _
@@ -139,7 +151,15 @@ theorem transferRow_runs (source target : Offset limits) (separate : target ≠ 
         next.ink site = if site = toSite i then some (digitGlyph (transform digit))
           else board.ink site := by
       simp [next, written, moveBy, write, ready.1, toSite]
-    refine ⟨by simp [sees, seen], next, _, trace, ?_, ?_, ?_⟩
+    refine ⟨by simp [sees, seen], next, _, trace, ?_, ?_, ?_, ?_⟩
+    · refine ⟨?_,⟨fun _ h => by simp [observedAt] at h,trivial⟩⟩
+      intro p addressed
+      simp only [observedAt,List.map_cons,List.map_nil,List.mem_cons,List.not_mem_nil,or_false] at addressed
+      rcases addressed with equal | equal
+      · rw [equal,ready.1]
+        exact targetSafe i inside
+      · rw [equal,ready.1]
+        exact sourceSafe i (by omega)
     · simp [next, written, moveBy, write, ready.1, along_succ]
     · intro j earlier
       by_cases same : j = i
@@ -160,16 +180,38 @@ theorem transferRow_runs (source target : Offset limits) (separate : target ≠ 
     simp [sees, blank]
   have initial : invariant 0 input :=
     ⟨by simp [along, shift], by omega, fun _ _ => rfl⟩
-  exact sweep_runs (.occupied source) body invariant digits.length advance halt input initial
+  exact confinedSweep region (.occupied source) body invariant digits.length
+    (fun i hi board ready => by simpa [sensorPort,ready.1] using sourceSafe i hi)
+    advance halt input initial
+
+theorem transferRow_runs (source target : Offset limits) (separate : target ≠ source)
+    (step : UnitStep) (horizontal : step.val.2 = 0)
+    (differentRows : source.val.2 ≠ target.val.2)
+    (transform : Digit → Digit) (input : Board limits) (digits : List Digit)
+    (sourceDigits : ∀ i, input.ink (shift (along input.pos step i) source.val) =
+      digits[i]?.map digitGlyph)
+    (targetBlank : ∀ i < digits.length, input.ink (shift (along input.pos step i) target.val) = none) :
+    ∃ output actions, Runs (transferRow source target separate step transform) input
+      (output, true) actions ∧ output.pos = along input.pos step digits.length ∧
+      (∀ i < digits.length, output.ink (shift (along input.pos step i) target.val) =
+        digits[i]?.map (digitGlyph ∘ transform)) ∧
+      (∀ site, (∀ i < digits.length, site ≠ shift (along input.pos step i) target.val) →
+        output.ink site = input.ink site) := by
+  obtain ⟨output, actions, ran, _, pos, cells, frame⟩ :=
+    transferRow_confined_runs source target separate step horizontal differentRows transform input digits
+      sourceDigits targetBlank (fun _ => True) (fun _ _ => trivial) (fun _ _ => trivial)
+  exact ⟨output,actions,ran,pos,cells,frame⟩
 
 /-- Following a visible track changes the cursor alone. The endpoint is the first
 position where the supplied sensor fails. -/
-theorem scan_runs (sensor : Sensor limits) (step : UnitStep) (input : Board limits)
+theorem scan_confined_runs (sensor : Sensor limits) (step : UnitStep) (input : Board limits)
     (width : Nat)
     (track : ∀ i ≤ width,
-      sees { input with pos := along input.pos step i } sensor = decide (i < width)) :
+      sees { input with pos := along input.pos step i } sensor = decide (i < width))
+    (region : Site → Prop)
+    (observations : ∀ i ≤ width, region (shift (along input.pos step i) (sensorPort sensor).val)) :
     ∃ output actions, Runs (.sweep sensor (.move step .stop) .stop) input (output,true) actions ∧
-      output.ink = input.ink ∧ output.pos = along input.pos step width := by
+      confines region input.pos actions ∧ output.ink = input.ink ∧ output.pos = along input.pos step width := by
   let invariant (i : Nat) (board : Board limits) :=
     board.ink = input.ink ∧ board.pos = along input.pos step i
   have boardEq (i : Nat) (board : Board limits) (ready : invariant i board) :
@@ -179,15 +221,26 @@ theorem scan_runs (sensor : Sensor limits) (step : UnitStep) (input : Board limi
   have stepProof (i : Nat) (before : i < width) (board : Board limits)
       (ready : invariant i board) :
       sees board sensor = true ∧
-        ∃ next actions, Runs (.move step .stop) board (next,true) actions ∧ invariant (i+1) next := by
-    refine ⟨?_, moveBy step board, [.move step], ⟨2, [Ink.walk], rfl⟩, ready.1, ?_⟩
+        ∃ next actions, Runs (.move step .stop) board (next,true) actions ∧ confines region board.pos actions ∧ invariant (i+1) next := by
+    refine ⟨?_, moveBy step board, [.move step], ⟨2, [Ink.walk], rfl⟩, ⟨fun _ h => by simp [observedAt] at h,trivial⟩, ready.1, ?_⟩
     · rw [boardEq i board ready, track i (by omega)]
       simp [before]
     · simp [moveBy, ready.2, along_succ]
   have halt (board : Board limits) (ready : invariant width board) : sees board sensor = false := by
     rw [boardEq width board ready, track width (by omega)]
     simp
-  exact sweep_runs sensor (.move step .stop) invariant width stepProof halt input
-    ⟨rfl, by simp [along, shift]⟩
+  exact confinedSweep region sensor (.move step .stop) invariant width
+    (fun i hi board ready => by rw [ready.2]; exact observations i hi)
+    stepProof halt input ⟨rfl, by simp [along, shift]⟩
+
+theorem scan_runs (sensor : Sensor limits) (step : UnitStep) (input : Board limits)
+    (width : Nat)
+    (track : ∀ i ≤ width,
+      sees { input with pos := along input.pos step i } sensor = decide (i < width)) :
+    ∃ output actions, Runs (.sweep sensor (.move step .stop) .stop) input (output,true) actions ∧
+      output.ink = input.ink ∧ output.pos = along input.pos step width := by
+  obtain ⟨output, actions, ran, _, ink, pos⟩ :=
+    scan_confined_runs sensor step input width track (fun _ => True) (fun _ _ => trivial)
+  exact ⟨output,actions,ran,ink,pos⟩
 
 end Grade4.InkDivide

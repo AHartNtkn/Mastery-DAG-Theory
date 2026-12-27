@@ -14,16 +14,17 @@ open InkMultiply (width digitAt digitAt_zero digitAt_succ)
 theorem initialRows (input : GcdLcmInput) :
     BandReady (display input) 0 (worksheetWidth input.1.val input.2.val)
       input.1.val input.2.val input.1.val input.2.val := by
+  have leftIndex (i : Nat) : ((4*(i : Int))/4).toNat = i := by omega
   have rightIndex (i : Nat) : ((2+4*(i : Int))/4).toNat = i := by omega
   refine ⟨rfl,⟨?_,?_,?_⟩,?_⟩
   · intro side i within
     by_cases inside : i < worksheetWidth input.1.val input.2.val
-    · cases side <;> simp [display,InkDecimal.read,sideX,columnX,inside,rightIndex] <;> omega
-    · cases side <;> simp [display,InkDecimal.read,sideX,columnX,inside,rightIndex] <;> omega
+    · cases side <;> simp [display,InkDecimal.read,sideX,columnX,inside,leftIndex,rightIndex] <;> omega
+    · cases side <;> simp [display,InkDecimal.read,sideX,columnX,inside,leftIndex,rightIndex] <;> omega
   · intro side i within
     by_cases inside : i < worksheetWidth input.1.val input.2.val
-    · cases side <;> simp [display,InkDecimal.read,sideX,columnX,inside,rightIndex] <;> omega
-    · cases side <;> simp [display,InkDecimal.read,sideX,columnX,inside,rightIndex] <;> omega
+    · cases side <;> simp [display,InkDecimal.read,sideX,columnX,inside,leftIndex,rightIndex] <;> omega
+    · cases side <;> simp [display,InkDecimal.read,sideX,columnX,inside,leftIndex,rightIndex] <;> omega
   · intro side
     cases side <;> simp [display,InkDecimal.read,sideX]
   · intro u v above

@@ -156,18 +156,17 @@ private theorem compare_study {mastered : Code limits → Prop}
     (.lookup (Or.inl rfl) (.lookup (Or.inl rfl) (.move (.move (.move (.move .stop)))))))) .stop
 
 /-- A real one-band worksheet witnesses use of the practiced column on both tracks. -/
-private theorem invokedTracks :
-    let bandScope := fun b => SweepHead (Completed program) head twoProductsBand b ∧ sees b head = true
+private def trackSpecimen : FractionForm × FractionForm := (⟨1,1,by decide⟩,⟨1,1,by decide⟩)
+
+private theorem invokedTracks (target : Code limits)
+    (full : Completed target (display trackSpecimen)) :
+    let bandScope := fun b => SweepHead (Completed target) head twoProductsBand b ∧ sees b head = true
     let firstScope := afterLookup (afterLookup bandScope leftHeaderCopy) rightHeaderCopy
     let secondScope := afterMove (afterMove (afterTrack firstScope) east) east
     (∃ b, firstScope b ∧ sees b InkMultiply.hasAccumulator = true) ∧
     (∃ b, secondScope b ∧ sees b InkMultiply.hasAccumulator = true) := by
-  let specimen : FractionForm × FractionForm := (⟨1,1,by decide⟩,⟨1,1,by decide⟩)
-  let input := display specimen
-  have full : Completed program input := by
-    obtain ⟨out,acts,_,ran,_⟩ := solves_compareFraction specimen
-    exact ⟨(out,true),acts,ran⟩
-  have playing : SweepHead (Completed program) head twoProductsBand input ∧ sees input head = true :=
+  let input := display trackSpecimen
+  have playing : SweepHead (Completed target) head twoProductsBand input ∧ sees input head = true :=
     ⟨.entry full, by decide +kernel⟩
   let firstBoard := (fill leftHeaderCopy input).getD input
   let secondBoard := (fill rightHeaderCopy firstBoard).getD firstBoard
@@ -180,7 +179,7 @@ private theorem invokedTracks :
     obtain ⟨result, same⟩ := Option.isSome_iff_exists.mp valid
     simp [secondBoard, same]
   have firstScope : afterLookup (afterLookup
-      (fun b => SweepHead (Completed program) head twoProductsBand b ∧ sees b head = true)
+      (fun b => SweepHead (Completed target) head twoProductsBand b ∧ sees b head = true)
       leftHeaderCopy) rightHeaderCopy secondBoard :=
     ⟨firstBoard,⟨input,playing,markLeft⟩,markRight⟩
   have leftVisible : sees secondBoard InkMultiply.hasAccumulator = true := by decide +kernel
@@ -203,7 +202,10 @@ private theorem invokedTracks :
 theorem comparison_from_column {mastered : Code limits → Prop}
     (columnKnown : Available mastered col)
     (additionKnown : mastered InkTriangle.unorderedFacts) : Achievable weights mastered program 219 23 := by
-  obtain ⟨first,second⟩ := invokedTracks
+  have full : Completed program (display trackSpecimen) := by
+    obtain ⟨out,acts,_,ran,_⟩ := solves_compareFraction trackSpecimen
+    exact ⟨(out,true),acts,ran⟩
+  obtain ⟨first,second⟩ := invokedTracks program full
   have assembled : Assembly (TrainedLookup mastered) 2 InkDecimal.pairTable.rows 2 := by
     apply Ink.transfer InkTriangle.assemble_ordered
     intro table size known
@@ -216,5 +218,18 @@ theorem comparison_from_column {mastered : Code limits → Prop}
     (trackStudy columnKnown first (.move (.move
       (trackStudy columnKnown second (.move (.move
         (.move (.move (.move (.move (.move (.move (.move .stop))))))))))))))) (compare_study assembled)
+
+/-- Both genuine interleaved product tracks use the same mastered column. -/
+theorem paired_products_from_column {mastered : Code limits → Prop}
+    (columnKnown : Available mastered col) : Achievable weights mastered pairedProducts 157 14 := by
+  have full : Completed pairedProducts (display trackSpecimen) := by
+    obtain ⟨out,acts,ran,_⟩ := pairedProducts_runs trackSpecimen
+    exact ⟨(out,true),acts,ran⟩
+  obtain ⟨first,second⟩ := invokedTracks pairedProducts full
+  refine ⟨pairedProducts,.refl _,?_⟩
+  exact .sweep (.lookup (Or.inl rfl) (.lookup (Or.inl rfl)
+    (trackStudy columnKnown first (.move (.move
+      (trackStudy columnKnown second (.move (.move
+        (.move (.move (.move (.move (.move (.move (.move .stop))))))))))))))) .stop
 
 end Grade4.InkFractionCompare

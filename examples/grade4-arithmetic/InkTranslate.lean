@@ -121,6 +121,74 @@ theorem translate_eval (east north : Int) (fuel : Nat) (code : Code bound) (boar
             | none => rfl
             | some result => obtain ⟨⟨_,_⟩,_⟩ := result; rfl
 
+private def translateLabelledResult (east north : Int) :
+    (Board bound × Bool) × List (Action bound) × SkillModel.Trace (Code bound) →
+    (Board bound × Bool) × List (Action bound) × SkillModel.Trace (Code bound) :=
+  fun ((board,commit),actions,trace) => ((translate east north board,commit),actions,trace)
+
+/-- Translation preserves the exact execution trace, including movement and lookup charges. -/
+theorem translate_evaluate (east north : Int) (fuel : Nat) (code : Code bound) (board : Board bound) :
+    evaluate fuel code (translate east north board) =
+      (evaluate fuel code board).map (translateLabelledResult east north) := by
+  induction fuel generalizing code board with
+  | zero => rfl
+  | succ fuel ih =>
+    cases code with
+    | stop => rfl
+    | move step rest =>
+      simp only [evaluate, ← translate_move, ih]
+      cases evaluate fuel rest {board with pos := shift board.pos step.val} with
+      | none => rfl
+      | some result => obtain ⟨⟨_,_⟩,_,_⟩ := result; rfl
+    | inferAt table rest =>
+      simp only [evaluate, translate_fill]
+      cases filled : fill table board with
+      | none => rfl
+      | some updated =>
+        simp only [Option.map_some, bind, Option.bind, ih, sample_translate]
+        cases evaluate fuel rest updated with
+        | none => rfl
+        | some result => obtain ⟨⟨_,_⟩,_,_⟩ := result; rfl
+    | require sensor rest =>
+      rw [evaluate, evaluate, translate_sees]
+      cases sees board sensor with
+      | false => rfl
+      | true =>
+        simp only [ite_true, ih]
+        cases evaluate fuel rest board with
+        | none => rfl
+        | some result => obtain ⟨⟨_,_⟩,_,_⟩ := result; rfl
+    | sweep sensor body rest =>
+      rw [evaluate, evaluate, translate_sees]
+      cases sees board sensor with
+      | false =>
+        simp only [Bool.false_eq_true, ite_false, ih]
+        cases evaluate fuel rest board with
+        | none => rfl
+        | some result => obtain ⟨⟨_,_⟩,_,_⟩ := result; rfl
+      | true =>
+        simp only [ite_true, ih]
+        cases evaluate fuel body board with
+        | none => rfl
+        | some result =>
+          obtain ⟨⟨returned,committed⟩,actions,trace⟩ := result
+          cases committed with
+          | false => rfl
+          | true =>
+            simp only [Option.map_some, translateLabelledResult, bind, Option.bind, ite_true, ih]
+            cases evaluate fuel (.sweep sensor body rest) returned with
+            | none => rfl
+            | some result => obtain ⟨⟨_,_⟩,_,_⟩ := result; rfl
+
+theorem translate_runs_exact (east north : Int) {code : Code bound} {input output : Board bound}
+    {commit : Bool} {actions : List (Action bound)}
+    (worked : Runs code input (output,commit) actions) :
+    Runs code (translate east north input) (translate east north output,commit) actions := by
+  obtain ⟨fuel,trace,worked⟩ := worked
+  refine ⟨fuel, trace, ?_⟩
+  rw [translate_evaluate, worked]
+  rfl
+
 theorem translate_runs (east north : Int) {code : Code bound} {input output : Board bound}
     {commit : Bool} {actions : List (Action bound)}
     (worked : Runs code input (output,commit) actions) :

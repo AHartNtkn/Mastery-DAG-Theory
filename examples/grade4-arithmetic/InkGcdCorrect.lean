@@ -55,6 +55,19 @@ private theorem finished_readout (board : Board limits) (y : Int) (digits : List
   simpa [readDigitsResult, cursor, guard, bind, Option.bind, nonempty, blank] using
     readDigits_eq board (-(digits.length : Int)-1) y digits.reverse cell
 
+/-- A live gcd result as contiguous big-endian digits. The cursor's column is the
+track width, and its row is the row containing the result. -/
+def ResultTrack (output : Board limits) (width value : Nat) : Prop :=
+  ∃ digits : List Digit, digits.length = width ∧ output.pos.1 = (width : Int) ∧
+    LeftTrack output output.pos.2 digits ∧ digitValue digits.reverse = value
+
+/-- Shape of the finished gcd shelf, including the clear row below the answer. -/
+def TerminalRows (board : Board limits) (width : Nat) : Prop :=
+  board.ink (-1,board.pos.2) = none ∧
+    (∀ u, u ≤ -1 → board.ink (u,board.pos.2-1) = none) ∧
+    ∀ u : Int, 0 ≤ u → u ≤ (width : Int) →
+      (board.ink (u,board.pos.2)).isSome = decide (u < (width : Int))
+
 /-- The divisor decreases on every committing loop body. The final live dividend
 is the gcd of the original pair. -/
 private theorem loop_runs (board checked : Board limits) (y : Int) (columns : Columns)
@@ -68,17 +81,53 @@ private theorem loop_runs (board checked : Board limits) (y : Int) (columns : Co
     (ended : b = 0 → i = columns.length) :
     ∃ output actions, Runs loop checked (output,true) actions ∧
       readDigitsResult output = some ((digitValue digits.reverse).gcd b) ∧
-      output.pos.2 ≤ y ∧ (0 < b → output.pos.2 < y) := by
+      output.pos.2 ≤ y ∧ (0 < b → output.pos.2 < y) ∧
+      ResultTrack output digits.length ((digitValue digits.reverse).gcd b) ∧
+      Covered output ((columns.length : Int)-1) output.pos.2 y ∧
+      TerminalRows output columns.length ∧
+      (∀ u v, (columns.length : Int) < u ∨ y+4 < v → output.ink (u,v) = checked.ink (u,v)) := by
   by_cases halt : b = 0
   · obtain ⟨actions, ran⟩ := repeat_stop guardDivisor iteration checked (by simp [sense, halt])
-    refine ⟨checked, actions, ran, ?_, by rw [face]; omega, by omega⟩
     have track : LeftTrack checked y digits := by
       intro k
       change checked.ink _ = _
       rw [sameInk]
       exact loaded.unreadTrack k
-    simpa [halt] using finished_readout checked y digits nonempty
-      (by rw [face, ended halt, fullWidth]) track
+    have here : checked.pos = ((digits.length : Int),y) := by rw [face, ended halt, fullWidth]
+    refine ⟨checked, actions, ran, by simpa [halt] using finished_readout checked y digits nonempty here track,
+      by rw [here]; omega, by omega,
+      ⟨digits, rfl, by rw [here], by simpa [here] using track, by simp [halt]⟩, ?_, ?_, fun _ _ _ => rfl⟩
+    · intro v low high
+      have equals : v = y := by rw [here] at low; simp at low; omega
+      subst v
+      refine ⟨y, by omega, by omega, ?_⟩
+      let i := columns.length-1
+      have cell := loaded.remainder i
+      have positive : 0 < columns.length := by omega
+      have address : (i : Int) = (columns.length : Int)-1 := by dsimp [i]; omega
+      have filled : board.ink ((columns.length : Int)-1,y) =
+          (columns[i]?.map (digitGlyph ∘ Prod.fst)) := by simpa [InkDecimal.read, address] using cell
+      rw [sameInk, filled, List.getElem?_eq_getElem (show i < columns.length by dsimp [i]; omega)]
+      rfl
+    · refine ⟨?_, ?_, ?_⟩
+      · rw [face, sameInk]
+        exact loaded.flagMark
+      · intro u neg
+        rw [face, sameInk]
+        exact loaded.blank _ _ (by omega) (by unfold BandSlots; omega)
+      · intro u lo hi
+        rw [face, sameInk]
+        let i := u.toNat
+        have coordinate : (i : Int) = u := by dsimp [i]; omega
+        have row := loaded.remainder i
+        change board.ink ((i : Int),y) = _ at row
+        rw [coordinate] at row
+        rw [row]
+        by_cases h : i < columns.length
+        · rw [List.getElem?_eq_getElem h]
+          simp [← coordinate,h]
+        · rw [List.getElem?_eq_none (by omega)]
+          simp [← coordinate,h]
   · have rewindRow := (bandDivisorRow loaded).congr (fun u => congrFun sameInk _)
     obtain ⟨head, h, rewound, headInk, headPos⟩ :=
       rewind_row_runs checked 0 y (-2) (columns.map Prod.snd) (offset (-1) (-2))
@@ -86,12 +135,12 @@ private theorem loop_runs (board checked : Board limits) (y : Int) (columns : Co
     have sameBoard : head = board := Board.mk.injEq .. |>.mpr
       ⟨headInk.trans sameInk, headPos.trans loaded.cursor.symm⟩
     subst head
-    obtain ⟨divided, a, level, newCols, quotient, ran, ready, below, _, width, _, divisorEq, arithmetic, small⟩ :=
-      accumulate_runs board y columns digits [] 0 loaded (by omega) (by rwa [bValue])
+    obtain ⟨divided, a, level, newCols, quotient, ran, ready, below, _, width, _, divisorEq, arithmetic, small, rungs, upper, _, _, safe, _⟩ :=
+      accumulate_confined_runs board y columns digits [] 0 loaded (by omega) (by rwa [bValue])
         (by omega) (by simp [digitValue,zero])
     obtain ⟨scanned, s, scanRun, cursor, ink⟩ := ready.scanRight_runs
-    obtain ⟨next, c, level', routed, routeBelow, nextBand⟩ :=
-      handoff_runs divided scanned level newCols quotient ready cursor ink
+    obtain ⟨next, c, level', routed, routeBelow, nextBand, handoffGuide, handoffFrame⟩ :=
+      handoff_frame_runs divided scanned level newCols quotient ready cursor ink
     obtain ⟨divisionActions, divisionRun⟩ := runs_then ⟨a, ran⟩ ⟨s, scanRun⟩
     let nextCols : Columns := newCols.map (fun p => (0,p.1))
     let nextDigits := (newCols.map Prod.snd).reverse
@@ -109,7 +158,7 @@ private theorem loop_runs (board checked : Board limits) (y : Int) (columns : Co
     obtain ⟨checked', d, i', reread, ink', face', bound', sense', ended'⟩ :=
       scanDivisor_runs next level' (nextCols.map Prod.snd) nextBand.cursor (bandDivisorRow nextBand)
     have value' : digitValue (nextCols.map Prod.snd) = rem := by rwa [← inputValue_map]
-    obtain ⟨output, tail, later, answer, finalBelow, _⟩ :=
+    obtain ⟨output, tail, later, answer, finalBelow, _, resultTrack, lastGuide, terminal, tailFrame⟩ :=
       loop_runs next checked' level' nextCols nextDigits rem i' nextBand (by simp [nextDigits, nextCols])
         (by simpa [nextDigits, width, ← fullWidth] using nonempty)
         (by simpa [nextCols, List.map_map, Function.comp_def] using
@@ -118,13 +167,77 @@ private theorem loop_runs (board checked : Board limits) (y : Int) (columns : Co
         (by simpa only [value', List.length_map] using ended')
     have step := runs_then ⟨h, rewound⟩ (runs_then ⟨divisionActions, divisionRun⟩ (runs_then ⟨c,routed⟩ ⟨d,reread⟩))
     obtain ⟨actions, across⟩ := repeat_step guardDivisor iteration (by simp [sense, halt]) step ⟨tail, later⟩
-    refine ⟨output, actions, across, ?_, by omega, by omega⟩
-    rw [show (digitValue digits.reverse).gcd b = b.gcd rem by
-      rw [Nat.gcd_comm (digitValue digits.reverse) b, Nat.gcd_rec b, remEq, Nat.gcd_comm]]
-    simpa only [nextA] using answer
+    have gcdEq : (digitValue digits.reverse).gcd b = b.gcd rem := by
+      rw [Nat.gcd_comm (digitValue digits.reverse) b, Nat.gcd_rec b, remEq, Nat.gcd_comm]
+    have widthEq : nextDigits.length = digits.length := by simp [nextDigits, width, fullWidth]
+    refine ⟨output, actions, across, by simpa only [gcdEq, nextA] using answer, by omega, by omega,
+      by simpa only [gcdEq, nextA, widthEq] using resultTrack, ?_, ?_, ?_⟩
+    · have stays (site : Site) (occupied : (next.ink site).isSome) : (output.ink site).isSome :=
+        runs_keeps later _ (by simpa [ink'] using occupied)
+      have nearDivide := (divisionRungs_covered rungs (by omega)).keep
+        (fun site occupied => stays _ (runs_keeps routed _ (by simpa [ink] using occupied)))
+      have nearHandoff := (handoffGuide (by omega)).keep stays
+      exact (by simpa [nextCols,width] using lastGuide :
+        Covered output ((columns.length : Int)-1) output.pos.2 level').join
+        ((by simpa [width] using nearHandoff :
+           Covered output ((columns.length : Int)-1) level' level).join nearDivide)
+    · simpa [nextCols,width] using terminal
+    · intro u v preserved
+      have lastOutside : (nextCols.length : Int) < u ∨ level'+4 < v := by
+        simp [nextCols,width]
+        omega
+      have routeOutside : (newCols.length : Int) ≤ u ∨ level-2 ≤ v := by
+        rw [width]
+        omega
+      have divideKeeps : divided.ink (u,v) = board.ink (u,v) := by
+        rcases preserved with right | upperClear
+        · let reg := DivisionRegion (digits.length+([] : List Digit).length) columns.length y
+          letI : DecidablePred reg := fun p => by unfold reg DivisionRegion; infer_instance
+          exact Ink.Procedure.confines_frame reg ran safe (u,v) (by
+            unfold reg DivisionRegion
+            omega)
+        · exact upper.above _ _ (Or.inl upperClear)
+      rw [tailFrame u v lastOutside, ink', handoffFrame u v routeOutside, ink, divideKeeps, sameInk]
 termination_by b
 
 /-- Start Euclid on a fully loaded band, including a zero starting divisor. -/
+theorem program_frame_runs (board : Board limits) (y : Int) (columns : Columns) (digits : List Digit)
+    (loaded : Band board y columns digits [] false)
+    (fullWidth : digits.length = columns.length) (nonempty : 0 < digits.length)
+    (zero : inputValue Prod.fst columns = 0)
+    (fits : 10*inputValue Prod.snd columns ≤ 10^columns.length) :
+    ∃ output actions, Runs program board (output,true) actions ∧
+      readDigitsResult output = some ((digitValue digits.reverse).gcd (inputValue Prod.snd columns)) ∧
+      output.pos.2 ≤ y ∧ (0 < inputValue Prod.snd columns → output.pos.2 < y) ∧
+      ResultTrack output digits.length ((digitValue digits.reverse).gcd (inputValue Prod.snd columns)) ∧
+      Covered output ((columns.length : Int)-1) output.pos.2 y ∧
+      TerminalRows output columns.length ∧
+      (∀ u v, (columns.length : Int) < u ∨ y+4 < v → output.ink (u,v) = board.ink (u,v)) := by
+  obtain ⟨checked, first, i, scanned, ink, face, inside, sense, ended⟩ :=
+    scanDivisor_runs board y (columns.map Prod.snd) loaded.cursor (bandDivisorRow loaded)
+  obtain ⟨output, tail, ran, result, yBound, below, track, covered, terminal, frame⟩ :=
+    loop_runs board checked y columns digits (inputValue Prod.snd columns) i loaded fullWidth nonempty
+      zero rfl fits ink face (by simpa using inside)
+      (by simpa only [← inputValue_map] using sense)
+      (by simpa only [← inputValue_map, List.length_map] using ended)
+  obtain ⟨actions, ran⟩ := runs_then ⟨first, scanned⟩ ⟨tail, ran⟩
+  exact ⟨output, actions, ran, result, yBound, below, track, covered, terminal, fun u v outside => (frame u v outside).trans (congrFun ink _)⟩
+
+
+theorem program_tracks_runs (board : Board limits) (y : Int) (columns : Columns) (digits : List Digit)
+    (loaded : Band board y columns digits [] false)
+    (fullWidth : digits.length = columns.length) (nonempty : 0 < digits.length)
+    (zero : inputValue Prod.fst columns = 0)
+    (fits : 10*inputValue Prod.snd columns ≤ 10^columns.length) :
+    ∃ output actions, Runs program board (output,true) actions ∧
+      readDigitsResult output = some ((digitValue digits.reverse).gcd (inputValue Prod.snd columns)) ∧
+      (0 < inputValue Prod.snd columns → output.pos.2 < y) ∧
+      ResultTrack output digits.length ((digitValue digits.reverse).gcd (inputValue Prod.snd columns)) ∧
+      Covered output ((columns.length : Int)-1) output.pos.2 y := by
+  obtain ⟨out,actions,ran,value,_,lower,track,covered,_,_⟩ :=
+    program_frame_runs board y columns digits loaded fullWidth nonempty zero fits
+  exact ⟨out,actions,ran,value,lower,track,covered⟩
+
 theorem program_runs (board : Board limits) (y : Int) (columns : Columns) (digits : List Digit)
     (loaded : Band board y columns digits [] false)
     (fullWidth : digits.length = columns.length) (nonempty : 0 < digits.length)
@@ -133,16 +246,9 @@ theorem program_runs (board : Board limits) (y : Int) (columns : Columns) (digit
     ∃ output actions, Runs program board (output,true) actions ∧
       readDigitsResult output = some ((digitValue digits.reverse).gcd (inputValue Prod.snd columns)) ∧
       (0 < inputValue Prod.snd columns → output.pos.2 < y) := by
-  obtain ⟨checked, first, i, scanned, ink, face, inside, sense, ended⟩ :=
-    scanDivisor_runs board y (columns.map Prod.snd) loaded.cursor (bandDivisorRow loaded)
-  obtain ⟨output, tail, ran, result, _, below⟩ :=
-    loop_runs board checked y columns digits (inputValue Prod.snd columns) i loaded fullWidth nonempty
-      zero rfl fits ink face (by simpa using inside)
-      (by simpa only [← inputValue_map] using sense)
-      (by simpa only [← inputValue_map, List.length_map] using ended)
-  obtain ⟨actions, ran⟩ := runs_then ⟨first, scanned⟩ ⟨tail, ran⟩
-  exact ⟨output, actions, ran, result, below⟩
-
+  obtain ⟨out, actions, ran, result, below, _, _⟩ :=
+    program_tracks_runs board y columns digits loaded fullWidth nonempty zero fits
+  exact ⟨out, actions, ran, result, below⟩
 
 private theorem padZero (columns : Columns) (select : Digit × Digit → Digit)
     (zero : select (0,0) = 0) : inputValue select (columns ++ [(0,0)]) = inputValue select columns := by

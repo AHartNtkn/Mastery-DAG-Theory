@@ -197,7 +197,7 @@ theorem compareBand_runs {b : Board limits} {y : Int} {w a d left right : Nat}
     seed_probe (table := compareSeed) rfl rfl seedBlank
   have seedFrame (u v : Int) (safe : v ≠ y-2) :
       read seedBoard u v = read b u v := by
-    simp [seedBoard,write,shift,ready.cursor,InkDecimal.read,show v ≠ y + -2 by omega]
+    simp [seedBoard,write,shift,ready.cursor,InkDecimal.read,Int.sub_eq_add_neg,show v ≠ y + -2 by omega]
   have leftRow (i : Nat) (within : i ≤ w) : read seedBoard (columnX 0 i) (y-3) =
       if i < w then some (digitGlyph (digitAt left i)) else none := by
     rw [seedFrame _ _ (by omega)]
@@ -216,7 +216,7 @@ theorem compareBand_runs {b : Board limits} {y : Int} {w a d left right : Nat}
       read seedBoard (columnX 0 (i+1)) (y-2) = none := by
     refine ⟨?_,?_,?_,?_⟩
     all_goals simp [seedBoard,write,shift,ready.cursor,InkDecimal.read,columnX,Int.sub_eq_add_neg,
-      show 4*(i : Int)+1 ≠ 0 by omega,show 4*((i : Int)+1) ≠ 0 by omega]
+      ready.clear,show y + -2 ≤ y + -1 by omega,show 4*(i : Int)+1 ≠ 0 by omega,show 4*((i : Int)+1) ≠ 0 by omega]
     all_goals exact ready.clear _ _ (by omega)
   obtain ⟨out,acts,mark,ran,pos,written,result,unchanged⟩ :=
     InkFractionOrder.compareRows_to_sentinel seedBoard 0 y w left right ready.cursor leftRow rightRow emitted work
@@ -281,7 +281,7 @@ theorem band_advances {b : Board limits} {y : Int} {w a d left right : Nat}
   · have strict : right < left := lagging
     have relation : compare left right = .gt := by
       rw [Nat.compare_eq_ite_lt]
-      simp [show ¬ left < right by omega,strict]
+      simp [show ¬ left < right by omega,show left ≠ right by omega,strict]
     have markTwo := mark_gt marker (orderEq.trans relation)
     have off : sees mid less = false := by simp [less,sees,oldOrder,markTwo] <;> decide
     have onMark : sees mid greater = true := by simp [greater,sees,oldOrder,markTwo]; rfl

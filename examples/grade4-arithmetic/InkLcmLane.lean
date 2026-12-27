@@ -38,7 +38,7 @@ private theorem stepArithmetic (a d : Nat) (c : Carry) :
   dsimp only
   constructor
   · apply Fin.ext
-    simp [columnSum,pairSum,units,lowDigit,Nat.add_mod]
+    simp [columnSum,pairSum,units,lowDigit,Nat.add_mod,Nat.mod_mod]
   · have aEq := Nat.mod_add_div a 10
     have dEq := Nat.mod_add_div d 10
     simp only [columnSum,pairSum,units,highCarry]

@@ -1,4 +1,5 @@
 import InkBand
+import InkWorkspace
 
 /-! Decimal subtraction by adding the ten's complement, one column at a time. -/
 
@@ -7,7 +8,7 @@ set_option maxRecDepth 10000
 set_option maxHeartbeats 4000000
 
 namespace Grade4.InkSubtract
-open Ink InkDecimal
+open Ink Ink.Procedure InkDecimal
 open InkBand (digitValue)
 open SkillModel Ink.Preparation
 
@@ -275,6 +276,72 @@ theorem program_runs (cols : Columns) (input : Board limits) (x : Int)
   · intro z y distinct outside
     rw [preserved z y outside]
     simp [InkDecimal.read, seeded, write, here, shift, distinct]
+
+/-- The school subtraction sweep observes only the working columns. -/
+theorem sweepConfined_runs (cols : Columns) (board : Board limits) (x : Int) (c : Carry)
+    (ready : Ready board x cols c) (region : Site → Prop)
+    (safe : ∀ u v, x ≤ u → u ≤ x+(cols.length : Int) → -2 ≤ v → v ≤ 4 → region (u,v)) :
+    ∃ out actions, Runs sweep board (out,true) actions ∧ confines region board.pos actions := by
+  induction cols generalizing board x c with
+  | nil =>
+    have empty : sees board hasColumn = false := by
+      change (sample board leftPort).isSome = false
+      simpa [sample,shift,ready.cursor,InkDecimal.read] using congrArg Option.isSome (ready.left 0)
+    obtain ⟨actions,ran,within⟩ := confinedStop region hasColumn complementColumn board empty
+      (by simpa [ready.cursor,sensorPort,shift] using safe x 0 (by omega) (by simp) (by omega) (by omega))
+    exact ⟨board,actions,ran,within⟩
+  | cons pair rest ih =>
+    obtain ⟨a,b⟩ := pair
+    let middle := updated board a b c
+    let carry := highCarry (columnSum (pairSum a (complement b)) c)
+    have execute := column_runs board x a b c rest ready 0
+    obtain ⟨first, firstEval⟩ := eval_iff_exists_actions.mp execute
+    have ranFirst : Runs complementColumn board (middle,true) first := ⟨7,_,firstEval⟩
+    have sites : straightPorts board.pos complementColumn =
+        some [(x,1),(x,-2),(x,3),(x,0),(x,1),(x,4),(x,2),(x,3),(x,-1),(x,4),(x+1,2),(x,4)] := by
+      rw [ready.cursor]
+      change some [(x+0,0+1),(x+0,0+(-2)),(x+0,0+3),(x+0,0+0),(x+0,0+1),(x+0,0+4),
+        (x+0,0+2),(x+0,0+3),(x+0,0+(-1)),(x+0,0+4),(x+1,0+2),(x+0,0+4)] = _
+      simp
+    have inside : confines region board.pos first := by
+      apply straightConfines sites _ ranFirst
+      intro site mem
+      simp only [List.mem_cons,List.not_mem_nil,or_false] at mem
+      rcases mem with h|h|h|h|h|h|h|h|h|h|h|h <;> subst site <;>
+        apply safe <;> (first | omega | (simp <;> omega))
+    obtain ⟨out,later,ranLater,within⟩ :=
+      ih middle (x+1) carry (ready_after board x a b c rest ready)
+        (fun u v lo hi bottom top => safe u v (by omega) (by simp; omega) bottom top)
+    have guard : sees board hasColumn = true := by
+      have read := ready.left 0
+      simpa [sees,sample,shift,ready.cursor,InkDecimal.read] using congrArg Option.isSome read
+    obtain ⟨actions,ran,confined⟩ := confinedStep region hasColumn complementColumn guard
+      (by simpa [ready.cursor,sensorPort,shift] using safe x 0 (by omega) (by simp; omega) (by omega) (by omega))
+      ranFirst ranLater inside within
+    exact ⟨out,actions,ran,confined⟩
+
+/-- A complete subtraction samples and writes inside the same column range. -/
+theorem programConfined_runs (cols : Columns) (input : Board limits) (x : Int)
+    (ready : Unseeded input x cols) (region : Site → Prop)
+    (safe : ∀ u v, x ≤ u → u ≤ x+(cols.length : Int) → -2 ≤ v → v ≤ 4 → region (u,v)) :
+    ∃ out actions, Runs program input (out,true) actions ∧ confines region input.pos actions := by
+  let seeded := write input (offset 0 2) (carryGlyph 1)
+  have here : input.pos = (x,0) := ready.2.cursor
+  have blank : sample input (offset 0 2) = none := by
+    simpa [sample,shift,here,InkDecimal.read] using ready.1
+  have filled : fill initialCarryTable input = some seeded := by
+    simp [initialCarryTable,fill,blank,unanimous,bind,Option.bind,pure,guard,write,seeded] <;> rfl
+  have head := standalone_lookup_runs filled
+  have initialSafe : confines region input.pos
+      [.lookup initialCarryTable.target initialCarryTable.inputs (sample seeded initialCarryTable.target)] := by
+    refine ⟨?_,trivial⟩
+    intro p membership
+    have atCarry : p = (x,2) := by simpa [initialCarryTable,observedAt,here,shift] using membership
+    rw [atCarry]
+    exact safe _ _ (by omega) (by omega) (by omega) (by omega)
+  obtain ⟨out,tail,ran,sweepSafe⟩ := sweepConfined_runs cols seeded x 1 ready.2 region safe
+  obtain ⟨full,kept⟩ := confinedThen head ran initialSafe sweepSafe
+  exact ⟨out,_,full,kept⟩
 
 private def initialized (cols : Columns) : Board limits :=
   write (displayRows cols) (offset 0 2) (carryGlyph 1)

@@ -120,12 +120,12 @@ private theorem compare_supported :
     ⟨start,⟨(out,true),acts,ran⟩,seedFill⟩
   have aValue : units left = a := by
     apply Fin.ext
-    simp [left,units,Nat.mod_eq_of_lt a.isLt]
+    simp [left,units,Nat.add_mod,Nat.mod_eq_of_lt a.isLt]
   have dValue : units right = InkFractionOrder.complementDigit d := by
     apply Fin.ext
     have := d.isLt
     have eq : right = 10+(9-d.val) := by unfold right; omega
-    simp [eq,units,InkFractionOrder.complementDigit,Nat.mod_eq_of_lt (show 9-d.val < 10 by omega)]
+    simp [eq,units,InkFractionOrder.complementDigit,Nat.add_mod,Nat.mod_eq_of_lt (show 9-d.val < 10 by omega)]
   have leftView : sample seeded multiple = some (digitGlyph a) := by
     simpa [InkMultiply.digitAt_zero,sideX,seeded,write,sample,shift,ready.cursor,InkDecimal.read,width,aValue] using
       ready.visible.multiples false 0 (by omega)
@@ -267,8 +267,8 @@ private theorem branch_witness (adv : Bool) :
       decide
     have markTwo : marker = 2 := (show ∀ m : InkFractionOrder.OrderMark,
         InkFractionOrder.decode m = .gt → m = 2 by decide) marker high
-    have off : sees mid less = false := by simp [sees,visible,markTwo] <;> decide
-    have on : sees mid greater = true := by simp [sees,visible,markTwo] <;> decide
+    have off : sees mid less = false := by simp [less,sees,visible,markTwo] <;> decide
+    have on : sees mid greater = true := by simp [greater,sees,visible,markTwo] <;> decide
     exact ⟨mid,next,actions,by simpa [h] using ran,⟨.entry ⟨.entry ready,off⟩,on⟩⟩
   · have low : InkFractionOrder.decode marker = .lt := by
       rw [decoded]
@@ -279,7 +279,7 @@ private theorem branch_witness (adv : Bool) :
       decide
     have markZero : marker = 0 := (show ∀ m : InkFractionOrder.OrderMark,
         InkFractionOrder.decode m = .lt → m = 0 by decide) marker low
-    have on : sees mid less = true := by simp [sees,visible,markZero] <;> decide
+    have on : sees mid less = true := by simp [less,sees,visible,markZero] <;> decide
     exact ⟨mid,next,actions,by simpa [h] using ran,⟨.entry ready,on⟩⟩
 
 /-- The complete repeated procedure uses the prepared comparator and advancing
@@ -298,10 +298,5 @@ theorem lcm_after_compare_and_lane {mastered : Code limits → Prop}
   have rightStudy := update_from_lane_at laneKnown false rightScope rs ro ra re rr
   refine ⟨program,.refl _,?_⟩
   exact .sweep (.reuse invoked compareKnown (.sweep leftStudy (.sweep rightStudy .stop))) .stop
-
-/-- Direct study of the same outline prices every displayed lookup separately. -/
-theorem lcm_cold {mastered : Code limits → Prop} :
-    Achievable weights mastered program 745 109 :=
-  ⟨program,.refl _,derives_cold program _⟩
 
 end Grade4.InkLcm

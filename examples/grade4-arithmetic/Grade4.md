@@ -43,7 +43,11 @@ The table reports achievable charges for these paths. The Ink study and assessme
 
 ## Joint Ink study and assessment
 
-[Suite.lean](Suite.lean) gives all 22 frozen tasks typed contracts and rejects undecodable submissions. [Joint.lean](Joint.lean) checks one study sequence for sixteen full-domain tasks using fourteen Ink procedures. These are the programs selected and executed by the joint assessment. The separately verified methods in [Methods.lean](Methods.lean) witness that each contract has answers.
+[Suite.lean](Suite.lean) gives all 22 frozen tasks typed contracts and rejects undecodable submissions. [Joint.lean](Joint.lean) checks one study sequence for all twenty-two task contracts using twenty Ink procedures. The joint theorem covers a single terminal assessment. After the common study sequence, the assessor may choose any one task label and any input in its contract. The strict-dominance theorems above concern addition alone. The separately verified methods in [Methods.lean](Methods.lean) witness that each contract has answers.
+
+[Open the joint Ink study graph (SVG)](diagrams/ink-study.svg). The diagram tracks mastery and reuse. The separate [Methods call graph](DAG.md) records calls in the mathematical methods.
+
+Initial worksheet setup, including printed padding and guide marks, is free in this Ink model. The execution charges cover runtime reads, writes, movements, and control.
 
 The arrows show reuse in the checked study sequence. Independent steps can start without mastered programs. Each node gives its investment and study peak under unit prices.
 
@@ -75,11 +79,32 @@ flowchart LR
     LA --> LL["Advance one list · 36 / 5"]
     LL --> LM["Least common multiple · 223 / 18"]
     LC --> LM
+    B --> FP["Paired cross-products · 157 / 14"]
+    A --> FN["Add cross-products · 113 / 43"]
+    A --> FD["Subtract cross-products · 126 / 43"]
+    P --> FH["Denominator product and handoff · 3984 / 6"]
+    G --> FR["Reduce fraction · 8528 / 16"]
+    L --> FR
+    FR --> DF["Decimal-to-fraction conversion · 7323 / 14"]
+    FP --> FA["Fraction addition · 11007 / 7"]
+    FP --> FB["Fraction subtraction · 11010 / 7"]
+    FN --> FA
+    FD --> FB
+    FH --> FA
+    FH --> FB
+    FR --> FA
+    FR --> FB
+    FR --> FW["Fraction times whole · 9113 / 7"]
+    P --> FW
+    S --> X["Expression evaluation · 13204 / 12"]
+    D --> X
+    P --> X
+    L --> X
     V["Place-value extraction · 29 / 25"]
     F["Fraction-to-decimal conversion · 14 / 3"]
 ```
 
-The full sequence costs **4,508 investment** at **peak 58**. Every assessment visits its full procedure once. At the shared open cue, its time charge is its execution ticks plus twenty-three for the other mastered programs.
+The published sixteen-task sequence remains checked at 4,508 investment and peak 58 in [the LCM release](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/5462a1b3a11c0ced3d0d8a66328d47d36226cdde/examples/grade4-arithmetic/Joint.lean). The expanded sequence costs **69,073 investment** at **peak 58**. Every assessment visits its full procedure once. At the shared open cue, its time charge is its execution ticks plus thirty-three for the other mastered programs.
 
 The verified preparation paths for [addition](InkTriangle.lean), [subtraction](InkSubtract.lean), [whole-number comparison](InkCompare.lean), [decimal comparison](InkCompareDecimal.lean), [rounding](InkRound.lean), and [multiplication](InkMultiplyStudy.lean) use the arrows above. [InkPlaces.lean](InkPlaces.lean) implements place-value extraction and fraction-to-decimal conversion. Multiplication starts with a zero accumulator. [Mixed-number conversion](InkMixed.lean) starts the same program with the given remainder and reads the unchanged denominator from the worksheet. Both readouts validate the written numerator or product. Mixed conversion starts on a prearranged multiplication worksheet. Recognizing ordinary mixed-number notation and setting up that worksheet are outside the verified execution. Work done by the display to set up a board is outside the Ink execution charge.
 
@@ -100,6 +125,10 @@ The execution counts include copying the original dividend back onto a fresh ban
 [Least common multiple](InkLcmCorrect.lean) keeps two written lists of multiples. The worksheet presents each given base beside its identical first list entry. At each comparison it advances the smaller entry by one copy of its base. Equal entries end the search. The proof gives exactly `lcm/a + lcm/b − 2` advances. The [study path](InkLcmStudy.lean) adds four mastered programs at 435 incremental investment and peak 41 after the unordered addition facts are mastered. It reuses the unordered addition facts for the comparison and advancing column. The copied entries, return movements, and branch decisions incur their Ink charges. Direct study of the same worksheet has an achievable charge of 745 investment at peak 109. Each advance adds a full decimal band, so execution work grows with the advance count and the padded width.
 
 The most advance-intensive of the 80 frozen LCM tests is 109 and 105. The reference evaluator returned 11,445 after 212 advances in 43.4 seconds on this checkout.
+
+The fraction arithmetic proofs verify arbitrary-width worksheet execution through the reduction boundary. The add and subtract worksheets form two cross-products, combine their written digits, multiply the denominators, and copy both unreduced rows into the reducer. Fraction times whole uses ordinary multiplication and carries the original denominator forward. Digit transport, alignment, and padding are charged. [The shared reducer](InkReductionCorrect.lean) proves that the written outputs are in lowest terms and represent the original values. The fraction charges are larger because digit transport expands into ten separate branches in the written procedure, one per digit. Each branch includes its travel. Reusing the reducer lowers decimal conversion’s achievable preparation work from 8,567 to 7,323 and its peak from 16 to 14. The reuse rule still charges the reducer’s physical outline, so every written travel branch still contributes to preparation work.
+
+[Expression evaluation](InkExprCorrect.lean) uses the given parsed syntax to display postfix tokens. The display spaces the tokens into separate workspaces and supplies the guide marks and zero padding. The workspace width is set by the sum of the displayed literal lengths plus one digit. Execution then transports the written operands into the established addition, subtraction, multiplication, or division worksheet. It calls those four mastered arithmetic procedures directly. The reference evaluator returned 5 for `2 + 3` in 5,790 Ink ticks and 4 for `(6 × 2) ÷ 3` in 19,970 ticks. These counts exclude open-cue retrieval. The study charge includes each operator branch and its digit transport.
 
 ## Build
 

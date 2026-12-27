@@ -68,7 +68,7 @@ private theorem writes_one (spacing : ColumnSpacing) (x y u v : Int) :
 structure BandReadyFor (spacing : ColumnSpacing) (board : Board limits) (x y : Int) (w a acc : Nat) (b carry : Digit) : Prop where
   cursor : board.pos = (x,y)
   source : ∀ i : Nat, i < w → cell board (columnXFor spacing x i) (y-4) = some (digitGlyph (digitAt a i))
-  accumulator : ∀ i : Nat, cell board (columnXFor spacing x i) (y-3) =
+  accumulator : ∀ i : Nat, i ≤ w → cell board (columnXFor spacing x i) (y-3) =
     if i < w then some (digitGlyph (digitAt acc i)) else none
   multiplier : cell board x (y+spacing.relayY) = some (digitGlyph b)
   incoming : cell board x (y-2) = some (digitGlyph carry)
@@ -147,7 +147,7 @@ theorem bandFor_runs (spacing : ColumnSpacing) (w : Nat) (board : Board limits) 
   induction w generalizing board x a acc c with
   | zero =>
     have blank : sample board accumulatorPort = none := by
-      simpa [sample, shift, ready.cursor, InkDecimal.read, Int.sub_eq_add_neg, columnXFor] using ready.accumulator 0
+      simpa [sample, shift, ready.cursor, InkDecimal.read, Int.sub_eq_add_neg, columnXFor] using ready.accumulator 0 (Nat.zero_le _)
     refine ⟨board, [.sweepTest hasAccumulator false], ⟨2, [test hasAccumulator (columnFor spacing)], ?_⟩,
       by simpa [columnXFor] using ready.cursor, by dsimp [columnXFor] at *; omega, by dsimp [columnXFor] at *; omega, fun _ _ _ => rfl⟩
     simp [bandFor, evaluate, sees, blank]
@@ -164,7 +164,7 @@ theorem bandFor_runs (spacing : ColumnSpacing) (w : Nat) (board : Board limits) 
       have shape := target_shape_for spacing target inside
       simp only [shift, ready.cursor]
       omega
-    have present := ready.accumulator 0
+    have present := ready.accumulator 0 (Nat.zero_le _)
     simp only [Nat.zero_lt_succ, ite_true, digitAt_zero, columnXFor, Int.natCast_zero, Int.mul_zero, Int.add_zero] at present
     obtain ⟨mid, front, first, atMid, marked⟩ :=
       columnFor_runs spacing board x y (units a) b (units acc) c ready.cursor
@@ -195,10 +195,10 @@ theorem bandFor_runs (spacing : ColumnSpacing) (w : Nat) (board : Board limits) 
         have nonneg := stride_nonneg spacing i
         rw [frame _ _ (by rw [writes_one spacing]; dsimp [columnXFor]; omega), colX]
         simpa only [digitAt_succ] using ready.source (i+1) (by dsimp [columnXFor] at *; omega)
-      · intro i
+      · intro i hi
         have nonneg := stride_nonneg spacing i
         rw [frame _ _ (by rw [writes_one spacing]; dsimp [columnXFor]; omega), colX]
-        simpa only [digitAt_succ, Nat.succ_lt_succ_iff] using ready.accumulator (i+1)
+        simpa only [digitAt_succ, Nat.succ_lt_succ_iff] using ready.accumulator (i+1) (by omega)
       · simp [marked]
       · simp [marked, show y-2 ≠ y+spacing.relayY by omega, show y-2 ≠ y+3 by omega]
       · intro u v written

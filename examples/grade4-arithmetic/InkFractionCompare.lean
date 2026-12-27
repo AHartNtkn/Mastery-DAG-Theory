@@ -34,7 +34,7 @@ def twoProductsBand : Code limits :=
 def program : Code limits :=
   .sweep (.occupied (offset 0 0)) twoProductsBand InkFractionOrder.compareRows
 
-private def columns (input : FractionForm × FractionForm) : Nat :=
+def columns (input : FractionForm × FractionForm) : Nat :=
   max (width input.1.num) (width input.2.num) + max (width input.1.den) (width input.2.den)
 
 def bands (input : FractionForm × FractionForm) : Nat :=
@@ -42,7 +42,7 @@ def bands (input : FractionForm × FractionForm) : Nat :=
 
 /-- Each fraction's numerator lies along the bottom of its track. Its denominator lies
 along the left margin of that same track. Neutral zero padding matches the track sizes. -/
-private def displayCell (input : FractionForm × FractionForm) (x y : Int) : Option (Glyph limits) :=
+def displayCell (input : FractionForm × FractionForm) (x y : Int) : Option (Glyph limits) :=
   let w := columns input
   let top := 7 * (bands input : Int)
     let right := x%4 = 2
@@ -185,7 +185,7 @@ private theorem track_runs (board : Board limits) (x y : Int) (w a acc : Nat) (b
     have aligned : (col x i-x)%4 = 0 := by
       dsimp [col, InkMultiply.columnXFor, InkMultiply.ColumnSpacing.stride]
       omega
-    exact (untouched (col x i) (y-3) (outside _ aligned)).trans (by simpa [inside] using ready.accumulator i)
+    exact (untouched (col x i) (y-3) (outside _ aligned)).trans (by simpa [inside] using ready.accumulator i (by omega))
   have beginning : cell middle (x-4) (y-3) = none :=
     (untouched _ _ (outside _ (by omega))).trans leftBlank
   obtain ⟨out, tail, rewound, pos, sameInk⟩ :=
@@ -196,7 +196,7 @@ private theorem track_runs (board : Board limits) (x y : Int) (w a acc : Nat) (b
     fun i inside => by simpa [InkDecimal.read, sameInk] using shifted i inside,
     fun u v away => by simpa [InkDecimal.read, sameInk] using untouched u v away⟩
 
-private def bandWrites (y : Int) (w : Nat) (u v : Int) : Prop :=
+def bandWrites (y : Int) (w : Nat) (u v : Int) : Prop :=
   InkMultiply.WritesFor spacing 0 y w u v ∨ InkMultiply.WritesFor spacing 2 y w u v ∨
     (u = 0 ∨ u = 2) ∧ v = y+2
 
@@ -283,8 +283,8 @@ private theorem twoProductsBand_runs (board : Board limits) (y : Int) (w a b acc
     refine ⟨atRight', ?_, ?_, ?_, ?_, ?_⟩
     · intro i inside
       exact (rightSide _ _ (evenRight i)).trans (second.source i inside)
-    · intro i
-      exact (rightSide _ _ (evenRight i)).trans (second.accumulator i)
+    · intro i within
+      exact (rightSide _ _ (evenRight i)).trans (second.accumulator i within)
     · exact (rightSide _ _ (by decide)).trans second.multiplier
     · exact (rightSide _ _ (by decide)).trans second.incoming
     · intro u v written
@@ -343,22 +343,22 @@ private theorem twoProductsBand_runs (board : Board limits) (y : Int) (w a b acc
       exact away (.inr (.inr ⟨.inr rfl,rfl⟩))
     simp [notLeft, notRight]
 
-private def lane (side : Bool) : Int := if side then 2 else 0
+def lane (side : Bool) : Int := if side then 2 else 0
 
 private def numerator (input : FractionForm × FractionForm) (side : Bool) : Nat :=
   if side then input.2.num else input.1.num
 
-private def denominator (input : FractionForm × FractionForm) (side : Bool) : Nat :=
+def denominator (input : FractionForm × FractionForm) (side : Bool) : Nat :=
   if side then input.2.den else input.1.den
 
 private structure PairedRows (board : Board limits) (y : Int) (w : Nat)
     (multiplicand accumulator : Bool → Nat) : Prop where
   source : ∀ side i, i < w → cell board (col (lane side) i) (y-4) =
     some (digitGlyph (digitAt (multiplicand side) i))
-  accumulated : ∀ side (i : Nat), cell board (col (lane side) i) (y-3) =
+  accumulated : ∀ side (i : Nat), i ≤ w → cell board (col (lane side) i) (y-3) =
     if i < w then some (digitGlyph (digitAt (accumulator side) i)) else none
 
-private theorem bandWrite_top {y w u v} (written : bandWrites y w u v) : v ≤ y+4 := by
+theorem bandWrite_top {y w u v} (written : bandWrites y w u v) : v ≤ y+4 := by
   rcases written with written | written | ⟨_,written⟩
   · obtain ⟨i, _, place⟩ := written
     dsimp [InkMultiply.ColumnSpacing.relayY] at place
@@ -368,7 +368,7 @@ private theorem bandWrite_top {y w u v} (written : bandWrites y w u v) : v ≤ y
     omega
   · omega
 
-private theorem display_header (input : FractionForm × FractionForm) (side : Bool) (k : Nat) :
+theorem display_header (input : FractionForm × FractionForm) (side : Bool) (k : Nat) :
     cell (display input) (lane side) (height k) =
       if k < bands input then some (digitGlyph (digitAt (denominator input side) k)) else none := by
   cases side <;> by_cases inside : k < bands input <;>
@@ -394,7 +394,7 @@ private theorem display_at_zero (input : FractionForm × FractionForm) :
     have index : ((2+4*(i : Int))/4).toNat = i := by omega
     cases side <;> simp (discharger := omega) [cell, InkDecimal.read, col, InkMultiply.columnXFor, InkMultiply.ColumnSpacing.stride,
       display, displayCell, lane, numerator, Int.add_emod, inside, index] <;> (repeat' split <;> try omega <;> try rfl)
-  · intro side i
+  · intro side i within
     have z : digitAt 0 i = 0 := by apply Fin.ext; simp (discharger := omega) [digitAt, units]
     cases side <;> by_cases inside : i < columns input <;>
       simp (discharger := omega) [cell, InkDecimal.read, col, InkMultiply.columnXFor, InkMultiply.ColumnSpacing.stride,
@@ -456,12 +456,33 @@ private theorem nextAccumulator_blank (input : FractionForm × FractionForm)
       display, displayCell, height, lane, Int.add_emod, Nat.not_lt.mpr outside] <;> (repeat' split <;> try omega <;> try rfl)
   all_goals first | rfl | omega
 
-private structure PairedState (input : FractionForm × FractionForm) (board : Board limits)
+/-- The paired multiplication only uses the two visible lanes, their first
+blank sentinel columns and the nearby carry and relay spaces. -/
+def OnWorksheet (input : FractionForm × FractionForm) (board : Board limits) : Prop :=
+  ∀ u v : Int, -4 ≤ u → u ≤ 4*(columns input : Int)+6 → -4 ≤ v → v ≤ height (bands input)+3 →
+    cell board u v = cell (display input) u v
+
+theorem localBandWrites {m k w : Nat} {u v : Int} (inside : k < m)
+    (writes : bandWrites (height k) w u v) :
+    -4 ≤ u ∧ u ≤ 4*(w : Int)+6 ∧ -4 ≤ v ∧ v ≤ height m+3 := by
+  rcases writes with write | write | ⟨x,y⟩
+  · obtain ⟨i,_,place⟩ := write
+    dsimp [height, InkMultiply.columnXFor, InkMultiply.ColumnSpacing.stride,
+      InkMultiply.ColumnSpacing.relayY] at place ⊢
+    omega
+  · obtain ⟨i,_,place⟩ := write
+    dsimp [height, InkMultiply.columnXFor, InkMultiply.ColumnSpacing.stride,
+      InkMultiply.ColumnSpacing.relayY] at place ⊢
+    omega
+  · unfold height at y ⊢
+    omega
+
+private structure PairedState (input : FractionForm × FractionForm) (original board : Board limits)
     (k : Nat) (multiplicand accumulator : Bool → Nat) : Prop where
   cursor : board.pos = (0,height k)
   rows : PairedRows board (height k) (columns input) multiplicand accumulator
   untouched : ∀ u v, (∀ j < k, ¬ bandWrites (height j) (columns input) u v) →
-    cell board u v = cell (display input) u v
+    cell board u v = cell original u v
 
 private theorem seeded_read (board : Board limits) (a b : Digit) (y u v : Int)
     (cursor : board.pos = (0,y)) :
@@ -472,15 +493,15 @@ private theorem seeded_read (board : Board limits) (a b : Digit) (y u v : Int)
   simp [seeded, cell, InkDecimal.read, write, shift, cursor]
 
 private theorem PairedState.superior
-    {input board k a acc} (before : PairedState input board k a acc)
-    (u v : Int) (above : height k-2 ≤ v) : cell board u v = cell (display input) u v := by
+    {input original board k a acc} (before : PairedState input original board k a acc)
+    (u v : Int) (above : height k-2 ≤ v) : cell board u v = cell original u v := by
   apply before.untouched
   intro j prior written
   have top := bandWrite_top written
   dsimp [height] at *
   omega
 
-private theorem bandWrites_negative {y w u v} (negative : u < 0) :
+theorem bandWrites_negative {y w u v} (negative : u < 0) :
     ¬ bandWrites y w u v := by
   rintro (left | right | copy)
   · obtain ⟨i, _, place⟩ := left
@@ -491,9 +512,10 @@ private theorem bandWrites_negative {y w u v} (negative : u < 0) :
     omega
   · omega
 
-private theorem seededReady (input : FractionForm × FractionForm) (board : Board limits)
+private theorem seededReady (input : FractionForm × FractionForm) (original board : Board limits)
+    (sheet : OnWorksheet input original)
     (k : Nat) (a acc : Bool → Nat) (inside : k < bands input)
-    (before : PairedState input board k a acc) (side : Bool) :
+    (before : PairedState input original board k a acc) (side : Bool) :
     InkMultiply.BandReadyFor spacing
       {seeded board (digitAt (denominator input false) k) (digitAt (denominator input true) k)
         with pos := (lane side,height k)}
@@ -509,12 +531,14 @@ private theorem seededReady (input : FractionForm × FractionForm) (board : Boar
   refine ⟨rfl, ?_, ?_, ?_, ?_, ?_⟩
   · intro i within
     exact (unseeded _ _ (by omega)).trans (before.rows.source side i within)
-  · intro i
-    exact (unseeded _ _ (by omega)).trans (before.rows.accumulated side i)
+  · intro i within
+    exact (unseeded _ _ (by omega)).trans (before.rows.accumulated side i within)
   · change cell paper (lane side) (height k+spacing.relayY) = _
     cases side <;> simp [paper, copies, lane, leftDen, rightDen, InkMultiply.ColumnSpacing.relayY]
   · exact (unseeded _ _ (by omega)).trans
-      ((before.superior _ _ (by omega)).trans (display_empty_carry input side k inside))
+      ((before.superior _ _ (by omega)).trans
+        ((sheet _ _ (by cases side <;> decide) (by cases side <;> simp [lane] <;> omega)
+          (by unfold height; omega) (by unfold height; omega)).trans (display_empty_carry input side k inside)))
   · intro u v written
     change cell paper u v = none
     have avoid (x : Int) (margin : x=0 ∨ x=2) : (u,v) ≠ (x,height k+2) := by
@@ -527,14 +551,16 @@ private theorem seededReady (input : FractionForm × FractionForm) (board : Boar
       · exact .inr (.inl written)
     simp only [paper, copies, ite_eq_right (avoid 2 (.inr rfl)), ite_eq_right (avoid 0 (.inl rfl))]
     rw [before.untouched u v (fun j previous old => bandWrites_disjoint j k _ u v previous old current)]
-    exact display_fresh_band input k u v inside current
+    obtain ⟨lo,hi,low,high⟩ := localBandWrites inside current
+    exact (sheet _ _ lo hi low high).trans (display_fresh_band input k u v inside current)
 
-private theorem on_band (input : FractionForm × FractionForm) (board : Board limits)
+private theorem on_band (input : FractionForm × FractionForm) (original board : Board limits)
+    (sheet : OnWorksheet input original)
     (k : Nat) (a acc : Bool → Nat) (inside : k < bands input)
-    (before : PairedState input board k a acc) :
+    (before : PairedState input original board k a acc) :
     sees board (.occupied (offset 0 0)) = true ∧
       ∃ out actions, Procedure.Runs twoProductsBand board (out,true) actions ∧
-        PairedState input out (k+1) (fun side => 10 * a side)
+        PairedState input original out (k+1) (fun side => 10 * a side)
           (fun side => a side * (digitAt (denominator input (!side)) k).val + acc side) := by
   let leftDen := digitAt (denominator input false) k
   let rightDen := digitAt (denominator input true) k
@@ -542,24 +568,27 @@ private theorem on_band (input : FractionForm × FractionForm) (board : Board li
   let paper := seeded board leftDen rightDen
   have header (side : Bool) :
       cell board (lane side) (height k) = some (digitGlyph (digitAt (denominator input side) k)) := by
-    rw [before.superior _ _ (by omega)]
+    rw [before.superior _ _ (by omega),sheet _ _ (by cases side <;> decide)
+      (by cases side <;> simp [lane] <;> omega) (by unfold height; omega) (by unfold height; omega)]
     simpa [inside] using display_header input side k
   have relayFresh (side : Bool) : cell board (lane side) (height k+2) = none := by
-    rw [before.superior _ _ (by omega)]
+    rw [before.superior _ _ (by omega),sheet _ _ (by cases side <;> decide)
+      (by cases side <;> simp [lane] <;> omega) (by unfold height; omega) (by unfold height; omega)]
     exact display_fresh_band input k _ _ inside (.inr (.inr ⟨by cases side <;> decide,rfl⟩))
-  have margin (x : Int) (negative : x < 0) : cell board x (height k-3) = none :=
+  have margin (x : Int) (west : -4 ≤ x) (negative : x < 0) : cell board x (height k-3) = none :=
     (before.untouched _ _ (fun _ _ => bandWrites_negative negative)).trans
-      (display_blank_margin input _ _ negative)
+      ((sheet _ _ west (by omega) (by unfold height; omega) (by unfold height; omega)).trans
+        (display_blank_margin input _ _ negative))
   have first : InkMultiply.BandReadyFor spacing paper 0 (height k) w (a false) (acc false) rightDen 0 := by
     have position : paper.pos = (0,height k) := before.cursor
     have same : {paper with pos := (0,height k)} = paper := by
       exact congrArg (fun pos => {paper with pos}) position.symm
-    exact same ▸ seededReady input board k a acc inside before false
+    exact same ▸ seededReady input original board sheet k a acc inside before false
   obtain ⟨out, acts, ran, pos, leftOut, rightOut, leftShift, rightShift, frame⟩ :=
     twoProductsBand_runs board (height k) w (a false) (a true) (acc false) (acc true)
       leftDen rightDen before.cursor (header false) (header true)
-      (relayFresh false) (relayFresh true) (margin (-4) (by decide)) (margin (-2) (by decide))
-      first (seededReady input board k a acc inside before true)
+      (relayFresh false) (relayFresh true) (margin (-4) (by decide) (by decide)) (margin (-2) (by decide) (by decide))
+      first (seededReady input original board sheet k a acc inside before true)
   have seen : sees board (.occupied (offset 0 0)) = true := by
     have visible : sample board (offset 0 0) = some (digitGlyph leftDen) := by
       simpa [sample, shift, before.cursor, cell, InkDecimal.read, lane, leftDen] using header false
@@ -586,14 +615,16 @@ private theorem on_band (input : FractionForm × FractionForm) (board : Board li
         apply Fin.ext
         simp [digitAt, units]
       simp only [col, InkMultiply.columnXFor, Int.natCast_zero, Int.mul_zero, Int.add_zero]
-      rw [frame _ _ off, before.superior _ _ (by omega), zero, ← sourceY]
+      rw [frame _ _ off, before.superior _ _ (by omega), zero, ← sourceY,
+        sheet _ _ (by cases side <;> decide) (by cases side <;> simp [lane] <;> omega)
+          (by unfold height; omega) (by unfold height; omega)]
       exact display_empty_shift input side (k+1) (by omega) (by omega)
     | succ i =>
       rw [digitAt_succ]
       cases side
       · simpa [lane] using leftShift i (by omega)
       · simpa [lane] using rightShift i (by omega)
-  · intro side i
+  · intro side i within
     change cell out (col (lane side) i) (height (k+1)-3) = _
     rw [accY]
     by_cases iSmall : i < w
@@ -609,12 +640,15 @@ private theorem on_band (input : FractionForm × FractionForm) (board : Board li
           dsimp [InkMultiply.columnXFor, InkMultiply.ColumnSpacing.stride, InkMultiply.ColumnSpacing.relayY] at place
           cases side <;> dsimp [lane, col, InkMultiply.columnXFor, InkMultiply.ColumnSpacing.stride] at place <;> omega
         · omega
-      rw [frame _ _ off, before.superior _ _ (by omega), ite_eq_right iSmall]
+      rw [frame _ _ off, before.superior _ _ (by omega), ite_eq_right iSmall,
+        sheet _ _ (by cases side <;> simp [lane,col,InkMultiply.columnXFor,InkMultiply.ColumnSpacing.stride] <;> omega)
+          (by cases side <;> simp [lane,col,InkMultiply.columnXFor,InkMultiply.ColumnSpacing.stride] <;> omega)
+          (by unfold height; omega) (by unfold height; omega)]
       exact nextAccumulator_blank input side k i (by omega)
   · intro u v safe
     rw [frame _ _ (safe k (by omega)), before.untouched _ _ (fun j earlier => safe j (by omega))]
 
-private theorem denominator_bound (input : FractionForm × FractionForm) (side : Bool) :
+theorem denominator_bound (input : FractionForm × FractionForm) (side : Bool) :
     denominator input side < 10 ^ bands input := by
   apply Nat.lt_of_lt_of_le (width_bound (denominator input side))
   apply Nat.pow_le_pow_right (by decide)
@@ -622,7 +656,7 @@ private theorem denominator_bound (input : FractionForm × FractionForm) (side :
   · exact Nat.le_max_left (width input.1.den) (width input.2.den)
   · exact Nat.le_max_right (width input.1.den) (width input.2.den)
 
-private theorem product_bound (input : FractionForm × FractionForm) (side : Bool) :
+theorem product_bound (input : FractionForm × FractionForm) (side : Bool) :
     numerator input side * denominator input (!side) < 10 ^ columns input := by
   have lhs : numerator input side < 10 ^ max (width input.1.num) (width input.2.num) := by
     apply Nat.lt_of_lt_of_le (width_bound (numerator input side))
@@ -650,6 +684,153 @@ private theorem terminal_work (input : FractionForm × FractionForm) (u v : Int)
   have five : ¬((u=0 ∨ u=2) ∧ 0 ≤ v ∧ v < 7*(bands input : Int) ∧ v%7=0) := by omega
   simp only [ite_eq_right one, ite_eq_right two, ite_eq_right three, ite_eq_right four, ite_eq_right five]
 
+/-- The charged two-product preparation shared by fraction arithmetic. -/
+def pairedProducts : Code limits := .sweep (.occupied (offset 0 0)) twoProductsBand .stop
+
+structure ProductRows (input : FractionForm × FractionForm) (board : Board limits) : Prop where
+  cursor : board.pos = (0,height (bands input))
+  headerEnd : cell board 0 (height (bands input)) = none
+  left : ∀ i : Nat, i ≤ columns input → cell board (col 0 i) (height (bands input)-3) =
+    if i < columns input then some (digitGlyph (digitAt (input.1.num*input.2.den) i)) else none
+  right : ∀ i : Nat, i < columns input → cell board (col 0 i+2) (height (bands input)-3) =
+    some (digitGlyph (digitAt (input.2.num*input.1.den) i))
+  initialMark : cell board 0 (height (bands input)-2) = some (glyph (by decide) (1 : InkFractionOrder.OrderMark))
+  headers : ∀ side j, j < bands input → cell board (lane side) (height j) =
+    some (digitGlyph (digitAt (denominator input side) j))
+  above : ∀ u v : Int, 0 ≤ u → u ≤ 4*(columns input : Int) →
+    height (bands input) < v → v ≤ height (bands input)+3 → cell board u v = none
+  work : ∀ i : Nat, i < columns input →
+    cell board (col 0 i) (height (bands input)-1) = none ∧
+    cell board (col 0 i+1) (height (bands input)-1) = none ∧
+    cell board (col 0 i+1) (height (bands input)-2) = none ∧
+    cell board (col 0 (i+1)) (height (bands input)-2) = none
+
+theorem pairedProducts_on_worksheet (input : FractionForm × FractionForm) (original : Board limits)
+    (cursor : original.pos = (0,0)) (sheet : OnWorksheet input original) :
+    ∃ board actions, Procedure.Runs pairedProducts original (board,true) actions ∧
+      ProductRows input board ∧ (∀ u v, (∀ j < bands input, ¬ bandWrites (height j) (columns input) u v) →
+        cell board u v = cell original u v) := by
+  let m := bands input
+  let w := columns input
+  let cross (side : Bool) := numerator input side * denominator input (!side)
+  let inv (k : Nat) (board : Board limits) :=
+    ∃ a acc, PairedState input original board k a acc ∧ ∀ side,
+      acc side + a side * (denominator input (!side) / 10^k) = cross side
+  have step (k : Nat) (inside : k < m) (board : Board limits) (valid : inv k board) :
+      sees board (.occupied (offset 0 0)) = true ∧
+        ∃ out actions, Procedure.Runs twoProductsBand board (out,true) actions ∧ inv (k+1) out := by
+    obtain ⟨a,acc,ready,model⟩ := valid
+    obtain ⟨seen,out,actions,ran,next⟩ := on_band input original board sheet k a acc inside ready
+    exact ⟨seen,out,actions,ran,_,_,next,fun side =>
+      (InkMultiply.arithmetic_step (a side) (acc side) (denominator input (!side)) k).trans (model side)⟩
+  have blank (board : Board limits) (ready : inv m board) :
+      cell board 0 (height m) = none := by
+    obtain ⟨a,acc,state,_⟩ := ready
+    rw [state.superior _ _ (by omega),sheet _ _ (by decide) (by omega) (by unfold height; omega) (by dsimp [m]; omega)]
+    simpa [m,lane] using display_header input false m
+  have halt (board : Board limits) (ready : inv m board) :
+      sees board (.occupied (offset 0 0)) = false := by
+    obtain ⟨a,acc,state,model⟩ := ready
+    have absent := blank board ⟨a,acc,state,model⟩
+    have sensor : sample board (offset 0 0) = none := by
+      simpa [sample, shift, state.cursor, cell, InkDecimal.read] using absent
+    simp [sees, sensor]
+  have onSheet (side : Bool) (i : Nat) (within : i ≤ w) (v : Int) (lo : -4 ≤ v) (hi : v ≤ height m+3) :
+      cell original (col (lane side) i) v = cell (display input) (col (lane side) i) v := by
+    apply sheet _ _ _ _ lo hi
+    all_goals cases side <;> simp [col,lane,InkMultiply.columnXFor,InkMultiply.ColumnSpacing.stride] <;> omega
+  have start : inv 0 original := by
+    refine ⟨numerator input,fun _ => 0,⟨cursor,⟨?_,?_⟩,fun _ _ _ => rfl⟩,by simp [cross]⟩
+    · intro side i inside
+      have same := onSheet side i (by omega) (-4) (by decide) (by unfold height; omega)
+      simpa [height] using same.trans ((display_at_zero input).source side i inside)
+    · intro side i within
+      have same := onSheet side i within (-3) (by decide) (by unfold height; omega)
+      simpa [height] using same.trans ((display_at_zero input).accumulated side i within)
+  obtain ⟨products, front, computed, valid⟩ :=
+    sweep_runs (.occupied (offset 0 0)) twoProductsBand inv m step halt original start
+  have terminal := blank products valid
+  obtain ⟨a,acc,ready,values⟩ := valid
+  have result (side : Bool) : acc side = cross side := by
+    have within : denominator input (!side) < 10^m := denominator_bound input (!side)
+    simpa [Nat.div_eq_of_lt within] using values side
+  have left (i : Nat) (inside : i ≤ w) : cell products (col 0 i) (height m-3) =
+      if i < w then some (digitGlyph (digitAt (cross false) i)) else none := by
+    simpa [lane, result false, w] using ready.rows.accumulated false i inside
+  have right (i : Nat) (inside : i < w) :
+      cell products (col 0 i+2) (height m-3) = some (digitGlyph (digitAt (cross true) i)) := by
+    simpa [lane, col, InkMultiply.columnXFor, InkMultiply.ColumnSpacing.stride, Int.add_comm,
+      result true, w, inside] using ready.rows.accumulated true i (by omega)
+  have same : cell products 0 (height m-2) = some (glyph (by decide) (1 : InkFractionOrder.OrderMark)) := by
+    rw [ready.superior _ _ (Int.le_refl _),sheet _ _ (by decide) (by omega) (by unfold height; omega) (by dsimp [m]; omega)]
+    simpa [m] using terminal_work input 0 (height m-2) (.inl rfl)
+  have work (i : Nat) (inside : i < w) :
+      cell products (col 0 i) (height m-1) = none ∧
+      cell products (col 0 i+1) (height m-1) = none ∧
+      cell products (col 0 i+1) (height m-2) = none ∧
+      cell products (col 0 (i+1)) (height m-2) = none := by
+    have nonzero : col 0 (i+1) ≠ 0 := by
+      dsimp [col, InkMultiply.columnXFor, InkMultiply.ColumnSpacing.stride]
+      omega
+    constructor
+    · rw [ready.superior _ _ (by omega),(show cell original (col 0 i) (height m-1) = cell (display input) (col 0 i) (height m-1) by
+        simpa [lane] using onSheet false i (by omega) (height m-1) (by unfold height; omega) (by dsimp [m]; omega))]
+      simpa [m, show height (bands input)-1 ≠ height (bands input)-2 by omega] using
+        terminal_work input (col 0 i) (height m-1) (.inr rfl)
+    · refine ⟨?_,?_,?_⟩
+      · rw [ready.superior _ _ (by omega),sheet _ _ (by simp [col,InkMultiply.columnXFor,InkMultiply.ColumnSpacing.stride] <;> omega)
+          (by simp [col,InkMultiply.columnXFor,InkMultiply.ColumnSpacing.stride]; omega)
+          (by unfold height; omega) (by dsimp [m]; omega)]
+        simpa [m, show height (bands input)-1 ≠ height (bands input)-2 by omega] using
+          terminal_work input (col 0 i+1) (height m-1) (.inr rfl)
+      · rw [ready.superior _ _ (Int.le_refl _),sheet _ _ (by simp [col,InkMultiply.columnXFor,InkMultiply.ColumnSpacing.stride] <;> omega)
+          (by simp [col,InkMultiply.columnXFor,InkMultiply.ColumnSpacing.stride]; omega)
+          (by unfold height; omega) (by dsimp [m]; omega)]
+        have written := terminal_work input (col 0 i+1) (height m-2) (.inl rfl)
+        exact written.trans (ite_eq_right (fun eq => by
+          have q := (Prod.mk.inj eq).1
+          dsimp [col, InkMultiply.columnXFor, InkMultiply.ColumnSpacing.stride] at q
+          omega))
+      rw [ready.superior _ _ (Int.le_refl _),(show cell original (col 0 (i+1)) (height m-2) = cell (display input) (col 0 (i+1)) (height m-2) by
+        simpa [lane] using onSheet false (i+1) (by omega) (height m-2) (by unfold height; omega) (by dsimp [m]; omega))]
+      have written := terminal_work input (col 0 (i+1)) (height m-2) (.inl rfl)
+      exact written.trans (ite_eq_right (fun eq => nonzero (Prod.mk.inj eq).1))
+  refine ⟨products,front,computed,⟨ready.cursor,terminal,left,right,same,?_,?_,work⟩,ready.untouched⟩
+  · intro side j within
+    rw [ready.untouched _ _ ?_]
+    · rw [sheet _ _ (by cases side <;> decide) (by cases side <;> simp [lane] <;> omega)
+        (by unfold height; omega) (by unfold height; omega)]
+      simpa [within] using display_header input side j
+    · intro k _ written
+      rcases written with left | right | ⟨_,copy⟩
+      · obtain ⟨i, _, place⟩ := left
+        dsimp [InkMultiply.columnXFor, InkMultiply.ColumnSpacing.stride,
+          InkMultiply.ColumnSpacing.relayY, height] at place
+        cases side <;> dsimp [lane] at place <;> omega
+      · obtain ⟨i, _, place⟩ := right
+        dsimp [InkMultiply.columnXFor, InkMultiply.ColumnSpacing.stride,
+          InkMultiply.ColumnSpacing.relayY, height] at place
+        cases side <;> dsimp [lane] at place <;> omega
+      · dsimp [height] at copy
+        omega
+  · intro u v west east above upper
+    have above' : height m < v := above
+    rw [ready.superior _ _ (by omega),sheet _ _ (by omega) (by omega) (by unfold height at above; omega) upper]
+    have beyond : 7*(bands input : Int) < v := above
+    simp [cell, InkDecimal.read, display, displayCell,
+      show v ≠ -4 by omega, show v ≠ -3 by omega,
+    show ¬ v+4 ≤ 7*(bands input : Int) by omega,
+    show ¬ v+2 < 7*(bands input : Int) by omega,
+    show ¬ v < 7*(bands input : Int) by omega,
+    show v ≠ 7*(bands input : Int)-2 by omega]
+
+theorem pairedProducts_runs (input : FractionForm × FractionForm) :
+    ∃ board actions, Procedure.Runs pairedProducts (display input) (board,true) actions ∧
+      ProductRows input board := by
+  obtain ⟨board,actions,ran,rows,_⟩ := pairedProducts_on_worksheet input (display input) rfl
+    (fun _ _ _ _ _ _ => rfl)
+  exact ⟨board,actions,ran,rows⟩
+
 theorem solves_with_products (input : FractionForm × FractionForm) :
     ∃ out actions answer, Procedure.Runs program (display input) (out,true) actions ∧
       readout out = some answer ∧ compareFractionCorrect input answer ∧
@@ -664,75 +845,10 @@ theorem solves_with_products (input : FractionForm × FractionForm) :
   let m := bands input
   let w := columns input
   let cross (side : Bool) := numerator input side * denominator input (!side)
-  let inv (k : Nat) (board : Board limits) :=
-    ∃ a acc, PairedState input board k a acc ∧ ∀ side,
-      acc side + a side * (denominator input (!side) / 10^k) = cross side
-  have step (k : Nat) (inside : k < m) (board : Board limits) (valid : inv k board) :
-      sees board (.occupied (offset 0 0)) = true ∧
-        ∃ out actions, Procedure.Runs twoProductsBand board (out,true) actions ∧ inv (k+1) out := by
-    obtain ⟨a,acc,ready,model⟩ := valid
-    obtain ⟨seen,out,actions,ran,next⟩ := on_band input board k a acc inside ready
-    exact ⟨seen,out,actions,ran,_,_,next,fun side =>
-      (InkMultiply.arithmetic_step (a side) (acc side) (denominator input (!side)) k).trans (model side)⟩
-  have blank (board : Board limits) (ready : inv m board) :
-      cell board 0 (height m) = none := by
-    obtain ⟨a,acc,state,_⟩ := ready
-    rw [state.superior _ _ (by omega)]
-    simpa [m,lane] using display_header input false m
-  have halt (board : Board limits) (ready : inv m board) :
-      sees board (.occupied (offset 0 0)) = false := by
-    obtain ⟨a,acc,state,model⟩ := ready
-    have absent := blank board ⟨a,acc,state,model⟩
-    have sensor : sample board (offset 0 0) = none := by
-      simpa [sample, shift, state.cursor, cell, InkDecimal.read] using absent
-    simp [sees, sensor]
-  have start : inv 0 (display input) :=
-    ⟨numerator input,fun _ => 0,⟨rfl,display_at_zero input,fun _ _ _ => rfl⟩,by simp [cross]⟩
-  obtain ⟨products, front, computed, valid⟩ :=
-    sweep_runs (.occupied (offset 0 0)) twoProductsBand inv m step halt (display input) start
-  have terminal := blank products valid
-  obtain ⟨a,acc,ready,values⟩ := valid
-  have result (side : Bool) : acc side = cross side := by
-    have within : denominator input (!side) < 10^m := denominator_bound input (!side)
-    simpa [Nat.div_eq_of_lt within] using values side
-  have left (i : Nat) : cell products (col 0 i) (height m-3) =
-      if i < w then some (digitGlyph (digitAt (cross false) i)) else none := by
-    simpa [lane, result false, w] using ready.rows.accumulated false i
-  have right (i : Nat) (inside : i < w) :
-      cell products (col 0 i+2) (height m-3) = some (digitGlyph (digitAt (cross true) i)) := by
-    simpa [lane, col, InkMultiply.columnXFor, InkMultiply.ColumnSpacing.stride, Int.add_comm,
-      result true, w, inside] using ready.rows.accumulated true i
-  have same : cell products 0 (height m-2) = some (glyph (by decide) (1 : InkFractionOrder.OrderMark)) := by
-    rw [ready.superior _ _ (Int.le_refl _)]
-    simpa [m] using terminal_work input 0 (height m-2) (.inl rfl)
-  have work (i : Nat) (inside : i < w) :
-      cell products (col 0 i) (height m-1) = none ∧
-      cell products (col 0 i+1) (height m-1) = none ∧
-      cell products (col 0 i+1) (height m-2) = none ∧
-      cell products (col 0 (i+1)) (height m-2) = none := by
-    have nonzero : col 0 (i+1) ≠ 0 := by
-      dsimp [col, InkMultiply.columnXFor, InkMultiply.ColumnSpacing.stride]
-      omega
-    constructor
-    · rw [ready.superior _ _ (by omega)]
-      simpa [m, show height (bands input)-1 ≠ height (bands input)-2 by omega] using
-        terminal_work input (col 0 i) (height m-1) (.inr rfl)
-    · refine ⟨?_,?_,?_⟩
-      · rw [ready.superior _ _ (by omega)]
-        simpa [m, show height (bands input)-1 ≠ height (bands input)-2 by omega] using
-          terminal_work input (col 0 i+1) (height m-1) (.inr rfl)
-      · rw [ready.superior _ _ (Int.le_refl _)]
-        have written := terminal_work input (col 0 i+1) (height m-2) (.inl rfl)
-        exact written.trans (ite_eq_right (fun eq => by
-          have q := (Prod.mk.inj eq).1
-          dsimp [col, InkMultiply.columnXFor, InkMultiply.ColumnSpacing.stride] at q
-          omega))
-      rw [ready.superior _ _ (Int.le_refl _)]
-      have written := terminal_work input (col 0 (i+1)) (height m-2) (.inl rfl)
-      exact written.trans (ite_eq_right (fun eq => nonzero (Prod.mk.inj eq).1))
+  obtain ⟨products,front,computed,cursor,terminal,left,right,same,_,_,work⟩ := pairedProducts_runs input
   obtain ⟨out, tail, order, compared, atEnd, mark, ordered, frame⟩ :=
-    InkFractionOrder.compareRows_runs products 0 (height m) w (cross false) (cross true)
-      ready.cursor left right same work
+    InkFractionOrder.compareRows_to_sentinel products 0 (height m) w (cross false) (cross true)
+      cursor left right same work
   obtain ⟨actions, complete⟩ := runs_then ⟨front,computed⟩ ⟨tail,compared⟩
   refine ⟨out,actions,InkFractionOrder.decode order,complete,?_,?_,?_⟩
   · have wp : 0 < w := by
@@ -770,8 +886,8 @@ theorem solves_with_products (input : FractionForm × FractionForm) :
       have := Nat.le_max_left (width input.1.num) (width input.2.num)
       dsimp [w,columns]
       omega
-    refine ⟨products,front,computed,ready.cursor,?_,?_,?_,?_⟩
-    · simpa [col, InkMultiply.columnXFor, InkMultiply.ColumnSpacing.stride, positive,
+    refine ⟨products,front,computed,cursor,?_,?_,?_,?_⟩
+    · simpa [col, InkMultiply.columnXFor, InkMultiply.ColumnSpacing.stride, show 0 < columns input from positive,
         cross, numerator, denominator, InkMultiply.digitAt_zero] using left 0
     · simpa [col, InkMultiply.columnXFor, InkMultiply.ColumnSpacing.stride,
         cross, numerator, denominator, InkMultiply.digitAt_zero] using right 0 positive

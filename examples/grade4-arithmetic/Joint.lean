@@ -13,10 +13,18 @@ import InkGcdPreparation
 import InkFractionCompareStudy
 import InkFactorsStudy
 import InkLcmStudy
+import InkFractionCorrect
+import InkReductionCorrect
+import InkFractionArithmeticStudy
+import InkFractionNumeratorStudy
+import InkExprStudy
+import InkExprCorrect
 
 /-! Study and assess multiple written arithmetic procedures at one open cue. -/
 
 set_option autoImplicit false
+set_option maxRecDepth 50000
+set_option maxHeartbeats 12000000
 
 namespace Grade4.Joint
 
@@ -85,33 +93,14 @@ theorem checked_singleton
         ⟨licensed, output, trace, [program], played, correct, rfl⟩
   · simp [charge, assessCost, InkDecimal.weights]
 
-/-- The sixteen tasks covered by the joint assessment. -/
-inductive Tag
-  | add | subtract | compare | placeValue | fractionToDecimal | multiply | mixedToImproper | roundToPlace | compareDecimal
-  | divmod | improperToMixed | gcd | compareFraction | factors | isPrime | lcm
-  deriving DecidableEq
+/-- Follow the left branch of the accumulated mastery until the named
+program is the newly gained program. -/
+local macro "in_study" : tactic =>
+  `(tactic| repeat' (first | exact Or.inr rfl | apply Or.inl))
 
-def Tag.suite : Tag → Suite.Tag
-  | .add => .add
-  | .subtract => .subtract
-  | .compare => .compare
-  | .placeValue => .placeValue
-  | .fractionToDecimal => .fractionToDecimal
-  | .multiply => .multiply
-  | .mixedToImproper => .mixedToImproper
-  | .roundToPlace => .roundToPlace
-  | .compareDecimal => .compareDecimal
-  | .divmod => .divmod
-  | .improperToMixed => .improperToMixed
-  | .gcd => .gcd
-  | .compareFraction => .compareFraction
-  | .factors => .factors
-  | .isPrime => .isPrime
-  | .lcm => .lcm
-
-abbrev Input (tag : Tag) := Suite.Input tag.suite
-
-abbrev tasks (tag : Tag) := Suite.tasks tag.suite
+abbrev Tag := Suite.Tag
+abbrev Input := Suite.Input
+abbrev tasks := Suite.tasks
 
 /-- Each task presents and reads a written calculation at the same open cue. -/
 def ports : (tag : Tag) → Port (tasks tag) (Board limits) (Board limits)
@@ -131,6 +120,12 @@ def ports : (tag : Tag) → Port (tasks tag) (Board limits) (Board limits)
   | .factors => ⟨InkFactors.displayFactors, InkFactors.readFactors⟩
   | .isPrime => ⟨InkFactors.displayPrime, InkFactors.readPrime⟩
   | .lcm => ⟨InkLcm.display, InkLcm.readout⟩
+  | .evalExpr => ⟨InkExpr.display, InkExpr.readout⟩
+  | .reduceFraction => ⟨InkReduction.fractionDisplay, InkReduction.readReduced⟩
+  | .decimalToFraction => ⟨InkReduction.decimalDisplay, InkReduction.readReduced⟩
+  | .addFraction => ⟨InkFractionArithmetic.display, InkReduction.readReduced⟩
+  | .subtractFraction => ⟨InkFractionArithmetic.subtractDisplay, InkReduction.readReduced⟩
+  | .multiplyFractionWhole => ⟨InkFractionArithmetic.wholeDisplay, InkReduction.readReduced⟩
 
 def program : Tag → Code limits
   | .add => InkDecimal.program
@@ -148,6 +143,12 @@ def program : Tag → Code limits
   | .factors => InkFactors.factorsProgram
   | .isPrime => InkFactors.primeProgram
   | .lcm => InkLcm.program
+  | .evalExpr => InkExpr.program
+  | .reduceFraction => InkReduction.reduce
+  | .decimalToFraction => InkReduction.decimalToFraction
+  | .addFraction => InkFractionArithmetic.addProgram
+  | .subtractFraction => InkFractionArithmetic.subtractProgram
+  | .multiplyFractionWhole => InkFractionArithmetic.wholeProgram
 
 def method (tag : Tag) : Method (Code limits) := [[program tag]]
 
@@ -169,7 +170,7 @@ private theorem distinct_of_outlineShape {left right : Code limits}
     (different : outlineShape left ≠ outlineShape right) : left ≠ right :=
   fun equal => different (congrArg outlineShape equal)
 
-/-- The mastered facts, columns, and full procedures for sixteen tasks. -/
+/-- The mastered facts, columns, and full procedures for twenty-two tasks. -/
 def repertoire : Repertoire limits :=
   ⟨[InkTriangle.unorderedFacts, InkDecimal.column, InkDecimal.program, InkSubtract.program,
     InkCompare.program, InkPlaces.placeProgram, InkPlaces.fractionProgram,
@@ -177,7 +178,16 @@ def repertoire : Repertoire limits :=
     InkMultiply.program, InkRound.roundProgram, InkCompareDecimal.program,
     InkDivide.program, InkGcd.program, InkMultiply.columnFor .interleaved, InkFractionCompare.program,
     InkFactors.testTrial, InkFactors.factorsProgram, InkFactors.primeProgram,
-    InkLcm.addColumn, InkLcm.compareBand, InkLcm.lane true, InkLcm.program], by
+    InkLcm.addColumn, InkLcm.compareBand, InkLcm.lane true, InkLcm.program,
+    InkFractionCompare.pairedProducts,
+    InkFractionNumerator.combine .add,
+    InkFractionNumerator.combine .subtract,
+    InkFractionArithmetic.denominatorAndHandoff,
+    InkReduction.reduce,
+    InkReduction.decimalToFraction,
+    InkFractionArithmetic.addProgram,
+    InkFractionArithmetic.subtractProgram,
+    InkFractionArithmetic.wholeProgram, InkExpr.program], by
     apply List.Pairwise.imp (fun different => distinct_of_outlineShape different)
     rw [← List.pairwise_map]
     decide +kernel⟩
@@ -202,23 +212,41 @@ abbrev afterPrime := gain afterFactors InkFactors.primeProgram
 abbrev afterLcmColumn := gain afterPrime InkLcm.addColumn
 abbrev afterLcmCompare := gain afterLcmColumn InkLcm.compareBand
 abbrev afterLcmLane := gain afterLcmCompare (InkLcm.lane true)
-abbrev mastered := gain afterLcmLane InkLcm.program
+abbrev afterLcm := gain afterLcmLane InkLcm.program
+abbrev afterPairedProducts := gain afterLcm (InkFractionCompare.pairedProducts)
+abbrev afterNumeratorAddition := gain afterPairedProducts (InkFractionNumerator.combine .add)
+abbrev afterNumeratorSubtraction := gain afterNumeratorAddition (InkFractionNumerator.combine .subtract)
+abbrev afterDenominatorHandoff := gain afterNumeratorSubtraction (InkFractionArithmetic.denominatorAndHandoff)
+abbrev afterReduction := gain afterDenominatorHandoff (InkReduction.reduce)
+abbrev afterDecimalReduction := gain afterReduction (InkReduction.decimalToFraction)
+abbrev afterFractionAddition := gain afterDecimalReduction (InkFractionArithmetic.addProgram)
+abbrev afterFractionSubtraction := gain afterFractionAddition (InkFractionArithmetic.subtractProgram)
+abbrev afterFractionWhole := gain afterFractionSubtraction (InkFractionArithmetic.wholeProgram)
+abbrev mastered := gain afterFractionWhole InkExpr.program
 
 private theorem mastered_iff_member (code : Code limits) :
     mastered code ↔ code ∈ repertoire.vertices := by
   simp [mastered, gain, InkDecimal.empty, repertoire, or_assoc]
 
-private theorem twenty_four_rivals :
-    rivalCount repertoire.curriculum () mastered = 24 := by
+private theorem thirty_four_rivals :
+    rivalCount repertoire.curriculum () mastered = 34 := by
   classical
   unfold rivalCount rivals
   have all : ∀ code ∈ repertoire.vertices,
       decide (mastered code ∧ repertoire.curriculum.indexed () code) = true := by
     intro code member
     exact decide_eq_true ⟨(mastered_iff_member code).2 member, member⟩
-  change (repertoire.vertices.filter _).length = 24
+  change (repertoire.vertices.filter _).length = 34
   rw [List.filter_eq_self.mpr all]
   rfl
+
+private theorem reducer : InkFractionArithmetic.ReductionSolves := by
+  intro input num den handoff clear
+  obtain ⟨⟨columns, ready, numerator, denominator⟩, positive⟩ := handoff
+  obtain ⟨out, actions, result, ran, decoded, reduced⟩ :=
+    InkReduction.reduce_padded_runs input columns ready (by simpa [denominator] using positive)
+      (fun u v east above bounded => clear u v east (by omega) bounded)
+  exact ⟨out, actions, result, ran, decoded, by simpa [numerator, denominator] using reduced⟩
 
 private theorem program_runs (tag : Tag) (input : Input tag) :
     ∃ output trace,
@@ -341,20 +369,58 @@ private theorem program_runs (tag : Tag) (input : Input tag) :
       simp [program, ports, evaluated]⟩,
       ⟨answer, read, correct⟩⟩
 
-/-- Each checked answer visits its own full procedure and pays for twenty-three other mastered programs. -/
+  | reduceFraction =>
+    obtain ⟨output, actions, answer, ran, read, correct⟩ := InkReduction.reduce_fraction_runs input
+    obtain ⟨fuel, trace, evaluated⟩ := ran
+    exact ⟨output, trace, ⟨fuel, by
+      rw [← Procedure.evaluate_forget]
+      simp [program, ports, evaluated]⟩, ⟨answer, read, correct⟩⟩
+  | decimalToFraction =>
+    obtain ⟨output, actions, answer, ran, read, correct⟩ := InkReduction.decimal_to_fraction_runs input
+    obtain ⟨fuel, trace, evaluated⟩ := ran
+    exact ⟨output, trace, ⟨fuel, by
+      rw [← Procedure.evaluate_forget]
+      simp [program, ports, evaluated]⟩, ⟨answer, read, correct⟩⟩
+  | addFraction =>
+    obtain ⟨output, actions, answer, ran, read, correct⟩ := InkFractionArithmetic.solves_add reducer input
+    obtain ⟨fuel, trace, evaluated⟩ := ran
+    exact ⟨output, trace, ⟨fuel, by
+      rw [← Procedure.evaluate_forget]
+      simp [program, ports, evaluated]⟩, ⟨answer, read, correct⟩⟩
+  | subtractFraction =>
+    obtain ⟨output, actions, answer, ran, read, correct⟩ := InkFractionArithmetic.solves_subtraction reducer input
+    obtain ⟨fuel, trace, evaluated⟩ := ran
+    exact ⟨output, trace, ⟨fuel, by
+      rw [← Procedure.evaluate_forget]
+      simp [program, ports, evaluated]⟩, ⟨answer, read, correct⟩⟩
+  | multiplyFractionWhole =>
+    obtain ⟨output, actions, answer, ran, read, correct⟩ := InkFractionArithmetic.solves_times_whole reducer input
+    obtain ⟨fuel, trace, evaluated⟩ := ran
+    exact ⟨output, trace, ⟨fuel, by
+      rw [← Procedure.evaluate_forget]
+      simp [program, ports, evaluated]⟩, ⟨answer, read, correct⟩⟩
+
+  | evalExpr =>
+    obtain ⟨output, actions, answer, ran, read, correct⟩ := InkExpr.solves_evalExpr input
+    obtain ⟨fuel, trace, evaluated⟩ := ran
+    exact ⟨output, trace, ⟨fuel, by
+      rw [← Procedure.evaluate_forget]
+      simp [program, ports, evaluated]⟩, ⟨answer, read, correct⟩⟩
+
+/-- Each checked answer visits its own full procedure and pays for thirty-three other mastered programs. -/
 theorem checked_calls (tag : Tag) (input : Input tag) :
     ∃ output trace charge,
       play (machine limits) (method tag) ((ports tag).display input) =
         some (output, trace, [program tag]) ∧
       repertoire.assessment InkDecimal.weights ports mastered tag (method tag) input =
-        some charge ∧ charge.time = (trace.map Moment.ticks).sum + 23 := by
+        some charge ∧ charge.time = (trace.map Moment.ticks).sum + 33 := by
   obtain ⟨output, trace, run, correct⟩ := program_runs tag input
   have known : mastered (program tag) := by
     apply (mastered_iff_member _).mpr
     cases tag <;> simp [program, repertoire]
   obtain ⟨charge, played, called, time⟩ := checked_singleton ports repertoire mastered
     (fun code => (mastered_iff_member code).mp) known tag input run correct
-  exact ⟨output, trace, charge, played, called, by simpa [twenty_four_rivals] using time⟩
+  exact ⟨output, trace, charge, played, called, by simpa [thirty_four_rivals] using time⟩
 
 /-- The carrying column is learned once and reused to study addition and subtraction. -/
 def commonStudy : List (Repertoire.StudyStep limits) :=
@@ -371,7 +437,17 @@ def studySteps : List (Repertoire.StudyStep limits) :=
     ⟨InkFractionCompare.program, 219, 23⟩, ⟨InkFactors.testTrial, 438, 25⟩,
     ⟨InkFactors.factorsProgram, 755, 29⟩, ⟨InkFactors.primeProgram, 755, 29⟩,
     ⟨InkLcm.addColumn, 111, 41⟩, ⟨InkLcm.compareBand, 65, 23⟩,
-    ⟨InkLcm.lane true, 36, 5⟩, ⟨InkLcm.program, 223, 18⟩]
+    ⟨InkLcm.lane true, 36, 5⟩, ⟨InkLcm.program, 223, 18⟩,
+    ⟨InkFractionCompare.pairedProducts, 157, 14⟩,
+    ⟨InkFractionNumerator.combine .add, 113, 43⟩,
+    ⟨InkFractionNumerator.combine .subtract, 126, 43⟩,
+    ⟨InkFractionArithmetic.denominatorAndHandoff, 3984, 6⟩,
+    ⟨InkReduction.reduce, 8528, 16⟩,
+    ⟨InkReduction.decimalToFraction, 7323, 14⟩,
+    ⟨InkFractionArithmetic.addProgram, 11007, 7⟩,
+    ⟨InkFractionArithmetic.subtractProgram, 11010, 7⟩,
+    ⟨InkFractionArithmetic.wholeProgram, 9113, 7⟩,
+    ⟨InkExpr.program, InkExpr.programCharge.1, InkExpr.programCharge.2⟩]
 
 /-- The prescribed study charges are attainable as each preceding target becomes mastered. -/
 inductive Prepared : MasteryState (Code limits) → List (Repertoire.StudyStep limits) → Prop where
@@ -416,10 +492,10 @@ theorem study_prepared {Tag : Type} {Input Output : Tag → Type}
       · exact fresh item (List.mem_cons_of_mem _ inside) known
       · exact pairwise.1 (equal ▸ List.mem_map_of_mem inside)
 
-/-- A single study sequence reaches the state used by all sixteen checked calls. -/
+/-- A single study sequence reaches the state used by all twenty-two checked calls. -/
 theorem checked_study :
     Study SkillCost.orderedCost (repertoire.ops InkDecimal.weights ports)
-      studySteps InkDecimal.empty SkillCost.zero = some (mastered, ⟨4508, 58, 0, 0, 0⟩) := by
+      studySteps InkDecimal.empty SkillCost.zero = some (mastered, ⟨55869 + InkExpr.programCharge.1, 58, 0, 0, 0⟩) := by
   have multiplyColumn : Preparation.Achievable InkDecimal.weights afterTens InkMultiply.column 188 23 :=
     InkMultiply.column_from_shared_facts
       (by simp [afterTens, afterUnits, afterFraction, afterPlace, afterComparison, afterSubtraction,
@@ -509,7 +585,54 @@ theorem checked_study :
     apply Prepared.cons trial
     apply Prepared.cons factors
     apply Prepared.cons prime
-    exact .cons lcmColumn (.cons lcmCompare (.cons lcmLane (.cons lcm (.nil _))))
+    apply Prepared.cons lcmColumn
+    apply Prepared.cons lcmCompare
+    apply Prepared.cons lcmLane
+    apply Prepared.cons lcm
+    let half : FractionForm := ⟨1,2,by decide⟩
+    let zero : DecimalForm := ⟨0,.tenths,⟨0,by decide⟩⟩
+    obtain ⟨df,da,_,dr,_⟩ := InkReduction.decimal_to_fraction_runs zero
+    obtain ⟨af,aa,_,ar,_⟩ := InkFractionArithmetic.solves_add reducer (half,half)
+    let sub : SubtractFractionInput := ⟨(half,half),Nat.le_refl _⟩
+    obtain ⟨sf,sa,_,sr,_⟩ := InkFractionArithmetic.solves_subtraction reducer sub
+    obtain ⟨wf,wa,_,wr,_⟩ := InkFractionArithmetic.solves_times_whole reducer (half,1)
+    have facts : afterLcm InkTriangle.unorderedFacts := by in_study
+    apply Prepared.cons (InkFractionCompare.paired_products_from_column
+      ⟨_, by in_study, Procedure.Equivalent.refl _⟩)
+    apply Prepared.cons (InkFractionNumerator.combine_from_addition (Or.inl facts) .add)
+    apply Prepared.cons (InkFractionNumerator.combine_from_addition (Or.inl (Or.inl facts)) .subtract)
+    apply Prepared.cons (InkFractionArithmetic.denominator_after_multiply
+      ⟨_, by in_study, Procedure.Equivalent.refl _⟩)
+    have gcdKnown : afterDenominatorHandoff InkGcd.program := by in_study
+    have divKnown : afterDenominatorHandoff InkDivide.program := by in_study
+    apply Prepared.cons (InkReduction.prepared_reduction
+      ⟨_,gcdKnown,Procedure.Equivalent.refl _⟩ ⟨_,divKnown,Procedure.Equivalent.refl _⟩)
+    apply Prepared.cons (InkFractionArithmetic.decimal_after_reduction
+      ⟨_,Or.inr rfl,Procedure.Equivalent.refl _⟩ ⟨_,df,da,dr⟩)
+    apply Prepared.cons (InkFractionArithmetic.two_fraction_after_shared_procedures .add
+      ⟨_, by in_study, .refl _⟩
+      ⟨_, by in_study, .refl _⟩
+      ⟨_, by in_study, .refl _⟩
+      ⟨_, by in_study, .refl _⟩ ⟨_,af,aa,ar⟩)
+    apply Prepared.cons (InkFractionArithmetic.two_fraction_after_shared_procedures .subtract
+      ⟨_, by in_study, .refl _⟩
+      ⟨_, by in_study, .refl _⟩
+      ⟨_, by in_study, .refl _⟩
+      ⟨_, by in_study, .refl _⟩ ⟨_,sf,sa,sr⟩)
+    apply Prepared.cons (InkFractionArithmetic.whole_after_multiply_and_reduce
+      ⟨_, by in_study, .refl _⟩
+      ⟨_, by in_study, .refl _⟩
+      ⟨_,wf,wa,wr⟩)
+    have expressionCompleted (op : InkExpr.Operator) : Preparation.Completed InkExpr.program
+        (InkExpr.display (InkExpr.operatorSpecimen op)) := by
+      obtain ⟨out, actions, _, ran, _, _⟩ := InkExpr.solves_evalExpr (InkExpr.operatorSpecimen op)
+      exact ⟨(out,true), actions, ran⟩
+    apply Prepared.cons (InkExpr.expression_after_arithmetic
+      ⟨_, by in_study, .refl _⟩
+      ⟨_, by in_study, .refl _⟩
+      ⟨_, by in_study, .refl _⟩
+      ⟨_,by in_study,.refl _⟩ expressionCompleted)
+    exact .nil _
 
   have targets : studySteps.map Repertoire.StudyStep.target = repertoire.vertices := rfl
   exact study_prepared ports prepared
@@ -517,7 +640,7 @@ theorem checked_study :
     (targets.symm ▸ repertoire.nodup) (fun _ impossible => impossible.elim)
     (fun _ _ impossible => impossible.elim) SkillCost.zero
 
-/-- One prescription prepares all sixteen tasks under a common study-peak limit. -/
+/-- One prescription prepares all twenty-two tasks under a common study-peak limit. -/
 theorem passes_joint :
     repertoire.Passes InkDecimal.weights ports demand (fun _ _ charge => charge.peak ≤ 58) := by
   apply pass_exam ports checked_study method

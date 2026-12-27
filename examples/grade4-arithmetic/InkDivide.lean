@@ -233,8 +233,33 @@ private theorem copy_pair_runs (source : Offset limits) (different : offset 0 (-
     simp at bottomY topY
     omega
 
+private theorem copyPair_confines (region : Site → Prop) (source : Offset limits)
+    (different : offset 0 (-3) ≠ source) (input output : Board limits) (x y : Int)
+    (cursor : input.pos = (x+1,y)) (actions : List (Action limits))
+    (ran : Runs (copyPair source different) input (output,true) actions)
+    (reads : region (x+source.val.1,y+source.val.2) ∧ region (x,y+2))
+    (writes : region (x,y-3) ∧ region (x,y-5)) :
+    confines region input.pos actions := by
+  have sites : straightPorts input.pos (copyPair source different) =
+      some [(x,y-3),(x+source.val.1,y+source.val.2),(x,y-5),(x,y+2)] := by
+    rw [cursor]
+    change some [(x+1+(-1)+0,y+0+(-3)),
+      (x+1+(-1)+source.val.1,y+0+source.val.2),
+      (x+1+(-1)+0+0,y+0+(-1)+(-4)),
+      (x+1+(-1)+0+0,y+0+(-1)+3)] = _
+    simp [show x+1+(-1)=x by omega,show y+(-1)+(-4)=y-5 by omega,
+      show y+(-1)+3=y+2 by omega,Int.sub_eq_add_neg]
+  apply straightConfines sites _ ran
+  intro p listed
+  simp only [List.mem_cons,List.not_mem_nil,or_false] at listed
+  rcases listed with same | same | same | same <;> subst p
+  · exact writes.1
+  · exact reads.1
+  · exact writes.2
+  · exact reads.2
+
 /-- Rewind across the two right-hand tracks, copying them to fresh rows. -/
-theorem copyRight_runs (source : Offset limits) (different : offset 0 (-3) ≠ source)
+theorem copyRight_confined_runs (source : Offset limits) (different : offset 0 (-3) ≠ source)
     (guide : Offset limits)
     (safeRem : source.val.2 ≠ -3) (safeDivisor : source.val.2 ≠ -5)
     (guideOffRem : guide.val.2 ≠ -3) (guideOffDivisor : guide.val.2 ≠ -5)
@@ -248,9 +273,14 @@ theorem copyRight_runs (source : Offset limits) (different : offset 0 (-3) ≠ s
     (readDivisor : ∀ i : Nat, i < columns.length →
       InkDecimal.read input (x+i) (y+2) = columns[i]?.map (digitGlyph ∘ Prod.snd))
     (freshRem : ∀ i : Nat, i < columns.length → InkDecimal.read input (x+i) (y-3) = none)
-    (freshDivisor : ∀ i : Nat, i < columns.length → InkDecimal.read input (x+i) (y-5) = none) :
+    (freshDivisor : ∀ i : Nat, i < columns.length → InkDecimal.read input (x+i) (y-5) = none)
+    (region : Site → Prop)
+    (guardSafe : ∀ i : Nat, i ≤ columns.length → region (x+(i : Int)+guide.val.1,y+guide.val.2))
+    (pairSafe : ∀ i : Nat, i < columns.length →
+      (region (x+(i : Int)+source.val.1,y+source.val.2) ∧ region (x+i,y+2)) ∧
+      (region (x+i,y-3) ∧ region (x+i,y-5))) :
     ∃ output actions, Runs (copyRight source different guide) input (output,true) actions ∧
-      output.pos = (x,y) ∧
+      confines region input.pos actions ∧ output.pos = (x,y) ∧
       (∀ i : Nat, i < columns.length →
         InkDecimal.read output (x+i) (y-3) = columns[i]?.map (digitGlyph ∘ Prod.fst) ∧
         InkDecimal.read output (x+i) (y-5) = columns[i]?.map (digitGlyph ∘ Prod.snd)) ∧
@@ -267,7 +297,7 @@ theorem copyRight_runs (source : Offset limits) (different : offset 0 (-3) ≠ s
   have step (n : Nat) (before : n < width) (board : Board limits) (ready : invariant n board) :
       sees board (.occupied guide) = true ∧
       ∃ next actions, Runs (copyPair source different) board (next,true) actions ∧
-        invariant (n+1) next := by
+        confines region board.pos actions ∧ invariant (n+1) next := by
     let i := width-(n+1)
     have inside : i < width := by dsimp [i]; omega
     have point : board.pos = (x+(i : Int)+1,y) := by
@@ -294,7 +324,8 @@ theorem copyRight_runs (source : Offset limits) (different : offset 0 (-3) ≠ s
         leftDigit rightDigit
         ((ready.2.2 _ _ (.inr (.inl (by dsimp [i]; omega)))).trans (freshRem i inside))
         ((ready.2.2 _ _ (.inr (.inl (by dsimp [i]; omega)))).trans (freshDivisor i inside))
-    refine ⟨signal, next, actions, ran, position, ?_, ?_⟩
+    refine ⟨signal, next, actions, ran, copyPair_confines region source different board next (x+i) y point actions ran
+      (pairSafe i inside).1 (pairSafe i inside).2, position, ?_, ?_⟩
     · intro j since within
       change i ≤ j at since
       by_cases same : j = i
@@ -327,23 +358,56 @@ theorem copyRight_runs (source : Offset limits) (different : offset 0 (-3) ≠ s
     rw [ready.2.2 _ _ (.inl (by omega))]
     simpa using guideCells 0 (Nat.zero_le _)
   have initial : invariant 0 input := ⟨by simpa [width] using cursor, by omega, fun _ _ _ => rfl⟩
-  obtain ⟨output, actions, ran, pos, written, frame⟩ :=
-    sweep_runs (.occupied guide) (copyPair source different) invariant width step halt input initial
-  refine ⟨output, actions, ran, by simpa using pos, ?_, ?_⟩
+  obtain ⟨output, actions, ran, confined, pos, written, frame⟩ :=
+    confinedSweep region (.occupied guide) (copyPair source different) invariant width
+      (fun i hi board ready => by
+        simpa [sensorPort,ready.1,shift] using guardSafe (width-i) (by dsimp [width]; omega))
+      step halt input initial
+  refine ⟨output, actions, ran, confined, by simpa using pos, ?_, ?_⟩
   · simpa [width] using written
   · simpa [width] using frame
+
+theorem copyRight_runs (source : Offset limits) (different : offset 0 (-3) ≠ source)
+    (guide : Offset limits)
+    (safeRem : source.val.2 ≠ -3) (safeDivisor : source.val.2 ≠ -5)
+    (guideOffRem : guide.val.2 ≠ -3) (guideOffDivisor : guide.val.2 ≠ -5)
+    (input : Board limits) (x y : Int) (columns : Columns)
+    (cursor : input.pos = (x+columns.length,y))
+    (guideCells : ∀ i : Nat, i ≤ columns.length →
+      (InkDecimal.read input (x+(i : Int)+guide.val.1) (y+guide.val.2)).isSome = decide (0 < i))
+    (readRem : ∀ i : Nat, i < columns.length →
+      InkDecimal.read input (x+(i : Int)+source.val.1) (y+source.val.2) =
+        columns[i]?.map (digitGlyph ∘ Prod.fst))
+    (readDivisor : ∀ i : Nat, i < columns.length →
+      InkDecimal.read input (x+i) (y+2) = columns[i]?.map (digitGlyph ∘ Prod.snd))
+    (freshRem : ∀ i : Nat, i < columns.length → InkDecimal.read input (x+i) (y-3) = none)
+    (freshDivisor : ∀ i : Nat, i < columns.length → InkDecimal.read input (x+i) (y-5) = none) :
+    ∃ output actions, Runs (copyRight source different guide) input (output,true) actions ∧
+      output.pos = (x,y) ∧
+      (∀ i : Nat, i < columns.length →
+        InkDecimal.read output (x+i) (y-3) = columns[i]?.map (digitGlyph ∘ Prod.fst) ∧
+        InkDecimal.read output (x+i) (y-5) = columns[i]?.map (digitGlyph ∘ Prod.snd)) ∧
+      ∀ u v, (v ≠ y-3 ∧ v ≠ y-5) ∨ u < x ∨ x + (columns.length : Int) ≤ u →
+        InkDecimal.read output u v = InkDecimal.read input u v := by
+  obtain ⟨output,actions,ran,_,pos,written,frame⟩ :=
+    copyRight_confined_runs source different guide safeRem safeDivisor guideOffRem guideOffDivisor
+      input x y columns cursor guideCells readRem readDivisor freshRem freshDivisor
+      (fun _ => True) (fun _ _ => trivial) (fun _ _ => ⟨⟨trivial,trivial⟩,⟨trivial,trivial⟩⟩)
+  exact ⟨output,actions,ran,pos,written,frame⟩
 
 /-- A left-margin track, starting two columns west of the head. -/
 def LeftTrack (board : Board limits) (y : Int) (digits : List Digit) : Prop :=
   ∀ i : Nat, InkDecimal.read board (-2-(i : Int)) y = digits[i]?.map digitGlyph
 
-theorem rewindLeft_runs (check : Offset limits) (horizontal : check.val.1 = 1)
+theorem rewindLeft_confined_runs (check : Offset limits) (horizontal : check.val.1 = 1)
     (input : Board limits) (y : Int) (digits : List Digit)
     (cursor : input.pos = (-2-(digits.length : Int),y))
     (loaded : LeftTrack input (y+check.val.2) digits)
-    (boundary : InkDecimal.read input (-1) (y+check.val.2) = none) :
+    (boundary : InkDecimal.read input (-1) (y+check.val.2) = none)
+    (region : Site → Prop)
+    (safe : ∀ u, -1-(digits.length : Int) ≤ u → u ≤ -1 → region (u,y+check.val.2)) :
     ∃ output actions, Runs (rewindLeft check) input (output,true) actions ∧
-      output.ink = input.ink ∧ output.pos = (0,y) := by
+      confines region input.pos actions ∧ output.ink = input.ink ∧ output.pos = (0,y) := by
   have senses (i : Nat) (within : i ≤ digits.length) :
       sees { input with pos := along input.pos east i } (.occupied check) =
         decide (i < digits.length) := by
@@ -362,28 +426,50 @@ theorem rewindLeft_runs (check : Offset limits) (horizontal : check.val.1 = 1)
     · have location : -2-(digits.length : Int)+(i : Int)+1 = -1 := by omega
       rw [location, show input.ink (-1,y+check.val.2) = none from boundary]
       simp [inside]
-  obtain ⟨atStart, actions, ran, ink, point⟩ := scan_runs (.occupied check) east input digits.length senses
-  obtain ⟨output, later, final, finalInk, finalPos⟩ := walkBy_runs east 2 atStart
-  obtain ⟨both, ran⟩ := runs_then (first := .sweep (.occupied check) (.move east .stop) .stop)
-    ⟨actions, ran⟩ ⟨later, final⟩
-  refine ⟨output, both, ran, finalInk.trans ink, ?_⟩
-  rw [finalPos, point, cursor]
-  simp [along, shift]
+  obtain ⟨atStart, actions, ran, scannedSafe, ink, point⟩ :=
+    scan_confined_runs (.occupied check) east input digits.length senses region (fun i hi => by
+      simp only [sensorPort]
+      rw [show shift (along input.pos east i) check.val =
+          (-2-(digits.length : Int)+(i : Int)+1,y+check.val.2) by
+        simp [along,shift,cursor,horizontal]]
+      exact safe _ (by omega) (by omega))
+  obtain ⟨output, later, final, walkedSafe, finalInk, finalPos⟩ :=
+    walkBy_confined_runs region east 2 atStart
+  obtain ⟨ran, confined⟩ := confinedThen ran final scannedSafe walkedSafe
+  refine ⟨output, actions++later, ran, confined, finalInk.trans ink, ?_⟩
+  rw [finalPos,point,cursor]
+  simp [along,shift]
+
+theorem rewindLeft_runs (check : Offset limits) (horizontal : check.val.1 = 1)
+    (input : Board limits) (y : Int) (digits : List Digit)
+    (cursor : input.pos = (-2-(digits.length : Int),y))
+    (loaded : LeftTrack input (y+check.val.2) digits)
+    (boundary : InkDecimal.read input (-1) (y+check.val.2) = none) :
+    ∃ output actions, Runs (rewindLeft check) input (output,true) actions ∧
+      output.ink = input.ink ∧ output.pos = (0,y) := by
+  obtain ⟨output,actions,ran,_,ink,pos⟩ :=
+    rewindLeft_confined_runs check horizontal input y digits cursor loaded boundary
+      (fun _ => True) (fun _ _ _ => trivial)
+  exact ⟨output,actions,ran,ink,pos⟩
 
 /-- Transport the unread dividend to the next band, either unchanged or after removing
 the digit just brought down. -/
-theorem copyUnread_runs (source : Offset limits) (different : offset 0 (-4) ≠ source)
+theorem copyUnread_confined_runs (source : Offset limits) (different : offset 0 (-4) ≠ source)
     (sourceRow : source.val.2 ≠ -4) (input : Board limits) (y : Int) (digits : List Digit)
     (cursor : input.pos = (0,y))
     (loaded : ∀ i : Nat, InkDecimal.read input (-2-(i : Int)+source.val.1) (y+source.val.2) =
       digits[i]?.map digitGlyph)
     (target : LeftTrack input (y-4) [])
-    (boundary : InkDecimal.read input (-1) (y-4) = none) :
+    (boundary : InkDecimal.read input (-1) (y-4) = none)
+    (region : Site → Prop)
+    (sourceSafe : ∀ i ≤ digits.length,
+      region (-2-(i : Int)+source.val.1,y+source.val.2))
+    (targetSafe : ∀ u, -2-(digits.length : Int) ≤ u → u ≤ -1 → region (u,y-4)) :
     ∃ output actions, Runs (copyUnread source different) input (output,true) actions ∧
-      output.pos = (0,y) ∧ LeftTrack output (y-4) digits ∧
+      confines region input.pos actions ∧ output.pos = (0,y) ∧ LeftTrack output (y-4) digits ∧
       ∀ u v, v ≠ y-4 ∨ -2 < u ∨ u ≤ -2-(digits.length : Int) →
         InkDecimal.read output u v = InkDecimal.read input u v := by
-  obtain ⟨first, steps, start, leftInk, leftPos⟩ := walkBy_runs west 2 input
+  obtain ⟨first, steps, start, startSafe, leftInk, leftPos⟩ := walkBy_confined_runs region west 2 input
   have atFirst : first.pos = (-2,y) := by simp [leftPos, cursor, shift]
   have sourceDigits (i : Nat) : first.ink (shift (along first.pos west i) source.val) =
       digits[i]?.map digitGlyph := by
@@ -396,9 +482,11 @@ theorem copyUnread_runs (source : Offset limits) (different : offset 0 (-4) ≠ 
       first.ink (shift (along first.pos west i) (offset 0 (-4)).val) = none := by
     rw [toAddr, leftInk]
     exact target i
-  obtain ⟨last, work, copied, atLast, row, frame⟩ :=
-    transferRow_runs source (offset 0 (-4)) different west rfl sourceRow id
-      first digits sourceDigits targetBlank
+  obtain ⟨last, work, copied, copiedSafe, atLast, row, frame⟩ :=
+    transferRow_confined_runs source (offset 0 (-4)) different west rfl sourceRow id
+      first digits sourceDigits targetBlank region
+      (fun i hi => by simpa [along,shift,atFirst,Int.sub_eq_add_neg] using sourceSafe i hi)
+      (fun i hi => by rw [toAddr]; exact targetSafe _ (by omega) (by omega))
   have unchanged (u v : Int) (outside : v ≠ y-4 ∨ -2 < u ∨ u ≤ -2-(digits.length : Int)) :
       InkDecimal.read last u v = InkDecimal.read input u v := by
     change last.ink (u,v) = input.ink (u,v)
@@ -423,25 +511,47 @@ theorem copyUnread_runs (source : Offset limits) (different : offset 0 (-4) ≠ 
     simpa [Int.sub_eq_add_neg] using written
   have rewindBlank : InkDecimal.read last (-1) (y+(offset 1 (-4)).val.2) = none := by
     simpa [Int.sub_eq_add_neg] using (unchanged (-1) (y-4) (.inr (.inl (by omega)))).trans boundary
-  obtain ⟨output, tail, rewound, outputInk, point⟩ :=
-    rewindLeft_runs (offset 1 (-4)) rfl last y digits atEnd rewindSource rewindBlank
-  obtain ⟨allActions, ran⟩ := runs_then ⟨steps, start⟩ (runs_then ⟨work, copied⟩ ⟨tail, rewound⟩)
-  refine ⟨output, allActions, ran, point, ?_, ?_⟩
+  obtain ⟨output, tail, rewound, rewindSafe, outputInk, point⟩ :=
+    rewindLeft_confined_runs (offset 1 (-4)) rfl last y digits atEnd rewindSource rewindBlank region
+      (fun u lo hi => by simpa [Int.sub_eq_add_neg] using targetSafe u (by omega) hi)
+  obtain ⟨parts,safe⟩ := confinedThen copied rewound copiedSafe rewindSafe
+  obtain ⟨ran,confined⟩ := confinedThen start parts startSafe safe
+  refine ⟨output, steps++(work++tail), ran, confined, point, ?_, ?_⟩
   · intro i
     simpa [InkDecimal.read, outputInk] using written i
   · intro u v outside
     simpa [InkDecimal.read, outputInk] using unchanged u v outside
 
-private theorem quotientTail_runs (target : Offset limits) (different : target ≠ offset 0 4)
+theorem copyUnread_runs (source : Offset limits) (different : offset 0 (-4) ≠ source)
+    (sourceRow : source.val.2 ≠ -4) (input : Board limits) (y : Int) (digits : List Digit)
+    (cursor : input.pos = (0,y))
+    (loaded : ∀ i : Nat, InkDecimal.read input (-2-(i : Int)+source.val.1) (y+source.val.2) =
+      digits[i]?.map digitGlyph)
+    (target : LeftTrack input (y-4) [])
+    (boundary : InkDecimal.read input (-1) (y-4) = none) :
+    ∃ output actions, Runs (copyUnread source different) input (output,true) actions ∧
+      output.pos = (0,y) ∧ LeftTrack output (y-4) digits ∧
+      ∀ u v, v ≠ y-4 ∨ -2 < u ∨ u ≤ -2-(digits.length : Int) →
+        InkDecimal.read output u v = InkDecimal.read input u v := by
+  obtain ⟨output, actions, ran, _, pos, row, frame⟩ :=
+    copyUnread_confined_runs source different sourceRow input y digits cursor loaded target boundary
+      (fun _ => True) (fun _ _ => trivial) (fun _ _ _ => trivial)
+  exact ⟨output,actions,ran,pos,row,frame⟩
+
+private theorem quotientTail_confined_runs (target : Offset limits) (different : target ≠ offset 0 4)
     (rowOffset : target.val.2 = -3) (input : Board limits) (y : Int) (processed : Nat)
     (quotient : List Digit) (fits : processed ≤ quotient.length)
     (cursor : input.pos = (-2-(processed : Int),y))
     (old : LeftTrack input (y+4) quotient)
     (oldBoundary : InkDecimal.read input (-1) (y+4) = none)
     (targetBlank : ∀ i : Nat, InkDecimal.read input (-2-(processed : Int)-(i : Int)+target.val.1)
-      (y-3) = none) :
+      (y-3) = none)
+    (region : Site → Prop)
+    (sourceSafe : ∀ u, -2-(quotient.length : Int) ≤ u → u ≤ -1 → region (u,y+4))
+    (targetSafe : ∀ i < quotient.length-processed,
+      region (-2-(processed : Int)-(i : Int)+target.val.1,y-3)) :
     ∃ output actions, Runs (quotientTail target different) input (output,true) actions ∧
-      output.pos = (0,y) ∧
+      confines region input.pos actions ∧ output.pos = (0,y) ∧
       (∀ i : Nat, InkDecimal.read output (-2-(processed : Int)-(i : Int)+target.val.1) (y-3) =
         (quotient.drop processed)[i]?.map digitGlyph) ∧
       ∀ u v, v ≠ y-3 ∨ -2-(processed : Int)+target.val.1 < u ∨
@@ -460,9 +570,14 @@ private theorem quotientTail_runs (target : Offset limits) (different : target �
       input.ink (shift (along input.pos west i) target.val) = none := by
     rw [addressed]
     exact targetBlank i
-  obtain ⟨last, actions, copied, atEnd, written, frame⟩ :=
-    transferRow_runs (offset 0 4) target different west rfl (by simp [rowOffset])
-      id input digits sourceDigits blankAt
+  obtain ⟨last, actions, copied, copiedSafe, atEnd, written, frame⟩ :=
+    transferRow_confined_runs (offset 0 4) target different west rfl (by simp [rowOffset])
+      id input digits sourceDigits blankAt region
+      (fun i hi => by
+        rw [show shift (along input.pos west i) (offset 0 4).val =
+            (-2-(processed : Int)-(i : Int),y+4) by simp [along,shift,cursor,Int.sub_eq_add_neg]]
+        exact sourceSafe _ (by simp [digits] at hi; omega) (by omega))
+      (fun i hi => by rw [addressed]; exact targetSafe i (by simpa [digits] using hi))
   have dropLength : digits.length = quotient.length - processed := List.length_drop
   have preserved (u v : Int) (outside : v ≠ y-3 ∨ -2-(processed : Int)+target.val.1 < u ∨
       u ≤ -2-(quotient.length : Int)+target.val.1) :
@@ -483,10 +598,11 @@ private theorem quotientTail_runs (target : Offset limits) (different : target �
     exact old i
   have delimiter : InkDecimal.read last (-1) (y+(offset 1 4).val.2) = none :=
     (preserved _ _ (.inl (by change y + 4 ≠ y - 3; omega))).trans oldBoundary
-  obtain ⟨output, moves, rewound, outputInk, atHead⟩ :=
-    rewindLeft_runs (offset 1 4) rfl last y quotient landed leftRow delimiter
-  obtain ⟨allActions, ran⟩ := runs_then ⟨actions,copied⟩ ⟨moves,rewound⟩
-  refine ⟨output, allActions, ran, atHead, ?_, ?_⟩
+  obtain ⟨output, moves, rewound, rewindSafe, outputInk, atHead⟩ :=
+    rewindLeft_confined_runs (offset 1 4) rfl last y quotient landed leftRow delimiter region
+      (fun u lo hi => sourceSafe u (by omega) hi)
+  obtain ⟨ran,confined⟩ := confinedThen copied rewound copiedSafe rewindSafe
+  refine ⟨output, actions++moves, ran, confined, atHead, ?_, ?_⟩
   · intro i
     change output.ink _ = _
     rw [outputInk]
@@ -501,6 +617,26 @@ private theorem quotientTail_runs (target : Offset limits) (different : target �
   · intro u v outside
     simpa [InkDecimal.read, outputInk] using preserved u v outside
 
+private theorem quotientTail_runs (target : Offset limits) (different : target ≠ offset 0 4)
+    (rowOffset : target.val.2 = -3) (input : Board limits) (y : Int) (processed : Nat)
+    (quotient : List Digit) (fits : processed ≤ quotient.length)
+    (cursor : input.pos = (-2-(processed : Int),y))
+    (old : LeftTrack input (y+4) quotient)
+    (oldBoundary : InkDecimal.read input (-1) (y+4) = none)
+    (targetBlank : ∀ i : Nat, InkDecimal.read input (-2-(processed : Int)-(i : Int)+target.val.1)
+      (y-3) = none) :
+    ∃ output actions, Runs (quotientTail target different) input (output,true) actions ∧
+      output.pos = (0,y) ∧
+      (∀ i : Nat, InkDecimal.read output (-2-(processed : Int)-(i : Int)+target.val.1) (y-3) =
+        (quotient.drop processed)[i]?.map digitGlyph) ∧
+      ∀ u v, v ≠ y-3 ∨ -2-(processed : Int)+target.val.1 < u ∨
+        u ≤ -2-(quotient.length : Int)+target.val.1 →
+        InkDecimal.read output u v = InkDecimal.read input u v := by
+  obtain ⟨output,actions,ran,_,pos,row,frame⟩ :=
+    quotientTail_confined_runs target different rowOffset input y processed quotient fits
+      cursor old oldBoundary targetBlank (fun _ => True) (fun _ _ _ => trivial) (fun _ _ => trivial)
+  exact ⟨output,actions,ran,pos,row,frame⟩
+
 private theorem stamp_runs (target : Offset limits) (digit : Digit) (input : Board limits)
     (blank : sample input target = none) :
     ∃ actions, Runs (stamp target digit) input (write input target (digitGlyph digit),true) actions := by
@@ -511,23 +647,35 @@ private theorem stamp_runs (target : Offset limits) (digit : Digit) (input : Boa
   exact ⟨[.lookup target [] (sample (write input target (digitGlyph digit)) target)],
     ⟨2, [lookup table], by simp [stamp, evaluate, table, filled, bind, Option.bind, pure]⟩⟩
 
+private theorem stamp_confined_runs (target : Offset limits) (digit : Digit) (input : Board limits)
+    (blank : sample input target = none) (region : Site → Prop)
+    (inside : region (shift input.pos target.val)) :
+    ∃ actions, Runs (stamp target digit) input (write input target (digitGlyph digit),true) actions ∧
+      confines region input.pos actions := by
+  obtain ⟨actions,ran⟩ := stamp_runs target digit input blank
+  exact ⟨actions,ran,straightConfines (sites := [shift input.pos target.val]) rfl
+    (fun u h => (List.mem_singleton.mp h).symm ▸ inside) ran⟩
+
 /-- The quotient gains a new zero units digit as the next dividend digit comes down. -/
-theorem bringQuotient_runs (input : Board limits) (y : Int) (quotient : List Digit)
+theorem bringQuotient_confined_runs (input : Board limits) (y : Int) (quotient : List Digit)
     (cursor : input.pos = (0,y))
     (old : LeftTrack input (y+4) quotient)
     (oldBoundary : InkDecimal.read input (-1) (y+4) = none)
-    (blank : LeftTrack input (y-3) []) :
+    (blank : LeftTrack input (y-3) [])
+    (region : Site → Prop)
+    (oldSafe : ∀ u, -2-(quotient.length : Int) ≤ u → u ≤ -1 → region (u,y+4))
+    (newSafe : ∀ u, -2-(quotient.length : Int) ≤ u → u ≤ -2 → region (u,y-3)) :
     ∃ output actions, Runs bringQuotient input (output,true) actions ∧
-      output.pos = (0,y) ∧ LeftTrack output (y-3) (0 :: quotient) ∧
+      confines region input.pos actions ∧ output.pos = (0,y) ∧ LeftTrack output (y-3) (0 :: quotient) ∧
       ∀ u v, v ≠ y-3 ∨ -2 < u ∨ u < -2-(quotient.length : Int) →
         InkDecimal.read output u v = InkDecimal.read input u v := by
-  obtain ⟨start, moves, moved, ink, here⟩ := walkBy_runs west 2 input
+  obtain ⟨start, moves, moved, movedSafe, ink, here⟩ := walkBy_confined_runs region west 2 input
   have atStart : start.pos = (-2,y) := by simp [here, cursor, shift]
   let seeded := write start (offset 0 (-3)) (digitGlyph 0)
   have sampled : sample start (offset 0 (-3)) = none := by
     simpa [sample, shift, atStart, ink, InkDecimal.read, Int.sub_eq_add_neg] using blank 0
-  have stamped : ∃ actions, Runs (stamp (offset 0 (-3)) 0) start (seeded,true) actions :=
-    stamp_runs _ _ _ sampled
+  obtain ⟨seedActions, stamped, seedSafe⟩ := stamp_confined_runs (offset 0 (-3)) 0 start sampled region
+    (by simpa [atStart,shift,Int.sub_eq_add_neg] using newSafe (-2) (by omega) (by omega))
   have seedEffect (u v : Int) : InkDecimal.read seeded u v =
       if (u,v) = (-2,y-3) then some (digitGlyph 0) else InkDecimal.read input u v := by
     simp [seeded, write, InkDecimal.read, shift, atStart, ink, Int.sub_eq_add_neg]
@@ -546,12 +694,15 @@ theorem bringQuotient_runs (input : Board limits) (y : Int) (quotient : List Dig
       omega
     rw [seedEffect, ite_eq_right (fun hit => different (congrArg Prod.fst hit)), atNext]
     exact blank (i+1)
-  obtain ⟨output, actions, ran, endpoint, copied, frame⟩ :=
-    quotientTail_runs (offset (-1) (-3)) (by decide) rfl seeded y 0 quotient
+  obtain ⟨output, actions, ran, tailSafe, endpoint, copied, frame⟩ :=
+    quotientTail_confined_runs (offset (-1) (-3)) (by decide) rfl seeded y 0 quotient
       (Nat.zero_le _) (show seeded.pos = (-2-(0 : Int),y) by simpa [seeded, write] using atStart)
-      oldRow oldBlank targetBlank
-  obtain ⟨allActions, ran⟩ := runs_then ⟨moves, moved⟩ (runs_then stamped ⟨actions,ran⟩)
-  refine ⟨output, allActions, ran, endpoint, ?_, ?_⟩
+      oldRow oldBlank targetBlank region oldSafe
+      (fun i hi => newSafe _ (by change -2-((quotient.length : Int)) ≤ -2-0-i+(-1); omega)
+        (by change -2-0-(i : Int)+(-1) ≤ -2; omega))
+  obtain ⟨seedRan, safe⟩ := confinedThen stamped ran seedSafe tailSafe
+  obtain ⟨total, confined⟩ := confinedThen moved seedRan movedSafe safe
+  refine ⟨output, moves++(seedActions++actions), total, confined, endpoint, ?_, ?_⟩
   · intro i
     cases i with
     | zero =>
@@ -576,40 +727,64 @@ theorem bringQuotient_runs (input : Board limits) (y : Int) (quotient : List Dig
     rw [frame u v copyOff, seedEffect, ite_eq_right seedOff]
 
 
+theorem bringQuotient_runs (input : Board limits) (y : Int) (quotient : List Digit)
+    (cursor : input.pos = (0,y))
+    (old : LeftTrack input (y+4) quotient)
+    (oldBoundary : InkDecimal.read input (-1) (y+4) = none)
+    (blank : LeftTrack input (y-3) []) :
+    ∃ output actions, Runs bringQuotient input (output,true) actions ∧
+      output.pos = (0,y) ∧ LeftTrack output (y-3) (0 :: quotient) ∧
+      ∀ u v, v ≠ y-3 ∨ -2 < u ∨ u < -2-(quotient.length : Int) →
+        InkDecimal.read output u v = InkDecimal.read input u v := by
+  obtain ⟨out,acts,ran,_,pos,row,frame⟩ :=
+    bringQuotient_confined_runs input y quotient cursor old oldBoundary blank (fun _ => True) (fun _ _ _ => trivial) (fun _ _ _ => trivial)
+  exact ⟨out,acts,ran,pos,row,frame⟩
+
 /-- Carry the quotient to the next trial, updating its units digit alone. -/
-theorem copyQuotient_runs (transform : Digit → Digit) (input : Board limits) (y : Int)
+theorem copyQuotient_confined_runs (transform : Digit → Digit) (input : Board limits) (y : Int)
     (digit : Digit) (higher : List Digit)
     (cursor : input.pos = (0,y))
     (old : LeftTrack input (y+4) (digit :: higher))
     (oldBoundary : InkDecimal.read input (-1) (y+4) = none)
-    (blank : LeftTrack input (y-3) []) :
+    (blank : LeftTrack input (y-3) [])
+    (region : Site → Prop)
+    (oldSafe : ∀ u, -3-(higher.length : Int) ≤ u → u ≤ -1 → region (u,y+4))
+    (newSafe : ∀ u, -2-(higher.length : Int) ≤ u → u ≤ -2 → region (u,y-3)) :
     ∃ output actions, Runs (copyQuotient transform) input (output,true) actions ∧
-      output.pos = (0,y) ∧ LeftTrack output (y-3) (transform digit :: higher) ∧
+      confines region input.pos actions ∧ output.pos = (0,y) ∧ LeftTrack output (y-3) (transform digit :: higher) ∧
       ∀ u v, v ≠ y-3 ∨ -2 < u ∨ u < -2-((higher.length : Int)) →
         InkDecimal.read output u v = InkDecimal.read input u v := by
-  obtain ⟨start, moves, moved, ink, here⟩ := walkBy_runs west 2 input
+  obtain ⟨start, moves, moved, movedSafe, ink, here⟩ := walkBy_confined_runs region west 2 input
   have atStart : start.pos = (-2,y) := by simp [here, cursor, shift]
   let updated := write start (offset 0 (-3)) (digitGlyph (transform digit))
   have loaded : sample start (offset 0 4) = some (digitGlyph digit) := by
     simpa [sample, shift, atStart, ink, InkDecimal.read] using old 0
   have sampled : sample start (offset 0 (-3)) = none := by
     simpa [sample, shift, atStart, ink, InkDecimal.read, Int.sub_eq_add_neg] using blank 0
-  have copiedHead : ∃ actions, Runs (transfer (offset 0 4) (offset 0 (-3)) (by decide) transform)
-      start (updated,true) actions :=
-    transfer_runs _ _ (by decide) _ _ digit loaded sampled
-  let next := moveBy west updated
-  have movedAgain : ∃ actions, Runs (.move west .stop) updated (next,true) actions :=
-    ⟨[.move west], ⟨2, [Ink.walk], rfl⟩⟩
+  obtain ⟨headActions, copiedHead⟩ :=
+    transfer_runs (offset 0 4) (offset 0 (-3)) (by decide) transform start digit loaded sampled
+  have headSafe : confines region start.pos headActions := by
+    apply straightConfines (sites := [(-2,y-3),(-2,y+4)]) _ _ copiedHead
+    · rw [atStart]
+      change some [((-2 : Int)+0,y+(-3)),((-2 : Int)+0,y+4)] = _
+      simp [Int.sub_eq_add_neg]
+    · intro u mem
+      simp only [List.mem_cons,List.not_mem_nil,or_false] at mem
+      rcases mem with h | h <;> subst u
+      · exact newSafe _ (by omega) (by omega)
+      · exact oldSafe _ (by omega) (by omega)
+  obtain ⟨next, one, movedAgain, oneSafe, _, nextPos⟩ :=
+    walkBy_confined_runs region west 1 updated
   have effect (u v : Int) : InkDecimal.read next u v =
       if (u,v) = (-2,y-3) then some (digitGlyph (transform digit)) else InkDecimal.read input u v := by
-    simp [next, updated, moveBy, write, InkDecimal.read, shift, atStart, ink, Int.sub_eq_add_neg]
+    simp [show next.ink = updated.ink from ‹next.ink = updated.ink›, updated, write, InkDecimal.read, shift, atStart, ink, Int.sub_eq_add_neg]
   have oldRow : LeftTrack next (y+4) (digit :: higher) := by
     intro i
     simpa [effect, show y+4 ≠ y-3 by omega] using old i
   have oldBlank : InkDecimal.read next (-1) (y+4) = none := by
     simpa [effect] using oldBoundary
   have atNext : next.pos = (-2-((1 : Nat) : Int),y) := by
-    simp [next, updated, moveBy, write, shift, atStart]
+    simp [nextPos, updated, write, shift, atStart]
   have address (i : Nat) : -2-((1 : Nat) : Int)-(i : Int)+(offset 0 (-3)).val.1 =
       -2-((i+1 : Nat) : Int) := by
     change -2-1-(i : Int)+0 = _
@@ -620,12 +795,21 @@ theorem copyQuotient_runs (transform : Digit → Digit) (input : Board limits) (
     have different : -2-((i+1 : Nat) : Int) ≠ -2 := by omega
     rw [ite_eq_right (fun hit => different (congrArg Prod.fst hit))]
     exact blank (i+1)
-  obtain ⟨output, actions, ran, endpoint, copied, frame⟩ :=
-    quotientTail_runs (offset 0 (-3)) (by decide) rfl next y 1 (digit :: higher)
-      (by simp) atNext oldRow oldBlank targetBlank
-  obtain ⟨allActions, ran⟩ :=
-    runs_then ⟨moves, moved⟩ (runs_then copiedHead (runs_then movedAgain ⟨actions,ran⟩))
-  refine ⟨output, allActions, ran, endpoint, ?_, ?_⟩
+  obtain ⟨output, actions, ran, tailSafe, endpoint, copied, frame⟩ :=
+    quotientTail_confined_runs (offset 0 (-3)) (by decide) rfl next y 1 (digit :: higher)
+      (by simp) atNext oldRow oldBlank targetBlank region
+      (fun u lo hi => oldSafe u (by simp at lo; omega) hi)
+      (fun i hi => by
+        apply newSafe
+        · change -2-(higher.length : Int) ≤ -2-1-(i : Int)+0
+          simp at hi
+          omega
+        · change -2-1-(i : Int)+0 ≤ -2
+          omega)
+  obtain ⟨oneRan, safeOne⟩ := confinedThen movedAgain ran oneSafe tailSafe
+  obtain ⟨firstRan, safeFirst⟩ := confinedThen copiedHead oneRan headSafe safeOne
+  obtain ⟨total, confined⟩ := confinedThen moved firstRan movedSafe safeFirst
+  refine ⟨output, moves++(headActions++(one++actions)), total, confined, endpoint, ?_, ?_⟩
   · intro i
     cases i with
     | zero =>
@@ -648,8 +832,22 @@ theorem copyQuotient_runs (transform : Digit → Digit) (input : Board limits) (
     rw [frame u v copyOff, effect, ite_eq_right headOff]
 
 
+theorem copyQuotient_runs (transform : Digit → Digit) (input : Board limits) (y : Int)
+    (digit : Digit) (higher : List Digit)
+    (cursor : input.pos = (0,y))
+    (old : LeftTrack input (y+4) (digit :: higher))
+    (oldBoundary : InkDecimal.read input (-1) (y+4) = none)
+    (blank : LeftTrack input (y-3) []) :
+    ∃ output actions, Runs (copyQuotient transform) input (output,true) actions ∧
+      output.pos = (0,y) ∧ LeftTrack output (y-3) (transform digit :: higher) ∧
+      ∀ u v, v ≠ y-3 ∨ -2 < u ∨ u < -2-((higher.length : Int)) →
+        InkDecimal.read output u v = InkDecimal.read input u v := by
+  obtain ⟨out,acts,ran,_,pos,row,frame⟩ :=
+    copyQuotient_confined_runs transform input y digit higher cursor old oldBoundary blank (fun _ => True) (fun _ _ _ => trivial) (fun _ _ _ => trivial)
+  exact ⟨out,acts,ran,pos,row,frame⟩
+
 /-- Bring-down shifts the right-hand track and fills its units from the unread dividend. -/
-theorem bringRight_runs (input : Board limits) (y : Int) (digit divisor : Digit) (higher : Columns)
+theorem bringRight_confined_runs (input : Board limits) (y : Int) (digit divisor : Digit) (higher : Columns)
     (cursor : input.pos = ((((digit,divisor) :: higher).length : Int),y))
     (bring : InkDecimal.read input (-2) (y+4) = some (digitGlyph digit))
     (westBlank : InkDecimal.read input (-1) (y+2) = none)
@@ -658,8 +856,12 @@ theorem bringRight_runs (input : Board limits) (y : Int) (digit divisor : Digit)
     (divisors : ∀ i : Nat,
       InkDecimal.read input i (y+2) = ((digit,divisor) :: higher)[i]?.map (digitGlyph ∘ Prod.snd))
     (freshRem : ∀ i : Nat, i ≤ higher.length → InkDecimal.read input i (y-3) = none)
-    (freshDivisor : ∀ i : Nat, i ≤ higher.length → InkDecimal.read input i (y-5) = none) :
-    ∃ output actions, Runs bringRight input (output,true) actions ∧ output.pos = (0,y) ∧
+    (freshDivisor : ∀ i : Nat, i ≤ higher.length → InkDecimal.read input i (y-5) = none)
+    (region : Site → Prop)
+    (source : ∀ u, -2 ≤ u → u ≤ (higher.length : Int) → region (u,y+4))
+    (guideSafe : ∀ u, -1 ≤ u → u ≤ (higher.length : Int) → region (u,y+2))
+    (target : ∀ u, 0 ≤ u → u ≤ (higher.length : Int) → region (u,y-3) ∧ region (u,y-5)) :
+    ∃ output actions, Runs bringRight input (output,true) actions ∧ confines region input.pos actions ∧ output.pos = (0,y) ∧
       (∀ i : Nat, i ≤ higher.length →
         InkDecimal.read output i (y-3) = ((digit,divisor) :: higher)[i]?.map (digitGlyph ∘ Prod.fst) ∧
         InkDecimal.read output i (y-5) = ((digit,divisor) :: higher)[i]?.map (digitGlyph ∘ Prod.snd)) ∧
@@ -679,8 +881,8 @@ theorem bringRight_runs (input : Board limits) (y : Int) (digit divisor : Digit)
       have occupied : i < ((digit,divisor) :: higher).length := by simp; omega
       rw [location, divisors i, List.getElem?_eq_getElem occupied]
       simp
-  obtain ⟨partialBoard, actions, ran, atBottom, written, frame⟩ :=
-    copyRight_runs (offset (-1) 4) (by decide) (offset (-2) 2) (by decide) (by decide)
+  obtain ⟨partialBoard, actions, ran, copiedSafe, atBottom, written, frame⟩ :=
+    copyRight_confined_runs (offset (-1) 4) (by decide) (offset (-2) 2) (by decide) (by decide)
       (by decide) (by decide) input 1 y higher atRight guide
       (fun i inside => by
         have location : (1 : Int)+(i : Int)+(offset (-1) 4).val.1 = i := by
@@ -690,6 +892,15 @@ theorem bringRight_runs (input : Board limits) (y : Int) (digit divisor : Digit)
       (fun i _ => by simpa [Int.add_comm] using divisors (i+1))
       (fun i inside => by simpa [Int.add_comm] using freshRem (i+1) (by omega))
       (fun i inside => by simpa [Int.add_comm] using freshDivisor (i+1) (by omega))
+      region
+      (fun i hi => by
+        change region (1+(i : Int)+(-2),y+2)
+        exact guideSafe _ (by omega) (by omega))
+      (fun i hi => by
+        change (region (1+(i : Int)+(-1),y+4) ∧ region (1+(i : Int),y+2)) ∧
+          region (1+(i : Int),y-3) ∧ region (1+(i : Int),y-5)
+        exact ⟨⟨source _ (by omega) (by omega), guideSafe _ (by omega) (by omega)⟩,
+          target _ (by omega) (by omega)⟩)
   have atDigit : InkDecimal.read partialBoard (0+(offset (-2) 4).val.1)
         (y+(offset (-2) 4).val.2) = some (digitGlyph digit) := by
     rw [frame _ _ (.inl (by change y+4 ≠ y-3 ∧ y+4 ≠ y-5; omega))]
@@ -701,8 +912,12 @@ theorem bringRight_runs (input : Board limits) (y : Int) (digit divisor : Digit)
     partialBoard 0 y digit divisor atBottom atDigit atDivisor
     ((frame _ _ (.inr (.inl (by decide)))).trans (freshRem 0 (by omega)))
     ((frame _ _ (.inr (.inl (by decide)))).trans (freshDivisor 0 (by omega)))
-  obtain ⟨allActions, ran⟩ := runs_then ⟨actions, ran⟩ ⟨tail, next⟩
-  refine ⟨output, allActions, ran, endpoint, ?_, ?_⟩
+  have emptySafe := copyPair_confines region (offset (-2) 4) (by decide) partialBoard output 0 y
+    atBottom tail next
+    (by simpa using And.intro (source (-2) (by omega) (by omega)) (guideSafe 0 (by omega) (by omega)))
+    (target 0 (by omega) (by omega))
+  obtain ⟨ran,confined⟩ := confinedThen ran next copiedSafe emptySafe
+  refine ⟨output, actions++tail, ran, confined, endpoint, ?_, ?_⟩
   · intro i inside
     cases i with
     | zero => simp [effect, show y-5 ≠ y-3 by omega]
@@ -724,6 +939,28 @@ theorem bringRight_runs (input : Board limits) (y : Int) (digit divisor : Digit)
     apply frame
     omega
 
+
+theorem bringRight_runs (input : Board limits) (y : Int) (digit divisor : Digit) (higher : Columns)
+    (cursor : input.pos = ((((digit,divisor) :: higher).length : Int),y))
+    (bring : InkDecimal.read input (-2) (y+4) = some (digitGlyph digit))
+    (westBlank : InkDecimal.read input (-1) (y+2) = none)
+    (remainders : ∀ i : Nat, i < higher.length →
+      InkDecimal.read input i (y+4) = higher[i]?.map (digitGlyph ∘ Prod.fst))
+    (divisors : ∀ i : Nat,
+      InkDecimal.read input i (y+2) = ((digit,divisor) :: higher)[i]?.map (digitGlyph ∘ Prod.snd))
+    (freshRem : ∀ i : Nat, i ≤ higher.length → InkDecimal.read input i (y-3) = none)
+    (freshDivisor : ∀ i : Nat, i ≤ higher.length → InkDecimal.read input i (y-5) = none) :
+    ∃ output actions, Runs bringRight input (output,true) actions ∧ output.pos = (0,y) ∧
+      (∀ i : Nat, i ≤ higher.length →
+        InkDecimal.read output i (y-3) = ((digit,divisor) :: higher)[i]?.map (digitGlyph ∘ Prod.fst) ∧
+        InkDecimal.read output i (y-5) = ((digit,divisor) :: higher)[i]?.map (digitGlyph ∘ Prod.snd)) ∧
+      ∀ u v, (v ≠ y-3 ∧ v ≠ y-5) ∨ u < 0 ∨ ((higher.length : Int) + 1) ≤ u →
+        InkDecimal.read output u v = InkDecimal.read input u v := by
+  obtain ⟨output,actions,ran,_,pos,written,frame⟩ :=
+    bringRight_confined_runs input y digit divisor higher cursor bring westBlank remainders divisors
+      freshRem freshDivisor (fun _ => True) (fun _ _ _ => trivial) (fun _ _ _ => trivial)
+      (fun _ _ _ => ⟨trivial,trivial⟩)
+  exact ⟨output,actions,ran,pos,written,frame⟩
 
 /-- Positions set aside for operands, quotient, and the continuation mark. -/
 def BandSlots (y : Int) (width : Nat) (u v : Int) : Prop :=
@@ -758,6 +995,33 @@ theorem Band.sees_unread {board : Board limits} {y : Int} {columns : Columns}
   have lead := ready.unreadTrack 0
   cases digits <;> simpa using congrArg Option.isSome lead
 
+private theorem finishBand_confined_runs (enable : Bool) (input : Board limits) (y : Int)
+    (cursor : input.pos = (0,y-3))
+    (blank : InkDecimal.read input (-1) (y-7) = none)
+    (region : Site → Prop) (allowed : enable = true → region (-1,y-7)) :
+    ∃ output actions, Runs (finishBand enable) input (output,true) actions ∧
+      confines region input.pos actions ∧ output.pos = (0,y-7) ∧
+      ∀ u v, InkDecimal.read output u v =
+        if enable && decide ((u,v) = (-1,y-7)) then some (digitGlyph 1) else InkDecimal.read input u v := by
+  obtain ⟨atEnd, moves, walked, movedSafe, ink, endpoint⟩ := walkBy_confined_runs region south 4 input
+  have here : atEnd.pos = (0,y-7) := by
+    simp [endpoint, cursor, shift]
+    omega
+  cases enable with
+  | false =>
+    exact ⟨atEnd, moves, by exact walked, movedSafe, here,
+      fun u v => by simp [InkDecimal.read, ink]⟩
+  | true =>
+    have fresh : sample atEnd flag = none := by
+      simpa [sample, shift, here, ink, InkDecimal.read] using blank
+    obtain ⟨marks, stamped, markSafe⟩ := stamp_confined_runs flag 1 atEnd fresh region
+      (by simpa [here,shift] using allowed rfl)
+    obtain ⟨ran,confined⟩ := confinedThen walked stamped movedSafe markSafe
+    refine ⟨write atEnd flag (digitGlyph 1), moves++marks, ran, confined, here, ?_⟩
+    intro u v
+    simp [write, InkDecimal.read, shift, here, ink]
+
+
 private theorem finishBand_runs (enable : Bool) (input : Board limits) (y : Int)
     (cursor : input.pos = (0,y-3))
     (blank : InkDecimal.read input (-1) (y-7) = none) :
@@ -765,22 +1029,9 @@ private theorem finishBand_runs (enable : Bool) (input : Board limits) (y : Int)
       output.pos = (0,y-7) ∧
       ∀ u v, InkDecimal.read output u v =
         if enable && decide ((u,v) = (-1,y-7)) then some (digitGlyph 1) else InkDecimal.read input u v := by
-  obtain ⟨atEnd, moves, walked, ink, endpoint⟩ := walkBy_runs south 4 input
-  have here : atEnd.pos = (0,y-7) := by
-    simp [endpoint, cursor, shift]
-    omega
-  cases enable with
-  | false =>
-    exact ⟨atEnd, moves, by exact walked, here,
-      fun u v => by simp [InkDecimal.read, ink]⟩
-  | true =>
-    have fresh : sample atEnd flag = none := by
-      simpa [sample, shift, here, ink, InkDecimal.read] using blank
-    obtain ⟨actions, ran⟩ := runs_then ⟨moves, walked⟩ (stamp_runs flag 1 atEnd fresh)
-    refine ⟨write atEnd flag (digitGlyph 1), actions, ran, here, ?_⟩
-    intro u v
-    simp [write, InkDecimal.read, shift, here, ink]
-
+  obtain ⟨output,actions,ran,_,pos,frame⟩ :=
+    finishBand_confined_runs enable input y cursor blank (fun _ => True) (fun _ => trivial)
+  exact ⟨output,actions,ran,pos,frame⟩
 
 private def RightBand (board : Board limits) (y : Int) (columns : Columns) : Prop :=
   (∀ i : Nat, InkDecimal.read board i y = columns[i]?.map (digitGlyph ∘ Prod.fst)) ∧
@@ -799,7 +1050,7 @@ theorem HighMargin.trans {input middle output : Board limits}
     HighMargin input output :=
   fun v glyph high stored => first v glyph high (second v glyph high stored)
 
-private theorem finishTracks_runs (unreadSource : Offset limits)
+private theorem finishTracks_confined_runs (unreadSource : Offset limits)
     (different : offset 0 (-4) ≠ unreadSource) (sourceRow : unreadSource.val.2 = 3)
     (quotientCode : Code limits) (enable : Bool) (input : Board limits) (y : Int)
     (columns : Columns) (remaining oldQuotient newQuotient : List Digit)
@@ -808,18 +1059,24 @@ private theorem finishTracks_runs (unreadSource : Offset limits)
       InkDecimal.read input (-2-(i : Int)+unreadSource.val.1) y = remaining[i]?.map digitGlyph)
     (quotientDigits : LeftTrack input (y+1) oldQuotient)
     (quotientBoundary : InkDecimal.read input (-1) (y+1) = none)
+    (region : Site → Prop)
+    (unreadSafe : ∀ i ≤ remaining.length, region (-2-(i : Int)+unreadSource.val.1,y))
+    (unreadTarget : ∀ u, -2-(remaining.length : Int) ≤ u → u ≤ -1 → region (u,y-7))
+    (flagSafe : enable = true → region (-1,y-7))
     (quotientRuns : ∀ board : Board limits, board.pos = (0,y-3) →
       LeftTrack board (y+1) oldQuotient → InkDecimal.read board (-1) (y+1) = none →
       LeftTrack board (y-6) [] → ∃ output actions, Runs quotientCode board (output,true) actions ∧
-        output.pos = (0,y-3) ∧ LeftTrack output (y-6) newQuotient ∧
+        confines region board.pos actions ∧ output.pos = (0,y-3) ∧ LeftTrack output (y-6) newQuotient ∧
         ∀ u v, v ≠ y-6 ∨ -2 < u → InkDecimal.read output u v = InkDecimal.read board u v) :
     ∃ output actions, Runs (finishTracks unreadSource different quotientCode enable) input
-      (output,true) actions ∧ Band output (y-7) columns remaining newQuotient enable ∧
+      (output,true) actions ∧ confines region input.pos actions ∧ Band output (y-7) columns remaining newQuotient enable ∧
       (∀ u v, y-3 < v → InkDecimal.read output u v = InkDecimal.read input u v) ∧
       HighMargin input output := by
   let atUnread := moveBy north input
-  have northRun : ∃ actions, Runs (.move north .stop) input (atUnread,true) actions :=
-    ⟨[.move north], ⟨2, [Ink.walk], rfl⟩⟩
+  have northRun : Runs (.move north .stop) input (atUnread,true) [.move north] :=
+    ⟨2, [Ink.walk], rfl⟩
+  have northSafe : confines (bound := limits) region input.pos [.move north] :=
+    ⟨fun _ h => by simp [observedAt] at h,trivial⟩
   have firstPos : atUnread.pos = (0,y-3) := by
     simp [atUnread, moveBy, shift, cursor]
     omega
@@ -832,9 +1089,11 @@ private theorem finishTracks_runs (unreadSource : Offset limits)
     exact right.2.2 _ _ (by omega) (by omega)
   have unreadBoundary : InkDecimal.read atUnread (-1) (y-3-4) = none := by
     exact right.2.2 _ _ (by omega) (by omega)
-  obtain ⟨withUnread, readActions, unreadRan, atHead, unreadCopied, unreadFrame⟩ :=
-    copyUnread_runs unreadSource different (by rw [sourceRow]; decide) atUnread (y-3) remaining
-      firstPos unreadSourceReady unreadBlank unreadBoundary
+  obtain ⟨withUnread, readActions, unreadRan, unreadObserved, atHead, unreadCopied, unreadFrame⟩ :=
+    copyUnread_confined_runs unreadSource different (by rw [sourceRow]; decide) atUnread (y-3) remaining
+      firstPos unreadSourceReady unreadBlank unreadBoundary region
+      (fun i within => by simpa [sourceRow,show y-3+3=y by omega] using unreadSafe i within)
+      (fun u lo hi => by simpa [show y-3-4=y-7 by omega] using unreadTarget u lo hi)
   have oldTrack : LeftTrack withUnread (y+1) oldQuotient := by
     intro i
     rw [unreadFrame _ _ (.inl (by omega))]
@@ -846,19 +1105,20 @@ private theorem finishTracks_runs (unreadSource : Offset limits)
     intro i
     rw [unreadFrame _ _ (.inl (by omega))]
     exact right.2.2 _ _ (by omega) (by omega)
-  obtain ⟨withQuotient, quoteActions, quoteRan, atQuote, quotientCopied, quoteFrame⟩ :=
+  obtain ⟨withQuotient, quoteActions, quoteRan, quoteObserved, atQuote, quotientCopied, quoteFrame⟩ :=
     quotientRuns withUnread atHead oldTrack oldBoundary blankQuotient
   have blankMark : InkDecimal.read withQuotient (-1) (y-7) = none := by
     rw [quoteFrame _ _ (.inl (by omega)), unreadFrame _ _ (.inr (.inl (by decide)))]
     exact right.2.2 _ _ (by omega) (by omega)
-  obtain ⟨output, tail, marked, finalPos, markEffect⟩ :=
-    finishBand_runs enable withQuotient y atQuote blankMark
-  obtain ⟨actions, ran⟩ := runs_then northRun
-    (runs_then ⟨readActions,unreadRan⟩ (runs_then ⟨quoteActions,quoteRan⟩ ⟨tail,marked⟩))
+  obtain ⟨output, tail, marked, markedSafe, finalPos, markEffect⟩ :=
+    finishBand_confined_runs enable withQuotient y atQuote blankMark region flagSafe
+  obtain ⟨writes,writesSafe⟩ := confinedThen quoteRan marked quoteObserved markedSafe
+  obtain ⟨copied,copiedSafe⟩ := confinedThen unreadRan writes unreadObserved writesSafe
+  obtain ⟨ran,observed⟩ := confinedThen northRun copied northSafe copiedSafe
   have noFlag (u v : Int) (away : (u,v) ≠ (-1,y-7)) :
       InkDecimal.read output u v = InkDecimal.read withQuotient u v := by
     simp [markEffect, away]
-  refine ⟨output, actions, ran, ⟨finalPos, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
+  refine ⟨output, [Action.move north]++(readActions++(quoteActions++tail)), ran, observed, ⟨finalPos, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
   · intro i
     rw [noFlag _ _ (by simp), quoteFrame _ _ (.inl (by omega)),
       unreadFrame _ _ (.inr (.inl (by omega)))]
@@ -907,6 +1167,34 @@ private theorem finishTracks_runs (unreadSource : Offset limits)
       omega
     · rw [quoteFrame _ _ (.inr (by decide)), unreadFrame _ _ (.inr (.inl (by decide)))] at stored
       exact stored
+
+private theorem finishTracks_runs (unreadSource : Offset limits)
+    (different : offset 0 (-4) ≠ unreadSource) (sourceRow : unreadSource.val.2 = 3)
+    (quotientCode : Code limits) (enable : Bool) (input : Board limits) (y : Int)
+    (columns : Columns) (remaining oldQuotient newQuotient : List Digit)
+    (cursor : input.pos = (0,y-4)) (right : RightBand input (y-7) columns)
+    (unreadDigits : ∀ i : Nat,
+      InkDecimal.read input (-2-(i : Int)+unreadSource.val.1) y = remaining[i]?.map digitGlyph)
+    (quotientDigits : LeftTrack input (y+1) oldQuotient)
+    (quotientBoundary : InkDecimal.read input (-1) (y+1) = none)
+    (quotientRuns : ∀ board : Board limits, board.pos = (0,y-3) →
+      LeftTrack board (y+1) oldQuotient → InkDecimal.read board (-1) (y+1) = none →
+      LeftTrack board (y-6) [] → ∃ output actions, Runs quotientCode board (output,true) actions ∧
+        output.pos = (0,y-3) ∧ LeftTrack output (y-6) newQuotient ∧
+        ∀ u v, v ≠ y-6 ∨ -2 < u → InkDecimal.read output u v = InkDecimal.read board u v) :
+    ∃ output actions, Runs (finishTracks unreadSource different quotientCode enable) input
+      (output,true) actions ∧ Band output (y-7) columns remaining newQuotient enable ∧
+      (∀ u v, y-3 < v → InkDecimal.read output u v = InkDecimal.read input u v) ∧
+      HighMargin input output := by
+  obtain ⟨output,actions,ran,_,band,frame,margin⟩ :=
+    finishTracks_confined_runs unreadSource different sourceRow quotientCode enable input y columns
+      remaining oldQuotient newQuotient cursor right unreadDigits quotientDigits quotientBoundary
+      (fun _ => True) (fun _ _ => trivial) (fun _ _ _ => trivial) (fun _ => trivial)
+      (fun board pos row boundary blank => by
+        obtain ⟨out,acts,ran,pos,stored,frame⟩ := quotientRuns board pos row boundary blank
+        exact ⟨out,acts,ran,confines_all board.pos acts,
+          pos,stored,frame⟩)
+  exact ⟨output,actions,ran,band,frame,margin⟩
 
 /-- Decimal alignment after bringing a digit into the units place. The fixed width
 allows one extra high place, so a legitimate trial never loses a nonzero digit. -/
@@ -972,10 +1260,11 @@ private theorem Band.blank_below {input : Board limits} {y : Int} {columns : Col
     (u v : Int) (below : v ≤ y-3) : InkDecimal.read input u v = none :=
   ready.blank u v (by omega) (by unfold BandSlots; omega)
 
-theorem Band.scanRight_runs {input : Board limits} {y : Int} {columns : Columns}
-    {digits quotient : List Digit} {enable : Bool} (ready : Band input y columns digits quotient enable) :
+theorem Band.scanRight_confined_runs {input : Board limits} {y : Int} {columns : Columns}
+    {digits quotient : List Digit} {enable : Bool} (ready : Band input y columns digits quotient enable)
+    (region : Site → Prop) (safe : ∀ u, 0 ≤ u → u ≤ (columns.length : Int) → region (u,y)) :
     ∃ output actions, Runs scanRight input (output,true) actions ∧
-      output.pos = ((columns.length : Int),y) ∧ output.ink = input.ink := by
+      confines region input.pos actions ∧ output.pos = ((columns.length : Int),y) ∧ output.ink = input.ink := by
   have signals (i : Nat) (_ : i ≤ columns.length) :
       sees { input with pos := along input.pos east i } hasColumn = decide (i < columns.length) := by
     change (InkDecimal.read input _ _).isSome = _
@@ -985,17 +1274,33 @@ theorem Band.scanRight_runs {input : Board limits} {y : Int} {columns : Columns}
     by_cases inside : i < columns.length
     · simp [inside]
     · simp [inside]
-  obtain ⟨output, actions, ran, ink, endpoint⟩ :=
-    scan_runs hasColumn east input columns.length signals
-  exact ⟨output, actions, ran, by simp [endpoint, along, ready.cursor, shift], ink⟩
+  obtain ⟨output, actions, ran, confined, ink, endpoint⟩ :=
+    scan_confined_runs hasColumn east input columns.length signals region (fun i hi => by
+      simpa [sensorPort,along,shift,ready.cursor] using safe i (by omega) (by omega))
+  exact ⟨output, actions, ran, confined, by simp [endpoint, along, ready.cursor, shift], ink⟩
 
+
+theorem Band.scanRight_runs {input : Board limits} {y : Int} {columns : Columns}
+    {digits quotient : List Digit} {enable : Bool} (ready : Band input y columns digits quotient enable) :
+    ∃ output actions, Runs scanRight input (output,true) actions ∧
+      output.pos = ((columns.length : Int),y) ∧ output.ink = input.ink := by
+  obtain ⟨out,acts,ran,_,pos,ink⟩ :=
+    ready.scanRight_confined_runs (fun _ => True) (fun _ _ _ => trivial)
+  exact ⟨out,acts,ran,pos,ink⟩
+
+/-- The addressed columns of a loaded division. Negative columns are only
+observed at or below the initial quotient row. -/
+def DivisionRegion (left right : Nat) (top : Int) (site : Site) : Prop :=
+  -(left : Int)-3 ≤ site.1 ∧ site.1 ≤ (right : Int) ∧ (0 ≤ site.1 ∨ site.2 ≤ top+1)
 
 /-- Bring-down consumes the first unread digit, shifts the remainder, and opens
 one quotient place. The next band is ready for a subtraction trial. -/
-theorem bringDown_frame_runs (input : Board limits) (y : Int) (columns : Columns)
+theorem bringDown_confined_runs (input : Board limits) (y : Int) (columns : Columns)
     (digit : Digit) (remaining quotient : List Digit) (widthPositive : 0 < columns.length)
-    (ready : Band input y columns (digit :: remaining) quotient false) :
+    (ready : Band input y columns (digit :: remaining) quotient false)
+    (left : Nat) (fits : remaining.length+quotient.length+1 ≤ left) :
     ∃ output actions, Runs bringDown input (output,true) actions ∧
+      confines (DivisionRegion left columns.length y) input.pos actions ∧
       Band output (y-7) (bringColumns digit columns) remaining (0 :: quotient) true ∧
       (∀ u v, y-3 < v → InkDecimal.read output u v = InkDecimal.read input u v) ∧
       HighMargin input output := by
@@ -1003,11 +1308,13 @@ theorem bringDown_frame_runs (input : Board limits) (y : Int) (columns : Columns
   | nil => simp at widthPositive
   | cons head tail =>
     let columns := head :: tail
+    let region := DivisionRegion left columns.length y
     let shifted := bringColumns digit columns
     let higher := bringColumns head.1 tail
     have sameWidth : shifted.length = columns.length := bringColumns_length _ _
-    obtain ⟨atRight, scanActions, scanned, rightPos, rightInk⟩ := ready.scanRight_runs
-    obtain ⟨beforeCopy, downActions, moved, copyInk, atCopy⟩ := walkBy_runs south 4 atRight
+    obtain ⟨atRight, scanActions, scanned, scanSafe, rightPos, rightInk⟩ :=
+      ready.scanRight_confined_runs region (fun u lo hi => by simp [region,DivisionRegion,columns,lo] at hi ⊢ <;> omega)
+    obtain ⟨beforeCopy, downActions, moved, movedSafe, copyInk, atCopy⟩ := walkBy_confined_runs region south 4 atRight
     have ink := copyInk.trans rightInk
     have copyPos : beforeCopy.pos = ((((digit,head.2) :: higher).length : Int),y-4) := by
       change beforeCopy.pos = ((((digit,head.2) :: higher).length : Int), y-4)
@@ -1044,9 +1351,13 @@ theorem bringDown_frame_runs (input : Board limits) (y : Int) (columns : Columns
         ← bringColumns_right digit columns i, Option.map_map]
       exact congrArg (fun row => row[i]?.map (digitGlyph ∘ Prod.snd))
         (show shifted = (digit,head.2) :: higher from rfl)
-    obtain ⟨afterRight, rightActions, rightRan, afterRightPos, written, rightFrame⟩ :=
-      bringRight_runs beforeCopy (y-4) digit head.2 higher copyPos nextDigit leftOfDivisor
+    obtain ⟨afterRight, rightActions, rightRan, rightSafe, afterRightPos, written, rightFrame⟩ :=
+      bringRight_confined_runs beforeCopy (y-4) digit head.2 higher copyPos nextDigit leftOfDivisor
         remDigits divDigits (fun i _ => fresh _ _ (by omega)) (fun i _ => fresh _ _ (by omega))
+        region
+        (fun u lo hi => by simp [region,DivisionRegion,columns]; have h : higher.length = tail.length := bringColumns_length head.1 tail; omega)
+        (fun u lo hi => by simp [region,DivisionRegion,columns]; have h : higher.length = tail.length := bringColumns_length head.1 tail; omega)
+        (fun u lo hi => by simp [region,DivisionRegion,columns]; have h : higher.length = tail.length := bringColumns_length head.1 tail; omega)
     have rightReady : RightBand afterRight (y-7) shifted := by
       apply rightBand_from_copy beforeCopy afterRight y shifted fresh
       · intro i inside
@@ -1080,27 +1391,44 @@ theorem bringDown_frame_runs (input : Board limits) (y : Int) (columns : Columns
     have oldBoundary : InkDecimal.read afterRight (-1) (y+1) = none := by
       rw [preserved _ _ (by omega)]
       exact ready.blank _ _ (by omega) (by unfold BandSlots; omega)
-    obtain ⟨output, finishActions, finishRan, finalBand, finishFrame, finishMargin⟩ :=
-      finishTracks_runs (offset (-1) 3) (by decide) rfl bringQuotient true afterRight y
-        shifted remaining quotient (0::quotient) afterRightPos rightReady unreadReady oldTrack oldBoundary
+    obtain ⟨output, finishActions, finishRan, finishSafe, finalBand, finishFrame, finishMargin⟩ :=
+      finishTracks_confined_runs (offset (-1) 3) (by decide) rfl bringQuotient true afterRight y
+        shifted remaining quotient (0::quotient) afterRightPos rightReady unreadReady oldTrack oldBoundary region
+        (fun i hi => by simp [region,DivisionRegion]; omega)
+        (fun u lo hi => by simp [region,DivisionRegion]; omega)
+        (fun _ => by simp [region,DivisionRegion]; omega)
         (fun board p old endBlank blank => by
-          obtain ⟨out, acts, ran, pos, track, frame⟩ :=
-            bringQuotient_runs board (y-3) quotient p
+          obtain ⟨out, acts, ran, confined, pos, track, frame⟩ :=
+            bringQuotient_confined_runs board (y-3) quotient p
               (by simpa [show y-3+4=y+1 by omega] using old)
               (by simpa [show y-3+4=y+1 by omega] using endBlank)
-              (by simpa [show y-3-3=y-6 by omega] using blank)
-          refine ⟨out, acts, ran, pos, ?_, ?_⟩
+              (by simpa [show y-3-3=y-6 by omega] using blank) region
+              (fun u lo hi => by simp [region,DivisionRegion]; omega)
+              (fun u lo hi => by simp [region,DivisionRegion]; omega)
+          refine ⟨out, acts, ran, confined, pos, ?_, ?_⟩
           · simpa [show y-3-3=y-6 by omega] using track
           · intro u v outside
             rw [frame _ _ (by omega)])
-    obtain ⟨actions, ran⟩ := runs_then ⟨scanActions,scanned⟩
-      (runs_then ⟨downActions,moved⟩ (runs_then ⟨rightActions,rightRan⟩ ⟨finishActions,finishRan⟩))
-    refine ⟨output, actions, ran, finalBand, fun u v above => (finishFrame u v above).trans (preserved u v above), ?_⟩
+    obtain ⟨finalRan,finalSafe⟩ := confinedThen rightRan finishRan rightSafe finishSafe
+    obtain ⟨afterScanRan,afterScanSafe⟩ := confinedThen moved finalRan movedSafe finalSafe
+    obtain ⟨ran,confined⟩ := confinedThen scanned afterScanRan scanSafe afterScanSafe
+    refine ⟨output, scanActions++(downActions++(rightActions++finishActions)), ran, confined, finalBand, fun u v above => (finishFrame u v above).trans (preserved u v above), ?_⟩
     intro v glyph high stored
     have found := finishMargin v glyph high stored
     rw [rightFrame _ _ (.inr (.inl (by decide))), beforeInk] at found
     exact found
 
+
+theorem bringDown_frame_runs (input : Board limits) (y : Int) (columns : Columns)
+    (digit : Digit) (remaining quotient : List Digit) (widthPositive : 0 < columns.length)
+    (ready : Band input y columns (digit :: remaining) quotient false) :
+    ∃ output actions, Runs bringDown input (output,true) actions ∧
+      Band output (y-7) (bringColumns digit columns) remaining (0 :: quotient) true ∧
+      (∀ u v, y-3 < v → InkDecimal.read output u v = InkDecimal.read input u v) ∧
+      HighMargin input output := by
+  obtain ⟨output,actions,ran,_,band,frame,margin⟩ :=
+    bringDown_confined_runs input y columns digit remaining quotient widthPositive ready _ (Nat.le_refl _)
+  exact ⟨output,actions,ran,band,frame,margin⟩
 
 theorem bringDown_runs (input : Board limits) (y : Int) (columns : Columns)
     (digit : Digit) (remaining quotient : List Digit) (widthPositive : 0 < columns.length)
@@ -1115,7 +1443,7 @@ def trialRow (success : Bool) : Int := if success then -1 else 0
 def trialDigit (success : Bool) (digit : Digit) : Digit :=
   if success then increment digit else digit
 
-private theorem routeTrial_runs (success : Bool) (input : Board limits) (y : Int)
+private theorem routeTrial_confined_runs (success : Bool) (input : Board limits) (y : Int)
     (columns : Columns) (remaining higher : List Digit) (digit : Digit)
     (cursor : input.pos = ((columns.length : Int),y))
     (remTrack : ∀ i : Nat, i < columns.length →
@@ -1125,12 +1453,16 @@ private theorem routeTrial_runs (success : Bool) (input : Board limits) (y : Int
     (unreadTrack : LeftTrack input y remaining)
     (quotientTrack : LeftTrack input (y+1) (digit :: higher))
     (quotientBoundary : InkDecimal.read input (-1) (y+1) = none)
-    (fresh : ∀ u v, v ≤ y-3 → InkDecimal.read input u v = none) :
+    (fresh : ∀ u v, v ≤ y-3 → InkDecimal.read input u v = none)
+    (left : Nat) (fits : remaining.length+higher.length+1 ≤ left) :
     ∃ output actions, Runs (routeTrial success) input (output,true) actions ∧
+      confines (DivisionRegion left columns.length y) input.pos actions ∧
       Band output (y-7) columns remaining (trialDigit success digit :: higher) success ∧
       (∀ u v, y-3 < v → InkDecimal.read output u v = InkDecimal.read input u v) ∧
       HighMargin input output := by
-  obtain ⟨beforeCopy, downActions, moved, ink, atCopy⟩ := walkBy_runs south 4 input
+  let region := DivisionRegion left columns.length y
+  obtain ⟨beforeCopy, downActions, moved, movedSafe, ink, atCopy⟩ :=
+    walkBy_confined_runs region south 4 input
   have copyPos : beforeCopy.pos = ((columns.length : Int),y-4) := by
     simp [atCopy, cursor, shift, Int.sub_eq_add_neg]
   have beforeInk (u v : Int) : InkDecimal.read beforeCopy u v = InkDecimal.read input u v := by
@@ -1154,13 +1486,16 @@ private theorem routeTrial_runs (success : Bool) (input : Board limits) (y : Int
   have separate : offset 0 (-3) ≠ source := by cases success <;> decide
   have offRem : source.val.2 ≠ -3 := by cases success <;> decide
   have offDiv : source.val.2 ≠ -5 := by cases success <;> decide
-  obtain ⟨afterRight, rightActions, rightRan, afterPos, written, rightFrame⟩ :=
-    copyRight_runs source separate (offset (-1) 2) offRem offDiv (by decide) (by decide)
+  obtain ⟨afterRight, rightActions, rightRan, rightSafe, afterPos, written, rightFrame⟩ :=
+    copyRight_confined_runs source separate (offset (-1) 2) offRem offDiv (by decide) (by decide)
       beforeCopy 0 (y-4) columns (by simpa using copyPos) guide
       (fun i inside => by simpa [beforeInk, sourceX, sourceY] using remTrack i inside)
       (fun i _ => by simpa [beforeInk, show y-4+2=y-2 by omega] using divTrack i)
       (fun _ _ => by rw [beforeInk]; exact fresh _ _ (by omega))
       (fun _ _ => by rw [beforeInk]; exact fresh _ _ (by omega))
+      region
+      (fun i hi => by simp [region,DivisionRegion]; omega)
+      (fun i hi => by simp [sourceX,region,DivisionRegion]; omega)
   have rightReady : RightBand afterRight (y-7) columns := by
     apply rightBand_from_copy beforeCopy afterRight y columns (fun u v below => by rw [beforeInk]; exact fresh _ _ below)
     · intro i inside
@@ -1172,30 +1507,55 @@ private theorem routeTrial_runs (success : Bool) (input : Board limits) (y : Int
       InkDecimal.read afterRight u v = InkDecimal.read input u v :=
     (rightFrame _ _ (.inl (by omega))).trans (beforeInk _ _)
   let transform : Digit → Digit := if success then increment else id
-  obtain ⟨output, finalActions, finalRan, finalBand, finishFrame, finishMargin⟩ :=
-    finishTracks_runs (offset 0 3) (by decide) rfl (copyQuotient transform) success afterRight y
+  obtain ⟨output, finalActions, finalRan, finalSafe, finalBand, finishFrame, finishMargin⟩ :=
+    finishTracks_confined_runs (offset 0 3) (by decide) rfl (copyQuotient transform) success afterRight y
       columns remaining (digit :: higher) (trialDigit success digit :: higher) afterPos rightReady
       (fun i => by rw [preserved _ _ (by omega)]; simpa using unreadTrack i)
       (fun i => by rw [preserved _ _ (by omega)]; exact quotientTrack i)
-      (by rw [preserved _ _ (by omega)]; exact quotientBoundary)
+      (by rw [preserved _ _ (by omega)]; exact quotientBoundary) region
+      (fun i hi => by simp [region,DivisionRegion]; omega)
+      (fun u lo hi => by simp [region,DivisionRegion]; omega)
+      (fun _ => by simp [region,DivisionRegion]; omega)
       (fun board p old atMargin blank => by
-        obtain ⟨out, acts, ran, pos, track, frame⟩ := copyQuotient_runs transform board (y-3) digit higher p
+        obtain ⟨out, acts, ran, observed, pos, track, frame⟩ := copyQuotient_confined_runs transform board (y-3) digit higher p
           (by simpa [show y-3+4=y+1 by omega] using old)
           (by simpa [show y-3+4=y+1 by omega] using atMargin)
-          (by simpa [show y-3-3=y-6 by omega] using blank)
-        refine ⟨out, acts, ran, pos, ?_, ?_⟩
+          (by simpa [show y-3-3=y-6 by omega] using blank) region
+          (fun u lo hi => by simp [region,DivisionRegion]; omega)
+          (fun u lo hi => by simp [region,DivisionRegion]; omega)
+        refine ⟨out, acts, ran, observed, pos, ?_, ?_⟩
         · cases success <;> simpa [show y-3-3=y-6 by omega, transform, trialDigit] using track
         · intro u v outside
           rw [frame _ _ (by omega)])
-  obtain ⟨actions, ran⟩ := runs_then ⟨downActions,moved⟩
-    (runs_then ⟨rightActions,rightRan⟩ ⟨finalActions,finalRan⟩)
-  refine ⟨output, actions, ?_, finalBand, fun u v above => (finishFrame u v above).trans (preserved u v above), ?_⟩
+  obtain ⟨joined,safe⟩ := confinedThen rightRan finalRan rightSafe finalSafe
+  obtain ⟨ran,confined⟩ := confinedThen moved joined movedSafe safe
+  refine ⟨output, downActions++(rightActions++finalActions), ?_, confined, finalBand, fun u v above => (finishFrame u v above).trans (preserved u v above), ?_⟩
   · cases success <;> exact ran
   · intro v glyph high stored
     have found := finishMargin v glyph high stored
     rw [rightFrame _ _ (.inr (.inl (by decide))), beforeInk] at found
     exact found
 
+
+private theorem routeTrial_runs (success : Bool) (input : Board limits) (y : Int)
+    (columns : Columns) (remaining higher : List Digit) (digit : Digit)
+    (cursor : input.pos = ((columns.length : Int),y))
+    (remTrack : ∀ i : Nat, i < columns.length →
+      InkDecimal.read input i (y + trialRow success) = columns[i]?.map (digitGlyph ∘ Prod.fst))
+    (divTrack : ∀ i : Nat, InkDecimal.read input i (y-2) = columns[i]?.map (digitGlyph ∘ Prod.snd))
+    (leftOfDivisor : InkDecimal.read input (-1) (y-2) = none)
+    (unreadTrack : LeftTrack input y remaining)
+    (quotientTrack : LeftTrack input (y+1) (digit :: higher))
+    (quotientBoundary : InkDecimal.read input (-1) (y+1) = none)
+    (fresh : ∀ u v, v ≤ y-3 → InkDecimal.read input u v = none) :
+    ∃ output actions, Runs (routeTrial success) input (output,true) actions ∧
+      Band output (y-7) columns remaining (trialDigit success digit :: higher) success ∧
+      (∀ u v, y-3 < v → InkDecimal.read output u v = InkDecimal.read input u v) ∧
+      HighMargin input output := by
+  obtain ⟨out,actions,ran,_,band,frame,margin⟩ :=
+    routeTrial_confined_runs success input y columns remaining higher digit cursor remTrack divTrack
+      leftOfDivisor unreadTrack quotientTrack quotientBoundary fresh _ (Nat.le_refl _)
+  exact ⟨out,actions,ran,band,frame,margin⟩
 
 private theorem sweepOnce_runs (sensor : Sensor limits) (body : Code limits)
     (input output : Board limits) (actions : List (Action limits))
@@ -1227,12 +1587,14 @@ private theorem sweepZero_runs (sensor : Sensor limits) (body : Code limits)
   obtain ⟨actions, labelled⟩ := eval_iff_exists_actions.mp ran
   exact ⟨actions, ⟨2, _, labelled⟩⟩
 
-private theorem route_after_carry (input output : Board limits) (y : Int) (columns : Columns)
+private theorem route_after_carry_confined (input output : Board limits) (y : Int) (columns : Columns)
     (remaining quotient : List Digit) (carry : Carry) (actions : List (Action limits))
     (carryRead : sample input (offset 0 2) = some (carryGlyph carry))
     (routed : Runs (routeTrial (carry == 1)) input (output,true) actions)
-    (ready : Band output y columns remaining quotient (carry == 1)) :
-    ∃ allActions, Runs afterSubtraction input (output,true) allActions := by
+    (ready : Band output y columns remaining quotient (carry == 1))
+    (region : Site → Prop) (confined : confines region input.pos actions)
+    (atInput : region (shift input.pos (0,2))) (atOut : region (shift output.pos (0,2))) :
+    ∃ allActions, Runs afterSubtraction input (output,true) allActions ∧ confines region input.pos allActions := by
   let failure : Sensor limits := .isGlyph (offset 0 2) (carryGlyph 0)
   let success : Sensor limits := .isGlyph (offset 0 2) (carryGlyph 1)
   have clear : sample output (offset 0 2) = none := by
@@ -1246,18 +1608,64 @@ private theorem route_after_carry (input output : Board limits) (y : Int) (colum
     exact values.imp Fin.ext Fin.ext
   rcases casesCarry with zero | one
   · subst carry
-    have isFailure : sees input failure = true := by simp [failure, sees, carryRead, glyph]
-    exact runs_then (sweepOnce_runs failure (routeTrial false) input output actions isFailure routed noFailure)
-      (sweepZero_runs success (routeTrial true) output noSuccess)
+    have isFailure : sees input failure = true := by simp [failure,sees,carryRead,glyph]
+    obtain ⟨stop,stopped,stopSafe⟩ := confinedStop region failure (routeTrial false) output noFailure atOut
+    obtain ⟨a,first,firstSafe⟩ :=
+      confinedStep region failure (routeTrial false) isFailure atInput routed stopped confined stopSafe
+    obtain ⟨b,last,lastSafe⟩ := confinedStop region success (routeTrial true) output noSuccess atOut
+    obtain ⟨ran,safe⟩ := confinedThen first last firstSafe lastSafe
+    exact ⟨a++b,ran,safe⟩
   · subst carry
-    have isSuccess : sees input success = true := by simp [success, sees, carryRead]
-    have notFailure : sees input failure = false := by simp [failure, sees, carryRead, glyph]
-    exact runs_then (sweepZero_runs failure (routeTrial false) input notFailure)
-      (sweepOnce_runs success (routeTrial true) input output actions isSuccess routed noSuccess)
+    have isSuccess : sees input success = true := by simp [success,sees,carryRead]
+    have notFailure : sees input failure = false := by simp [failure,sees,carryRead,glyph]
+    obtain ⟨a,first,firstSafe⟩ := confinedStop region failure (routeTrial false) input notFailure atInput
+    obtain ⟨stop,stopped,stopSafe⟩ := confinedStop region success (routeTrial true) output noSuccess atOut
+    obtain ⟨b,last,lastSafe⟩ :=
+      confinedStep region success (routeTrial true) isSuccess atInput routed stopped confined stopSafe
+    obtain ⟨ran,safe⟩ := confinedThen first last firstSafe lastSafe
+    exact ⟨a++b,ran,safe⟩
 
+private theorem route_after_carry (input output : Board limits) (y : Int) (columns : Columns)
+    (remaining quotient : List Digit) (carry : Carry) (actions : List (Action limits))
+    (carryRead : sample input (offset 0 2) = some (carryGlyph carry))
+    (routed : Runs (routeTrial (carry == 1)) input (output,true) actions)
+    (ready : Band output y columns remaining quotient (carry == 1)) :
+    ∃ allActions, Runs afterSubtraction input (output,true) allActions := by
+  obtain ⟨actions,ran,_⟩ := route_after_carry_confined input output y columns remaining quotient carry
+    actions carryRead routed ready (fun _ => True) (confines_all _ _) trivial trivial
+  exact ⟨actions,ran⟩
 
 /-- Route the selected remainder after the subtraction, updating the quotient digit
 and enabling another trial exactly when the terminal carry is one. -/
+theorem afterSubtraction_confined_runs (input : Board limits) (y : Int)
+    (columns : Columns) (remaining higher : List Digit) (digit : Digit) (carry : Carry)
+    (cursor : input.pos = ((columns.length : Int),y))
+    (carryRead : sample input (offset 0 2) = some (carryGlyph carry))
+    (remTrack : ∀ i : Nat, i < columns.length →
+      InkDecimal.read input i (y + trialRow (carry == 1)) = columns[i]?.map (digitGlyph ∘ Prod.fst))
+    (divTrack : ∀ i : Nat, InkDecimal.read input i (y-2) = columns[i]?.map (digitGlyph ∘ Prod.snd))
+    (leftOfDivisor : InkDecimal.read input (-1) (y-2) = none)
+    (unreadTrack : LeftTrack input y remaining)
+    (quotientTrack : LeftTrack input (y+1) (digit :: higher))
+    (quotientBoundary : InkDecimal.read input (-1) (y+1) = none)
+    (fresh : ∀ u v, v ≤ y-3 → InkDecimal.read input u v = none)
+    (left : Nat) (fits : remaining.length+higher.length+1 ≤ left) :
+    ∃ output actions, Runs afterSubtraction input (output,true) actions ∧
+      confines (DivisionRegion left columns.length y) input.pos actions ∧
+      Band output (y-7) columns remaining (trialDigit (carry == 1) digit :: higher) (carry == 1) ∧
+      (∀ u v, y-3 < v → InkDecimal.read output u v = InkDecimal.read input u v) ∧
+      HighMargin input output := by
+  obtain ⟨output, routedActions, routed, confined, ready, frame, margin⟩ :=
+    routeTrial_confined_runs (carry == 1) input y columns remaining higher digit cursor remTrack
+      divTrack leftOfDivisor unreadTrack quotientTrack quotientBoundary fresh left fits
+  obtain ⟨actions, ran, safe⟩ := route_after_carry_confined input output (y-7) columns remaining
+    (trialDigit (carry == 1) digit :: higher) carry routedActions carryRead routed ready
+    (DivisionRegion left columns.length y) confined
+    (by rw [cursor]; simp [shift,DivisionRegion]; omega)
+    (by rw [ready.cursor]; simp [shift,DivisionRegion]; omega)
+  exact ⟨output, actions, ran, safe, ready, frame, margin⟩
+
+
 theorem afterSubtraction_frame_runs (input : Board limits) (y : Int)
     (columns : Columns) (remaining higher : List Digit) (digit : Digit) (carry : Carry)
     (cursor : input.pos = ((columns.length : Int),y))
@@ -1274,13 +1682,10 @@ theorem afterSubtraction_frame_runs (input : Board limits) (y : Int)
       Band output (y-7) columns remaining (trialDigit (carry == 1) digit :: higher) (carry == 1) ∧
       (∀ u v, y-3 < v → InkDecimal.read output u v = InkDecimal.read input u v) ∧
       HighMargin input output := by
-  obtain ⟨output, routedActions, routed, ready, frame, margin⟩ :=
-    routeTrial_runs (carry == 1) input y columns remaining higher digit cursor remTrack
-      divTrack leftOfDivisor unreadTrack quotientTrack quotientBoundary fresh
-  obtain ⟨actions, ran⟩ := route_after_carry input output (y-7) columns remaining
-    (trialDigit (carry == 1) digit :: higher) carry routedActions carryRead routed ready
-  exact ⟨output, actions, ran, ready, frame, margin⟩
-
+  obtain ⟨out,actions,ran,_,band,frame,margin⟩ :=
+    afterSubtraction_confined_runs input y columns remaining higher digit carry cursor carryRead remTrack
+      divTrack leftOfDivisor unreadTrack quotientTrack quotientBoundary fresh _ (Nat.le_refl _)
+  exact ⟨out,actions,ran,band,frame,margin⟩
 
 theorem afterSubtraction_runs (input : Board limits) (y : Int)
     (columns : Columns) (remaining higher : List Digit) (digit : Digit) (carry : Carry)

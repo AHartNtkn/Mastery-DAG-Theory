@@ -118,13 +118,16 @@ theorem reduce_fraction_runs (input : FractionForm) :
       (fun u v _ hi _ => by simp [fractionDisplay,show v ≠ -2 by omega,show v ≠ 0 by omega])
   exact ⟨out,actions,result,ran,decoded,by simpa [num,den] using valid⟩
 
-theorem decimal_to_fraction_runs (input : DecimalForm) :
-    ∃ out actions result, Runs decimalToFraction (decimalDisplay input) (out,true) actions ∧
+theorem decimal_to_fraction_on_worksheet (input : DecimalForm) (original : Board limits)
+    (cursor : original.pos = (0,0))
+    (worksheet : ∀ u v : Int, v ≤ 4 ∨ v = 6 ∨ 0 ≤ u →
+      original.ink (u,v) = (decimalDisplay input).ink (u,v)) :
+    ∃ out actions result, Runs decimalToFraction original (out,true) actions ∧
       readReduced out = some result ∧ decimalToFractionCorrect input result := by
   let ds := coefficientDigits input
   let e := fractionalWidth input.scale
   let columns := ds.zip (scaleDigits ds.length e)
-  obtain ⟨loaded, front, ran, ready, above⟩ := denominatorSweep_runs input
+  obtain ⟨loaded, front, ran, ready, above⟩ := denominatorSweep_on_worksheet input original cursor worksheet
   have bound : e < ds.length := by simp [e, ds, coefficientDigits]
   have denLength : (scaleDigits ds.length e).length = ds.length := by simp [scaleDigits]
   have length : columns.length = ds.length := by simp [columns, denLength]
@@ -146,6 +149,11 @@ theorem decimal_to_fraction_runs (input : DecimalForm) :
     reduce_operands_runs loaded columns ready (by omega) fits positive above
   obtain ⟨actions,all⟩ := runs_then ⟨front,ran⟩ ⟨back,reduced⟩
   exact ⟨out,actions,result,all,decoded,by simpa [decimalToFractionCorrect,left,denominator,denScale] using valid⟩
+
+theorem decimal_to_fraction_runs (input : DecimalForm) :
+    ∃ out actions result, Runs decimalToFraction (decimalDisplay input) (out,true) actions ∧
+      readReduced out = some result ∧ decimalToFractionCorrect input result :=
+  decimal_to_fraction_on_worksheet input _ rfl (fun _ _ _ => rfl)
 
 theorem prepared_reduction {mastered : Code limits → Prop}
     (gcd : Available mastered InkGcd.program) (division : Available mastered InkDivide.program) :

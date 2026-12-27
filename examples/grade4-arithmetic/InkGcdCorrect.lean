@@ -257,8 +257,11 @@ private theorem padZero (columns : Columns) (select : Digit × Digit → Digit)
   | cons head tail ih => simp [inputValue, ih]
 
 /-- The displayed operands produce their gcd for every pair of natural numbers. -/
-theorem displayOperands_runs (a b : Nat) :
-    ∃ output actions, Runs program (displayOperands a b) (output,true) actions ∧
+theorem displayOperands_runs_on_worksheet (a b : Nat) (original : Board limits)
+    (cursor : original.pos = (0,0))
+    (workspace : ∀ u v : Int, v ≤ 4 →
+      InkDecimal.read original u v = InkDecimal.read (displayOperands a b) u v) :
+    ∃ output actions, Runs program original (output,true) actions ∧
       readDigitsResult output = some (a.gcd b) ∧ (0 < b → output.pos.2 < 0) := by
   let base := decimalColumns a b
   let padded := base ++ [(0,0)]
@@ -321,15 +324,29 @@ theorem displayOperands_runs (a b : Nat) :
     rw [baseValue, List.length_map] at small
     rw [rightValue, show columns.length = base.length+1 by simp [columns,padded], Nat.pow_succ, Nat.mul_comm]
     exact Nat.mul_le_mul_right _ (Nat.le_of_lt small)
-  obtain ⟨output, actions, ran, answer, below⟩ := program_runs _ _ _ _ loaded width nonempty zero fits
+  obtain ⟨output, actions, ran, answer, below⟩ := program_runs original 0 columns digits
+    (loaded.on_worksheet cursor (by simpa using workspace)) width nonempty zero fits
   exact ⟨output, actions, ran, by simpa only [leftValue, rightValue] using answer, by simpa [rightValue] using below⟩
 
+theorem displayOperands_runs (a b : Nat) :
+    ∃ output actions, Runs program (displayOperands a b) (output,true) actions ∧
+      readDigitsResult output = some (a.gcd b) ∧ (0 < b → output.pos.2 < 0) := by
+  exact displayOperands_runs_on_worksheet a b (displayOperands a b) rfl (fun _ _ _ => rfl)
+
 /-- The positive-input task uses the same program and readout. -/
+theorem gcd_runs_on_worksheet (input : GcdLcmInput) (original : Board limits)
+    (cursor : original.pos = (0,0))
+    (workspace : ∀ u v : Int, v ≤ 4 →
+      InkDecimal.read original u v = InkDecimal.read (display input) u v) :
+    ∃ output actions result, Runs program original (output,true) actions ∧
+      readout output = some result ∧ gcdCorrect input result := by
+  obtain ⟨output, actions, ran, answer, below⟩ := displayOperands_runs_on_worksheet input.1.val input.2.val original cursor workspace
+  refine ⟨output, actions, _, ran, ?_, rfl⟩
+  simpa [readout, guard, bind, Option.bind, below input.2.property] using answer
+
 theorem gcd_runs (input : GcdLcmInput) :
     ∃ output actions result, Runs program (display input) (output,true) actions ∧
       readout output = some result ∧ gcdCorrect input result := by
-  obtain ⟨output, actions, ran, answer, below⟩ := displayOperands_runs input.1.val input.2.val
-  refine ⟨output, actions, _, ran, ?_, rfl⟩
-  simpa [readout, guard, bind, Option.bind, below input.2.property] using answer
+  exact gcd_runs_on_worksheet input (display input) rfl (fun _ _ _ => rfl)
 
 end Grade4.InkGcd

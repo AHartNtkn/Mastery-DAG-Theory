@@ -217,7 +217,7 @@ theorem compareBand_runs {b : Board limits} {y : Int} {w a d left right : Nat}
     refine ⟨?_,?_,?_,?_⟩
     all_goals simp [seedBoard,write,shift,ready.cursor,InkDecimal.read,columnX,Int.sub_eq_add_neg,
       ready.clear,show y + -2 ≤ y + -1 by omega,show 4*(i : Int)+1 ≠ 0 by omega,show 4*((i : Int)+1) ≠ 0 by omega]
-    all_goals exact ready.clear _ _ (by simp [columnX]; omega) (by omega)
+    all_goals exact ready.clear _ _ (by unfold columnX <;> omega) (by omega)
   obtain ⟨out,acts,mark,ran,pos,written,result,unchanged⟩ :=
     InkFractionOrder.compareRows_to_sentinel seedBoard 0 y w left right ready.cursor leftRow rightRow emitted work
   obtain ⟨actions,executed⟩ := runs_then ⟨_,standalone_lookup_runs seedFill⟩ ⟨acts,ran⟩

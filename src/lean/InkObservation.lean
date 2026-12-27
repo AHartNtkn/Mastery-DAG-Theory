@@ -521,6 +521,35 @@ theorem ConfinedSubmission.replay_square {memory : Memory limits} {input output 
     rw [← translate] at equal ⊢
     exact ink _ equal
 
+/-- A confined submission is a submission of the same standing entry. -/
+theorem ConfinedSubmission.submitted {memory : Memory limits} {input output : Board limits}
+    {trace : Trace} {radius : Nat} (confined : ConfinedSubmission memory input trace output radius) :
+    Submitted memory input trace output := by
+  obtain ⟨entry, known, standing, ran⟩ := confined
+  exact ⟨entry, known, standing, ran.run⟩
+
+/-- Agreement in the expanded entry square replays the submission and
+preserves a local answer at the same offset from its final cursor. -/
+theorem ConfinedSubmission.replay_final_read {memory : Memory limits} {input output other : Board limits}
+    {trace : Trace} {radius : Nat} (original : ConfinedSubmission memory input trace output radius)
+    (offset : Offset limits)
+    (agreement : ∀ site, InSquare (radius + limits.radius) site →
+      input.ink (shift input.pos site) = other.ink (shift other.pos site)) :
+    ∃ replayed, Submitted memory other trace replayed ∧
+      output.ink (shift output.pos offset.val) = replayed.ink (shift replayed.pos offset.val) := by
+  obtain ⟨sites, localSupport, _, _, replay⟩ := original.replay_square
+  obtain ⟨replayed, ran, exit, sameInk⟩ :=
+    replay other (fun site member => agreement site (localSupport site member))
+  obtain ⟨site, localRead, originalRead⟩ := original.read_site offset
+  have position := exit (displacement input.pos output.pos) (shift_displacement _ _).symm
+  have replayedRead : shift replayed.pos offset.val = shift other.pos site := by
+    rw [position]
+    have x := congrArg Prod.fst originalRead
+    have y := congrArg Prod.snd originalRead
+    simp only [shift] at x y ⊢
+    apply Prod.ext <;> simp [displacement] <;> omega
+  exact ⟨replayed, ran, by rw [originalRead, replayedRead]; exact sameInk site (agreement site localRead)⟩
+
 /-- Physical ticks bound the displacement of every cursor prefix. -/
 theorem Submitted.replay_square {memory : Memory limits} {input output : Board limits} {trace : Trace}
     (submitted : Submitted memory input trace output) :

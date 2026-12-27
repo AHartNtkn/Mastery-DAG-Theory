@@ -55,6 +55,8 @@ theorem Derives.mono {prices : Weights} {mode : Mode} {work peak : Nat}
     exact .move (liftTail (fun _ ⟨input, inScope, moved⟩ => ⟨input, scopeIncluded inScope, moved⟩))
   | lookup _ liftTail =>
     exact .lookup (liftTail (fun _ ⟨input, inScope, filled⟩ => ⟨input, scopeIncluded inScope, filled⟩))
+  | occupied _ liftTail =>
+    exact .occupied (liftTail (fun _ ⟨inScope, sees⟩ => ⟨scopeIncluded inScope, sees⟩))
   | branch allowed _ liftArms =>
     exact .branch allowed (fun arm member => liftArms arm member (fun _ reached => reached.mono scopeIncluded))
   | sweep _ _ liftBody liftTail =>

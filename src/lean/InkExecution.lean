@@ -92,6 +92,25 @@ def occupiedResponse (offset : Offset limits) (rest : Term limits) (board : Boar
     Consequence limits :=
   occupiedCase rest (sample board offset)
 
+/-- The paid observation is a learned case exactly when it contains a glyph. -/
+theorem occupied_observation_learned_iff (offset : Offset limits) (rest : Term limits)
+    (board : Board limits) :
+    (((sensorField (.occupied offset)).observe board).facts, occupiedResponse offset rest board) ∈
+      casesAt (.occupied offset rest) ↔ sees board (.occupied offset) = true := by
+  cases observed : sample board offset <;>
+    simp [sensorField, sensorOffset, Field.observe, Sample.facts, casesAt, occupiedResponse,
+      occupiedCase, sees, observed, List.mem_finRange]
+
+/-- A mastered occupancy instruction can be recalled on its verified passing observation. -/
+theorem Memory.openCases_occupied {memory : Memory limits} {offset : Offset limits}
+    {rest : Term limits} {board : Board limits}
+    (mastered : .occupied offset rest ∈ memory.procedures)
+    (passes : sees board (.occupied offset) = true) :
+    memory.OpenCases (sensorField (.occupied offset)) board (occupiedResponse offset rest board) := by
+  refine ⟨_, mastered, _, (occupied_observation_learned_iff offset rest board).mpr passes, ?_⟩
+  intro fact seen
+  exact seen
+
 /-- Use the same guard decision as Ink's original sweep. -/
 def sweepResponse (sensor : Sensor limits) (body rest : Term limits) (board : Board limits) :
     Consequence limits :=

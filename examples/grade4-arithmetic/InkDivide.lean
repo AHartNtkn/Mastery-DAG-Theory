@@ -789,6 +789,16 @@ private def RightBand (board : Board limits) (y : Int) (columns : Columns) : Pro
     ¬ ((v = y ∨ v = y-2) ∧ 0 ≤ u ∧ u < (columns.length : Int)) →
     InkDecimal.read board u v = none)
 
+/-- No new high-valued glyph is placed in the divider's left separator column. -/
+def HighMargin (input output : Board limits) : Prop :=
+  ∀ v glyph, 10 ≤ glyph.val →
+    InkDecimal.read output (-1) v = some glyph → InkDecimal.read input (-1) v = some glyph
+
+theorem HighMargin.trans {input middle output : Board limits}
+    (first : HighMargin input middle) (second : HighMargin middle output) :
+    HighMargin input output :=
+  fun v glyph high stored => first v glyph high (second v glyph high stored)
+
 private theorem finishTracks_runs (unreadSource : Offset limits)
     (different : offset 0 (-4) ≠ unreadSource) (sourceRow : unreadSource.val.2 = 3)
     (quotientCode : Code limits) (enable : Bool) (input : Board limits) (y : Int)
@@ -804,7 +814,9 @@ private theorem finishTracks_runs (unreadSource : Offset limits)
         output.pos = (0,y-3) ∧ LeftTrack output (y-6) newQuotient ∧
         ∀ u v, v ≠ y-6 ∨ -2 < u → InkDecimal.read output u v = InkDecimal.read board u v) :
     ∃ output actions, Runs (finishTracks unreadSource different quotientCode enable) input
-      (output,true) actions ∧ Band output (y-7) columns remaining newQuotient enable := by
+      (output,true) actions ∧ Band output (y-7) columns remaining newQuotient enable ∧
+      (∀ u v, y-3 < v → InkDecimal.read output u v = InkDecimal.read input u v) ∧
+      HighMargin input output := by
   let atUnread := moveBy north input
   have northRun : ∃ actions, Runs (.move north .stop) input (atUnread,true) actions :=
     ⟨[.move north], ⟨2, [Ink.walk], rfl⟩⟩
@@ -846,7 +858,7 @@ private theorem finishTracks_runs (unreadSource : Offset limits)
   have noFlag (u v : Int) (away : (u,v) ≠ (-1,y-7)) :
       InkDecimal.read output u v = InkDecimal.read withQuotient u v := by
     simp [markEffect, away]
-  refine ⟨output, actions, ran, finalPos, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨output, actions, ran, ⟨finalPos, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
   · intro i
     rw [noFlag _ _ (by simp), quoteFrame _ _ (.inl (by omega)),
       unreadFrame _ _ (.inr (.inl (by omega)))]
@@ -881,6 +893,20 @@ private theorem finishTracks_runs (unreadSource : Offset limits)
     simp only [BandSlots] at outside
     omega
 
+
+  · intro u v above
+    rw [noFlag _ _ (by intro hit; have := congrArg Prod.snd hit; simp at this; omega),
+      quoteFrame _ _ (.inl (by omega)), unreadFrame _ _ (.inl (by omega))]
+    rfl
+
+  · intro v glyph high stored
+    rw [markEffect] at stored
+    split at stored
+    · have equals := congrArg Fin.val (Option.some.inj stored)
+      change 1 = glyph.val at equals
+      omega
+    · rw [quoteFrame _ _ (.inr (by decide)), unreadFrame _ _ (.inr (.inl (by decide)))] at stored
+      exact stored
 
 /-- Decimal alignment after bringing a digit into the units place. The fixed width
 allows one extra high place, so a legitimate trial never loses a nonzero digit. -/
@@ -966,11 +992,13 @@ theorem Band.scanRight_runs {input : Board limits} {y : Int} {columns : Columns}
 
 /-- Bring-down consumes the first unread digit, shifts the remainder, and opens
 one quotient place. The next band is ready for a subtraction trial. -/
-theorem bringDown_runs (input : Board limits) (y : Int) (columns : Columns)
+theorem bringDown_frame_runs (input : Board limits) (y : Int) (columns : Columns)
     (digit : Digit) (remaining quotient : List Digit) (widthPositive : 0 < columns.length)
     (ready : Band input y columns (digit :: remaining) quotient false) :
     ∃ output actions, Runs bringDown input (output,true) actions ∧
-      Band output (y-7) (bringColumns digit columns) remaining (0 :: quotient) true := by
+      Band output (y-7) (bringColumns digit columns) remaining (0 :: quotient) true ∧
+      (∀ u v, y-3 < v → InkDecimal.read output u v = InkDecimal.read input u v) ∧
+      HighMargin input output := by
   cases columns with
   | nil => simp at widthPositive
   | cons head tail =>
@@ -1052,7 +1080,7 @@ theorem bringDown_runs (input : Board limits) (y : Int) (columns : Columns)
     have oldBoundary : InkDecimal.read afterRight (-1) (y+1) = none := by
       rw [preserved _ _ (by omega)]
       exact ready.blank _ _ (by omega) (by unfold BandSlots; omega)
-    obtain ⟨output, finishActions, finishRan, finalBand⟩ :=
+    obtain ⟨output, finishActions, finishRan, finalBand, finishFrame, finishMargin⟩ :=
       finishTracks_runs (offset (-1) 3) (by decide) rfl bringQuotient true afterRight y
         shifted remaining quotient (0::quotient) afterRightPos rightReady unreadReady oldTrack oldBoundary
         (fun board p old endBlank blank => by
@@ -1067,8 +1095,21 @@ theorem bringDown_runs (input : Board limits) (y : Int) (columns : Columns)
             rw [frame _ _ (by omega)])
     obtain ⟨actions, ran⟩ := runs_then ⟨scanActions,scanned⟩
       (runs_then ⟨downActions,moved⟩ (runs_then ⟨rightActions,rightRan⟩ ⟨finishActions,finishRan⟩))
-    exact ⟨output, actions, ran, finalBand⟩
+    refine ⟨output, actions, ran, finalBand, fun u v above => (finishFrame u v above).trans (preserved u v above), ?_⟩
+    intro v glyph high stored
+    have found := finishMargin v glyph high stored
+    rw [rightFrame _ _ (.inr (.inl (by decide))), beforeInk] at found
+    exact found
 
+
+theorem bringDown_runs (input : Board limits) (y : Int) (columns : Columns)
+    (digit : Digit) (remaining quotient : List Digit) (widthPositive : 0 < columns.length)
+    (ready : Band input y columns (digit :: remaining) quotient false) :
+    ∃ output actions, Runs bringDown input (output,true) actions ∧
+      Band output (y-7) (bringColumns digit columns) remaining (0 :: quotient) true := by
+  obtain ⟨output, actions, ran, final, _, _⟩ :=
+    bringDown_frame_runs input y columns digit remaining quotient widthPositive ready
+  exact ⟨output, actions, ran, final⟩
 
 def trialRow (success : Bool) : Int := if success then -1 else 0
 def trialDigit (success : Bool) (digit : Digit) : Digit :=
@@ -1086,7 +1127,9 @@ private theorem routeTrial_runs (success : Bool) (input : Board limits) (y : Int
     (quotientBoundary : InkDecimal.read input (-1) (y+1) = none)
     (fresh : ∀ u v, v ≤ y-3 → InkDecimal.read input u v = none) :
     ∃ output actions, Runs (routeTrial success) input (output,true) actions ∧
-      Band output (y-7) columns remaining (trialDigit success digit :: higher) success := by
+      Band output (y-7) columns remaining (trialDigit success digit :: higher) success ∧
+      (∀ u v, y-3 < v → InkDecimal.read output u v = InkDecimal.read input u v) ∧
+      HighMargin input output := by
   obtain ⟨beforeCopy, downActions, moved, ink, atCopy⟩ := walkBy_runs south 4 input
   have copyPos : beforeCopy.pos = ((columns.length : Int),y-4) := by
     simp [atCopy, cursor, shift, Int.sub_eq_add_neg]
@@ -1129,7 +1172,7 @@ private theorem routeTrial_runs (success : Bool) (input : Board limits) (y : Int
       InkDecimal.read afterRight u v = InkDecimal.read input u v :=
     (rightFrame _ _ (.inl (by omega))).trans (beforeInk _ _)
   let transform : Digit → Digit := if success then increment else id
-  obtain ⟨output, finalActions, finalRan, finalBand⟩ :=
+  obtain ⟨output, finalActions, finalRan, finalBand, finishFrame, finishMargin⟩ :=
     finishTracks_runs (offset 0 3) (by decide) rfl (copyQuotient transform) success afterRight y
       columns remaining (digit :: higher) (trialDigit success digit :: higher) afterPos rightReady
       (fun i => by rw [preserved _ _ (by omega)]; simpa using unreadTrack i)
@@ -1146,8 +1189,12 @@ private theorem routeTrial_runs (success : Bool) (input : Board limits) (y : Int
           rw [frame _ _ (by omega)])
   obtain ⟨actions, ran⟩ := runs_then ⟨downActions,moved⟩
     (runs_then ⟨rightActions,rightRan⟩ ⟨finalActions,finalRan⟩)
-  refine ⟨output, actions, ?_, finalBand⟩
-  cases success <;> exact ran
+  refine ⟨output, actions, ?_, finalBand, fun u v above => (finishFrame u v above).trans (preserved u v above), ?_⟩
+  · cases success <;> exact ran
+  · intro v glyph high stored
+    have found := finishMargin v glyph high stored
+    rw [rightFrame _ _ (.inr (.inl (by decide))), beforeInk] at found
+    exact found
 
 
 private theorem sweepOnce_runs (sensor : Sensor limits) (body : Code limits)
@@ -1211,6 +1258,30 @@ private theorem route_after_carry (input output : Board limits) (y : Int) (colum
 
 /-- Route the selected remainder after the subtraction, updating the quotient digit
 and enabling another trial exactly when the terminal carry is one. -/
+theorem afterSubtraction_frame_runs (input : Board limits) (y : Int)
+    (columns : Columns) (remaining higher : List Digit) (digit : Digit) (carry : Carry)
+    (cursor : input.pos = ((columns.length : Int),y))
+    (carryRead : sample input (offset 0 2) = some (carryGlyph carry))
+    (remTrack : ∀ i : Nat, i < columns.length →
+      InkDecimal.read input i (y + trialRow (carry == 1)) = columns[i]?.map (digitGlyph ∘ Prod.fst))
+    (divTrack : ∀ i : Nat, InkDecimal.read input i (y-2) = columns[i]?.map (digitGlyph ∘ Prod.snd))
+    (leftOfDivisor : InkDecimal.read input (-1) (y-2) = none)
+    (unreadTrack : LeftTrack input y remaining)
+    (quotientTrack : LeftTrack input (y+1) (digit :: higher))
+    (quotientBoundary : InkDecimal.read input (-1) (y+1) = none)
+    (fresh : ∀ u v, v ≤ y-3 → InkDecimal.read input u v = none) :
+    ∃ output actions, Runs afterSubtraction input (output,true) actions ∧
+      Band output (y-7) columns remaining (trialDigit (carry == 1) digit :: higher) (carry == 1) ∧
+      (∀ u v, y-3 < v → InkDecimal.read output u v = InkDecimal.read input u v) ∧
+      HighMargin input output := by
+  obtain ⟨output, routedActions, routed, ready, frame, margin⟩ :=
+    routeTrial_runs (carry == 1) input y columns remaining higher digit cursor remTrack
+      divTrack leftOfDivisor unreadTrack quotientTrack quotientBoundary fresh
+  obtain ⟨actions, ran⟩ := route_after_carry input output (y-7) columns remaining
+    (trialDigit (carry == 1) digit :: higher) carry routedActions carryRead routed ready
+  exact ⟨output, actions, ran, ready, frame, margin⟩
+
+
 theorem afterSubtraction_runs (input : Board limits) (y : Int)
     (columns : Columns) (remaining higher : List Digit) (digit : Digit) (carry : Carry)
     (cursor : input.pos = ((columns.length : Int),y))
@@ -1225,13 +1296,9 @@ theorem afterSubtraction_runs (input : Board limits) (y : Int)
     (fresh : ∀ u v, v ≤ y-3 → InkDecimal.read input u v = none) :
     ∃ output actions, Runs afterSubtraction input (output,true) actions ∧
       Band output (y-7) columns remaining (trialDigit (carry == 1) digit :: higher) (carry == 1) := by
-  obtain ⟨output, routedActions, routed, ready⟩ :=
-    routeTrial_runs (carry == 1) input y columns remaining higher digit cursor remTrack
-      divTrack leftOfDivisor unreadTrack quotientTrack quotientBoundary fresh
-  obtain ⟨actions, ran⟩ := route_after_carry input output (y-7) columns remaining
-    (trialDigit (carry == 1) digit :: higher) carry routedActions carryRead routed ready
+  obtain ⟨output, actions, ran, ready, _, _⟩ := afterSubtraction_frame_runs input y columns remaining higher
+    digit carry cursor carryRead remTrack divTrack leftOfDivisor unreadTrack quotientTrack quotientBoundary fresh
   exact ⟨output, actions, ran, ready⟩
-
 
 /-- The standalone display has the same layout as a loaded initial band. -/
 theorem display_band (input : DivmodInput) :

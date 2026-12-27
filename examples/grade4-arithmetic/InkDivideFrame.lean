@@ -146,9 +146,22 @@ theorem inputValue_map (get : Digit × Digit → Digit) (cols : Columns) :
   | nil => rfl
   | cons head tail ih => simp [inputValue, InkBand.digitValue, ih]
 
+/-- Cells above a band's scratch space, and the old left margin down to its
+divisor row, are preserved by subsequent division work. -/
+structure UpperFrame (input output : Board limits) (y : Int) : Prop where
+  above : ∀ u v, y+4 < v ∨ (u < 0 ∧ y-2 ≤ v) → InkDecimal.read output u v = InkDecimal.read input u v
+  margin : HighMargin input output
+
+private theorem UpperFrame.trans {input middle output : Board limits} {top next : Int}
+    (above : next ≤ top) (first : UpperFrame input middle top) (second : UpperFrame middle output next) :
+    UpperFrame input output top := by
+  refine ⟨?_, first.margin.trans second.margin⟩
+  intro u v allowed
+  rw [second.above _ _ (by omega), first.above _ _ allowed]
+
 /-- One real trial retains both operands when subtraction fails. A successful trial
 writes the exact difference and increments the quotient digit. -/
-theorem division_trial_runs (input : Board limits) (y : Int) (cols : Columns)
+theorem division_trial_frame_runs (input : Board limits) (y : Int) (cols : Columns)
     (remaining higher : List Digit) (digit : Digit)
     (ready : Band input y cols remaining (digit :: higher) true) :
     ∃ (output : Board limits) (actions : List (Action limits)) (next : Columns) (success : Bool),
@@ -156,8 +169,8 @@ theorem division_trial_runs (input : Board limits) (y : Int) (cols : Columns)
       Band output (y-7) next remaining (trialDigit success digit :: higher) success ∧
       next.length = cols.length ∧ inputValue Prod.snd next = inputValue Prod.snd cols ∧
       (success = true ↔ inputValue Prod.snd cols ≤ inputValue Prod.fst cols) ∧
-      inputValue Prod.fst next = if success then inputValue Prod.fst cols - inputValue Prod.snd cols
-        else inputValue Prod.fst cols := by
+      (inputValue Prod.fst next = if success then inputValue Prod.fst cols - inputValue Prod.snd cols
+        else inputValue Prod.fst cols) ∧ UpperFrame input output y := by
   obtain ⟨middle, subActions, digits, carry, ran, cursor, width, written, carryWritten, equation, frame⟩ :=
     subtraction_band_runs input 0 y cols ready.subtraction_ready
   let success := carry == 1
@@ -199,8 +212,8 @@ theorem division_trial_runs (input : Board limits) (y : Int) (cols : Columns)
       simpa [next, h, Option.map_map] using (by simpa using written i : InkDecimal.read middle i (y-1) = digits[i]?.map digitGlyph).trans getDigit.symm
   have incoming : sample middle (offset 0 2) = some (carryGlyph carry) := by
     simpa [sample, shift, cursor, InkDecimal.read] using carryWritten
-  obtain ⟨output, routeActions, routed, band⟩ :=
-    afterSubtraction_runs middle y next remaining higher digit carry
+  obtain ⟨output, routeActions, routed, band, finalFrame, margin⟩ :=
+    afterSubtraction_frame_runs middle y next remaining higher digit carry
       (by simpa [nextLength] using cursor) incoming row divRow
       ((preserved _ _ (by omega)).trans (ready.blank _ _ (by omega) (by unfold BandSlots; omega)))
       (fun i => (preserved _ _ (by omega)).trans (ready.unreadTrack i))
@@ -212,7 +225,7 @@ theorem division_trial_runs (input : Board limits) (y : Int) (cols : Columns)
   have digitBound := InkSubtract.digitValue_lt digits
   rw [width] at digitBound
   obtain ⟨carryIff, diff⟩ := trial_carry_correct _ _ _ _ _ digitBound equation
-  refine ⟨output, actions, next, success, all, band, nextLength, ?_, ?_, ?_⟩
+  refine ⟨output, actions, next, success, all, band, nextLength, ?_, ?_, ?_, ?_⟩
   · simp [inputValue_map, rightSame]
   · simpa [success] using carryIff
   · cases h : success with
@@ -221,6 +234,27 @@ theorem division_trial_runs (input : Board limits) (y : Int) (cols : Columns)
       have one : carry = 1 := beq_iff_eq.mp h
       simpa [next, h, inputValue_map, left] using diff one
 
+
+  · refine ⟨?_, ?_⟩
+    · intro u v safe
+      rw [finalFrame _ _ (by omega), preserved _ _ (by omega)]
+    · intro v glyph high stored
+      rw [← preserved _ _ (by omega)]
+      exact margin v glyph high stored
+
+theorem division_trial_runs (input : Board limits) (y : Int) (cols : Columns)
+    (remaining higher : List Digit) (digit : Digit)
+    (ready : Band input y cols remaining (digit :: higher) true) :
+    ∃ (output : Board limits) (actions : List (Action limits)) (next : Columns) (success : Bool),
+      Runs trial input (output,true) actions ∧
+      Band output (y-7) next remaining (trialDigit success digit :: higher) success ∧
+      next.length = cols.length ∧ inputValue Prod.snd next = inputValue Prod.snd cols ∧
+      (success = true ↔ inputValue Prod.snd cols ≤ inputValue Prod.fst cols) ∧
+      inputValue Prod.fst next = if success then inputValue Prod.fst cols - inputValue Prod.snd cols
+        else inputValue Prod.fst cols := by
+  obtain ⟨out, actions, next, success, ran, band, width, divisor, accepted, result, _⟩ :=
+    division_trial_frame_runs input y cols remaining higher digit ready
+  exact ⟨out, actions, next, success, ran, band, width, divisor, accepted, result⟩
 
 theorem repeat_stop (sensor : Sensor limits) (body : Code limits)
     (input : Board limits) (off : sees input sensor = false) :
@@ -253,9 +287,88 @@ theorem repeat_step (sensor : Sensor limits) (body : Code limits)
   obtain ⟨actions, labelled⟩ := eval_iff_exists_actions.mp total
   exact ⟨actions, ⟨_, combined, labelled⟩⟩
 
+/-- Filled remainder rows at the intervening seven-row band heads. -/
+def Rungs (board : Board limits) (width : Nat) (low high : Int) : Prop :=
+  ∃ steps : Nat, low = high - 7 * (steps : Int) ∧
+    ∀ i ≤ steps, ∀ j < width, (board.ink ((j : Nat),high-7*(i : Int))).isSome
+
+/-- Executing Ink preserves occupied cells, including old worksheet guides. -/
+theorem runs_keeps {code : Code limits} {input output : Board limits} {actions : List (Action limits)}
+    (ran : Runs code input (output,true) actions) (site : Site) :
+    (input.ink site).isSome → (output.ink site).isSome := by
+  obtain ⟨fuel, trace, execution⟩ := ran
+  have evalRun := eval_iff_exists_actions.mpr ⟨actions, execution⟩
+  intro filled
+  obtain ⟨glyph, shown⟩ := Option.isSome_iff_exists.mp filled
+  exact Option.isSome_iff_exists.mpr ⟨glyph, (eval_marks evalRun).1 site glyph shown⟩
+
+private theorem Band.remainderOccupied {board : Board limits} {y : Int} {columns : Columns}
+    {digits quotient : List Digit} {enabled : Bool} (ready : Band board y columns digits quotient enabled)
+    (j : Nat) (inside : j < columns.length) : (board.ink (j,y)).isSome := by
+  simpa [InkDecimal.read, List.getElem?_eq_getElem inside] using
+    congrArg Option.isSome (ready.remainder j)
+
+private theorem Rungs.join {middle output : Board limits} {width : Nat} {bottom seam top : Int}
+    (front : Rungs middle width seam top) (back : Rungs output width bottom seam)
+    (keep : ∀ site, (middle.ink site).isSome → (output.ink site).isSome) :
+    Rungs output width bottom top := by
+  obtain ⟨a, seamEq, upper⟩ := front
+  obtain ⟨b, bottomEq, lower⟩ := back
+  refine ⟨a+b, by omega, ?_⟩
+  intro i hi j inside
+  by_cases early : i ≤ a
+  · exact keep _ (upper i early j inside)
+  · have address : top-7*(i : Int) = seam-7*((i-a : Nat) : Int) := by omega
+    rw [address]
+    exact lower (i-a) (by omega) j inside
+
+/-- The left margin of every intervening divisor row stays empty, so a later
+procedure may use it to relay the untouched dividend. -/
+def RelayClear (board : Board limits) (bottom top : Int) : Prop :=
+  ∀ i : Nat, bottom ≤ top-7*(i : Int) → ∀ u : Int, u < 0 →
+    InkDecimal.read board u (top-7*(i : Int)-2) = none
+
+private theorem Band.marginBlank {board : Board limits} {y : Int} {columns : Columns}
+    {digits quotient : List Digit} {enabled : Bool} (ready : Band board y columns digits quotient enabled)
+    (u : Int) (left : u < 0) : InkDecimal.read board u (y-2) = none :=
+  ready.blank _ _ (by omega) (by unfold BandSlots; omega)
+
+private theorem RelayClear.singleton {board : Board limits} {y : Int} {columns : Columns}
+    {digits quotient : List Digit} {enabled : Bool} (ready : Band board y columns digits quotient enabled) :
+    RelayClear board y y := by
+  intro i hi u left
+  have zero : i = 0 := by omega
+  simpa [zero] using ready.marginBlank u left
+
+private theorem RelayClear.join {input middle output : Board limits} {width : Nat} {bottom seam top : Int}
+    (_ : UpperFrame input middle top) (keep : UpperFrame middle output seam)
+    (rungs : Rungs middle width seam top)
+    (earlier : RelayClear middle seam top) (later : RelayClear output bottom seam) :
+    RelayClear output bottom top := by
+  obtain ⟨steps, address, _⟩ := rungs
+  intro i traversed u left
+  by_cases above : i ≤ steps
+  · rw [keep.above _ _ (.inr ⟨left, by omega⟩)]
+    exact earlier i (by omega) u left
+  · have coincides : top-7*(i : Int)-2 = seam-7*((i-steps : Nat) : Int)-2 := by omega
+    rw [coincides]
+    exact later (i-steps) (by omega) u left
+
+private theorem RelayClear.one {input output : Board limits} {y : Int}
+    {cols₁ cols₂ : Columns} {digits₁ digits₂ quotient₁ quotient₂ : List Digit} {enabled₁ enabled₂ : Bool}
+    (start : Band input y cols₁ digits₁ quotient₁ enabled₁)
+    (finish : Band output (y-7) cols₂ digits₂ quotient₂ enabled₂)
+    (keep : UpperFrame input output y) :
+    RelayClear output (y-7) y := by
+  intro i inside u left
+  have values : i = 0 ∨ i = 1 := by omega
+  rcases values with rfl | rfl
+  · simpa using (keep.above u (y-2) (.inr ⟨left, by omega⟩)).trans (start.marginBlank u left)
+  · simpa using finish.marginBlank u left
+
 /-- One quotient digit is normalized by successful trials followed by one failed trial.
 The intermediate quotient digit stays below ten and the remainder strictly decreases on success. -/
-theorem normalize_runs (input : Board limits) (y : Int) (columns : Columns)
+theorem normalize_workspace_runs (input : Board limits) (y : Int) (columns : Columns)
     (digits higher : List Digit) (digit : Digit) (subtotal : Nat)
     (ready : Band input y columns digits (digit :: higher) true)
     (positive : 0 < inputValue Prod.snd columns)
@@ -266,15 +379,24 @@ theorem normalize_runs (input : Board limits) (y : Int) (columns : Columns)
       Band output level next digits (resultDigit :: higher) false ∧ level < y ∧
       next.length = columns.length ∧ inputValue Prod.snd next = inputValue Prod.snd columns ∧
       subtotal = resultDigit.val * inputValue Prod.snd next + inputValue Prod.fst next ∧
-      inputValue Prod.fst next < inputValue Prod.snd next := by
-  obtain ⟨middle, actions, next, success, stepped, nextBand, width, divisor, accepted, remainder⟩ :=
-    division_trial_runs input y columns digits higher digit ready
+      inputValue Prod.fst next < inputValue Prod.snd next ∧ Rungs output columns.length level y ∧ UpperFrame input output y ∧ RelayClear output level y := by
+  obtain ⟨middle, actions, next, success, stepped, nextBand, width, divisor, accepted, remainder, frame⟩ :=
+    division_trial_frame_runs input y columns digits higher digit ready
+  have one : Rungs middle columns.length (y-7) y := by
+    refine ⟨1, by omega, ?_⟩
+    intro i hi j inside
+    by_cases h : i = 1
+    · subst i
+      simpa [width] using (nextBand.remainderOccupied j (by omega))
+    · have iz : i = 0 := by omega
+      subst i
+      simpa using runs_keeps stepped _ (ready.remainderOccupied j inside)
   cases success with
   | false =>
     have disabled := nextBand.sees_flag
     obtain ⟨outputActions, ended⟩ := repeat_step (.occupied flag) trial ready.sees_flag ⟨actions,stepped⟩
       (repeat_stop (.occupied flag) trial middle disabled)
-    refine ⟨middle, outputActions, y-7, next, digit, ended, nextBand, by omega, width, divisor, ?_, ?_⟩
+    refine ⟨middle, outputActions, y-7, next, digit, ended, nextBand, by omega, width, divisor, ?_, ?_, one, frame, RelayClear.one ready nextBand frame⟩
     · simpa [divisor, remainder] using invariant
     · have done : ¬ inputValue Prod.snd columns ≤ inputValue Prod.fst columns := by
         simpa using accepted.symm
@@ -287,17 +409,146 @@ theorem normalize_runs (input : Board limits) (y : Int) (columns : Columns)
     have equation : subtotal = (trialDigit true digit).val * inputValue Prod.snd next +
         inputValue Prod.fst next := by
       simpa [nextDigit, divisor, remainder] using nextInvariant
-    obtain ⟨output, tail, level, final, answer, ran, finalBand, below, finalWidth, finalDivisor, value, small⟩ :=
-      normalize_runs middle (y-7) next digits higher (trialDigit true digit) subtotal nextBand
+    obtain ⟨output, tail, level, final, answer, ran, finalBand, below, finalWidth, finalDivisor, value, small, rungs, finalFrame, clear⟩ :=
+      normalize_workspace_runs middle (y-7) next digits higher (trialDigit true digit) subtotal nextBand
         (by simpa [divisor] using positive) (by simpa [divisor] using bound) equation
     obtain ⟨allActions, total⟩ := repeat_step (.occupied flag) trial ready.sees_flag ⟨actions,stepped⟩ ⟨tail,ran⟩
     exact ⟨output, allActions, level, final, answer, total, finalBand, by omega,
-      finalWidth.trans width, finalDivisor.trans divisor, value, small⟩
+      finalWidth.trans width, finalDivisor.trans divisor, value, small,
+      one.join (by simpa [width] using rungs) (runs_keeps ran),
+      frame.trans (by omega) finalFrame, RelayClear.join frame finalFrame one (RelayClear.one ready nextBand frame) clear⟩
 termination_by inputValue Prod.fst columns
 decreasing_by simpa [remainder] using decreases
 
 
 /-- Process one digit, preserving Euclidean division of the processed dividend. -/
+theorem quotientDigit_workspace_runs (input : Board limits) (y : Int) (columns : Columns)
+    (digits quotient : List Digit) (digit : Digit) (processed : Nat)
+    (ready : Band input y columns (digit :: digits) quotient false)
+    (positive : 0 < inputValue Prod.snd columns)
+    (fits : 10 * inputValue Prod.snd columns ≤ 10 ^ columns.length)
+    (small : inputValue Prod.fst columns < inputValue Prod.snd columns)
+    (invariant : processed = InkBand.digitValue quotient * inputValue Prod.snd columns +
+      inputValue Prod.fst columns) :
+    ∃ output actions level next resultDigit, Runs quotientDigit input (output,true) actions ∧
+      Band output level next digits (resultDigit :: quotient) false ∧ level < y ∧
+      next.length = columns.length ∧ inputValue Prod.snd next = inputValue Prod.snd columns ∧
+      digit.val + 10 * processed = InkBand.digitValue (resultDigit :: quotient) * inputValue Prod.snd next +
+        inputValue Prod.fst next ∧ inputValue Prod.fst next < inputValue Prod.snd next ∧
+      Rungs output columns.length level y ∧ UpperFrame input output y ∧ RelayClear output level y := by
+  have widthPositive : 0 < columns.length := by
+    cases columns <;> simp_all [inputValue]
+  obtain ⟨middle, first, brought, newBand, preserved, margin⟩ :=
+    bringDown_frame_runs input y columns digit digits quotient widthPositive ready
+  let subtotal := digit.val + 10 * inputValue Prod.fst columns
+  have bound : subtotal < 10 * inputValue Prod.snd columns := bring_down_bound _ _ _ small
+  have rem : inputValue Prod.fst (bringColumns digit columns) = subtotal :=
+    bringColumns_remainder _ _ (Nat.lt_of_lt_of_le bound fits)
+  have div : inputValue Prod.snd (bringColumns digit columns) = inputValue Prod.snd columns :=
+    bringColumns_divisor _ _
+  obtain ⟨output, tail, level, next, resultDigit, normalized, final, lower, length, same, eq, remains, rungs, finalFrame, clear⟩ :=
+    normalize_workspace_runs middle (y-7) (bringColumns digit columns) digits quotient 0 subtotal newBand
+      (by simpa [div] using positive) (by simpa [div] using bound) (by simp [rem])
+  obtain ⟨actions, ran⟩ := InkBand.runs_then ⟨first,brought⟩ ⟨tail,normalized⟩
+  have value := extend_prefix processed (InkBand.digitValue quotient) (inputValue Prod.fst columns)
+    (inputValue Prod.snd next) digit.val resultDigit.val (inputValue Prod.fst next)
+    (by simpa [same, div] using invariant) eq remains
+  have one : Rungs middle columns.length (y-7) y := by
+    refine ⟨1, by omega, ?_⟩
+    intro i hi j inside
+    by_cases h : i = 1
+    · subst i
+      simpa [bringColumns_length] using (newBand.remainderOccupied j (by simpa [bringColumns_length] using inside))
+    · have iz : i = 0 := by omega
+      subst i
+      simpa using runs_keeps brought _ (ready.remainderOccupied j inside)
+  have frame : UpperFrame input middle y := ⟨fun u v safe => preserved u v (by omega), margin⟩
+  refine ⟨output, actions, level, next, resultDigit, ran, final, by omega,
+    length.trans (bringColumns_length _ _), same.trans div, ?_, remains,
+    one.join (by simpa [bringColumns_length] using rungs) (runs_keeps normalized),
+    frame.trans (by omega) finalFrame, RelayClear.join frame finalFrame one (RelayClear.one ready newBand frame) clear⟩
+  simpa [InkBand.digitValue] using value.1
+
+/-- Continue division on a loaded band. The same fixed kernel handles the initial
+display and bands prepared by other Ink procedures. -/
+theorem accumulate_workspace_runs (input : Board limits) (y : Int) (columns : Columns)
+    (digits quotient : List Digit) (processed : Nat)
+    (ready : Band input y columns digits quotient false)
+    (positive : 0 < inputValue Prod.snd columns)
+    (fits : 10 * inputValue Prod.snd columns ≤ 10 ^ columns.length)
+    (small : inputValue Prod.fst columns < inputValue Prod.snd columns)
+    (invariant : processed = InkBand.digitValue quotient * inputValue Prod.snd columns +
+      inputValue Prod.fst columns) :
+    ∃ output actions level next result,
+      Runs accumulate input (output,true) actions ∧ Band output level next [] result false ∧
+      level ≤ y ∧ (digits ≠ [] → level < y) ∧
+      next.length = columns.length ∧ result.length = quotient.length + digits.length ∧
+      inputValue Prod.snd next = inputValue Prod.snd columns ∧
+      digits.foldl (fun value digit => digit.val + 10 * value) processed =
+        InkBand.digitValue result * inputValue Prod.snd next + inputValue Prod.fst next ∧
+      inputValue Prod.fst next < inputValue Prod.snd next ∧ Rungs output columns.length level y ∧ UpperFrame input output y ∧ RelayClear output level y ∧ level + digits.length ≤ y := by
+  cases digits with
+  | nil =>
+    have off : sees input (.occupied unread) = false := ready.sees_unread
+    obtain ⟨actions, ran⟩ := repeat_stop (.occupied unread) quotientDigit input off
+    exact ⟨input, actions, y, columns, quotient, ran, ready, (by omega), by simp, rfl,
+      by simp, rfl, invariant, small, ⟨0, by simp, fun i hi j inside => by
+        have iz : i = 0 := by omega
+        subst i
+        simpa using ready.remainderOccupied j inside⟩, ⟨fun _ _ _ => rfl, fun _ _ _ seen => seen⟩, RelayClear.singleton ready, by simp⟩
+  | cons digit digits =>
+    obtain ⟨middle, first, level, next, resultDigit, ran, newBand, lower, length, same, eq, remains, upper, upperFrame, upperClear⟩ :=
+      quotientDigit_workspace_runs input y columns digits quotient digit processed ready positive fits small invariant
+    obtain ⟨output, tail, lastLevel, lastColumns, result, rest, finalBand, lastBelow, _, finalWidth,
+      resultWidth, sameDivisor, value, finalRem, lowerRungs, lowerFrame, lowerClear, travels⟩ :=
+      accumulate_workspace_runs middle level next digits (resultDigit :: quotient) (digit.val+10*processed) newBand
+        (by simpa [same] using positive) (by simpa [length,same] using fits) remains eq
+    obtain ⟨actions, total⟩ :=
+      repeat_step (.occupied unread) quotientDigit ready.sees_unread ⟨first,ran⟩ ⟨tail,rest⟩
+    refine ⟨output, actions, lastLevel, lastColumns, result, total, finalBand, by omega, by omega,
+      finalWidth.trans length, ?_, sameDivisor.trans same, value, finalRem,
+      upper.join (by simpa [length] using lowerRungs) (runs_keeps rest),
+      upperFrame.trans (by omega) lowerFrame, RelayClear.join upperFrame lowerFrame upper upperClear lowerClear, by simp; omega⟩
+    simp at resultWidth ⊢
+    omega
+termination_by digits.length
+
+
+theorem accumulate_rungs_runs (input : Board limits) (y : Int) (columns : Columns)
+    (digits quotient : List Digit) (processed : Nat)
+    (ready : Band input y columns digits quotient false)
+    (positive : 0 < inputValue Prod.snd columns)
+    (fits : 10 * inputValue Prod.snd columns ≤ 10 ^ columns.length)
+    (small : inputValue Prod.fst columns < inputValue Prod.snd columns)
+    (invariant : processed = InkBand.digitValue quotient * inputValue Prod.snd columns +
+      inputValue Prod.fst columns) :
+    ∃ output actions level next result,
+      Runs accumulate input (output,true) actions ∧ Band output level next [] result false ∧
+      level ≤ y ∧ (digits ≠ [] → level < y) ∧
+      next.length = columns.length ∧ result.length = quotient.length + digits.length ∧
+      inputValue Prod.snd next = inputValue Prod.snd columns ∧
+      digits.foldl (fun value digit => digit.val + 10 * value) processed =
+        InkBand.digitValue result * inputValue Prod.snd next + inputValue Prod.fst next ∧
+      inputValue Prod.fst next < inputValue Prod.snd next ∧ Rungs output columns.length level y := by
+  obtain ⟨a, b, c, d, e, f, g, h, i, j, k, l, m, n, rungs, _, _, _⟩ := accumulate_workspace_runs input y columns digits quotient processed ready positive fits small invariant
+  exact ⟨a, b, c, d, e, f, g, h, i, j, k, l, m, n, rungs⟩
+
+theorem normalize_runs (input : Board limits) (y : Int) (columns : Columns)
+    (digits higher : List Digit) (digit : Digit) (subtotal : Nat)
+    (ready : Band input y columns digits (digit :: higher) true)
+    (positive : 0 < inputValue Prod.snd columns)
+    (bound : subtotal < 10 * inputValue Prod.snd columns)
+    (invariant : subtotal = digit.val * inputValue Prod.snd columns + inputValue Prod.fst columns) :
+    ∃ output actions level next resultDigit,
+      Runs (.sweep (.occupied flag) trial .stop) input (output,true) actions ∧
+      Band output level next digits (resultDigit :: higher) false ∧ level < y ∧
+      next.length = columns.length ∧ inputValue Prod.snd next = inputValue Prod.snd columns ∧
+      subtotal = resultDigit.val * inputValue Prod.snd next + inputValue Prod.fst next ∧
+      inputValue Prod.fst next < inputValue Prod.snd next := by
+  obtain ⟨a, b, c, d, e, f, g, h, i, j, k, l, _, _, _⟩ :=
+    normalize_workspace_runs input y columns digits higher digit subtotal ready positive bound invariant
+  exact ⟨a, b, c, d, e, f, g, h, i, j, k, l⟩
+
 theorem quotientDigit_runs (input : Board limits) (y : Int) (columns : Columns)
     (digits quotient : List Digit) (digit : Digit) (processed : Nat)
     (ready : Band input y columns (digit :: digits) quotient false)
@@ -311,29 +562,10 @@ theorem quotientDigit_runs (input : Board limits) (y : Int) (columns : Columns)
       next.length = columns.length ∧ inputValue Prod.snd next = inputValue Prod.snd columns ∧
       digit.val + 10 * processed = InkBand.digitValue (resultDigit :: quotient) * inputValue Prod.snd next +
         inputValue Prod.fst next ∧ inputValue Prod.fst next < inputValue Prod.snd next := by
-  have widthPositive : 0 < columns.length := by
-    cases columns <;> simp_all [inputValue]
-  obtain ⟨middle, first, brought, newBand⟩ :=
-    bringDown_runs input y columns digit digits quotient widthPositive ready
-  let subtotal := digit.val + 10 * inputValue Prod.fst columns
-  have bound : subtotal < 10 * inputValue Prod.snd columns := bring_down_bound _ _ _ small
-  have rem : inputValue Prod.fst (bringColumns digit columns) = subtotal :=
-    bringColumns_remainder _ _ (Nat.lt_of_lt_of_le bound fits)
-  have div : inputValue Prod.snd (bringColumns digit columns) = inputValue Prod.snd columns :=
-    bringColumns_divisor _ _
-  obtain ⟨output, tail, level, next, resultDigit, ran, final, lower, length, same, eq, remains⟩ :=
-    normalize_runs middle (y-7) (bringColumns digit columns) digits quotient 0 subtotal newBand
-      (by simpa [div] using positive) (by simpa [div] using bound) (by simp [rem])
-  obtain ⟨actions, ran⟩ := InkBand.runs_then ⟨first,brought⟩ ⟨tail,ran⟩
-  have value := extend_prefix processed (InkBand.digitValue quotient) (inputValue Prod.fst columns)
-    (inputValue Prod.snd next) digit.val resultDigit.val (inputValue Prod.fst next)
-    (by simpa [same, div] using invariant) eq remains
-  refine ⟨output, actions, level, next, resultDigit, ran, final, by omega,
-    length.trans (bringColumns_length _ _), same.trans div, ?_, remains⟩
-  simpa [InkBand.digitValue] using value.1
+  obtain ⟨a, b, c, d, e, f, g, h, i, j, k, l, _, _, _⟩ :=
+    quotientDigit_workspace_runs input y columns digits quotient digit processed ready positive fits small invariant
+  exact ⟨a, b, c, d, e, f, g, h, i, j, k, l⟩
 
-/-- Continue division on a loaded band. The same fixed kernel handles the initial
-display and bands prepared by other Ink procedures. -/
 theorem accumulate_runs (input : Board limits) (y : Int) (columns : Columns)
     (digits quotient : List Digit) (processed : Nat)
     (ready : Band input y columns digits quotient false)
@@ -350,27 +582,9 @@ theorem accumulate_runs (input : Board limits) (y : Int) (columns : Columns)
       digits.foldl (fun value digit => digit.val + 10 * value) processed =
         InkBand.digitValue result * inputValue Prod.snd next + inputValue Prod.fst next ∧
       inputValue Prod.fst next < inputValue Prod.snd next := by
-  cases digits with
-  | nil =>
-    have off : sees input (.occupied unread) = false := ready.sees_unread
-    obtain ⟨actions, ran⟩ := repeat_stop (.occupied unread) quotientDigit input off
-    exact ⟨input, actions, y, columns, quotient, ran, ready, (by omega), by simp, rfl,
-      by simp, rfl, invariant, small⟩
-  | cons digit digits =>
-    obtain ⟨middle, first, level, next, resultDigit, ran, newBand, lower, length, same, eq, remains⟩ :=
-      quotientDigit_runs input y columns digits quotient digit processed ready positive fits small invariant
-    obtain ⟨output, tail, lastLevel, lastColumns, result, rest, finalBand, lastBelow, _, finalWidth,
-      resultWidth, sameDivisor, value, finalRem⟩ :=
-      accumulate_runs middle level next digits (resultDigit :: quotient) (digit.val+10*processed) newBand
-        (by simpa [same] using positive) (by simpa [length,same] using fits) remains eq
-    obtain ⟨actions, total⟩ :=
-      repeat_step (.occupied unread) quotientDigit ready.sees_unread ⟨first,ran⟩ ⟨tail,rest⟩
-    refine ⟨output, actions, lastLevel, lastColumns, result, total, finalBand, by omega, by omega,
-      finalWidth.trans length, ?_, sameDivisor.trans same, value, finalRem⟩
-    simp at resultWidth ⊢
-    omega
-termination_by digits.length
-
+  obtain ⟨a, b, c, d, e, f, g, h, i, j, k, l, m, n, _⟩ :=
+    accumulate_rungs_runs input y columns digits quotient processed ready positive fits small invariant
+  exact ⟨a, b, c, d, e, f, g, h, i, j, k, l, m, n⟩
 
 private theorem dividend_nonempty (input : DivmodInput) : 0 < (dividendDigits input).length := by
   simp only [dividendDigits, List.length_reverse, List.length_map]

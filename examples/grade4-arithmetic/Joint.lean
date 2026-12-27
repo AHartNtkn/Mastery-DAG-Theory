@@ -11,6 +11,7 @@ import InkDivideFrame
 import InkDividePreparation
 import InkGcdPreparation
 import InkFractionCompareStudy
+import InkFactorsStudy
 
 /-! Study and assess multiple written arithmetic procedures at one open cue. -/
 
@@ -83,10 +84,10 @@ theorem checked_singleton
         ⟨licensed, output, trace, [program], played, correct, rfl⟩
   · simp [charge, assessCost, InkDecimal.weights]
 
-/-- The thirteen tasks covered by the joint assessment. -/
+/-- The fifteen tasks covered by the joint assessment. -/
 inductive Tag
   | add | subtract | compare | placeValue | fractionToDecimal | multiply | mixedToImproper | roundToPlace | compareDecimal
-  | divmod | improperToMixed | gcd | compareFraction
+  | divmod | improperToMixed | gcd | compareFraction | factors | isPrime
   deriving DecidableEq
 
 def Tag.suite : Tag → Suite.Tag
@@ -103,6 +104,8 @@ def Tag.suite : Tag → Suite.Tag
   | .improperToMixed => .improperToMixed
   | .gcd => .gcd
   | .compareFraction => .compareFraction
+  | .factors => .factors
+  | .isPrime => .isPrime
 
 abbrev Input (tag : Tag) := Suite.Input tag.suite
 
@@ -123,6 +126,8 @@ def ports : (tag : Tag) → Port (tasks tag) (Board limits) (Board limits)
   | .improperToMixed => ⟨InkDivide.displayImproper, InkDivide.readoutMixed⟩
   | .gcd => ⟨InkGcd.display, InkGcd.readout⟩
   | .compareFraction => ⟨InkFractionCompare.display, InkFractionCompare.readout⟩
+  | .factors => ⟨InkFactors.displayFactors, InkFactors.readFactors⟩
+  | .isPrime => ⟨InkFactors.displayPrime, InkFactors.readPrime⟩
 
 def program : Tag → Code limits
   | .add => InkDecimal.program
@@ -137,28 +142,37 @@ def program : Tag → Code limits
   | .divmod | .improperToMixed => InkDivide.program
   | .gcd => InkGcd.program
   | .compareFraction => InkFractionCompare.program
+  | .factors => InkFactors.factorsProgram
+  | .isPrime => InkFactors.primeProgram
 
 def method (tag : Tag) : Method (Code limits) := [[program tag]]
 
 def demand : Demand Tag Empty := exam Tag ⟨.add⟩
 
-private def outlineShape (code : Code limits) : Nat × Nat × Nat :=
+private def lookupOutputs : Code limits → Nat
+  | .stop => 0
+  | .move _ tail | .require _ tail => lookupOutputs tail
+  | .inferAt table tail => (table.rows.map (fun row => row.1.val)).sum + lookupOutputs tail
+  | .sweep _ body tail => lookupOutputs body + lookupOutputs tail
+
+private def outlineShape (code : Code limits) : Nat × Nat × Nat × Nat :=
   let tableOutputs := match code with
     | .inferAt table _ => (table.rows.map (fun row => row.1.val)).sum
     | _ => 0
-  ((outline code).length, ((outline code).map Moment.marks).sum, tableOutputs)
+  ((outline code).length, ((outline code).map Moment.marks).sum, tableOutputs, lookupOutputs code)
 
 private theorem distinct_of_outlineShape {left right : Code limits}
     (different : outlineShape left ≠ outlineShape right) : left ≠ right :=
   fun equal => different (congrArg outlineShape equal)
 
-/-- The practiced facts, columns, and full procedures for thirteen tasks. -/
+/-- The mastered facts, columns, and full procedures for fifteen tasks. -/
 def repertoire : Repertoire limits :=
   ⟨[InkTriangle.unorderedFacts, InkDecimal.column, InkDecimal.program, InkSubtract.program,
     InkCompare.program, InkPlaces.placeProgram, InkPlaces.fractionProgram,
     InkMultiply.unitsProductFacts, InkMultiply.tensProductFacts, InkMultiply.column,
     InkMultiply.program, InkRound.roundProgram, InkCompareDecimal.program,
-    InkDivide.program, InkGcd.program, InkMultiply.columnFor .interleaved, InkFractionCompare.program], by
+    InkDivide.program, InkGcd.program, InkMultiply.columnFor .interleaved, InkFractionCompare.program,
+    InkFactors.testTrial, InkFactors.factorsProgram, InkFactors.primeProgram], by
     apply List.Pairwise.imp (fun different => distinct_of_outlineShape different)
     rw [← List.pairwise_map]
     decide +kernel⟩
@@ -176,21 +190,24 @@ abbrev afterDecimalComparison := gain afterRound InkCompareDecimal.program
 abbrev afterDivision := gain afterDecimalComparison InkDivide.program
 abbrev afterGcd := gain afterDivision InkGcd.program
 abbrev afterInterleaved := gain afterGcd (InkMultiply.columnFor .interleaved)
-abbrev mastered := gain afterInterleaved InkFractionCompare.program
+abbrev afterFractionComparison := gain afterInterleaved InkFractionCompare.program
+abbrev afterTrial := gain afterFractionComparison InkFactors.testTrial
+abbrev afterFactors := gain afterTrial InkFactors.factorsProgram
+abbrev mastered := gain afterFactors InkFactors.primeProgram
 
 private theorem mastered_iff_member (code : Code limits) :
     mastered code ↔ code ∈ repertoire.vertices := by
   simp [mastered, gain, InkDecimal.empty, repertoire, or_assoc]
 
-private theorem seventeen_rivals :
-    rivalCount repertoire.curriculum () mastered = 17 := by
+private theorem twenty_rivals :
+    rivalCount repertoire.curriculum () mastered = 20 := by
   classical
   unfold rivalCount rivals
   have all : ∀ code ∈ repertoire.vertices,
       decide (mastered code ∧ repertoire.curriculum.indexed () code) = true := by
     intro code member
     exact decide_eq_true ⟨(mastered_iff_member code).2 member, member⟩
-  change (repertoire.vertices.filter _).length = 17
+  change (repertoire.vertices.filter _).length = 20
   rw [List.filter_eq_self.mpr all]
   rfl
 
@@ -292,20 +309,35 @@ private theorem program_runs (tag : Tag) (input : Input tag) :
       simp [program, ports, evaluated]⟩,
       ⟨answer, read, correct⟩⟩
 
-/-- Each checked answer visits its own full procedure and pays for sixteen other mastered programs. -/
+  | factors =>
+    obtain ⟨output, actions, answer, ran, read, correct⟩ := InkFactors.solves_factors input
+    obtain ⟨fuel, trace, evaluated⟩ := ran
+    exact ⟨output, trace, ⟨fuel, by
+      rw [← Procedure.evaluate_forget]
+      simp [program, ports, evaluated]⟩,
+      ⟨answer, read, correct⟩⟩
+  | isPrime =>
+    obtain ⟨output, actions, answer, ran, read, correct⟩ := InkFactors.solves_is_prime input
+    obtain ⟨fuel, trace, evaluated⟩ := ran
+    exact ⟨output, trace, ⟨fuel, by
+      rw [← Procedure.evaluate_forget]
+      simp [program, ports, evaluated]⟩,
+      ⟨answer, read, correct⟩⟩
+
+/-- Each checked answer visits its own full procedure and pays for nineteen other mastered programs. -/
 theorem checked_calls (tag : Tag) (input : Input tag) :
     ∃ output trace charge,
       play (machine limits) (method tag) ((ports tag).display input) =
         some (output, trace, [program tag]) ∧
       repertoire.assessment InkDecimal.weights ports mastered tag (method tag) input =
-        some charge ∧ charge.time = (trace.map Moment.ticks).sum + 16 := by
+        some charge ∧ charge.time = (trace.map Moment.ticks).sum + 19 := by
   obtain ⟨output, trace, run, correct⟩ := program_runs tag input
   have known : mastered (program tag) := by
     apply (mastered_iff_member _).mpr
     cases tag <;> simp [program, repertoire]
   obtain ⟨charge, played, called, time⟩ := checked_singleton ports repertoire mastered
     (fun code => (mastered_iff_member code).mp) known tag input run correct
-  exact ⟨output, trace, charge, played, called, by simpa [seventeen_rivals] using time⟩
+  exact ⟨output, trace, charge, played, called, by simpa [twenty_rivals] using time⟩
 
 /-- The carrying column is learned once and reused to study addition and subtraction. -/
 def commonStudy : List (Repertoire.StudyStep limits) :=
@@ -319,7 +351,8 @@ def studySteps : List (Repertoire.StudyStep limits) :=
     ⟨InkMultiply.column, 188, 23⟩, ⟨InkMultiply.program, 71, 7⟩, ⟨InkRound.roundProgram, 39, 12⟩,
     ⟨InkCompareDecimal.program, 74, 15⟩, ⟨InkDivide.program, 403, 20⟩,
     ⟨InkGcd.program, 505, 18⟩, ⟨InkMultiply.columnFor .interleaved, 190, 23⟩,
-    ⟨InkFractionCompare.program, 219, 23⟩]
+    ⟨InkFractionCompare.program, 219, 23⟩, ⟨InkFactors.testTrial, 438, 25⟩,
+    ⟨InkFactors.factorsProgram, 755, 29⟩, ⟨InkFactors.primeProgram, 755, 29⟩]
 
 /-- The prescribed study charges are attainable as each preceding target becomes mastered. -/
 inductive Prepared : MasteryState (Code limits) → List (Repertoire.StudyStep limits) → Prop where
@@ -364,10 +397,10 @@ theorem study_prepared {Tag : Type} {Input Output : Tag → Type}
       · exact fresh item (List.mem_cons_of_mem _ inside) known
       · exact pairwise.1 (equal ▸ List.mem_map_of_mem inside)
 
-/-- A single study sequence reaches the state used by all thirteen checked calls. -/
+/-- A single study sequence reaches the state used by all fifteen checked calls. -/
 theorem checked_study :
     Study SkillCost.orderedCost (repertoire.ops InkDecimal.weights ports)
-      studySteps InkDecimal.empty SkillCost.zero = some (mastered, ⟨2125, 58, 0, 0, 0⟩) := by
+      studySteps InkDecimal.empty SkillCost.zero = some (mastered, ⟨4073, 58, 0, 0, 0⟩) := by
   have multiplyColumn : Preparation.Achievable InkDecimal.weights afterTens InkMultiply.column 188 23 :=
     InkMultiply.column_from_shared_facts
       (by simp [afterTens, afterUnits, afterFraction, afterPlace, afterComparison, afterSubtraction,
@@ -408,6 +441,17 @@ theorem checked_study :
       (by simp [afterInterleaved, afterGcd, afterDivision, afterDecimalComparison, afterRound,
         afterMultiply, afterMultiplyColumn, afterTens, afterUnits, afterFraction, afterPlace,
         afterComparison, afterSubtraction, InkTriangle.threeProgramMastery, gain])
+  have trial : Preparation.Achievable InkDecimal.weights afterFractionComparison InkFactors.testTrial 438 25 :=
+    InkFactors.trial_after_division_and_addition
+      ⟨InkDivide.program, by simp [afterFractionComparison, afterInterleaved, afterGcd, afterDivision, gain],
+        Procedure.Equivalent.refl _⟩
+      (by simp [afterFractionComparison, afterInterleaved, afterGcd, afterDivision, afterDecimalComparison,
+        afterRound, afterMultiply, afterMultiplyColumn, afterTens, afterUnits, afterFraction, afterPlace,
+        afterComparison, afterSubtraction, InkTriangle.threeProgramMastery, gain])
+  have factors : Preparation.Achievable InkDecimal.weights afterTrial InkFactors.factorsProgram 755 29 :=
+    InkFactors.factors_after_trial ⟨_, Or.inr rfl, Procedure.Equivalent.refl _⟩
+  have prime : Preparation.Achievable InkDecimal.weights afterFactors InkFactors.primeProgram 755 29 :=
+    InkFactors.prime_after_trial ⟨_, Or.inl (Or.inr rfl), Procedure.Equivalent.refl _⟩
   have prepared : Prepared InkDecimal.empty studySteps := by
     apply Prepared.cons InkTriangle.unordered_acquirable
     apply Prepared.cons InkTriangle.column_from_unordered
@@ -423,14 +467,14 @@ theorem checked_study :
     apply Prepared.cons multiplyColumn
     apply Prepared.cons (InkMultiply.program_from_mastered_column
       ⟨InkMultiply.column, Or.inr rfl, Procedure.Equivalent.refl _⟩)
-    exact .cons rounding (.cons decimalComparison (.cons division (.cons gcd (.cons interleaved (.cons fractionComparison (.nil _))))))
+    exact .cons rounding (.cons decimalComparison (.cons division (.cons gcd (.cons interleaved (.cons fractionComparison (.cons trial (.cons factors (.cons prime (.nil _)))))))))
   have targets : studySteps.map Repertoire.StudyStep.target = repertoire.vertices := rfl
   exact study_prepared ports prepared
     (fun step member => targets ▸ List.mem_map_of_mem member)
     (targets.symm ▸ repertoire.nodup) (fun _ impossible => impossible.elim)
     (fun _ _ impossible => impossible.elim) SkillCost.zero
 
-/-- One prescription prepares all thirteen tasks under a common study-peak limit. -/
+/-- One prescription prepares all fifteen tasks under a common study-peak limit. -/
 theorem passes_joint :
     repertoire.Passes InkDecimal.weights ports demand (fun _ _ charge => charge.peak ≤ 58) := by
   apply pass_exam ports checked_study method

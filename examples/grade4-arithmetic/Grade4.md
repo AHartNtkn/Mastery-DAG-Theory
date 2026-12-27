@@ -43,7 +43,7 @@ The table reports achievable charges for these paths. The Ink study and assessme
 
 ## Joint Ink study and assessment
 
-[Suite.lean](Suite.lean) gives all 22 frozen tasks typed contracts and rejects undecodable submissions. [Joint.lean](Joint.lean) checks one study sequence for thirteen full-domain tasks using eleven Ink procedures. These are the programs selected and executed by the joint assessment. The separately verified methods in [Methods.lean](Methods.lean) witness that each contract has answers.
+[Suite.lean](Suite.lean) gives all 22 frozen tasks typed contracts and rejects undecodable submissions. [Joint.lean](Joint.lean) checks one study sequence for fifteen full-domain tasks using thirteen Ink procedures. These are the programs selected and executed by the joint assessment. The separately verified methods in [Methods.lean](Methods.lean) witness that each contract has answers.
 
 The arrows show reuse in the checked study sequence. Independent steps can start without mastered programs. Each node gives its investment and study peak under unit prices.
 
@@ -55,6 +55,10 @@ flowchart LR
     D --> Q["Whole-number comparison · 67 / 35"]
     D --> L["Long division and improper-to-mixed conversion · 403 / 20"]
     L --> G["Greatest common divisor · 505 / 18"]
+    L --> E["Test a divisor and mark its pair · 438 / 25"]
+    A --> E
+    E --> FS["Factor listing · 755 / 29"]
+    E --> PS["Primality · 755 / 29"]
     Q --> Z["Decimal comparison · 74 / 15"]
     S --> R["Rounding · 39 / 12"]
     A --> M["Multiplication column · 188 / 23"]
@@ -70,13 +74,23 @@ flowchart LR
     F["Fraction-to-decimal conversion · 14 / 3"]
 ```
 
-The full sequence costs **2,125 investment** at **peak 58**. Every assessment visits its full procedure once. At the shared open cue, its time charge is its execution ticks plus sixteen for the other mastered programs.
+The full sequence costs **4,073 investment** at **peak 58**. Every assessment visits its full procedure once. At the shared open cue, its time charge is its execution ticks plus nineteen for the other mastered programs.
 
 The verified preparation paths for [addition](InkTriangle.lean), [subtraction](InkSubtract.lean), [whole-number comparison](InkCompare.lean), [decimal comparison](InkCompareDecimal.lean), [rounding](InkRound.lean), and [multiplication](InkMultiplyStudy.lean) use the arrows above. [InkPlaces.lean](InkPlaces.lean) implements place-value extraction and fraction-to-decimal conversion. Multiplication starts with a zero accumulator. [Mixed-number conversion](InkMixed.lean) starts the same program with the given remainder and reads the unchanged denominator from the worksheet. Both readouts validate the written numerator or product. Mixed conversion starts on a prearranged multiplication worksheet. Recognizing ordinary mixed-number notation and setting up that worksheet are outside the verified execution. Work done by the display to set up a board is outside the Ink execution charge.
 
 [Long division](InkDivideFrame.lean) brings down each dividend digit and tries subtraction until the carry reports the first failure. It writes the quotient and remainder in fresh bands and retains the divisor for improper-to-mixed conversion. [Euclidean GCD](InkGcdCorrect.lean) runs the same division program and copies each computed divisor and remainder into the next worksheet. It stops when the written remainder is zero. The steps that copy and align the next pair are part of the charged Ink execution.
 
 [Fraction comparison](InkFractionCompare.lean) displays each fraction once. Its numerator runs along its own track, and its denominator runs along the left margin. The program copies the two denominator cues across at every band, accumulates both cross-products, and compares the resulting digits. The interleaved column takes four eastward steps in place of the ordinary column’s two, adding two units of study work. [The checked comparison path](InkFractionCompareStudy.lean) reuses that column twice. Its 219 units comprise 157 for paired production and 62 for decimal comparison. The comparison complements the right digit, uses the mastered addition facts, and compares the resulting sum with nine. It takes six more execution ticks per product column than the direct digit-order table, from two extra unary lookups. Its own study peak is 23.
+
+[Factor listing and primality](InkFactors.lean) share the worksheet trial. It divides by the current trial divisor, compares the written quotient with the divisor, and checks the written remainder. The search stops once the quotient is smaller than the divisor or the pair is a square. Primality starts at two and can also stop at the first nontrivial pair. Factor listing starts at one. Its readout reads small factors down the worksheet and their corresponding partners back up, with a square contributing one entry. [The factor-list proof](InkFactorsReadout.lean) verifies that this yields the ascending list required by the contract. [The study proof](InkFactorsStudy.lean) derives the comparison sum from the unordered addition facts and witnesses all oriented rows using completed division trials. Both search programs reuse that same mastered trial. The three study steps cost 1,948 investment at peak 29. The proved path that reuses division directly with the full comparison sum table costs 1,924 for both searches at peak 107.
+
+| Input | Trials | Division ticks | Comparison ticks | Remainder checks | Outcome marks | Decision and reload ticks | Outer search control | Total execution ticks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Factors of 36 | 6 | 12,442 | 1,548 | 324 | 24 | 7,902 | 20 | 22,260 |
+| Is 29 prime? | 5 | 9,365 | 1,290 | 270 | 20 | 6,103 | 17 | 17,065 |
+| Factors of 121 | 11 | 25,812 | 4,191 | 759 | 44 | 19,697 | 35 | 50,538 |
+
+The execution counts include copying the original dividend back onto a fresh band, incrementing the trial divisor, and charging the checks that move or stop the search. The joint assessment adds the open-cue time charge to those counts.
 
 ## Build
 

@@ -227,7 +227,9 @@ theorem clientRun_match {candidate baseline : Memory limits}
 /-- One baseline and one candidate preparation serve all valid candidate
 displays. Initial matching supplies a baseline display of the same semantic
 input, the same committed answer, and a related actual return. The shared
-client preparation is charged once on each side. -/
+client preparation is charged once on each side. Client observations and
+selection come from the external interface. The match covers successful
+transcripts and makes no claim about unaided retrieval. -/
 theorem preparedClientRun_match {Input : Type} {task : Task Input Answer}
     (candidateRepresentation baselineRepresentation :
       Representation task (Board limits) (Board limits))
@@ -278,8 +280,9 @@ theorem preparedClientRun_match {Input : Type} {task : Task Input Answer}
     ⟨signalPrepared, baselinePrepared, baselineTrace, baselineReturned, baselineSubmitted,
       baselineDecoded, baselineObserved, baselineLater⟩, totalCost⟩
 
-/-- Readiness includes a downward bound on every actual finite prefix through
-the given horizon, starting with charges already incurred. -/
+/-- Readiness requires the supplied limit on every actual finite prefix through
+the given horizon, starting with charges already incurred. The transfer theorem
+separately requires downward closure. -/
 def ReadyWithin (memory : Memory limits) (horizon : Nat) (answer : Answer)
     (history : History) (board : Board limits) (initial : SkillCost)
     (limit : List (Prompt × Public) → SkillCost → Prop) : Prop :=

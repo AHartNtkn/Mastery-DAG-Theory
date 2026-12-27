@@ -22,56 +22,23 @@ private def input : Board limits :=
   ⟨fun site => if site = (0, 0) then some ⟨0, by decide⟩ else none, (0, 0)⟩
 private def output : Board limits := { input with pos := (1, 0) }
 
-private theorem passing_arm (rest : Term limits) :
-    distinctArms (passing sensor) (fun _ => rest) = [rest] := by
-  rfl
-
-private theorem unit_branch_demand (rest : Term limits) :
-    branchDemand (.branch (sensorField sensor) (passing sensor) fun _ => rest) (passing sensor).samples.length = 1 := by
-  rw [branchDemand, ite_eq_left ⟨sensor, rest, rfl⟩]
-
 private theorem check_outline {before resulting : Memory limits} {scope : Scope limits} (mode : Mode) :
     Derives unitPrices before resulting mode scope learnedCheck
       (match mode with | .study => 3 | .physical => 2)
       (match mode with | .study => 2 | .physical => 1) := by
-  have derive := Derives.branch (prices := unitPrices) (earlier := before) (resulting := resulting)
-    (mode := mode) (scope := scope) (arms := fun _ : {observed // observed ∈ (passing sensor).samples} =>
-      (Term.stop : Term limits)) (work := fun _ => 0) (peak := fun _ => 0)
-    ((Or.inr ⟨sensor, .stop, rfl⟩) : BranchAllowed (sensorField sensor) (passing sensor) fun _ => .stop)
-    (by
-      intro arm member
-      rw [passing_arm] at member
-      rw [List.mem_singleton.mp member]
-      exact .stop)
-  change Derives unitPrices before resulting mode scope (Term.require sensor .stop) _ _ at derive
-  rw [passing_arm, unit_branch_demand] at derive
-  cases mode <;> exact derive
+  cases mode <;> exact .occupied .stop
 
 /-- The written cold derivation charges four units for the test and move. -/
 theorem cold_move {resulting : Memory limits} {scope : Scope limits} :
-    Derives unitPrices empty resulting .study scope checkedMove 4 2 := by
-  have derive := Derives.branch (prices := unitPrices) (earlier := (empty : Memory limits))
-    (resulting := resulting) (mode := .study) (scope := scope)
-    (arms := fun _ : {observed // observed ∈ (passing sensor).samples} => moveEast)
-    (work := fun _ => 1) (peak := fun _ => 0)
-    ((Or.inr ⟨sensor, moveEast, rfl⟩) : BranchAllowed (sensorField sensor) (passing sensor) fun _ => moveEast)
-    (by
-      intro arm member
-      rw [passing_arm] at member
-      rw [List.mem_singleton.mp member]
-      exact .move .stop)
-  change Derives unitPrices empty resulting .study scope (Term.require sensor moveEast) _ _ at derive
-  rw [passing_arm, unit_branch_demand] at derive
-  exact derive
+    Derives unitPrices empty resulting .study scope checkedMove 4 2 :=
+  .occupied (.move .stop)
 
-private theorem branch_passes (rest : Term limits) :
-    branchResponse (sensorField sensor) (passing sensor) (fun _ => rest) input = enter rest := by
-  have seen : (sensorField sensor).observe input ∈ (passing sensor).samples := by decide
-  simp [branchResponse, seen]
+private theorem occupied_passes (rest : Term limits) :
+    occupiedResponse origin rest input = enter rest := rfl
 
 private theorem checkedMove_runs (memory : Memory limits) : Runs memory checkedMove input output true := by
-  have test := Step.branch (memory := memory) input [] (sensorField sensor) (passing sensor) (fun _ => moveEast)
-  rw [branch_passes moveEast] at test
+  have test := Step.occupied (memory := memory) input [] origin moveEast
+  rw [occupied_passes moveEast] at test
   exact ⟨_, .step test (.step (.move input [] east .stop) (.refl _))⟩
 
 private def afterCheck : Memory limits := install empty learnedCheck
@@ -112,15 +79,9 @@ private def ready : Memory limits := { afterMove with entry := some checkedMove 
 private theorem new_move : checkedMove ∉ afterCheck.procedures := by
   simp only [afterCheck, install, empty, List.mem_singleton]
   intro same
-  have unequal : enter moveEast ≠ enter (.stop : Term limits) := by intro impossible; cases impossible
-  have sameResponse : branchResponse (sensorField sensor) (passing sensor) (fun _ => moveEast) input =
-      branchResponse (sensorField sensor) (passing sensor) (fun _ => .stop) input := by
-    let response (term : Term limits) : Consequence limits :=
-      match term with
-      | .branch field cases arms => branchResponse field cases arms input
-      | _ => .stuck
-    exact congrArg response same
-  exact unequal ((branch_passes moveEast).symm.trans (sameResponse.trans (branch_passes .stop)))
+  change Term.occupied origin moveEast = Term.occupied origin .stop at same
+  injection same with tails
+  cases tails
 
 /-- From empty mastery, acquire the check, reuse it in the move, and pay to
 install the composed entry. The same fixed address capacity covers all three steps. -/
@@ -156,10 +117,10 @@ theorem assessment_after_link (law : Overlap.Law) :
     cases step
     exact .submit output
   refine ⟨⟨checkedMove, by simp [ready, afterMove, install], rfl, ?_⟩, ?_⟩
-  · refine .advance ⟨_, _, Step.branch input [] (sensorField sensor) (passing sensor) (fun _ => moveEast)⟩ ?_
+  · refine .advance ⟨_, _, Step.occupied input [] origin moveEast⟩ ?_
     intro interval next step
     cases step
-    simpa [Term.splice, branch_passes, State.take, moveEast, enter] using movement
+    simpa [Term.splice, occupied_passes, State.take, moveEast, enter] using movement
   · intro trace final submitted
     obtain ⟨entry, _, linked, run⟩ := submitted
     have selected : checkedMove = entry := Option.some.inj linked
@@ -167,7 +128,7 @@ theorem assessment_after_link (law : Overlap.Law) :
     cases run with
     | step first remaining =>
       cases first
-      simp only [Term.splice, branch_passes] at remaining
+      simp only [Term.splice, occupied_passes] at remaining
       cases remaining with
       | step move returned =>
         cases move
@@ -180,9 +141,8 @@ private theorem cold_check_bounds {resulting : Memory limits} {scope : Scope lim
     3 ≤ work ∧ 2 ≤ peak := by
   generalize equation : learnedCheck = term at outline
   cases outline <;> try (cases equation; done)
-  case branch =>
+  case occupied =>
     cases equation
-    rw [unit_branch_demand]
     exact ⟨Nat.le_add_right _ _, Nat.le_max_left _ _⟩
   case reuse known _ _ _ =>
     simp [empty] at known
@@ -192,16 +152,15 @@ private theorem physical_check_work {earlier resulting : Memory limits} {scope :
     2 ≤ work := by
   change Derives unitPrices earlier resulting .physical scope (Term.require sensor .stop) work peak at outline
   cases outline with
-  | branch _ _ => exact Nat.le_add_right _ _
+  | occupied _ => exact Nat.le_add_right _ _
 
 private theorem prior_check_move_work {resulting : Memory limits} {scope : Scope limits} {work peak : Nat}
     (outline : Derives unitPrices afterCheck resulting .study scope checkedMove work peak) :
     2 ≤ work := by
   generalize equation : checkedMove = term at outline
   cases outline <;> try (cases equation; done)
-  case branch =>
+  case occupied =>
     cases equation
-    rw [unit_branch_demand]
     exact Nat.le_trans (by decide : 2 ≤ 3) (Nat.le_add_right _ _)
   case reuse known _ sourceOutline _ =>
     have same : _ = learnedCheck := List.mem_singleton.mp known
@@ -264,7 +223,7 @@ theorem direct_move_improves_preparation (law : Overlap.Law)
     ¬ Order.Includes (Order.Hull CheckLe directCosts) baselineCosts := by
   obtain ⟨rfl, investment, peak⟩ := two_acquisitions_bounds route
   have cheaper : 6 < preparation.investment := Nat.lt_of_lt_of_le (by decide : 6 < 7) investment
-  have compared := strict_direct_study family route rfl (show checkedMove.Standalone from fun _ => True.intro)
+  have compared := strict_direct_study family route rfl (show checkedMove.Standalone from True.intro)
     cold_move (baseline_solves law) actual_request cheaper peak
   exact compared.2
 
@@ -362,11 +321,9 @@ private theorem cold_move_work {resulting : Memory limits} {scope : Scope limits
     (outline : Derives unitPrices empty resulting .study scope checkedMove work peak) : 4 ≤ work := by
   generalize equation : checkedMove = term at outline
   cases outline <;> try (cases equation; done)
-  case branch selected prepared =>
+  case occupied prepared =>
     cases equation
-    rw [unit_branch_demand, passing_arm]
-    have moves := cold_east_work (prepared moveEast (passing_arm moveEast ▸ List.mem_cons_self))
-    exact Nat.add_le_add_left moves 3
+    exact Nat.add_le_add_left (cold_east_work prepared) 3
   case reuse known _ _ _ => simp [empty] at known
 
 private theorem edgeless_cost_bound {cost : SkillCost}
@@ -426,7 +383,9 @@ private def independentMove (hasPrerequisite : Bool) : DAG.Organization limits :
   twoTermOrganization .decline moveEast (by intro equal; cases equal) hasPrerequisite
 
 private theorem no_decline_source (source : Code limits) : Term.ofCode source ≠ .decline := by
-  cases source <;> intro equal <;> cases equal
+  cases source with
+  | require sensor rest => cases sensor <;> intro equal <;> cases equal
+  | _ => intro equal; cases equal
 
 private theorem east_outline_cost {prices : Weights} {earlier resulting : Memory limits}
     {scope : Scope limits} {work peak : Nat}

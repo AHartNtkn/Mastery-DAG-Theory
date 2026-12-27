@@ -78,8 +78,8 @@ def bringDown : Code limits :=
   append scanRight (append (walkBy south 4)
     (append bringRight (finishTracks (offset (-1) 3) (by decide) bringQuotient true)))
 
-/-- Select the newly computed difference on success and keep the old remainder on failure. -/
-private def routeTrial (success : Bool) : Code limits :=
+/-- Transfer a completed subtraction to a new band according to its terminal carry. -/
+def routeTrial (success : Bool) : Code limits :=
   append (walkBy south 4)
     (append (if success then copyRight (offset 0 3) (by decide)
       else copyRight (offset 0 4) (by decide))

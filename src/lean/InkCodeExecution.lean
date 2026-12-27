@@ -126,12 +126,13 @@ private theorem requireRun (board : Board limits) (stack : List (Frame limits))
     exact ⟨rfl, rfl⟩
   | isGlyph offset glyph =>
     let sensor : Sensor limits := .isGlyph offset glyph
-    have passingTest : (sensorField sensor).observe board ∈ (passing sensor).samples ↔
+    have passingTest : (sensorField sensor).observe board ∈ (glyphCases offset glyph).samples ↔
         sees board sensor = true := by
       rw [sees_eq_sensorPasses]
-      exact mem_passing sensor (sample board offset)
+      simp [sensor, glyphCases, Field.observe, sensorField, sensorOffset, singletonSample,
+        sensorPasses, Subtype.ext_iff]
     have response : State.take board stack
-        (branchResponse (sensorField sensor) (passing sensor) (fun _ => rest) board) =
+        (branchResponse (sensorField sensor) (glyphCases offset glyph) (fun _ => rest) board) =
         ⟨board, if sees board sensor then enter rest else .reply false, stack⟩ := by
       simp only [branchResponse]
       split
@@ -141,7 +142,7 @@ private theorem requireRun (board : Board limits) (stack : List (Frame limits))
         rw [if_neg (fun h => missing (passingTest.mpr h))]
         rfl
     change ∃ interval, UniqueRun memory
-      ⟨board, .enter (.branch (sensorField sensor) (passing sensor) (fun _ => rest)), stack⟩ [interval]
+      ⟨board, .enter (.branch (sensorField sensor) (glyphCases offset glyph) (fun _ => rest)), stack⟩ [interval]
       ⟨board, if sees board sensor then enter rest else .reply false, stack⟩
     rw [← response]
     refine ⟨_, .step (.branch board stack _ _ _) ?_ (.refl _)⟩

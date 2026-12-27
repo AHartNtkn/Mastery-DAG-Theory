@@ -81,7 +81,7 @@ theorem advancing_lane_from_column {mastered : Code limits → Prop}
       (ready.visible.leftMargin false)
       (fun x y used => by
         have above := laneBounds _ _ _ _ _ used
-        exact ready.clear x y (by omega))
+        exact ready.clear x y (by omega) (by omega))
   let seeded := write start carry (carryGlyph 0)
   have wrote : fill carrySeed start = some seeded := seed_probe rfl rfl (by decide +kernel)
   let scope := afterLookup (Completed (lane true)) carrySeed

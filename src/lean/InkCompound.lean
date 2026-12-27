@@ -264,10 +264,10 @@ theorem physical_frame_slots (stack : List (Frame limits)) (frame : Frame limits
   simp only [physical, List.length_cons]
   omega
 
+open Classical in
 /-- Adding procedures cannot lower read interference for fixed evidence and
 a fixed selected consequence. Splicing can change that consequence, so this
 comparison does not order interference for arbitrary spliced and called runs. -/
-open Classical in
 theorem interference_le_of_procedures_included (law : Overlap.Law)
     {before after : Memory limits} (included : before.procedures ⊆ after.procedures)
     (facts : Observation limits) (selected : Consequence limits) :

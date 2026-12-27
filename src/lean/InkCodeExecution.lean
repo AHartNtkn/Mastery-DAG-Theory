@@ -8,6 +8,21 @@ namespace Ink.Control
 
 variable {limits : Limits} {memory : Memory limits}
 
+/-- The physical ticks, live slots and marks in a paid interval. -/
+def Interval.physicalCharges (interval : Interval) : Nat × Nat × Nat :=
+  (interval.ticks, interval.slots, interval.marks)
+
+/-- The physical charges of a source moment with its caller's slots included. -/
+def sourceCharges {Key : Type} (stackDepth : Nat) (moment : SkillModel.Moment Key) :
+    Nat × Nat × Nat :=
+  (moment.ticks, stackDepth + moment.shared, moment.marks)
+
+private theorem sourceCharges_inside (stack : List (Frame limits)) (sensor : Sensor limits)
+    (body : Code limits) (moments : SkillModel.Trace (Code limits)) :
+    (Ink.inside sensor body moments).map (sourceCharges stack.length) =
+      moments.map (sourceCharges (stack.length + 1)) := by
+  simp [Ink.inside, SkillModel.suspend, List.map_map, Function.comp_def, sourceCharges, Nat.add_assoc]
+
 /-- A run in which each successive interval and state is determined by the current state. -/
 inductive UniqueRun (memory : Memory limits) : State limits → Trace → State limits → Prop where
   | refl (state) : UniqueRun memory state [] state
@@ -72,7 +87,8 @@ private theorem moveRun (board : Board limits) (stack : List (Frame limits))
 private theorem inferRun (board updated : Board limits) (stack : List (Frame limits))
     (table : Table limits) (rest : Term limits) (filled : fill table board = some updated) :
     ∃ interval, UniqueRun memory ⟨board, enter (.inferAt table rest), stack⟩ [interval]
-      ⟨updated, enter rest, stack⟩ := by
+      ⟨updated, enter rest, stack⟩ ∧
+      interval.physicalCharges = sourceCharges stack.length (Ink.lookup table) := by
   rw [fill_eq_resolved_deposit] at filled
   cases result : (table.inputs.mapM (sample board)).bind (answer table) with
   | none => simp [result] at filled
@@ -86,24 +102,29 @@ private theorem inferRun (board updated : Board limits) (stack : List (Frame lim
       have finished : (finishDeposit board stack table.target glyph rest 0 0).2 =
           ⟨updated, enter rest, stack⟩ := by simp [finishDeposit, deposited]
       change ∃ interval, UniqueRun memory ⟨board, .deposit table.target glyph rest, stack⟩ [interval]
-        ⟨updated, enter rest, stack⟩
+        ⟨updated, enter rest, stack⟩ ∧
+        interval.physicalCharges = sourceCharges stack.length (Ink.lookup table)
       rw [← finished]
-      refine ⟨_, .step (.deposit board stack table.target glyph rest) ?_ (.refl _)⟩
-      intro _ _ next
-      cases next
-      exact ⟨rfl, rfl⟩
+      refine ⟨_, .step (.deposit board stack table.target glyph rest) ?_ (.refl _), ?_⟩
+      · intro _ _ next
+        cases next
+        exact ⟨rfl, rfl⟩
+      · simp [finishDeposit, deposited, Ink.lookup, empty, physical, Interval.physicalCharges, sourceCharges]
     | cons first remaining =>
       have finished : (lookupResult memory table rest board stack).2 =
           ⟨updated, enter rest, stack⟩ := by
         simp [lookupResult, lookupResponse, result, finishDeposit, deposited]
       simp only [enter, empty, List.isEmpty_cons, ite_false, Bool.false_eq_true]
       change ∃ interval, UniqueRun memory ⟨board, .enter (.inferAt table rest), stack⟩ [interval]
-        ⟨updated, enter rest, stack⟩
+        ⟨updated, enter rest, stack⟩ ∧
+        interval.physicalCharges = sourceCharges stack.length (Ink.lookup table)
       rw [← finished]
-      refine ⟨_, .step (.lookup board stack table rest) ?_ (.refl _)⟩
-      intro _ _ next
-      cases next
-      exact ⟨rfl, rfl⟩
+      refine ⟨_, .step (.lookup board stack table rest) ?_ (.refl _), ?_⟩
+      · intro _ _ next
+        cases next
+        exact ⟨rfl, rfl⟩
+      · simp [lookupResult, lookupResponse, result, finishDeposit, deposited, Ink.lookup, empty,
+        readMoment, physical, Interval.physicalCharges, sourceCharges]
 
 private theorem take_enter (board : Board limits) (stack : List (Frame limits)) (rest : Term limits) :
     State.take board stack (enter rest) = ⟨board, enter rest, stack⟩ := by
@@ -116,7 +137,8 @@ private theorem take_enter (board : Board limits) (stack : List (Frame limits)) 
 private theorem requireRun (board : Board limits) (stack : List (Frame limits))
     (sensor : Sensor limits) (rest : Term limits) :
     ∃ interval, UniqueRun memory ⟨board, enter (Term.require sensor rest), stack⟩ [interval]
-      ⟨board, if sees board sensor then enter rest else .reply false, stack⟩ := by
+      ⟨board, if sees board sensor then enter rest else .reply false, stack⟩ ∧
+      interval.physicalCharges = sourceCharges stack.length (Ink.probe sensor) := by
   cases sensor with
   | occupied offset =>
     have response : State.take board stack (occupiedResponse offset rest board) =
@@ -124,10 +146,10 @@ private theorem requireRun (board : Board limits) (stack : List (Frame limits))
       simp only [occupiedResponse, occupiedCase, sees]
       by_cases present : (sample board offset).isSome = true
       · simpa only [present, ite_true] using take_enter board stack rest
-      · simp only [present, ite_false]
+      · simp only [present]
         rfl
     rw [← response]
-    refine ⟨_, .step (.occupied board stack offset rest) ?_ (.refl _)⟩
+    refine ⟨_, .step (.occupied board stack offset rest) ?_ (.refl _), rfl⟩
     intro _ _ next
     change Step memory ⟨board, .enter (.occupied offset rest), stack⟩ _ _ at next
     cases next
@@ -138,31 +160,34 @@ private theorem requireRun (board : Board limits) (stack : List (Frame limits))
         sees board sensor = true := by
       rw [sees_eq_sensorPasses]
       simp [sensor, glyphCases, Field.observe, sensorField, sensorOffset, singletonSample,
-        sensorPasses, Subtype.ext_iff]
+        sensorPasses, List.mem_cons, List.not_mem_nil, or_false, Subtype.ext_iff]
     have response : State.take board stack
         (branchResponse (sensorField sensor) (glyphCases offset glyph) (fun _ => rest) board) =
         ⟨board, if sees board sensor then enter rest else .reply false, stack⟩ := by
       simp only [branchResponse]
       split
       · rename_i present
-        rw [if_pos (passingTest.mp present), take_enter]
+        simp only [passingTest.mp present, ite_true, take_enter]
       · rename_i missing
-        rw [if_neg (fun h => missing (passingTest.mpr h))]
+        have fails : ¬ sees board sensor = true := fun h => missing (passingTest.mpr h)
+        simp only [fails, ite_false]
         rfl
     change ∃ interval, UniqueRun memory
       ⟨board, .enter (.branch (sensorField sensor) (glyphCases offset glyph) (fun _ => rest)), stack⟩ [interval]
-      ⟨board, if sees board sensor then enter rest else .reply false, stack⟩
+      ⟨board, if sees board sensor then enter rest else .reply false, stack⟩ ∧
+      interval.physicalCharges = sourceCharges stack.length (Ink.probe sensor)
     rw [← response]
-    refine ⟨_, .step (.branch board stack _ _ _) ?_ (.refl _)⟩
+    refine ⟨_, .step (.branch board stack _ _ _) ?_ (.refl _), rfl⟩
     intro _ _ next
     cases next
     exact ⟨rfl, rfl⟩
 
 private theorem sweepRun (board : Board limits) (stack : List (Frame limits))
-    (sensor : Sensor limits) (body rest : Term limits) :
+    (sensor : Sensor limits) (sourceBody : Code limits) (body rest : Term limits) :
     ∃ interval, UniqueRun memory ⟨board, enter (.sweep sensor body rest), stack⟩ [interval]
       (if sees board sensor then ⟨board, enter body, .sweep sensor body rest :: stack⟩
-       else ⟨board, enter rest, stack⟩) := by
+       else ⟨board, enter rest, stack⟩) ∧
+      interval.physicalCharges = sourceCharges stack.length (Ink.test sensor sourceBody) := by
   have response : State.take board stack (sweepResponse sensor body rest board) =
       (if sees board sensor then ⟨board, enter body, .sweep sensor body rest :: stack⟩
        else ⟨board, enter rest, stack⟩) := by
@@ -172,7 +197,7 @@ private theorem sweepRun (board : Board limits) (stack : List (Frame limits))
     · rfl
     · exact take_enter board stack rest
   rw [← response]
-  refine ⟨_, .step (.sweep board stack sensor body rest) ?_ (.refl _)⟩
+  refine ⟨_, .step (.sweep board stack sensor body rest) ?_ (.refl _), rfl⟩
   intro _ _ next
   change Step memory ⟨board, .enter (.sweep sensor body rest), stack⟩ _ _ at next
   cases next
@@ -194,7 +219,8 @@ theorem ofCode_execution {fuel : Nat} {code : Code limits} {input output : Board
     (ran : Ink.eval fuel code input = some ((output, accepted), oldTrace))
     (memory : Memory limits) (stack : List (Frame limits)) :
     ∃ trace, UniqueRun memory ⟨input, enter (Term.ofCode code), stack⟩ trace
-      ⟨output, .reply accepted, stack⟩ := by
+      ⟨output, .reply accepted, stack⟩ ∧
+      trace.map Interval.physicalCharges = oldTrace.map (sourceCharges stack.length) := by
   induction fuel generalizing code input output accepted oldTrace stack with
   | zero => simp [Ink.eval] at ran
   | succ fuel ih =>
@@ -202,7 +228,7 @@ theorem ofCode_execution {fuel : Nat} {code : Code limits} {input output : Board
     | stop =>
       simp only [Ink.eval, Option.some.injEq, Prod.mk.injEq] at ran
       obtain ⟨⟨rfl, rfl⟩, rfl⟩ := ran
-      exact ⟨[], .refl _⟩
+      exact ⟨[], .refl _, rfl⟩
     | move step rest =>
       let moved : Board limits := {input with pos := shift input.pos step.val}
       cases child : Ink.eval fuel rest moved with
@@ -214,8 +240,9 @@ theorem ofCode_execution {fuel : Nat} {code : Code limits} {input output : Board
         change (Ink.eval fuel rest moved >>= _) = _ at ran
         simp only [child, bind, Option.bind, pure, Option.some.injEq, Prod.mk.injEq] at ran
         obtain ⟨⟨rfl, rfl⟩, rfl⟩ := ran
-        obtain ⟨trace, tail⟩ := ih child stack
-        exact ⟨_, (moveRun input stack step (Term.ofCode rest)).append tail⟩
+        obtain ⟨trace, tail, physicalTail⟩ := ih child stack
+        refine ⟨_, (moveRun input stack step (Term.ofCode rest)).append tail, ?_⟩
+        simp [physicalTail, Interval.physicalCharges, physical, Ink.walk, sourceCharges]
     | inferAt table rest =>
       cases filled : fill table input with
       | none => simp [Ink.eval, filled, bind, Option.bind] at ran
@@ -226,16 +253,17 @@ theorem ofCode_execution {fuel : Nat} {code : Code limits} {input output : Board
           rcases result with ⟨⟨board, result⟩, moments⟩
           simp only [Ink.eval, filled, child, bind, Option.bind, pure, Option.some.injEq, Prod.mk.injEq] at ran
           obtain ⟨⟨rfl, rfl⟩, rfl⟩ := ran
-          obtain ⟨interval, head⟩ := inferRun (memory := memory) input updated stack table (Term.ofCode rest) filled
-          obtain ⟨trace, tail⟩ := ih child stack
-          exact ⟨_, head.append tail⟩
+          obtain ⟨interval, head, physicalHead⟩ := inferRun (memory := memory) input updated stack table (Term.ofCode rest) filled
+          obtain ⟨trace, tail, physicalTail⟩ := ih child stack
+          exact ⟨_, head.append tail, by simp [physicalHead, physicalTail]⟩
     | require sensor rest =>
-      obtain ⟨interval, head⟩ := requireRun (memory := memory) input stack sensor (Term.ofCode rest)
+      obtain ⟨interval, head, physicalHead⟩ := requireRun (memory := memory) input stack sensor (Term.ofCode rest)
       cases passes : sees input sensor with
       | false =>
         simp only [Ink.eval, passes, Bool.false_eq_true, ite_false, pure, Option.some.injEq, Prod.mk.injEq] at ran
         obtain ⟨⟨rfl, rfl⟩, rfl⟩ := ran
-        exact ⟨[interval], by simpa only [passes, Bool.false_eq_true, ite_false, Term.ofCode, Term.splice] using head⟩
+        refine ⟨[interval], ?_, by simp [physicalHead]⟩
+        simpa only [passes, Bool.false_eq_true, ite_false, Term.ofCode, Term.splice] using head
       | true =>
         cases child : Ink.eval fuel rest input with
         | none => simp [Ink.eval, passes, child, bind, Option.bind] at ran
@@ -243,12 +271,12 @@ theorem ofCode_execution {fuel : Nat} {code : Code limits} {input output : Board
           rcases result with ⟨⟨board, result⟩, moments⟩
           simp only [Ink.eval, passes, ite_true, child, bind, Option.bind, pure, Option.some.injEq, Prod.mk.injEq] at ran
           obtain ⟨⟨rfl, rfl⟩, rfl⟩ := ran
-          obtain ⟨trace, tail⟩ := ih child stack
+          obtain ⟨trace, tail, physicalTail⟩ := ih child stack
           have tested := head
           simp only [passes, ite_true] at tested
-          exact ⟨_, tested.append tail⟩
+          exact ⟨_, tested.append tail, by simp [physicalHead, physicalTail]⟩
     | sweep sensor body rest =>
-      obtain ⟨interval, head⟩ := sweepRun (memory := memory) input stack sensor (Term.ofCode body) (Term.ofCode rest)
+      obtain ⟨interval, head, physicalHead⟩ := sweepRun (memory := memory) input stack sensor body (Term.ofCode body) (Term.ofCode rest)
       cases passes : sees input sensor with
       | false =>
         cases child : Ink.eval fuel rest input with
@@ -258,15 +286,15 @@ theorem ofCode_execution {fuel : Nat} {code : Code limits} {input output : Board
           simp only [Ink.eval, passes, Bool.false_eq_true, ite_false, child, bind, Option.bind, pure,
             Option.some.injEq, Prod.mk.injEq] at ran
           obtain ⟨⟨rfl, rfl⟩, rfl⟩ := ran
-          obtain ⟨trace, tail⟩ := ih child stack
+          obtain ⟨trace, tail, physicalTail⟩ := ih child stack
           simp only [passes, Bool.false_eq_true, ite_false] at head
-          exact ⟨_, head.append tail⟩
+          exact ⟨_, head.append tail, by simp [physicalHead, physicalTail]⟩
       | true =>
         cases child : Ink.eval fuel body input with
         | none => simp [Ink.eval, passes, child, bind, Option.bind] at ran
         | some result =>
           rcases result with ⟨⟨board, bodyAccepted⟩, bodyTrace⟩
-          obtain ⟨bodyTracePaid, bodyPath⟩ :=
+          obtain ⟨bodyTracePaid, bodyPath, physicalBody⟩ :=
             ih child (.sweep sensor (Term.ofCode body) (Term.ofCode rest) :: stack)
           have resumed := resumeSweepRun (memory := memory) board stack sensor
             (Term.ofCode body) (Term.ofCode rest) bodyAccepted
@@ -276,7 +304,9 @@ theorem ofCode_execution {fuel : Nat} {code : Code limits} {input output : Board
             simp only [Ink.eval, passes, ite_true, child, bind, Option.bind, pure, Bool.false_eq_true, ite_false,
               Option.some.injEq, Prod.mk.injEq] at ran
             obtain ⟨⟨rfl, rfl⟩, rfl⟩ := ran
-            exact ⟨_, head.append (bodyPath.append resumed)⟩
+            refine ⟨_, head.append (bodyPath.append resumed), ?_⟩
+            simp [sourceCharges_inside, physicalHead, physicalBody, physical, Interval.physicalCharges,
+              sourceCharges, Ink.resumeAt]
           | true =>
             cases again : Ink.eval fuel (.sweep sensor body rest) board with
             | none => simp [Ink.eval, passes, child, again, bind, Option.bind] at ran
@@ -285,8 +315,10 @@ theorem ofCode_execution {fuel : Nat} {code : Code limits} {input output : Board
               simp only [Ink.eval, passes, ite_true, child, again, bind, Option.bind, pure,
                 Option.some.injEq, Prod.mk.injEq] at ran
               obtain ⟨⟨rfl, rfl⟩, rfl⟩ := ran
-              obtain ⟨trace, tail⟩ := ih again stack
-              exact ⟨_, head.append (bodyPath.append (resumed.append tail))⟩
+              obtain ⟨trace, tail, physicalTail⟩ := ih again stack
+              refine ⟨_, head.append (bodyPath.append (resumed.append tail)), ?_⟩
+              simp [sourceCharges_inside, physicalHead, physicalBody, physicalTail, physical,
+                Interval.physicalCharges, sourceCharges, Ink.resumeAt]
 
 /-- If the standing entry is the evaluated original program, every execution has its board and charge. -/
 theorem ofCode_guarantees {fuel : Nat} {code : Code limits} {input output : Board limits}
@@ -295,7 +327,7 @@ theorem ofCode_guarantees {fuel : Nat} {code : Code limits} {input output : Boar
     (learned : Term.ofCode code ∈ memory.procedures) (entry : memory.entry = some (Term.ofCode code)) :
     ∃ trace, Submitted memory input trace output ∧
       Guarantees prices law memory input (fun board cost => board = output ∧ cost = charge prices law trace) := by
-  obtain ⟨trace, path⟩ := ofCode_execution ran memory []
+  obtain ⟨trace, path, _⟩ := ofCode_execution ran memory []
   refine ⟨trace, ⟨_, learned, entry, path.run⟩,
     ⟨_, learned, entry, path.finishes (.submit output)⟩, ?_⟩
   intro other board submitted

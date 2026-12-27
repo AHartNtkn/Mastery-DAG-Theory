@@ -21,7 +21,7 @@ variable (suffix : List (Frame limits))
 @[simp] theorem physical_append (stack : List (Frame limits)) (ticks slots marks : Nat) :
     physical (stack ++ suffix) ticks slots marks =
       (physical stack ticks slots marks).withSuspended suffix.length := by
-  simp [physical, Interval.withSuspended, Nat.add_assoc, Nat.add_comm]
+  simp [physical, Interval.withSuspended, Nat.add_left_comm, Nat.add_comm]
 
 @[simp] theorem readMoment_withSuspended (facts : Observation limits)
     (selected : Consequence limits) (count : Nat) (interval : Interval) :

@@ -1,4 +1,4 @@
-import InkControl
+import InkResponse
 
 /-! Paid execution and guarantees under every available recall choice. -/
 
@@ -70,7 +70,7 @@ open Classical in
 /-- Counts go to accounting and do not appear in the next state. -/
 noncomputable def readMoment (memory : Memory limits) (facts : Observation limits)
     (selected : Consequence limits) (interval : Interval) : Interval :=
-  { interval with recognition := some (Overlap.profile memory.associations facts selected) }
+  { interval with recognition := some (responseProfile memory facts selected) }
 
 /-- Time and marks accumulate. Live load is the largest simultaneous slot charge.
 The overlap law prices read interference. -/

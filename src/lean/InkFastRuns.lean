@@ -564,18 +564,19 @@ theorem fast_pairs_investment {prices : SkillModel.Weights} {capacity : Nat}
     {organization : DAG.Organization limits} {preparation : SkillModel.SkillCost}
     (prepared : DAG.Prepares prices capacity organization preparation)
     (solves : problem.Solves organization.memory)
-    (fast : ∀ x y, ∃ trace output, Submitted organization.memory (problem.input x y) trace output ∧
-      (trace.map Interval.ticks).sum ≤ 4)
-    (pairs : List (Glyph limits × Glyph limits)) (distinct : pairs.Nodup) :
+    (pairs : List (Glyph limits × Glyph limits)) (distinct : pairs.Nodup)
+    (fast : ∀ pair ∈ pairs, ∃ trace output,
+      Submitted organization.memory (problem.input pair.1 pair.2) trace output ∧
+        (trace.map Interval.ticks).sum ≤ 4) :
     prices.bind * pairs.length + (prices.tick + prices.bind) ≤ preparation.investment := by
   classical
-  have covered : ∀ pair : Glyph limits × Glyph limits, ∃ cue,
-      problem.RootCase organization.memory pair.1 pair.2 cue := by
+  have covered : ∀ pair : { pair // pair ∈ pairs }, ∃ cue,
+      problem.RootCase organization.memory pair.val.1 pair.val.2 cue := by
     intro pair
-    obtain ⟨trace, output, submitted, paid⟩ := fast pair.1 pair.2
+    obtain ⟨trace, output, submitted, paid⟩ := fast pair.val pair.property
     exact problem.fast_submission_root_case solves submitted paid
-  let cue := fun pair : Glyph limits × Glyph limits => Classical.choose (covered pair)
-  have witnesses : ∀ pair, problem.RootCase organization.memory pair.1 pair.2 (cue pair) :=
+  let cue := fun pair : { pair // pair ∈ pairs } => Classical.choose (covered pair)
+  have witnesses : ∀ pair, problem.RootCase organization.memory pair.val.1 pair.val.2 (cue pair) :=
     fun pair => Classical.choose_spec (covered pair)
   have injective : Function.Injective cue := by
     intro first second same
@@ -583,16 +584,23 @@ theorem fast_pairs_investment {prices : SkillModel.Weights} {capacity : Nat}
     obtain ⟨_, firstAgain, secondAgain, _⟩ := witnesses second
     have assign := (casesAt_valid belongs).2
     rw [← same] at firstAgain secondAgain
+    apply Subtype.ext
     exact Prod.ext
       (Option.some.inj (assign _ firstSeen _ firstAgain rfl))
       (Option.some.inj (assign _ secondSeen _ secondAgain rfl))
-  have cueDistinct : (pairs.map cue).Nodup :=
+  have attachedDistinct : pairs.attach.Nodup := by
+    rw [List.nodup_iff_pairwise_ne, List.pairwise_iff_getElem]
+    intro first second firstBound secondBound ordered equal
+    have pairDistinct := List.pairwise_iff_getElem.mp (List.nodup_iff_pairwise_ne.mp distinct)
+    exact pairDistinct first second (by simpa using firstBound) (by simpa using secondBound) ordered
+      (by simpa using congrArg Subtype.val equal)
+  have cueDistinct : (pairs.attach.map cue).Nodup :=
     List.nodup_iff_pairwise_ne.mpr (List.Pairwise.map cue (fun _ _ unequal equal => unequal (injective equal))
-      (List.nodup_iff_pairwise_ne.mp distinct))
-  have bound := prepared.root_cues_investment (pairs.map cue) cueDistinct
+      (List.nodup_iff_pairwise_ne.mp attachedDistinct))
+  have bound := DAG.Prepares.root_cues_investment prepared (pairs.attach.map cue) cueDistinct
     (fun _ member => by obtain ⟨pair, _, rfl⟩ := List.mem_map.mp member; exact (witnesses pair).1)
     (fun _ member => by obtain ⟨pair, _, rfl⟩ := List.mem_map.mp member; exact (witnesses pair).2.2.2)
-  simpa only [List.length_map] using bound
+  simpa only [List.length_map, List.length_attach] using bound
 
 end BinaryTarget
 

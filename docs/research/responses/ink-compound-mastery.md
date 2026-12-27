@@ -2,7 +2,7 @@
 
 *Draft paper results.*
 
-An exact procedure can determine where it admits serial decomposition. Whole-procedure execution, even when automatic on every input, leaves open which pieces can be started independently and which earlier mastery lowers the work inside a new procedure. The distinction matters for prerequisite claims. [Ink mastery and comparison](../results/ink-mastery-and-comparison.md)
+An exact procedure can determine where it admits serial decomposition. Whole-procedure execution, even when automatic on every input, leaves open which pieces can be started independently and which earlier mastery lowers the work inside a new procedure. The distinction matters for prerequisite claims. [Standing Ink study](../../../src/lean/InkControlStudy.lean)
 
 ## Serial decomposition of an exact procedure
 
@@ -37,7 +37,7 @@ Under the first law $AB$ transfers to $Q$ and $C$ transfers to $R$. Under the se
 
 The earlier whole-outline Ink demand law supplies a third answer. The five unary copy tables have identical row sets. Their destinations differ, but Ink can reuse a mastered table at a different location with zero deliberate table demand. Hence $P$ makes table demand zero for both $Q$ and $R$. A two-row copy table has cold Ink demand two, as each row needs its own raw leaf and joining the two costs two. The example laws use one unit per cold event. Multiplying both by two matches Ink on all cold and own-mastery event demands and preserves their opposite transfer rankings. Physical ticks still contribute to execution, and total study and assessment charges have other components. These calculations use the whole-outline reuse law in the ordered shared-port model. [InkMachine.lean](../../../src/lean/InkMachine.lean) · [Ink reuse results](../results/ink-mastery-and-comparison.md#what-mastery-represents)
 
-Current repertoire comparison defines preparation through a realization with the target's public partial execution graph. It can reuse a mastered whole procedure at an invoked sequential segment and can assemble a lookup from fully supported standalone tables when the target rows are supported at that site. The $P,Q,R$ calculations above concern the earlier work laws. In the original-code control, a mastered occupancy test prepares the procedure that tests the same cell and moves. At unit prices the reuse witness takes three units of work, while every equivalent cold realization needs at least four. Standalone availability still comes from repertoire membership and mastery. [InkPreparation.lean](../../../src/lean/InkPreparation.lean) · [CompoundReuse.lean](../../../src/lean/Controls/CompoundReuse.lean)
+Standing Ink studies the exact term at each vertex under its declared ancestors. Its reuse rule can splice an acquired original-code segment into that term when there is an input in scope. The $P,Q,R$ calculations above concern earlier work laws. The original-code occupancy control used equivalence of completed executions and established three units of work with reuse versus at least four cold, at unit prices. The standing model's checked claim about a written sequence is the floor below. [Standing study derivations](../../../src/lean/InkControlStudy.lean) · [Original-code occupancy control](../../../src/lean/Controls/CompoundReuse.lean)
 
 ## What a work observation can establish
 

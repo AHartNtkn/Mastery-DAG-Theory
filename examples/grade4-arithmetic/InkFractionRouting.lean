@@ -92,6 +92,10 @@ sum or difference, a separate denominator multiplication, and the transfers. -/
 def operandsProgram (operation : InkFractionNumerator.Operation) : Code limits :=
   append (InkFractionNumerator.numeratorProgram operation) denominatorAndHandoff
 
+/-- The working columns, the side guide, and the rows used by the ferry. -/
+def routingCells (x y : Int) : Prop :=
+  -4 ≤ x ∨ x = -10 ∨ y ≤ origin ∨ y % 7 ≠ 0
+
 def worksheetRails (top panel : Int) (x y : Int) : Option (Glyph limits) :=
   if x = -10 ∧ 5 ≤ y ∧ y ≤ top then
     some (if 20 ≤ y then upperRailMark else railMark)

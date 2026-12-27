@@ -126,6 +126,132 @@ theorem roundCost_le (prices : Weights) (law : Overlap.Law)
     SkillCost.le (roundCost prices law signal reply) (roundCost prices law signal' reply') :=
   SkillCost.orderedCost.add_le_add delivery response
 
+section ClientRuns
+
+variable {Answer History Prompt Public : Type}
+  (client : Client limits Answer History Prompt Public)
+  (prices : Weights) (law : Overlap.Law)
+
+/-- The same acquired signalling repertoire is used throughout the session.
+Every signal entry is covered by the study derivation and memory capacity. -/
+def SignalPrepared (capacity : Nat) (preparation : SkillCost) : Prop :=
+  ∃ organization : DAG.Organization limits,
+    organization.memory = client.signalMemory ∧
+    DAG.Prepares prices capacity organization preparation ∧
+    ∀ prompt, client.signal prompt ∈ organization.dag.vertices
+
+/-- An actual round, with the physical delivery and actual reply both charged. -/
+def RoundRun (memory : Memory limits) (history : History) (board : Board limits)
+    (prompt : Prompt) (returned : Board limits) (cost : SkillCost) : Prop :=
+  client.allows history (client.observe board) prompt ∧
+  ∃ signalTrace signalled replyTrace,
+    Run client.signalMemory (State.start (client.signal prompt) board) signalTrace
+      (State.returned signalled true) ∧
+    Submitted memory signalled replyTrace returned ∧
+    cost = roundCost prices law signalTrace replyTrace
+
+/-- A public transcript contains the commands and their observed replies.
+The total accumulates from the charge already incurred on entry. -/
+inductive ClientRun (memory : Memory limits) :
+    History → Board limits → SkillCost → List (Prompt × Public) → SkillCost → Prop where
+  | done {history board cost} : ClientRun memory history board cost [] cost
+  | step {history board cost prompt returned roundCharge transcript total}
+      (actual : RoundRun client prices law memory history board prompt returned roundCharge)
+      (later : ClientRun memory
+        (client.advance history (client.observe board) prompt (client.observe returned))
+        returned (cost.add roundCharge) transcript total) :
+      ClientRun memory history board cost ((prompt, client.observe returned) :: transcript) total
+
+/-- The initial charge pays for both preparations once and records the actual
+initial standing run. Subsequent rounds incur only their actual execution. -/
+def PreparedClientRun (capacity : Nat) (learner : DAG.Organization limits)
+    (history : History) (input : Board limits) (initialView : Public)
+    (transcript : List (Prompt × Public)) (total : SkillCost) : Prop :=
+  ∃ signalPreparation learnerPreparation trace returned,
+    SignalPrepared client prices capacity signalPreparation ∧
+    DAG.Prepares prices capacity learner learnerPreparation ∧
+    Submitted learner.memory input trace returned ∧
+    client.observe returned = initialView ∧
+    ClientRun client prices law learner.memory history returned
+      ((learnerPreparation.add signalPreparation).add (executionCost prices law trace))
+      transcript total
+
+/-- Related states agree on what the client can see. Each actual candidate
+round admits a baseline round at the same command, with a related return and
+a charge at least as large. This premise concerns every successive state. -/
+def Simulates (candidate baseline : Memory limits)
+    (related : Board limits → Board limits → Prop) : Prop :=
+  (∀ first second, related first second → client.observe first = client.observe second) ∧
+  ∀ history first second, related first second →
+    ∀ prompt returned candidateCharge,
+      RoundRun client prices law candidate history first prompt returned candidateCharge →
+      ∃ baselineReturned baselineCharge,
+        RoundRun client prices law baseline history second prompt baselineReturned baselineCharge ∧
+        related returned baselineReturned ∧
+        SkillCost.le candidateCharge baselineCharge
+
+/-- Matching actual rounds yields a matching whole adaptive transcript and
+preserves the order on cumulative charges. Initial charges may already
+include preparation and the first standing run. -/
+theorem clientRun_match {candidate baseline : Memory limits}
+    {related : Board limits → Board limits → Prop}
+    (simulation : Simulates client prices law candidate baseline related)
+    {history : History} {first second : Board limits}
+    {candidateInitial baselineInitial candidateTotal : SkillCost}
+    {transcript : List (Prompt × Public)}
+    (paired : related first second) (initialCost : SkillCost.le candidateInitial baselineInitial)
+    (actual : ClientRun client prices law candidate history first candidateInitial transcript candidateTotal) :
+    ∃ baselineTotal,
+      ClientRun client prices law baseline history second baselineInitial transcript baselineTotal ∧
+      SkillCost.le candidateTotal baselineTotal := by
+  induction actual generalizing second baselineInitial with
+  | done => exact ⟨_, .done, initialCost⟩
+  | @step history board cost prompt returned roundCharge transcript total actual later ih =>
+    obtain ⟨baselineReturned, baselineCharge, ran, pairedReturn, cheaper⟩ :=
+      simulation.2 history board second paired prompt returned roundCharge actual
+    have before := simulation.1 board second paired
+    have after := simulation.1 returned baselineReturned pairedReturn
+    obtain ⟨baselineTotal, tail, totalCost⟩ :=
+      ih pairedReturn (SkillCost.orderedCost.add_le_add initialCost cheaper)
+    have baselineTail : ClientRun client prices law baseline
+        (client.advance history (client.observe second) prompt (client.observe baselineReturned))
+        baselineReturned (baselineInitial.add baselineCharge) transcript baselineTotal := by
+      simpa only [before, after] using tail
+    refine ⟨baselineTotal, ?_, totalCost⟩
+    simpa only [after] using (ClientRun.step ran baselineTail)
+
+/-- Readiness includes a downward bound on every actual finite prefix through
+the given horizon, starting with charges already incurred. -/
+def ReadyWithin (memory : Memory limits) (horizon : Nat) (answer : Answer)
+    (history : History) (board : Board limits) (initial : SkillCost)
+    (limit : List (Prompt × Public) → SkillCost → Prop) : Prop :=
+  Ready client memory horizon answer history board ∧
+    ∀ transcript total, transcript.length ≤ horizon →
+      ClientRun client prices law memory history board initial transcript total →
+      limit transcript total
+
+/-- A successor-state simulation transports the client's cumulative cost
+limit. The candidate must independently guarantee every permitted round. -/
+theorem readyWithin_of_simulation {candidate baseline : Memory limits}
+    {related : Board limits → Board limits → Prop}
+    (simulation : Simulates client prices law candidate baseline related)
+    {history : History} {first second : Board limits} {answer : Answer} {horizon : Nat}
+    {candidateInitial baselineInitial : SkillCost}
+    {limit : List (Prompt × Public) → SkillCost → Prop}
+    (lower : ∀ transcript, Order.Lower SkillCost.le (limit transcript))
+    (paired : related first second) (initialCost : SkillCost.le candidateInitial baselineInitial)
+    (ready : Ready client candidate horizon answer history first)
+    (baselineReady : ReadyWithin client prices law baseline horizon answer history second baselineInitial limit) :
+    ReadyWithin client prices law candidate horizon answer history first candidateInitial limit := by
+  refine ⟨ready, ?_⟩
+  intro transcript total within actual
+  obtain ⟨baselineTotal, baselineRun, cheaper⟩ :=
+    clientRun_match client prices law simulation paired initialCost actual
+  exact lower transcript total baselineTotal cheaper
+    (baselineReady.2 transcript baselineTotal within baselineRun)
+
+end ClientRuns
+
 /-- Every isolated run retains its public input and return together with its charge. -/
 abbrev Check (InputView ReturnView : Type) := (InputView × ReturnView) × SkillCost
 

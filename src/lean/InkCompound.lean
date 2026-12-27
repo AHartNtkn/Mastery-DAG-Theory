@@ -120,13 +120,17 @@ inductive Traverses (resulting : Memory limits) :
 The path witnesses every invocation required by the study rule. -/
 theorem Traverses.study_at_floor {prices : Weights} {earlier resulting : Memory limits}
     {blocks : List (Code limits)} {input output : Board limits}
-    (path : Traverses resulting blocks input output) {scope : Scope limits} (entered : scope input)
-    (known : ∀ source ∈ blocks, Term.ofCode source ∈ earlier.procedures) :
-    Derives prices earlier resulting .study scope (sequence blocks)
-      (prefixWork prices (sequence blocks)) (prefixPeak prices (sequence blocks)) := by
-  induction path generalizing scope with
-  | done => exact .stop
+    (path : Traverses resulting blocks input output) :
+    ∀ {scope : Scope limits}, scope input →
+      (∀ source ∈ blocks, Term.ofCode source ∈ earlier.procedures) →
+      Derives prices earlier resulting .study scope (sequence blocks)
+        (prefixWork prices (sequence blocks)) (prefixPeak prices (sequence blocks)) := by
+  induction path with
+  | done =>
+    intro scope entered known
+    exact .stop
   | @next source remaining input middle output straight ran rest ih =>
+    intro scope entered known
     have suffix := ih (scope := After resulting scope (Term.ofCode source) true)
       ⟨input, entered, ran⟩ (fun block present => known block (List.mem_cons_of_mem _ present))
     change Derives prices earlier resulting .study scope (Term.splice source (sequence remaining))
@@ -134,7 +138,7 @@ theorem Traverses.study_at_floor {prices : Weights} {earlier resulting : Memory 
       (prefixPeak prices (Term.splice source (sequence remaining)))
     rw [(straight.splice_cost prices (sequence remaining)).1,
       (straight.splice_cost prices (sequence remaining)).2]
-    exact .reuse ⟨input, entered⟩ (known source (List.mem_cons_self ..))
+    exact .reuse ⟨input, entered⟩ (known source (by simp))
       (straight.physical prices earlier resulting scope) suffix
 
 /-- A stack of calls runs each next block on the previous successful reply.
@@ -157,14 +161,17 @@ def callPeak (prices : Weights) (blocks : List (Code limits)) : Nat :=
 /-- The ordinary call rule charges the displayed fees and held slots. -/
 theorem Traverses.study_calls {prices : Weights} {earlier resulting : Memory limits}
     {blocks : List (Code limits)} {input output : Board limits}
-    (path : Traverses resulting blocks input output) {scope : Scope limits}
-    (known : ∀ source ∈ blocks, Term.ofCode source ∈ earlier.procedures) :
-    Derives prices earlier resulting .study scope (calls blocks)
-      (callWork prices blocks) (callPeak prices blocks) := by
-  induction path generalizing scope with
-  | done => exact .stop
+    (path : Traverses resulting blocks input output) :
+    ∀ {scope : Scope limits}, (∀ source ∈ blocks, Term.ofCode source ∈ earlier.procedures) →
+      Derives prices earlier resulting .study scope (calls blocks)
+        (callWork prices blocks) (callPeak prices blocks) := by
+  induction path with
+  | done =>
+    intro scope known
+    exact .stop
   | @next source remaining input middle output straight ran rest ih =>
-    exact .call (known source (List.mem_cons_self ..))
+    intro scope known
+    exact .call (known source (by simp))
       (straight.physical prices earlier resulting scope)
       (ih (scope := After resulting scope (Term.ofCode source) true)
         (fun block present => known block (List.mem_cons_of_mem _ present)))
@@ -212,9 +219,14 @@ private theorem append_run {memory : Memory limits} {start middle finish : State
     {first rest : Trace} (before : Run memory start first middle)
     (after : Run memory middle rest finish) :
     Run memory start (first ++ rest) finish := by
+  revert after
   induction before with
-  | refl => exact after
-  | step head remaining ih => exact .step head (ih after)
+  | refl =>
+    intro after
+    exact after
+  | step head remaining ih =>
+    intro after
+    exact .step head (ih after)
 
 /-- An actual successful call wraps the callee's run with paid dispatch and
 return intervals. The callee runs while the return frame is live. -/

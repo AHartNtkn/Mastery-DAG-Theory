@@ -219,7 +219,7 @@ theorem comparison_after_subtraction {mastered : Code limits → Prop}
   obtain ⟨_, _, _, ran, _⟩ := solves_comparison (0,0)
   have suffix : Derives weights mastered (After (Completed program) InkSubtract.program)
       classify 44 35 :=
-    .lookup (Or.inl rfl) (.sweep (.lookup (Or.inl rfl) (.move .stop)) .stop)
+    .lookup (.sweep (.lookup (.move .stop)) .stop)
   exact ⟨program, Procedure.Equivalent.refl _,
     .reuse ⟨display (0,0), completed_of_eval ran⟩ known suffix⟩
 

@@ -28,9 +28,9 @@ theorem derives_cold {mastered : Code limits → Prop} (code : Code limits)
   | stop => exact .stop
   | move _ _ ih => exact .move (ih _)
   | require _ _ ih => exact .probe (ih _)
-  | inferAt _ _ ih => simpa [coldCharge, weights, Ink.lookup] using
+  | inferAt _ _ ih => simpa [coldCharge, weights, Ink.lookup, descriptionSize] using
       (show Derives weights mastered scope (.inferAt _ _) _ _ from
-        .lookup (Or.inl rfl) (ih _))
+        .lookup (ih _))
   | sweep sensor body rest bodyIH restIH =>
     have derived := Derives.sweep (prices := weights) (mastered := mastered) (scope := scope)
       (sensor := sensor) (body := body) (rest := rest) (bodyIH _) (restIH _)
@@ -190,8 +190,8 @@ theorem cold_before_witness {mastered : Code limits → Prop}
           have ready := ih (fun board => ∃ source, scope source ∧ fill table source = some board)
             updated fuel account ⟨input, entry, filled⟩
             (by simpa [equal.1,equal.2] using restRan)
-          have charged := Derives.lookup (table := table) (Or.inl rfl) ready
-          simpa [append, coldCharge, weights, Ink.lookup, Nat.add_assoc, Nat.max_assoc] using charged
+          have charged := Derives.lookup (table := table) ready
+          simpa [append, coldCharge, weights, Ink.lookup, descriptionSize, Nat.add_assoc, Nat.max_assoc] using charged
   | sweep sensor body rest _ ih =>
     obtain ⟨arrival, remaining, account, lastHead, notSeen, ended⟩ :=
       committed_sweep_head fuel (.entry entry) ran

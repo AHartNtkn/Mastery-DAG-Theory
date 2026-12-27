@@ -552,7 +552,7 @@ private theorem fresh_sweep
       cases direct
   simp only [general, eastMove, machine] at none
   simp [study, SkillModel.measure, machine, momentLive, momentWork, general, eastMove, outline,
-    inside, suspend, test, resumeAt, walk, price, cold, demand, none, List.eraseDups,
+    inside, suspend, test, resumeAt, walk, price, cold, demand, descriptionSize, none, List.eraseDups,
     List.eraseDupsBy, List.eraseDupsBy.loop]
 
 private theorem fresh_four (ideal : Ideal extra.toMasteryDAG state) (sweep : state general)
@@ -573,20 +573,20 @@ private theorem fresh_four (ideal : Ideal extra.toMasteryDAG state) (sweep : sta
       omega
   simp only [general, eastMove, machine] at known none
   simp [study, SkillModel.measure, machine, momentLive, momentWork, shortcut, stride, general, eastMove,
-    outline, inside, suspend, test, resumeAt, probe, walk, price, cold, demand, none, known,
+    outline, inside, suspend, test, resumeAt, probe, walk, price, cold, demand, descriptionSize, none, known,
     List.eraseDups, List.eraseDupsBy, List.eraseDupsBy.loop]
 
 /-- The sweep has one unfamiliar binding and one shared slot at entry. -/
 theorem general_study : study (machine limits) price (start ()) general = ⟨5, 2, 0⟩ := by
   simp [study, SkillModel.measure, momentWork, momentLive, machine, price, general, eastMove,
-    outline, test, inside, suspend, walk, resumeAt, cold, demand, easy, start,
+    outline, test, inside, suspend, walk, resumeAt, cold, demand, descriptionSize, easy, start,
     List.eraseDups, List.eraseDupsBy, List.eraseDupsBy.loop]
 
 /-- The shortcut adds a probe and five movements to an already familiar sweep. -/
 theorem shortcut_study : study (machine limits) price halfway (shortcut 4) = ⟨12, 2, 0⟩ := by
   simp [study, SkillModel.measure, momentWork, momentLive, machine, price, shortcut, stride,
     general, eastMove, outline, test, inside, suspend,
-    walk, resumeAt, probe, cold, demand, easy, halfway, gain, start,
+    walk, resumeAt, probe, cold, demand, descriptionSize, easy, halfway, gain, start,
     List.eraseDups, List.eraseDupsBy, List.eraseDupsBy.loop]
 
 private theorem halfway_ideal : Ideal quick.toMasteryDAG halfway := by
@@ -1163,7 +1163,7 @@ theorem study_transfer (weights : Weights) :
     trained.work < fresh.work ∧ trained.live < fresh.live := by
   have coldTable (table : Table panel) (many : 1 < table.rows.length) :
       cold (machine panel) (fun _ => False) (.inferAt table .stop) = table.rows.length :=
-    shattered _ table (by simp [easy]) many
+    (demand_unfamiliar _ _ (by simp [easy])).trans (Nat.max_eq_right (Nat.le_of_lt many))
   have first := coldTable copyTable (by decide)
   have second := coldTable flipTable (by decide)
   have copyFree : cold (machine panel) prepared writeFirst = 0 :=

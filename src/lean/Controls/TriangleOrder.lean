@@ -36,10 +36,10 @@ def compulsory : Curriculum (Code limits) Unit where
   indexed_mem := independent.indexed_mem
 
 private theorem coldA : cold (machine limits) empty A = 6 :=
-  shattered _ halfTable (by simp [easy, empty]) (by decide)
+  demand_unfamiliar _ _ (by simp [easy, empty])
 
 private theorem studyB : study (machine limits) prices empty B = ⟨10, 9, 1⟩ := by
-  have coldB : cold (machine limits) empty B = 6 := (column_invariance _).symm.trans coldA
+  have coldB : cold (machine limits) empty B = 6 := demand_unfamiliar _ _ (by simp [easy, empty])
   change study (machine limits) prices empty (.inferAt swappedTable .stop) = _
   rw [tableStudy]
   rw [show demand (easy (machine limits) empty) (.inferAt swappedTable .stop) = 6 from coldB]
@@ -67,19 +67,19 @@ theorem relaxation : OrderRelaxation (machine limits) prices compulsory independ
       change Fits (machine limits) prices empty B cap
       simpa [Fits, studyB] using (show 9 ≤ cap by simpa [Fits, studyA] using bound)
 
-/-- Removing the prerequisite raises the study peak of the swapped table from three to nine. -/
-theorem raised_peak :
-    (study (machine limits) prices (fun p => compulsory.before p B) B).live = 3 ∧
+/-- The other triangle leaves the swapped table's raw study peak unchanged. -/
+theorem unchanged_peak :
+    (study (machine limits) prices (fun p => compulsory.before p B) B).live = 9 ∧
     (study (machine limits) prices (fun p => independent.before p B) B).live = 9 := by
   constructor
   · let prior : MasteryState (Code limits) := fun p => compulsory.before p B
-    have easyA : easy (machine limits) prior A :=
-      ⟨A, ⟨rfl, rfl⟩, lookup halfTable, List.mem_cons_self, rfl⟩
-    have coldB : cold (machine limits) prior B = 0 :=
-      (column_invariance _).symm.trans (cold_eq_zero_of_easy _ easyA)
-    change (study (machine limits) prices prior (.inferAt swappedTable .stop)).live = _
+    have unfamiliar : ¬ easy (machine limits) prior B := by
+      rintro ⟨program, ⟨rfl, _⟩, moment, member, direct⟩
+      rw [List.mem_singleton.mp (show moment ∈ [lookup halfTable] from member)] at direct
+      exact distinct (Option.some.inj direct)
+    change (study (machine limits) prices prior (.inferAt swappedTable .stop)).live = 9
     rw [tableStudy]
-    rw [show demand (easy (machine limits) prior) (.inferAt swappedTable .stop) = 0 from coldB]
+    rw [demand_unfamiliar _ (.inferAt swappedTable .stop) unfamiliar]
     rfl
   · rw [show (fun p => independent.before p B) = empty from rfl, studyB]
 

@@ -1,5 +1,5 @@
 import InkFractionCompare
-import InkMultiplyStudy
+import InkDividePreparation
 
 /-! Preparation of the paired cross-product procedure and its comparison. -/
 
@@ -96,65 +96,6 @@ private theorem trackStudy {mastered : Code limits → Prop} {scope : Board limi
     (max 2 (max 5 (max 2 (max 2 peak)))) at cold
   simpa only [simplifyPeak, ← Nat.add_assoc] using cold
 
-private abbrev comparisonScope := afterSweep (Completed program) head twoProductsBand
-
-private theorem sum_supported :
-    FullySupported
-      (afterLookup (fun board => SweepHead comparisonScope (.occupied InkFractionOrder.leftDigit)
-        InkFractionOrder.compareColumn board ∧ sees board (.occupied InkFractionOrder.leftDigit) = true)
-        InkFractionOrder.complementFacts) InkFractionOrder.sumFacts := by
-  intro row member
-  have member' : row ∈ InkDecimal.pairTable.rows := member
-  obtain ⟨a,b,rfl⟩ := InkDecimal.pair_mem.mp member'
-  let input : FractionForm × FractionForm := (⟨a.val,1,by decide⟩,⟨9-b.val,1,by decide⟩)
-  obtain ⟨out, actions, _, ran, _, _, products, front, computed, cursor, left, right, fresh, sumFresh⟩ :=
-    solves_with_products input
-  have atCompare : comparisonScope products :=
-    sweepExit (.entry ⟨(out,true),actions,ran⟩) computed
-  have b' : InkFractionOrder.complementDigit b = InkDecimal.units (9-b.val) := by
-    apply Fin.ext
-    have := b.isLt
-    simp [InkFractionOrder.complementDigit, InkDecimal.units, Nat.mod_eq_of_lt (show 9-b.val < 10 by omega)]
-  have leftSample : sample products InkFractionOrder.leftDigit = some (InkDecimal.digitGlyph a) := by
-    have aa : InkDecimal.units a.val = a := Fin.ext (Nat.mod_eq_of_lt a.isLt)
-    simpa [input, sample, shift, cursor, InkDecimal.read, Int.sub_eq_add_neg, aa] using left
-  have rightSample : sample products InkFractionOrder.rightDigit =
-      some (InkDecimal.digitGlyph (InkFractionOrder.complementDigit b)) := by
-    simpa [input, sample, shift, cursor, InkDecimal.read, Int.sub_eq_add_neg, b'] using right
-  let comp := InkDecimal.write products InkFractionOrder.complementPort (InkDecimal.digitGlyph b)
-  have copied : fill InkFractionOrder.complementFacts products = some comp := by
-    have involution : InkFractionOrder.complementDigit (InkFractionOrder.complementDigit b) = b := by
-      apply Fin.ext
-      have := b.isLt
-      simp [InkFractionOrder.complementDigit]
-      omega
-    have ran := InkDecimal.unary_fill (apply := InkFractionOrder.complementDigit)
-      (a := InkFractionOrder.complementDigit b) (table := InkFractionOrder.complementFacts) (board := products) rfl
-      (by simpa [InkFractionOrder.complementFacts, sample, shift, cursor, InkDecimal.read, Int.sub_eq_add_neg] using fresh)
-      (by simp [InkFractionOrder.complementFacts, List.mapM, List.mapM.loop, rightSample, bind, Option.bind, pure])
-    simpa [comp, involution, InkFractionOrder.complementFacts] using ran
-  have both : InkFractionOrder.sumFacts.inputs.mapM (sample comp) =
-      some [InkDecimal.digitGlyph a,InkDecimal.digitGlyph b] := by
-    have l : sample comp InkFractionOrder.leftDigit = some (InkDecimal.digitGlyph a) := by
-      simpa [comp, sample, InkDecimal.write, shift, cursor] using leftSample
-    have r : sample comp InkFractionOrder.complementPort = some (InkDecimal.digitGlyph b) := by
-      simp [comp, sample, InkDecimal.write]
-    simp [InkFractionOrder.sumFacts, InkMultiply.placeTable, List.mapM, List.mapM.loop, l,r, bind, Option.bind, pure]
-  let total := InkDecimal.glyph (by decide) (InkDecimal.pairSum a b)
-  let marked := InkDecimal.write comp InkFractionOrder.sumPort total
-  have empty : sample comp InkFractionOrder.sumPort = none := by
-    simpa [comp, InkDecimal.write, sample, shift, cursor, InkDecimal.read, Int.sub_eq_add_neg] using sumFresh
-  have added : fill InkFractionOrder.sumFacts comp = some marked :=
-    InkDecimal.binary_fill (apply := InkDecimal.pairSum) rfl empty both
-  refine ⟨comp,marked,⟨products,⟨.entry atCompare,by simp [sees,leftSample]⟩,copied⟩,both,added,?_⟩
-  simp [marked, total, InkFractionOrder.sumFacts, InkMultiply.placeTable, InkDecimal.write, sample]
-
-private theorem compare_study {mastered : Code limits → Prop}
-    (assembly : Assembly (TrainedLookup mastered) 2 InkDecimal.pairTable.rows 2) :
-    Derives weights mastered comparisonScope InkFractionOrder.compareRows 62 23 :=
-  .sweep (.lookup (Or.inl rfl) (.lookup (Or.inr ⟨sum_supported,assembly⟩)
-    (.lookup (Or.inl rfl) (.lookup (Or.inl rfl) (.move (.move (.move (.move .stop)))))))) .stop
-
 /-- A real one-band worksheet witnesses use of the practiced column on both tracks. -/
 private def trackSpecimen : FractionForm × FractionForm := (⟨1,1,by decide⟩,⟨1,1,by decide⟩)
 
@@ -200,24 +141,16 @@ private theorem invokedTracks (target : Code limits)
 
 /-- Both calls use the practiced interleaved column. The two header copies remain charged. -/
 theorem comparison_from_column {mastered : Code limits → Prop}
-    (columnKnown : Available mastered col)
-    (additionKnown : mastered InkTriangle.unorderedFacts) : Achievable weights mastered program 219 23 := by
+    (columnKnown : Available mastered col) : Achievable weights mastered program 317 105 := by
   have full : Completed program (display trackSpecimen) := by
     obtain ⟨out,acts,_,ran,_⟩ := solves_compareFraction trackSpecimen
     exact ⟨(out,true),acts,ran⟩
   obtain ⟨first,second⟩ := invokedTracks program full
-  have assembled : Assembly (TrainedLookup mastered) 2 InkDecimal.pairTable.rows 2 := by
-    apply Ink.transfer InkTriangle.assemble_ordered
-    intro table size known
-    obtain ⟨other,same,nonempty,full,source,learned,equivalent⟩ := known
-    rcases learned with absent | exactCode
-    · exact absent.elim
-    · exact .trained table size ⟨other,same,nonempty,full,source,exactCode ▸ additionKnown,equivalent⟩
   refine ⟨program, Equivalent.refl _, ?_⟩
-  exact .sweep (.lookup (Or.inl rfl) (.lookup (Or.inl rfl)
+  exact .sweep (.lookup (.lookup
     (trackStudy columnKnown first (.move (.move
       (trackStudy columnKnown second (.move (.move
-        (.move (.move (.move (.move (.move (.move (.move .stop))))))))))))))) (compare_study assembled)
+        (.move (.move (.move (.move (.move (.move (.move .stop))))))))))))))) (InkDivide.derives_cold InkFractionOrder.compareRows _)
 
 /-- Both genuine interleaved product tracks use the same mastered column. -/
 theorem paired_products_from_column {mastered : Code limits → Prop}
@@ -227,7 +160,7 @@ theorem paired_products_from_column {mastered : Code limits → Prop}
     exact ⟨(out,true),acts,ran⟩
   obtain ⟨first,second⟩ := invokedTracks pairedProducts full
   refine ⟨pairedProducts,.refl _,?_⟩
-  exact .sweep (.lookup (Or.inl rfl) (.lookup (Or.inl rfl)
+  exact .sweep (.lookup (.lookup
     (trackStudy columnKnown first (.move (.move
       (trackStudy columnKnown second (.move (.move
         (.move (.move (.move (.move (.move (.move (.move .stop))))))))))))))) .stop

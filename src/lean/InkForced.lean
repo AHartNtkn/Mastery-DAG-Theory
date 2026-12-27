@@ -1,4 +1,3 @@
-import InkTableReuse
 import InkReuse
 
 /-! Forced bindings and the physical work floor of actual ink executions. -/
@@ -258,9 +257,8 @@ theorem play_live_eq_slots_of_work_eq_ticks (weights : Weights)
   measure_live_eq_slots_of_cold_zero weights
     ((play_work_eq_ticks_iff weights mastered played).mp workEq).2
 
-/-- A lookup in a play charging only ticks in work needs one automatic table matching its
-whole row relation by uniform input-column swaps and row reordering. -/
-theorem play_lookup_source_of_work_eq_ticks (weights : Weights)
+/-- A direct binding in a play charging only ticks must be automatic. -/
+theorem play_easy_of_work_eq_ticks (weights : Weights)
     (mastered : MasteryState (Code limits))
     {method : Method (Code limits)} {input output : Board limits}
     {trace : Trace (Code limits)} {visits : List (Code limits)}
@@ -268,11 +266,9 @@ theorem play_lookup_source_of_work_eq_ticks (weights : Weights)
     (workEq : (SkillModel.measure (machine limits) weights mastered trace).work =
       weights.tick * (trace.map Moment.ticks).sum)
     {moment : Event limits} (member : moment ∈ trace)
-    {table : Table limits} (direct : moment.direct = some (.inferAt table .stop)) :
-    ∃ source : Table limits, source.inputs.length = table.inputs.length ∧
-      easy (machine limits) mastered (.inferAt source .stop) ∧ ∃ moves : List Nat,
-        (moves.foldl (fun items index => items.map (turn index)) source.rows).Perm table.rows :=
-  (table_demand_zero_iff _ table).mp
-    (((play_work_eq_ticks_iff weights mastered played).mp workEq).1 moment member _ direct)
+    {key : Code limits} (direct : moment.direct = some key) :
+    easy (machine limits) mastered key :=
+  (cold_zero_iff_easy _ _).mp
+    (((play_work_eq_ticks_iff weights mastered played).mp workEq).1 moment member key direct)
 
 end Ink

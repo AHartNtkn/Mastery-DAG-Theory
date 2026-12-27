@@ -289,11 +289,11 @@ private theorem final_readout (columns : Input) :
     simp [paper, boardAt, expected, within]
 
 private theorem cold_rule_empty : cold machine emptyState localRule = 4 := by
-  exact shattered (easy machine emptyState) rule (by simp [easy, emptyState]) (by decide)
+  exact demand_unfamiliar _ _ (by simp [easy, emptyState])
 
 private theorem cold_sweep_empty : cold machine emptyState whole = 1 := by
   change Ink.demand (easy machine emptyState) (.sweep (.occupied here) body .stop) = 1
-  simp [Ink.demand, easy, emptyState]
+  simp [Ink.demand, Ink.descriptionSize, easy, emptyState]
 
 private theorem easy_local (key : Code limits) :
     easy machine afterLocal key ↔ key = localRule := by
@@ -309,7 +309,7 @@ private theorem cold_local : cold machine afterLocal localRule = 0 :=
 
 private theorem cold_whole_after_local : cold machine afterLocal whole = 1 := by
   change Ink.demand (easy machine afterLocal) (.sweep (.occupied here) body .stop) = 1
-  simp [Ink.demand, easy_local, localRule]
+  simp [Ink.demand, Ink.descriptionSize, easy_local, localRule]
 
 private theorem cold_local_after_whole : cold machine afterAlone localRule = 0 :=
   cold_eq_zero_of_easy machine ((easy_whole _).mpr (Or.inr rfl))
@@ -1188,42 +1188,6 @@ private theorem tables_distinct : (distinctTables.map Table.rows).Nodup := by de
 private theorem table_sizes :
     ∀ table ∈ distinctTables, table.inputs.length = 2 ∧ table.rows.length = 4 := by decide
 
-private theorem symmetric_rows {table : Table limits} (member : table ∈ distinctTables)
-    (index : Nat) (row : Row limits) (present : row ∈ table.rows) :
-    ∃ source ∈ table.rows, turn index source = row := by
-  cases index with
-  | zero =>
-    have symmetric : ∀ item ∈ distinctTables, ∀ entry ∈ item.rows,
-        ∃ source ∈ item.rows, turn 0 source = entry := by decide
-    exact symmetric table member row present
-  | succ index =>
-    refine ⟨row, present, ?_⟩
-    have length := table.proper.2 row present
-    rw [(table_sizes table member).1] at length
-    rcases row with ⟨glyph, _ | ⟨first, _ | ⟨second, rest⟩⟩⟩ <;> simp at length
-    subst rest
-    cases index with
-    | zero => rfl
-    | succ next => cases next <;> rfl
-
-private theorem no_alignment {first second : Table limits}
-    (left : first ∈ distinctTables) (right : second ∈ distinctTables)
-    (different : first.rows ≠ second.rows) (moves : List Nat) :
-    ¬ (moves.foldl (fun rows index => rows.map (turn index)) first.rows) ⊆ second.rows := by
-  have differs : ∀ source ∈ distinctTables, ∀ target ∈ distinctTables, source.rows ≠ target.rows →
-      ∃ row ∈ source.rows, row ∉ target.rows := by decide
-  obtain ⟨row, member, absent⟩ := differs first left second right different
-  have keeps (rows : List (Row limits)) (contains : first.rows ⊆ rows) :
-      first.rows ⊆ moves.foldl (fun items index => items.map (turn index)) rows := by
-    induction moves generalizing rows with
-    | nil => exact contains
-    | cons index rest inductionStep =>
-      apply inductionStep
-      intro entry present
-      obtain ⟨source, inside, same⟩ := symmetric_rows left index entry present
-      exact List.mem_map.mpr ⟨source, contains inside, same⟩
-  exact fun subset => absent (subset (keeps first.rows (fun _ known => known) member))
-
 private theorem study_distinct (weights : Weights) (mastered : State) (units : Nat)
     (bindings : ∀ table ∈ distinctTables, cold machine mastered (inferLesson table) = units) :
     study machine weights mastered fourDistinct =
@@ -1268,22 +1232,21 @@ private theorem easy_learnedRule (tables : List (Table limits)) (table : Table l
       lookup table, List.mem_cons_self, rfl⟩
 
 private theorem fresh_cost {prior : List (Table limits)} {table : Table limits}
-    (known : prior ⊆ distinctTables) (member : table ∈ distinctTables)
-    (fresh : table.rows ∉ prior.map Table.rows) :
+    (member : table ∈ distinctTables) (fresh : table.rows ∉ prior.map Table.rows) :
     cold machine (learnedRules prior) (inferLesson table) = 4 := by
   have count := (table_sizes table member).2
-  refine (Ink.no_reuse (easy machine (learnedRules prior)) table ?_ (by omega)).trans count
-  intro other _ automatic moves
-  have previous := (easy_learnedRule prior other).mp automatic
-  exact no_alignment (known previous) member
-    (fun same => fresh (List.mem_map.mpr ⟨other, previous, same⟩)) moves
+  rw [show cold machine (learnedRules prior) (inferLesson table) =
+      Ink.demand (easy machine (learnedRules prior)) (inferLesson table) from rfl,
+    demand_unfamiliar _ _ (fun automatic =>
+      fresh (List.mem_map_of_mem ((easy_learnedRule prior table).mp automatic)))]
+  simp [inferLesson, descriptionSize, count]
 
 /-- Four cold inferences and three moves cost nineteen ticks and sixteen deliberate bindings. -/
 theorem study_fourDistinct_empty (weights : Weights) :
     study machine weights emptyState fourDistinct =
       ⟨19 * weights.tick + 16 * weights.bind, 3 * weights.slot + 4 * weights.focus, 4⟩ := by
   have coldRules : ∀ table ∈ distinctTables, cold machine emptyState (inferLesson table) = 4 :=
-    fun _ member => fresh_cost (prior := []) (by simp) member (by simp)
+    fun _ member => fresh_cost (prior := []) member (by simp)
   rw [study_distinct weights emptyState 4 coldRules]
   congr 1 <;> omega
 
@@ -1318,12 +1281,10 @@ private theorem stageRulesFrom_cost (weights : Weights) (prior rest : List (Tabl
       rw [List.map_append, List.map_cons, List.nodup_append] at nodup
       exact nodup.2.2 _ known _ List.mem_cons_self rfl
     have member := (complete table).mp (List.mem_append_right _ List.mem_cons_self)
-    have priorKnown : prior ⊆ distinctTables :=
-      fun item inside => (complete item).mp (List.mem_append_left _ inside)
     have price : study machine weights (learnedRules prior) (inferLesson table) =
         ⟨4 * weights.tick + 4 * weights.bind, 3 * weights.slot + 4 * weights.focus, 1⟩ := by
       have cost : Ink.demand (easy machine (learnedRules prior)) (.inferAt table .stop) = 4 :=
-        fresh_cost priorKnown member fresh
+        fresh_cost member fresh
       exact (Ink.tableStudy table (learnedRules prior) weights).trans (by
         simp [cost, (table_sizes table member).1] <;> omega)
     have reorder : ((table :: prior ++ rest).map Table.rows).Nodup := by

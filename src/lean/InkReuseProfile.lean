@@ -1,5 +1,4 @@
 import InkReuse
-import InkTableReuse
 
 /-! The exact observations needed to compare work on fixed Ink consumers. -/
 
@@ -66,19 +65,6 @@ private theorem easy_of_binding_in_easy {key binding : Code limits}
     mem_bindings.mp (binding_outline_subset (mem_bindings.mpr ⟨moment, member, direct⟩) occurs)
   exact ⟨program, mastered, event, inOutline, same⟩
 
-/-- Every automatic requirement or sweep is preserved literally. Every automatic
-table is represented by one automatic table of the same width with matching rows
-after uniform input-column swaps and row reordering. -/
-def ReuseCovered (earlier later : MasteryState (Code limits)) : Prop :=
-  (∀ sensor, easy (machine limits) earlier (.require sensor .stop) →
-    easy (machine limits) later (.require sensor .stop)) ∧
-  (∀ sensor body, easy (machine limits) earlier (.sweep sensor body .stop) →
-    easy (machine limits) later (.sweep sensor body .stop)) ∧
-  (∀ table, easy (machine limits) earlier (.inferAt table .stop) →
-    ∃ source : Table limits, source.inputs.length = table.inputs.length ∧
-      easy (machine limits) later (.inferAt source .stop) ∧ ∃ moves : List Nat,
-        (moves.foldl (fun rows index => rows.map (turn index)) source.rows).Perm table.rows)
-
 private theorem binding_command {key program : Code limits} (occurs : key ∈ bindings program) :
     (∃ sensor, key = .require sensor .stop) ∨
     (∃ sensor body, key = .sweep sensor body .stop) ∨
@@ -114,51 +100,13 @@ theorem direct_in_own_outline {program key : Code limits} {event : Event limits}
   · exact ⟨lookup table, List.mem_cons_self, rfl⟩
 
 /-- If a binding has zero demand, each binding in its standalone outline also has zero demand. -/
-theorem cold_zero_of_binding_of_cold_zero {program key binding : Code limits}
-    {source event : Event limits}
-    (member : source ∈ outline program) (direct : source.direct = some key)
+theorem cold_zero_of_binding_of_cold_zero {key binding : Code limits}
+    {event : Event limits}
     (zero : cold (machine limits) later key = 0)
     (inKey : event ∈ outline key) (binds : event.direct = some binding) :
     cold (machine limits) later binding = 0 := by
-  classical
-  have fromEasy (known : easy (machine limits) later key) :=
-    cold_eq_zero_of_easy (machine limits)
-      (easy_of_binding_in_easy known (mem_bindings.mpr ⟨event, inKey, binds⟩))
-  rcases binding_command (mem_bindings.mpr ⟨source, member, direct⟩) with
-    ⟨sensor, rfl⟩ | ⟨sensor, body, rfl⟩ | ⟨table, rfl⟩
-  · exact fromEasy (by simpa [cold, machine, demand] using zero)
-  · exact fromEasy (by simpa [cold, machine, demand] using zero)
-  · have same : event = lookup table := List.mem_singleton.mp inKey
-    have keySame : binding = Code.inferAt table .stop := by
-      simpa [same, lookup, eq_comm] using binds
-    simpa only [keySame] using zero
-
-/-- Work on all fixed consumers weakly improves exactly under literal requirement
-and sweep coverage and equal-width table reuse. -/
-theorem study_work_le_iff_reuse_covered (weights : Weights) :
-    (∀ program, (study (machine limits) weights later program).work ≤
-      (study (machine limits) weights earlier program).work) ↔ ReuseCovered earlier later := by
-  classical
-  rw [study_work_le_iff_easy_zero]
-  constructor
-  · intro zero
-    refine ⟨?_, ?_, ?_⟩
-    · intro sensor known
-      simpa [cold, machine, demand] using zero _ known
-    · intro sensor body known
-      simpa [cold, machine, demand] using zero _ known
-    · intro table known
-      exact (table_demand_zero_iff _ table).mp (zero _ known)
-  · rintro ⟨requirements, sweeps, tables⟩ key known
-    have origin : ∃ program, key ∈ bindings program := by
-      obtain ⟨program, _, moment, occurs, direct⟩ := known
-      exact ⟨program, mem_bindings.mpr ⟨moment, occurs, direct⟩⟩
-    obtain ⟨program, occurs⟩ := origin
-    rcases binding_command occurs with
-      ⟨sensor, rfl⟩ | ⟨sensor, body, rfl⟩ | ⟨table, rfl⟩
-    · exact cold_eq_zero_of_easy (machine limits) (requirements sensor known)
-    · exact cold_eq_zero_of_easy (machine limits) (sweeps sensor body known)
-    · exact (table_demand_zero_iff _ table).mpr (tables table known)
+  exact cold_eq_zero_of_easy (machine limits)
+    (easy_of_binding_in_easy ((cold_zero_iff_easy _ _).mp zero) (mem_bindings.mpr ⟨event, inKey, binds⟩))
 
 /-- Testing standalone requirements, sweeps and tables suffices for all fixed consumers.
 When a sweep is easy, the same mastered occurrence makes its body bindings easy,

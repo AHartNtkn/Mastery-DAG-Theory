@@ -66,13 +66,6 @@ private theorem sweep_outer_easy (sensor : Sensor limits) (body : Code limits) :
     easy (machine limits) (· = .sweep sensor body .stop) (.sweep sensor body .stop) :=
   ⟨_, rfl, test sensor body, List.mem_cons_self, rfl⟩
 
-private theorem sweep_cold_eq_zero_iff (mastered : MasteryState (Code limits))
-    (sensor : Sensor limits) (body : Code limits) :
-    cold (machine limits) mastered (.sweep sensor body .stop) = 0 ↔
-      easy (machine limits) mastered (.sweep sensor body .stop) := by
-  classical
-  simp [cold, machine, demand]
-
 /-- Singleton sweeps with the same sensor give equal study work for every fixed
 consumer exactly when their literal bodies agree. Mastery states are given. -/
 theorem sweep_study_work_eq_iff (weights : Weights) (sensor : Sensor limits)
@@ -85,12 +78,12 @@ theorem sweep_study_work_eq_iff (weights : Weights) (sensor : Sensor limits)
   · intro sameWork
     have firstEasyInSecond :
         easy (machine limits) (· = .sweep sensor second .stop) (.sweep sensor first .stop) := by
-      apply (sweep_cold_eq_zero_iff _ sensor first).mp
+      apply (cold_zero_iff_easy _ (.sweep sensor first .stop)).mp
       exact (study_work_le_iff_easy_zero weights).mp
         (fun consumer => Nat.le_of_eq (sameWork consumer).symm) _ (sweep_outer_easy sensor first)
     have secondEasyInFirst :
         easy (machine limits) (· = .sweep sensor first .stop) (.sweep sensor second .stop) := by
-      apply (sweep_cold_eq_zero_iff _ sensor second).mp
+      apply (cold_zero_iff_easy _ (.sweep sensor second .stop)).mp
       exact (study_work_le_iff_easy_zero weights).mp
         (fun consumer => Nat.le_of_eq (sameWork consumer)) _ (sweep_outer_easy sensor second)
     rcases sweep_body_eq_or_smaller sensor first second firstEasyInSecond with equal | smaller

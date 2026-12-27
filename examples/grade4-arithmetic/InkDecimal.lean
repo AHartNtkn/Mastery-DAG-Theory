@@ -602,14 +602,14 @@ private theorem column_known : Available afterColumn column :=
 
 theorem finish_cold {mastered : Code limits → Prop} {scope : Board limits → Prop} :
     Derives weights mastered scope finishColumn 89 41 := by
-  exact .lookup (Or.inl rfl) (.lookup (Or.inl rfl) (.lookup (Or.inl rfl) (.move .stop)))
+  exact .lookup (.lookup (.lookup (.move .stop)))
 
 private theorem column_cold {mastered : Code limits → Prop} {scope : Board limits → Prop} :
     Derives weights mastered scope column 193 103 :=
-  .lookup (Or.inl rfl) finish_cold
+  .lookup finish_cold
 
 theorem facts_acquirable : Achievable weights empty digitFacts 104 103 :=
-  ⟨_, Procedure.Equivalent.refl _, .lookup (Or.inl rfl) .stop⟩
+  ⟨_, Procedure.Equivalent.refl _, .lookup .stop⟩
 
 theorem completed_of_eval {code : Code limits} {board out : Board limits}
     {fuel : Nat} {trace : Trace (Code limits)}

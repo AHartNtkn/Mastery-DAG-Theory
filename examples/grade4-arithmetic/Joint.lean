@@ -3,7 +3,6 @@ import InkSuiteDecimalDisplay
 import InkSuiteFractionDisplay
 import InkExprDisplay
 import InkSubtract
-import InkTriangle
 import InkCompare
 import InkPlaces
 import InkMultiplyStudy
@@ -230,9 +229,9 @@ private theorem distinct_of_outlineShape {left right : Code limits}
 
 /-- The mastered facts, columns, and full procedures for twenty-two tasks. -/
 def repertoire : Repertoire limits :=
-  ⟨[InkTriangle.unorderedFacts, InkDecimal.column, InkDecimal.program, InkSubtract.program,
+  ⟨[InkDecimal.digitFacts, InkDecimal.column, InkDecimal.program, InkSubtract.program,
     InkCompare.program, InkPlaces.placeProgram, InkPlaces.fractionProgram,
-    InkMultiply.unitsProductFacts, InkMultiply.tensProductFacts, InkMultiply.column,
+    InkMultiply.digitProduct, InkMultiply.column,
     InkMultiply.program, InkRound.roundProgram, InkCompareDecimal.program,
     InkDivide.program, InkGcd.program, InkMultiply.columnFor .interleaved, InkFractionCompare.program,
     InkFactors.testTrial, InkFactors.factorsProgram, InkFactors.primeProgram,
@@ -250,13 +249,12 @@ def repertoire : Repertoire limits :=
     rw [← List.pairwise_map]
     decide +kernel⟩
 
-abbrev afterSubtraction := gain InkTriangle.threeProgramMastery InkSubtract.program
+abbrev afterSubtraction := gain InkDecimal.stagedMastery InkSubtract.program
 abbrev afterComparison := gain afterSubtraction InkCompare.program
 abbrev afterPlace := gain afterComparison InkPlaces.placeProgram
 abbrev afterFraction := gain afterPlace InkPlaces.fractionProgram
-abbrev afterUnits := gain afterFraction InkMultiply.unitsProductFacts
-abbrev afterTens := gain afterUnits InkMultiply.tensProductFacts
-abbrev afterMultiplyColumn := gain afterTens InkMultiply.column
+abbrev afterDigitProduct := gain afterFraction InkMultiply.digitProduct
+abbrev afterMultiplyColumn := gain afterDigitProduct InkMultiply.column
 abbrev afterMultiply := gain afterMultiplyColumn InkMultiply.program
 abbrev afterRound := gain afterMultiply InkRound.roundProgram
 abbrev afterDecimalComparison := gain afterRound InkCompareDecimal.program
@@ -286,15 +284,15 @@ private theorem mastered_iff_member (code : Code limits) :
     mastered code ↔ code ∈ repertoire.vertices := by
   simp [mastered, gain, InkDecimal.empty, repertoire, or_assoc]
 
-private theorem thirty_four_rivals :
-    rivalCount repertoire.curriculum () mastered = 34 := by
+private theorem thirty_three_rivals :
+    rivalCount repertoire.curriculum () mastered = 33 := by
   classical
   unfold rivalCount rivals
   have all : ∀ code ∈ repertoire.vertices,
       decide (mastered code ∧ repertoire.curriculum.indexed () code) = true := by
     intro code member
     exact decide_eq_true ⟨(mastered_iff_member code).2 member, member⟩
-  change (repertoire.vertices.filter _).length = 34
+  change (repertoire.vertices.filter _).length = 33
   rw [List.filter_eq_self.mpr all]
   rfl
 
@@ -466,13 +464,13 @@ private theorem program_runs (tag : Tag) (input : Input tag) :
       rw [← Procedure.evaluate_forget]
       simp [program, display, evaluated]⟩, ⟨answer, read, correct⟩⟩
 
-/-- Each checked answer visits its own full procedure and pays for thirty-three other mastered programs. -/
+/-- Each checked answer visits its own full procedure and pays for thirty-two other mastered programs. -/
 theorem checked_calls (tag : Tag) (board : (representations tag).ValidDisplay) :
     ∃ output trace charge,
       play (machine limits) (method tag) board.val =
         some (output, trace, [program tag]) ∧
       repertoire.assessment InkDecimal.weights ports mastered tag (method tag) board =
-        some charge ∧ charge.time = (trace.map Moment.ticks).sum + 33 := by
+        some charge ∧ charge.time = (trace.map Moment.ticks).sum + 32 := by
   let input := (representations tag).abstractInput board
   have displayed : display tag input = board.val := board.property.choose_spec
   obtain ⟨output, trace, run, accepted⟩ := program_runs tag input
@@ -482,27 +480,27 @@ theorem checked_calls (tag : Tag) (board : (representations tag).ValidDisplay) :
   rw [displayed] at run
   obtain ⟨charge, played, called, time⟩ := checked_singleton ports repertoire mastered
     (fun code => (mastered_iff_member code).mp) known tag board run accepted
-  exact ⟨output, trace, charge, played, called, by simpa [thirty_four_rivals] using time⟩
+  exact ⟨output, trace, charge, played, called, by simpa [thirty_three_rivals] using time⟩
 
 /-- The carrying column is learned once and reused to study addition and subtraction. -/
 def commonStudy : List (Repertoire.StudyStep limits) :=
-  [⟨InkTriangle.unorderedFacts, 59, 58⟩, ⟨InkDecimal.column, 95, 41⟩,
+  [⟨InkDecimal.digitFacts, 104, 103⟩, ⟨InkDecimal.column, 93, 41⟩,
    ⟨InkDecimal.program, 19, 5⟩]
 
 def studySteps : List (Repertoire.StudyStep limits) :=
   commonStudy ++ [⟨InkSubtract.program, 35, 14⟩, ⟨InkCompare.program, 67, 35⟩,
     ⟨InkPlaces.placeProgram, 29, 25⟩, ⟨InkPlaces.fractionProgram, 14, 3⟩,
-    ⟨InkMultiply.unitsProductFacts, 59, 58⟩, ⟨InkMultiply.tensProductFacts, 59, 58⟩,
-    ⟨InkMultiply.column, 188, 23⟩, ⟨InkMultiply.program, 71, 7⟩, ⟨InkRound.roundProgram, 39, 12⟩,
+    ⟨InkMultiply.digitProduct, 208, 103⟩,
+    ⟨InkMultiply.column, 380, 103⟩, ⟨InkMultiply.program, 71, 7⟩, ⟨InkRound.roundProgram, 39, 12⟩,
     ⟨InkCompareDecimal.program, 74, 15⟩, ⟨InkDivide.program, 403, 20⟩,
-    ⟨InkGcd.program, 505, 18⟩, ⟨InkMultiply.columnFor .interleaved, 190, 23⟩,
-    ⟨InkFractionCompare.program, 219, 23⟩, ⟨InkFactors.testTrial, 438, 25⟩,
+    ⟨InkGcd.program, 505, 18⟩, ⟨InkMultiply.columnFor .interleaved, 582, 103⟩,
+    ⟨InkFractionCompare.program, 317, 105⟩, ⟨InkFactors.testTrial, 536, 105⟩,
     ⟨InkFactors.factorsProgram, 755, 29⟩, ⟨InkFactors.primeProgram, 755, 29⟩,
-    ⟨InkLcm.addColumn, 111, 41⟩, ⟨InkLcm.compareBand, 65, 23⟩,
+    ⟨InkLcm.addColumn, 209, 103⟩, ⟨InkLcm.compareBand, 163, 105⟩,
     ⟨InkLcm.lane true, 36, 5⟩, ⟨InkLcm.program, 223, 18⟩,
     ⟨InkFractionCompare.pairedProducts, 157, 14⟩,
-    ⟨InkFractionNumerator.combine .add, 113, 43⟩,
-    ⟨InkFractionNumerator.combine .subtract, 126, 43⟩,
+    ⟨InkFractionNumerator.combine .add, 211, 105⟩,
+    ⟨InkFractionNumerator.combine .subtract, 224, 105⟩,
     ⟨InkFractionArithmetic.denominatorAndHandoff, 3984, 6⟩,
     ⟨InkReduction.reduce, 8528, 16⟩,
     ⟨InkReduction.decimalToFraction, 7323, 14⟩,
@@ -557,84 +555,60 @@ theorem study_prepared {Tag : Type} {Input Output : Tag → Type}
 /-- A single study sequence reaches the state used by all twenty-two checked calls. -/
 theorem checked_study :
     Study SkillCost.orderedCost (repertoire.ops InkDecimal.weights ports)
-      studySteps InkDecimal.empty SkillCost.zero = some (mastered, ⟨55869 + InkExpr.programCharge.1, 58, 0, 0, 0⟩) := by
-  have multiplyColumn : Preparation.Achievable InkDecimal.weights afterTens InkMultiply.column 188 23 :=
-    InkMultiply.column_from_shared_facts
-      (by simp [afterTens, afterUnits, afterFraction, afterPlace, afterComparison, afterSubtraction,
-        InkTriangle.threeProgramMastery, gain])
-      (Or.inl (Or.inr rfl)) (Or.inr rfl)
+      studySteps InkDecimal.empty SkillCost.zero = some (mastered, ⟨57174 + InkExpr.programCharge.1, 105, 0, 0, 0⟩) := by
+  have multiplyColumn : Preparation.Achievable InkDecimal.weights afterDigitProduct InkMultiply.column 380 103 :=
+    InkMultiply.column_from_digit_product ⟨_, Or.inr rfl, .refl _⟩
   have rounding : Preparation.Achievable InkDecimal.weights afterMultiply InkRound.roundProgram 39 12 :=
     InkRound.round_after_addition ⟨InkDecimal.program,
-      by simp [afterMultiply, afterMultiplyColumn, afterTens, afterUnits, afterFraction, afterPlace,
-        afterComparison, afterSubtraction, InkTriangle.threeProgramMastery, gain],
+      by simp [afterMultiply, afterMultiplyColumn, afterDigitProduct, afterFraction, afterPlace,
+        afterComparison, afterSubtraction, InkDecimal.stagedMastery, gain],
       Procedure.Equivalent.refl _⟩
   have decimalComparison : Preparation.Achievable InkDecimal.weights afterRound InkCompareDecimal.program 74 15 :=
     InkCompareDecimal.comparison_after_whole ⟨InkCompare.program,
-      by simp [afterRound, afterMultiply, afterMultiplyColumn, afterTens, afterUnits,
+      by simp [afterRound, afterMultiply, afterMultiplyColumn, afterDigitProduct,
         afterFraction, afterPlace, afterComparison, gain],
       Procedure.Equivalent.refl _⟩
   have division : Preparation.Achievable InkDecimal.weights afterDecimalComparison InkDivide.program 403 20 :=
     InkDivide.division_after_subtraction ⟨InkSubtract.program,
-      by simp [afterDecimalComparison, afterRound, afterMultiply, afterMultiplyColumn, afterTens,
-        afterUnits, afterFraction, afterPlace, afterComparison, afterSubtraction, gain],
+      by simp [afterDecimalComparison, afterRound, afterMultiply, afterMultiplyColumn, afterDigitProduct,
+        afterFraction, afterPlace, afterComparison, afterSubtraction, gain],
       Procedure.Equivalent.refl _⟩
   have gcd : Preparation.Achievable InkDecimal.weights afterDivision InkGcd.program 505 18 :=
     InkGcd.gcd_after_division ⟨InkDivide.program, Or.inr rfl, Procedure.Equivalent.refl _⟩
   have interleaved : Preparation.Achievable InkDecimal.weights afterGcd
-      (InkMultiply.columnFor .interleaved) 190 23 :=
-    InkMultiply.interleaved_from_arithmetic.monotone (by
-      intro code known
-      have earlier : afterTens code := by
-        rcases known with (((absent | rfl) | rfl) | rfl)
-        · exact absent.elim
-        · simp [afterTens, afterUnits, afterFraction, afterPlace, afterComparison, afterSubtraction,
-            InkTriangle.threeProgramMastery, gain]
-        · exact Or.inl (Or.inr rfl)
-        · exact Or.inr rfl
-      exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl earlier))))))
+      (InkMultiply.columnFor .interleaved) 582 103 :=
+    InkMultiply.interleaved_acquirable
   have fractionComparison : Preparation.Achievable InkDecimal.weights afterInterleaved
-      InkFractionCompare.program 219 23 :=
+      InkFractionCompare.program 317 105 :=
     InkFractionCompare.comparison_from_column ⟨_, Or.inr rfl, Procedure.Equivalent.refl _⟩
-      (by simp [afterInterleaved, afterGcd, afterDivision, afterDecimalComparison, afterRound,
-        afterMultiply, afterMultiplyColumn, afterTens, afterUnits, afterFraction, afterPlace,
-        afterComparison, afterSubtraction, InkTriangle.threeProgramMastery, gain])
-  have trial : Preparation.Achievable InkDecimal.weights afterFractionComparison InkFactors.testTrial 438 25 :=
-    InkFactors.trial_after_division_and_addition
+  have trial : Preparation.Achievable InkDecimal.weights afterFractionComparison InkFactors.testTrial 536 105 :=
+    InkFactors.trial_after_division
       ⟨InkDivide.program, by simp [afterFractionComparison, afterInterleaved, afterGcd, afterDivision, gain],
         Procedure.Equivalent.refl _⟩
-      (by simp [afterFractionComparison, afterInterleaved, afterGcd, afterDivision, afterDecimalComparison,
-        afterRound, afterMultiply, afterMultiplyColumn, afterTens, afterUnits, afterFraction, afterPlace,
-        afterComparison, afterSubtraction, InkTriangle.threeProgramMastery, gain])
   have factors : Preparation.Achievable InkDecimal.weights afterTrial InkFactors.factorsProgram 755 29 :=
     InkFactors.factors_after_trial ⟨_, Or.inr rfl, Procedure.Equivalent.refl _⟩
   have prime : Preparation.Achievable InkDecimal.weights afterFactors InkFactors.primeProgram 755 29 :=
     InkFactors.prime_after_trial ⟨_, Or.inl (Or.inr rfl), Procedure.Equivalent.refl _⟩
-  have facts : afterPrime InkTriangle.unorderedFacts := by
-    simp [afterPrime, afterFactors, afterTrial, afterFractionComparison, afterInterleaved, afterGcd,
-      afterDivision, afterDecimalComparison, afterRound, afterMultiply, afterMultiplyColumn,
-      afterTens, afterUnits, afterFraction, afterPlace, afterComparison, afterSubtraction,
-      InkTriangle.threeProgramMastery, gain]
-  have lcmColumn : Preparation.Achievable InkDecimal.weights afterPrime InkLcm.addColumn 111 41 :=
-    InkLcm.add_column_from_triangular facts
-  have lcmCompare : Preparation.Achievable InkDecimal.weights afterLcmColumn InkLcm.compareBand 65 23 :=
-    InkLcm.comparison_from_triangular (Or.inl facts)
+  have lcmColumn : Preparation.Achievable InkDecimal.weights afterPrime InkLcm.addColumn 209 103 :=
+    InkLcm.add_column_cold _
+  have lcmCompare : Preparation.Achievable InkDecimal.weights afterLcmColumn InkLcm.compareBand 163 105 :=
+    InkLcm.comparison_cold _
   have lcmLane : Preparation.Achievable InkDecimal.weights afterLcmCompare (InkLcm.lane true) 36 5 :=
     InkLcm.advancing_lane_from_column ⟨_, Or.inl (Or.inr rfl), Procedure.Equivalent.refl _⟩
   have lcm : Preparation.Achievable InkDecimal.weights afterLcmLane InkLcm.program 223 18 :=
     InkLcm.lcm_after_compare_and_lane ⟨_, Or.inl (Or.inr rfl), Procedure.Equivalent.refl _⟩
       ⟨_, Or.inr rfl, Procedure.Equivalent.refl _⟩
   have prepared : Prepared InkDecimal.empty studySteps := by
-    apply Prepared.cons InkTriangle.unordered_acquirable
-    apply Prepared.cons InkTriangle.column_from_unordered
-    apply Prepared.cons InkTriangle.sweep_from_short_column
+    apply Prepared.cons InkDecimal.facts_acquirable
+    apply Prepared.cons InkDecimal.column_acquirable
+    apply Prepared.cons InkDecimal.sweep_acquirable
     apply Prepared.cons (InkSubtract.subtraction_after_addition_column
       ⟨InkDecimal.column, Or.inl (Or.inr rfl), Procedure.Equivalent.refl _⟩)
     apply Prepared.cons (InkCompare.comparison_after_subtraction
       ⟨InkSubtract.program, Or.inr rfl, Procedure.Equivalent.refl _⟩)
     apply Prepared.cons InkPlaces.place_cold
     apply Prepared.cons InkPlaces.fraction_cold
-    apply Prepared.cons InkMultiply.units_acquirable
-    apply Prepared.cons InkMultiply.tens_acquirable
+    apply Prepared.cons InkMultiply.product_acquirable
     apply Prepared.cons multiplyColumn
     apply Prepared.cons (InkMultiply.program_from_mastered_column
       ⟨InkMultiply.column, Or.inr rfl, Procedure.Equivalent.refl _⟩)
@@ -658,11 +632,10 @@ theorem checked_study :
     let sub : SubtractFractionInput := ⟨(half,half),Nat.le_refl _⟩
     obtain ⟨sf,sa,_,sr,_⟩ := InkFractionArithmetic.solves_subtraction reducer sub
     obtain ⟨wf,wa,_,wr,_⟩ := InkFractionArithmetic.solves_times_whole reducer (half,1)
-    have facts : afterLcm InkTriangle.unorderedFacts := by in_study
     apply Prepared.cons (InkFractionCompare.paired_products_from_column
       ⟨_, by in_study, Procedure.Equivalent.refl _⟩)
-    apply Prepared.cons (InkFractionNumerator.combine_from_addition (Or.inl facts) .add)
-    apply Prepared.cons (InkFractionNumerator.combine_from_addition (Or.inl (Or.inl facts)) .subtract)
+    apply Prepared.cons (InkFractionNumerator.combine_acquirable .add)
+    apply Prepared.cons (InkFractionNumerator.combine_acquirable .subtract)
     apply Prepared.cons (InkFractionArithmetic.denominator_after_multiply
       ⟨_, by in_study, Procedure.Equivalent.refl _⟩)
     have gcdKnown : afterDenominatorHandoff InkGcd.program := by in_study
@@ -705,8 +678,8 @@ theorem checked_study :
 /-- One prescription prepares all twenty-two tasks under a common study-peak limit. -/
 theorem passes_joint :
     Repertoire.RepresentedPasses InkDecimal.weights representations repertoire demand
-      (fun _ _ charge => charge.peak ≤ 58) := by
-  change repertoire.Passes InkDecimal.weights ports demand (fun _ _ charge => charge.peak ≤ 58)
+      (fun _ _ charge => charge.peak ≤ 105) := by
+  change repertoire.Passes InkDecimal.weights ports demand (fun _ _ charge => charge.peak ≤ 105)
   apply pass_exam ports checked_study method
   intro tag board
   obtain ⟨_, _, charge, _, called, _⟩ := checked_calls tag board
@@ -714,7 +687,7 @@ theorem passes_joint :
     (exact_toPortCandidate_call (machine limits) InkDecimal.weights repertoire.curriculum
       (fun _ : Tag => ()) ports (fun _ : Unit => InkDecimal.empty)).mp called
   refine ⟨_, called, ?_⟩
-  change max 58 0 ≤ 58
+  change max 105 0 ≤ 105
   decide
 
 end Grade4.Joint

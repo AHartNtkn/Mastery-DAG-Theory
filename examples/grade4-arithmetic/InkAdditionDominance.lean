@@ -1,4 +1,5 @@
-import InkTriangle
+import InkDecimal
+import InkRowSupport
 
 /-! A separating preparation limit for the frozen addition task. -/
 
@@ -6,8 +7,25 @@ set_option autoImplicit false
 set_option maxRecDepth 10000
 set_option maxHeartbeats 8000000
 
-namespace Grade4.InkDominance
+namespace Grade4.InkAdditionDominance
 open Ink SkillModel Contracts Comparison Ink.Preparation InkDecimal
+
+private theorem ordered_count : pairTable.rows.length = 100 := by decide +kernel
+
+private def DisplayChecks (table : Table limits) : Prop :=
+  ∀ index : Fin table.rows.length, ∃ first second : Digit,
+    let board := display (first.val, second.val)
+    table.inputs.mapM (sample board) = some table.rows[index.val].2 ∧
+      (fill table board).bind (fun output => sample output table.target) =
+        some table.rows[index.val].1
+
+private theorem ordered_display_checks : DisplayChecks pairTable := by
+  unfold DisplayChecks
+  decide +kernel
+
+private theorem column_acquired_directly {mastered : Code limits → Prop} :
+    Achievable weights mastered column 193 103 :=
+  ⟨column, Procedure.Equivalent.refl _, .lookup finish_cold⟩
 
 private theorem entered_parts {sensor : Sensor limits} {body rest : Code limits}
     {board : Board limits} {output : Board limits × Bool} {actions : List (Procedure.Action limits)}
@@ -109,7 +127,7 @@ private theorem equivalent_lookup {realization : Code limits}
     ∃ table rest tail, realization = .sweep hasColumn (.inferAt table tail) rest ∧
       table.inputs = pairTable.inputs ∧ row ∈ table.rows := by
   obtain ⟨index, within, rfl⟩ := List.getElem_of_mem member
-  obtain ⟨a, b, read, effect⟩ := InkTriangle.ordered_display_checks ⟨index, within⟩
+  obtain ⟨a, b, read, effect⟩ := ordered_display_checks ⟨index, within⟩
   let board := display (a.val, b.val)
   obtain ⟨updated, filled, wrote⟩ := Option.bind_eq_some_iff.mp effect
   obtain ⟨out, trace, checked, _⟩ := solves_addition (a.val, b.val)
@@ -161,7 +179,7 @@ theorem direct_peak_lower_bound {work peak : Nat}
     obtain ⟨otherTable, _, _, shape, _, observed⟩ := equivalent_lookup same member
     exact (Code.inferAt.inj (Code.sweep.inj shape).2.1).1 ▸ observed
   have rows := List.Nodup.length_le_of_subset (by decide +kernel : pairTable.rows.Nodup) included
-  rw [InkTriangle.ordered_count] at rows
+  rw [ordered_count] at rows
   exact sweep_lookup_peak derives rfl (congrArg List.length inputs) rows
 
 
@@ -190,44 +208,51 @@ private def exam : Demand Unit Continuation := Demand.terminal ()
 
 private def observedPeak : Limit SkillCost (fun _ : Unit => Nat × Nat)
     (exam (Continuation := Continuation)) :=
-  fun _ _ charge => charge.peak ≤ 58
+  fun _ _ charge => charge.peak ≤ 103
 
-/-- Offer just the unordered facts and the complete sweep. -/
+/-- Offer just the carrying column and the complete sweep. -/
 def twoProgramRepertoire : Repertoire limits :=
-  ⟨[InkTriangle.unorderedFacts, program], by simp [InkTriangle.unorderedFacts, program]⟩
+  ⟨[column, program], by simp [column, program]⟩
 
-private abbrev beforeSweep := gain empty InkTriangle.unorderedFacts
+private abbrev beforeSweep := gain empty column
+
+private abbrev columnAndSweep := gain beforeSweep program
+
+private theorem sweep_from_column : Achievable weights beforeSweep program 19 5 := by
+  refine ⟨program, Procedure.Equivalent.refl _, ?_⟩
+  exact .sweep (.reuse ⟨_, sweep_starts_digit_pair 0 0⟩
+    ⟨column, Or.inr rfl, Procedure.Equivalent.refl _⟩ .stop) .stop
 
 private theorem two_program_study :
     Study SkillCost.orderedCost (twoProgramRepertoire.ops weights ports)
-      [⟨InkTriangle.unorderedFacts, 59, 58⟩, ⟨program, 99, 43⟩] empty SkillCost.zero =
-      some (InkTriangle.twoProgramMastery, ⟨158, 58, 0, 0, 0⟩) := by
+      [⟨column, 193, 103⟩, ⟨program, 19, 5⟩] empty SkillCost.zero =
+      some (columnAndSweep, ⟨212, 103, 0, 0, 0⟩) := by
   have first : Repertoire.StudyReady weights twoProgramRepertoire empty
-      ⟨InkTriangle.unorderedFacts, 59, 58⟩ :=
-    ⟨fun _ h => h.elim, by simp [twoProgramRepertoire], id, InkTriangle.unordered_acquirable⟩
-  have next : Repertoire.StudyReady weights twoProgramRepertoire beforeSweep ⟨program, 99, 43⟩ :=
+      ⟨column, 193, 103⟩ :=
+    ⟨fun _ h => h.elim, by simp [twoProgramRepertoire], id, column_acquired_directly⟩
+  have next : Repertoire.StudyReady weights twoProgramRepertoire beforeSweep ⟨program, 19, 5⟩ :=
     ⟨by simp [beforeSweep, gain, empty, twoProgramRepertoire], by simp [twoProgramRepertoire],
-      by simp [beforeSweep, gain, empty, program, InkTriangle.unorderedFacts],
-      InkTriangle.program_from_unordered⟩
+      by simp [beforeSweep, gain, empty, program, column],
+      sweep_from_column⟩
   have learnedFirst := (Repertoire.learn_eq_some_iff weights ports).mpr ⟨first, rfl, rfl⟩
   have learnedNext := (Repertoire.learn_eq_some_iff weights ports).mpr ⟨next, rfl, rfl⟩
   simp only [study_cons, learnedFirst, learnedNext, Option.bind_some, study_nil]
   rfl
 
 private theorem two_program_call (input : Nat × Nat) :
-    ∃ charge, (twoProgramRepertoire.ops weights ports).call InkTriangle.twoProgramMastery
+    ∃ charge, (twoProgramRepertoire.ops weights ports).call columnAndSweep
       () [[program]] input = some charge ∧ charge.peak = 0 := by
   obtain ⟨output, trace, ran, correct⟩ := solves_addition input
   have fired := (fire_iff (machine limits) (lawful limits) _ _ _ _).mpr ⟨_, ran⟩
   have played : play (machine limits) [[program]] (display input) =
       some (output, trace, [program]) := by simp [play, attempt, fired]
-  have inside : ∀ code, InkTriangle.twoProgramMastery code → code ∈ twoProgramRepertoire.vertices := by
+  have inside : ∀ code, columnAndSweep code → code ∈ twoProgramRepertoire.vertices := by
     change ∀ code, gain beforeSweep program code → _
     simp [beforeSweep, gain, empty, twoProgramRepertoire]
-  have ideal : Ideal twoProgramRepertoire.toMasteryDAG InkTriangle.twoProgramMastery :=
+  have ideal : Ideal twoProgramRepertoire.toMasteryDAG columnAndSweep :=
     ⟨inside, fun _ _ impossible => impossible.elim⟩
-  have complete : InkTriangle.twoProgramMastery program := Or.inr rfl
-  have licensed : Licensed twoProgramRepertoire.curriculum () InkTriangle.twoProgramMastery [[program]] :=
+  have complete : columnAndSweep program := Or.inr rfl
+  have licensed : Licensed twoProgramRepertoire.curriculum () columnAndSweep [[program]] :=
     ⟨ideal, by
       simpa [SkillModel.Available, Repertoire.curriculum, openCurriculum, Repertoire.toMasteryDAG]
         using And.intro complete (inside _ complete)⟩
@@ -238,7 +263,7 @@ private theorem two_program_call (input : Nat × Nat) :
 private theorem two_program_passes :
     Repertoire.Passes weights ports twoProgramRepertoire (exam (Continuation := Continuation)) observedPeak := by
   intro observation _
-  refine ⟨([⟨InkTriangle.unorderedFacts, 59, 58⟩, ⟨program, 99, 43⟩],
+  refine ⟨([⟨column, 193, 103⟩, ⟨program, 19, 5⟩],
     fun _ _ => [[program]], fun _ _ _ impossible => impossible.elim), ?_⟩
   intro entry _
   refine ⟨⟨_, _, two_program_study, ?_⟩, fun _ impossible => by cases impossible⟩
@@ -246,7 +271,7 @@ private theorem two_program_passes :
   obtain ⟨charge, called, chargePeak⟩ := two_program_call input
   refine ⟨charge, called, ⟨?_, fun _ impossible => by cases impossible⟩,
     fun _ impossible => impossible.elim⟩
-  change max 58 charge.peak ≤ 58
+  change max 103 charge.peak ≤ 103
   omega
 
 private theorem direct_fails :
@@ -265,7 +290,7 @@ private theorem direct_fails :
   have equal : retrieved = program := by
     simpa [Repertoire.curriculum, openCurriculum, Repertoire.toMasteryDAG, direct] using indexed
   have lower := direct_study_peak studied (equal ▸ known)
-  change max studyCharge.peak callCharge.peak ≤ 58 at within
+  change max studyCharge.peak callCharge.peak ≤ 103 at within
   omega
 
 private theorem strictly_dominates_of_two_programs {repertoire : Repertoire limits}
@@ -282,17 +307,17 @@ private theorem strictly_dominates_of_two_programs {repertoire : Repertoire limi
     exact (Repertoire.hasGain_iff_separating_limit weights ports).mpr
       ⟨exam, observedPeak, downward, lifted, direct_fails⟩
 
-/-- The unordered facts alone suffice as added repertoire content for strict dominance. -/
+/-- The carrying column suffices as added repertoire content for strict dominance. -/
 theorem two_programs_strictly_dominate :
     Repertoire.StrictlyDominates weights ports Continuation twoProgramRepertoire direct :=
   strictly_dominates_of_two_programs (fun _ member => member)
 
-/-- The four-program repertoire preserves the two-program gain under the same addition ports. -/
-theorem triangle_strictly_dominates :
-    Repertoire.StrictlyDominates weights ports Continuation InkTriangle.staged direct := by
+/-- The repertoire with digit facts preserves the carrying-column gain under the same addition ports. -/
+theorem staged_strictly_dominates :
+    Repertoire.StrictlyDominates weights ports Continuation staged direct := by
   apply strictly_dominates_of_two_programs
   intro method member
   simp only [twoProgramRepertoire, List.mem_cons, List.not_mem_nil, or_false] at member
-  rcases member with rfl | rfl <;> simp [InkTriangle.staged]
+  rcases member with rfl | rfl <;> simp [staged]
 
-end Grade4.InkDominance
+end Grade4.InkAdditionDominance

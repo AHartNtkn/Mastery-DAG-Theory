@@ -1,4 +1,6 @@
 import Repertoire
+import InkRowSupport
+import InkSequence
 import Controls.TableStaging
 
 /-! Ternary addition with a triangular subtable. -/
@@ -27,7 +29,7 @@ private abbrev afterBoth := gain afterTriangle (lesson fullTable)
 
 private def directStep : Repertoire.StudyStep limits := ⟨lesson fullTable, 13, 12⟩
 private def triangleStep : Repertoire.StudyStep limits := ⟨lesson halfTable, 10, 9⟩
-private def finishStep : Repertoire.StudyStep limits := ⟨lesson fullTable, 6, 5⟩
+private def finishStep : Repertoire.StudyStep limits := ⟨lesson fullTable, 13, 12⟩
 
 private theorem support_of_checks (table : Table limits) (scope : Board limits → Prop)
     (covered : ∀ (input : Input) output, fill table ((ports ()).display input) = some output →
@@ -51,45 +53,31 @@ private theorem full_supported : FullySupported (Preparation.Completed (lesson f
     obtain ⟨actions, labelled⟩ := Procedure.eval_iff_exists_actions.mp ran
     exact ⟨(output, true), actions, 2, [lookup fullTable], labelled⟩) (by decide)
 
-private theorem half_supported : FullySupported (fun _ => True) halfTable :=
-  support_of_checks halfTable _ (fun _ _ _ => trivial) (by decide)
-
-private theorem assembled :
-    Assembly (Preparation.TrainedLookup afterTriangle) 2 fullTable.rows 2 := by
-  have trained : Assembly (Preparation.TrainedLookup afterTriangle) 2 halfTable.rows 0 :=
-    .trained halfTable rfl
-      ⟨halfTable, rfl, by decide, half_supported, lesson halfTable, Or.inr rfl, Procedure.Equivalent.refl _⟩
-  apply (trained.join (trained.swap 0)).dedup (by decide)
-  intro row
-  have same : fullTable.rows.Perm (halfTable.rows ++ halfTable.rows.map (turn 0)).eraseDups := by decide
-  exact same.mem_iff.trans List.mem_eraseDups
-
 private theorem learn_direct :
     (runOps direct).learn empty directStep = some (afterDirect, ⟨13, 12, 0, 0, 0⟩) := by
   apply (Repertoire.learn_eq_some_iff prices ports).mpr
   refine ⟨⟨fun _ impossible => impossible.elim, List.mem_cons_self, id, ?_⟩, rfl, rfl⟩
-  exact ⟨_, Procedure.Equivalent.refl _, Preparation.Derives.lookup (Or.inl rfl) .stop⟩
+  exact ⟨_, Procedure.Equivalent.refl _, Preparation.Derives.lookup .stop⟩
 
 private theorem learn_triangle :
     (runOps withTriangle).learn empty triangleStep = some (afterTriangle, ⟨10, 9, 0, 0, 0⟩) := by
   apply (Repertoire.learn_eq_some_iff prices ports).mpr
   refine ⟨⟨fun _ impossible => impossible.elim, List.mem_cons_self, id, ?_⟩, rfl, rfl⟩
-  exact ⟨_, Procedure.Equivalent.refl _, Preparation.Derives.lookup (Or.inl rfl) .stop⟩
+  exact ⟨_, Procedure.Equivalent.refl _, Preparation.Derives.lookup .stop⟩
 
 private theorem learn_after_triangle :
-    (runOps withTriangle).learn afterTriangle finishStep = some (afterBoth, ⟨6, 5, 0, 0, 0⟩) := by
+    (runOps withTriangle).learn afterTriangle finishStep = some (afterBoth, ⟨13, 12, 0, 0, 0⟩) := by
   apply (Repertoire.learn_eq_some_iff prices ports).mpr
   refine ⟨⟨?_, List.mem_cons_of_mem _ List.mem_cons_self, ?_, ?_⟩, rfl, rfl⟩
   · rintro _ (impossible | rfl)
     · exact impossible.elim
     · exact List.mem_cons_self
   · simpa [finishStep, gain, empty] using Ne.symm distinct
-  · exact ⟨_, Procedure.Equivalent.refl _, Preparation.Derives.lookup (table := fullTable)
-      (Or.inr ⟨full_supported, assembled⟩) .stop⟩
+  · exact ⟨_, Procedure.Equivalent.refl _, Preparation.Derives.lookup .stop⟩
 
 private theorem study_with_triangle :
     Study SkillCost.orderedCost (runOps withTriangle) [triangleStep, finishStep]
-      empty SkillCost.zero = some (afterBoth, ⟨16, 9, 0, 0, 0⟩) := by
+      empty SkillCost.zero = some (afterBoth, ⟨23, 12, 0, 0, 0⟩) := by
   simp only [study_cons, learn_triangle, learn_after_triangle, Option.bind_some, study_nil]
   rfl
 
@@ -136,8 +124,31 @@ private theorem equivalent_lookup {realization : Code limits}
     observedRow_mem (scope := fun _ => True) ⟨board, updated, trivial, inputs.symm ▸ read, ran,
       wrote.trans written⟩⟩
 
-private theorem full_peak {work peak : Nat}
-    (achievable : Preparation.Achievable prices empty (lesson fullTable) work peak) :
+private theorem first_lookup_peak_of_unavailable
+    {mastered : MasteryState (Code limits)} {scope : Board limits → Prop}
+    {code : Code limits} {work peak : Nat} {rule : Table limits} {rest : Code limits}
+    {input : Board limits}
+    (derived : Preparation.Derives prices mastered scope code work peak)
+    (starts : code = .inferAt rule rest)
+    (finished : Preparation.Completed code input)
+    (unavailable : ∀ source, mastered source → ¬ Preparation.Completed source input) :
+    prices.slot * (lookup rule).shared + prices.focus * max 1 rule.rows.length ≤ peak := by
+  cases derived with
+  | stop | move | probe | sweep => cases starts
+  | lookup _ =>
+    cases starts
+    exact Nat.le_max_left _ _
+  | reuse _ known _ =>
+    obtain ⟨source, board, output, actions, learned, rfl, ran⟩ :=
+      Procedure.mastered_source_runs (scope := (· = input))
+        (fun _ equal => equal.symm ▸ finished) ⟨input, rfl⟩ known
+    exact (unavailable source learned ⟨output, actions, ran⟩).elim
+
+private def outsideTriangle : Board limits := (ports ()).display (2, 0)
+
+private theorem full_peak {mastered : MasteryState (Code limits)} {work peak : Nat}
+    (achievable : Preparation.Achievable prices mastered (lesson fullTable) work peak)
+    (unavailable : ∀ source, mastered source → ¬ Preparation.Completed source outsideTriangle) :
     12 ≤ peak := by
   obtain ⟨realization, same, derives⟩ := achievable
   obtain ⟨rule, rest, rfl, inputs, _⟩ := equivalent_lookup same
@@ -147,13 +158,29 @@ private theorem full_peak {work peak : Nat}
     obtain ⟨otherRule, _, shape, _, inOther⟩ := equivalent_lookup same member
     exact (Code.inferAt.inj shape).1 ▸ inOther
   have count := List.Nodup.length_le_of_subset (by decide : fullTable.rows.Nodup) included
-  have bound := derives.firstLookup_peak
+  have finished : Preparation.Completed (.inferAt rule rest) outsideTriangle := by
+    obtain ⟨output, filled⟩ := Option.isSome_iff_exists.mp
+      (by decide : (fill fullTable outsideTriangle).isSome = true)
+    exact ⟨_, _, (same _ _ _).mpr (Procedure.standalone_lookup_runs filled)⟩
+  have bound := first_lookup_peak_of_unavailable derives rfl finished unavailable
   have width : rule.inputs.length = 2 := congrArg List.length inputs
   change 9 ≤ rule.rows.length at count
   simp [prices, lookup, width] at bound
   omega
 
-private theorem direct_study_peak {sequence : List (Repertoire.StudyStep limits)}
+/-- The triangle gives no full-table peak discount in any equivalent realization. -/
+theorem peak_after_triangle {work peak : Nat}
+    (achievable : Preparation.Achievable prices afterTriangle (lesson fullTable) work peak) :
+    12 ≤ peak := by
+  apply full_peak achievable
+  rintro source (impossible | rfl)
+  · exact impossible.elim
+  · rintro ⟨output, actions, fuel, trace, ran⟩
+    have noFill : fill halfTable outsideTriangle = none :=
+      Option.isNone_iff_eq_none.mp (by decide)
+    cases fuel <;> simp [lesson, Procedure.evaluate, noFill] at ran
+
+theorem direct_study_peak {sequence : List (Repertoire.StudyStep limits)}
     {mastered : MasteryState (Code limits)} {charge : SkillCost}
     (studied : Study SkillCost.orderedCost (runOps direct) sequence empty SkillCost.zero =
       some (mastered, charge)) (known : mastered (lesson fullTable)) :
@@ -170,51 +197,15 @@ private theorem direct_study_peak {sequence : List (Repertoire.StudyStep limits)
       (Repertoire.learn_eq_some_iff prices ports).mp learned
     have equal : step.target = lesson fullTable := List.mem_singleton.mp member
     rw [equal] at achievable
-    exact Nat.le_trans (full_peak achievable) (study_le SkillCost.orderedCost (runOps direct) later).2.1
+    exact Nat.le_trans (full_peak achievable (fun _ impossible => impossible.elim)) (study_le SkillCost.orderedCost (runOps direct) later).2.1
 
 variable {Continuation : Type}
 
 private def exam : Demand Unit Continuation := Demand.terminal ()
 
-private def observedPeak : Limit SkillCost (fun _ : Unit => Input) (exam (Continuation := Continuation)) :=
-  fun _ _ charge => charge.peak ≤ 9
-
-private theorem triangle_passes : Repertoire.Passes prices ports withTriangle (exam (Continuation := Continuation)) observedPeak := by
-  intro observation _
-  refine ⟨([triangleStep, finishStep], fun _ _ => [[lesson fullTable]],
-    fun _ _ _ impossible => impossible.elim), ?_⟩
-  intro entry _
-  refine ⟨⟨_, _, study_with_triangle, ?_⟩, fun _ impossible => by cases impossible⟩
-  rintro ⟨⟩ _ input
-  exact ⟨_, triangle_call input, ⟨by change 9 ≤ 9; exact Nat.le_refl _, fun _ impossible => by cases impossible⟩,
-    fun _ impossible => impossible.elim⟩
-
-private theorem direct_fails : ¬ Repertoire.Passes prices ports direct (exam (Continuation := Continuation)) observedPeak := by
-  intro passes
-  obtain ⟨⟨sequence, methods, _⟩, plays⟩ := passes () ⟨(), trivial, rfl⟩
-  obtain ⟨⟨mastered, studyCharge, studied, calls⟩, _⟩ := plays ⟨(), trivial⟩ rfl
-  obtain ⟨callCharge, called, ⟨within, _⟩, _⟩ := calls () rfl (0, 0)
-  obtain ⟨⟨_, nonempty, retrievable⟩, _⟩ :=
-    (exact_toPortCandidate_call (machine limits) prices direct.curriculum
-      (fun _ : Unit => ()) ports (fun _ : Unit => empty)).mp called
-  obtain ⟨queue, member⟩ := List.exists_mem_of_ne_nil (methods () rfl) nonempty
-  obtain ⟨populated, licensed⟩ := retrievable queue member
-  obtain ⟨program, present⟩ := List.exists_mem_of_ne_nil queue populated
-  obtain ⟨known, indexed⟩ := licensed program present
-  have equal : program = lesson fullTable := by
-    simpa [Repertoire.curriculum, openCurriculum, Repertoire.toMasteryDAG, direct] using indexed
-  have lower := direct_study_peak studied (equal ▸ known)
-  change max studyCharge.peak callCharge.peak ≤ 9 at within
-  omega
-
-/-- Adding the triangular subtable preserves all former passes and realizes a lower observed study peak. -/
-theorem strictly_dominates : Repertoire.StrictlyDominates prices ports Continuation withTriangle direct := by
-  refine ⟨Repertoire.dominates_of_inclusion prices ports ?_, ?_⟩
-  · intro program member
-    exact List.mem_cons_of_mem _ member
-  · exact (Repertoire.hasGain_iff_separating_limit prices ports).mpr
-      ⟨exam, observedPeak, fun _ _ _ _ smaller within => Nat.le_trans smaller.2.1 within,
-        triangle_passes, direct_fails⟩
+/-- Offering another lesson preserves all passes by repertoire inclusion. -/
+theorem dominates : Repertoire.Dominates prices ports Continuation withTriangle direct :=
+  Repertoire.dominates_of_inclusion prices ports fun _ member => List.mem_cons_of_mem _ member
 
 /-- Direct study spends thirteen units at peak twelve. Each assessment costs four ticks. -/
 theorem direct_charges (input : Input) :
@@ -230,11 +221,11 @@ theorem direct_charges (input : Input) :
     simpa only [count] using terminal_call direct afterDirect
       (by simp [Ideal, direct, Repertoire.toMasteryDAG, gain, empty]) (Or.inr rfl) input
 
-/-- Studying the subtable first spends sixteen units at peak nine.
+/-- Studying the subtable first spends twenty-three units at peak twelve.
 Each assessment costs four ticks plus one unit for the retrieval rival. -/
 theorem triangle_charges (input : Input) :
     Study SkillCost.orderedCost (runOps withTriangle) [triangleStep, finishStep]
-      empty SkillCost.zero = some (afterBoth, ⟨16, 9, 0, 0, 0⟩) ∧
+      empty SkillCost.zero = some (afterBoth, ⟨23, 12, 0, 0, 0⟩) ∧
     (runOps withTriangle).call afterBoth () [[lesson fullTable]] input = some ⟨0, 0, 5, 3, 1⟩ :=
   ⟨study_with_triangle, triangle_call input⟩
 end RepertoireAddition

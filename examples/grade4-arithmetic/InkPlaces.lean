@@ -490,12 +490,12 @@ theorem solves_fractionToDecimal (input : DecimalFractionInput) :
 /-- Cold study binds the selector and establishes its sweep. -/
 theorem place_cold {mastered : Code limits → Prop} :
     Achievable weights mastered placeProgram 29 25 :=
-  ⟨placeProgram, Equivalent.refl _, .sweep (.lookup (Or.inl rfl) (.move .stop)) .stop⟩
+  ⟨placeProgram, Equivalent.refl _, .sweep (.lookup (.move .stop)) .stop⟩
 
 /-- Cold study binds the point lookup and the two movement sweeps. -/
 theorem fraction_cold {mastered : Code limits → Prop} :
     Achievable weights mastered fractionProgram 14 3 :=
   ⟨fractionProgram, Equivalent.refl _, .sweep (.move .stop)
-    (.lookup (Or.inl rfl) (.sweep (.move .stop) .stop))⟩
+    (.lookup (.sweep (.move .stop) .stop))⟩
 
 end Grade4.InkPlaces

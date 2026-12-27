@@ -1,5 +1,4 @@
 import InkLcmCorrect
-import InkTriangle
 import InkDividePreparation
 
 /-! Preparation of the actual LCM comparison and advancing procedures. -/
@@ -53,125 +52,18 @@ private theorem prepares {mastered : Code limits → Prop} (blocks : List (Code 
           (known front (by simp)) (ih tailKnown _ middle output later here laterRan)
         exact proof
 
-private theorem orderedAssembly {mastered : Code limits → Prop}
-    (known : mastered InkTriangle.unorderedFacts) :
-    Assembly (TrainedLookup mastered) 2 pairTable.rows 2 := by
-  apply Ink.transfer InkTriangle.assemble_ordered
-  intro table count supported
-  obtain ⟨other,same,nonempty,full,source,learned,equivalent⟩ := supported
-  rcases learned with impossible | learned
-  · exact impossible.elim
-  · exact .trained table count ⟨other,same,nonempty,full,source,learned ▸ known,equivalent⟩
-
-private theorem add_supported : FullySupported (Completed addColumn) pairFacts := by
-  intro row member
-  have source : row ∈ pairTable.rows := member
-  obtain ⟨a,d,rfl⟩ := pair_mem.mp source
-  let b : Board limits := ⟨fun p => if p = (0,-4) then some (digitGlyph a)
-    else if p = (0,-3) then some (digitGlyph d)
-    else if p = (0,2) then some (carryGlyph 0) else none,(0,0)⟩
-  have first : sample b base = some (digitGlyph a) := rfl
-  have second : sample b multiple = some (digitGlyph d) := rfl
-  obtain ⟨out,acts,ran,_,_,_,_,_⟩ := addColumn_runs b 0 0 a d 0 rfl first second rfl rfl rfl rfl rfl rfl
-  let recorded := write b pair (glyph (by decide) (pairSum a d))
-  have cues : pairFacts.inputs.mapM (sample b) = some [digitGlyph a,digitGlyph d] := rfl
-  have stamped : fill pairFacts b = some recorded := binary_fill rfl rfl cues
-  exact ⟨b,recorded,⟨(out,true),acts,ran⟩,cues,stamped,by simp [recorded,pairFacts,InkMultiply.placeTable,write,sample]⟩
-
-/-- One column of the advancing list uses the ordinary triangular addition
-facts. Copying the base, recording carry and walking remain charged. -/
-theorem add_column_from_triangular {mastered : Code limits → Prop}
-    (known : mastered InkTriangle.unorderedFacts) : Achievable weights mastered addColumn 111 41 := by
-  refine ⟨_,.refl _,?_⟩
-  exact .lookup (Or.inr ⟨add_supported,orderedAssembly known⟩)
-    (.lookup (Or.inl rfl) (.lookup (Or.inl rfl) (.lookup (Or.inl rfl) (.lookup (Or.inl rfl)
-      (.move (.move (.move (.move .stop))))))))
+/-- Learn one complete column of the advancing list from its written instructions. -/
+theorem add_column_cold (mastered : Code limits → Prop) :
+    Achievable weights mastered addColumn 209 103 :=
+  ⟨addColumn, .refl _, derives_cold _ _⟩
 
 private def afterLookup (scope : Board limits → Prop) (table : Table limits) : Board limits → Prop :=
   fun board => ∃ prior, scope prior ∧ fill table prior = some board
 
-private def compareScope : Board limits → Prop :=
-  fun board => SweepHead (afterLookup (Completed compareBand) compareSeed)
-    (.occupied multiple) InkFractionOrder.compareColumn board ∧ sees board (.occupied multiple) = true
-
-private theorem compare_supported :
-    FullySupported (afterLookup compareScope InkFractionOrder.complementFacts) InkFractionOrder.sumFacts := by
-  intro row member
-  have src : row ∈ pairTable.rows := member
-  obtain ⟨a,d,rfl⟩ := pair_mem.mp src
-  let left := 10+a.val
-  let right := 19-d.val
-  let input : GcdLcmInput := (⟨left,by unfold left; omega⟩,⟨right,by
-    have := d.isLt; unfold right; omega⟩)
-  let start := display input
-  let w := worksheetWidth left right
-  have width : 0 < w := by have := InkMultiply.width_pos left; unfold w worksheetWidth; omega
-  have leftFits : left < 10^w := Nat.lt_of_lt_of_le (InkMultiply.width_bound left)
-    (Nat.pow_le_pow_right (by decide) (by unfold w worksheetWidth; omega))
-  have rightFits : right < 10^w := Nat.lt_of_lt_of_le (InkMultiply.width_bound right)
-    (Nat.pow_le_pow_right (by decide) (by unfold w worksheetWidth; omega))
-  have ready : BandReady start 0 w left right left right := initialRows input
-  obtain ⟨out,acts,_,ran,_,_,_,_,_⟩ := compareBand_runs ready leftFits rightFits
-  let seeded := write start order (digitGlyph 1)
-  have blank : sample start order = none := by
-    simpa [sample,shift,InkDecimal.read,ready.cursor] using ready.clear 0 (-2) (by omega)
-  have seedFill : fill compareSeed start = some seeded := seed_probe rfl rfl blank
-  have inCompare : afterLookup (Completed compareBand) compareSeed seeded :=
-    ⟨start,⟨(out,true),acts,ran⟩,seedFill⟩
-  have aValue : units left = a := by
-    apply Fin.ext
-    simp [left,units,Nat.add_mod,Nat.mod_eq_of_lt a.isLt]
-  have dValue : units right = InkFractionOrder.complementDigit d := by
-    apply Fin.ext
-    have := d.isLt
-    have eq : right = 10+(9-d.val) := by unfold right; omega
-    simp [eq,units,InkFractionOrder.complementDigit,Nat.add_mod,Nat.mod_eq_of_lt (show 9-d.val < 10 by omega)]
-  have leftView : sample seeded multiple = some (digitGlyph a) := by
-    simpa [InkMultiply.digitAt_zero,sideX,seeded,write,sample,shift,ready.cursor,InkDecimal.read,width,aValue] using
-      ready.visible.multiples false 0 (by omega)
-  have rightView : sample seeded InkFractionOrder.rightDigit =
-      some (digitGlyph (InkFractionOrder.complementDigit d)) := by
-    simpa [InkMultiply.digitAt_zero,sideX,seeded,write,sample,shift,ready.cursor,InkDecimal.read,width,dValue] using
-      ready.visible.multiples true 0 (by omega)
-  have compFresh : sample seeded InkFractionOrder.complementPort = none := by
-    simpa [seeded,write,sample,shift,ready.cursor,InkDecimal.read] using ready.clear 1 (-1) (by omega)
-  have sumFresh : sample seeded InkFractionOrder.sumPort = none := by
-    simpa [seeded,write,sample,shift,ready.cursor,InkDecimal.read] using ready.clear 0 (-1) (by omega)
-  have restores : InkFractionOrder.complementDigit (InkFractionOrder.complementDigit d) = d := by
-    apply Fin.ext
-    have := d.isLt
-    simp [InkFractionOrder.complementDigit]
-    omega
-  let complemented := write seeded InkFractionOrder.complementPort (digitGlyph d)
-  have complementFill : fill InkFractionOrder.complementFacts seeded = some complemented := by
-    have filled := unary_fill (apply := InkFractionOrder.complementDigit)
-      (a := InkFractionOrder.complementDigit d) (table := InkFractionOrder.complementFacts) (board := seeded)
-      rfl (by simpa [InkFractionOrder.complementFacts] using compFresh)
-      (by simp [InkFractionOrder.complementFacts,List.mapM,List.mapM.loop,bind,Option.bind,pure,rightView])
-    simpa [InkFractionOrder.complementFacts,restores,complemented] using filled
-  have position : seeded.pos = (0,0) := ready.cursor
-  have left' : sample complemented multiple = some (digitGlyph a) := by
-    simpa [complemented,write,sample,shift,position] using leftView
-  have right' : sample complemented InkFractionOrder.complementPort = some (digitGlyph d) := by
-    simp [complemented,write,sample]
-  have empty' : sample complemented InkFractionOrder.sumPort = none := by
-    simpa [complemented,write,sample,shift,position] using sumFresh
-  have cues : InkFractionOrder.sumFacts.inputs.mapM (sample complemented) = some [digitGlyph a,digitGlyph d] := by
-    simp [InkFractionOrder.sumFacts,InkMultiply.placeTable,List.mapM,List.mapM.loop,bind,Option.bind,pure,left',right']
-  let recorded := write complemented InkFractionOrder.sumPort (glyph (by decide) (pairSum a d))
-  have filled : fill InkFractionOrder.sumFacts complemented = some recorded := binary_fill rfl empty' cues
-  exact ⟨complemented,recorded,⟨seeded,⟨.entry inCompare,by simp [sees,leftView]⟩,complementFill⟩,
-    cues,filled,by simp [recorded,InkFractionOrder.sumFacts,InkMultiply.placeTable,write,sample]⟩
-
-/-- The comparison uses the same complement and triangular sum bindings as
-the checked fraction comparison. -/
-theorem comparison_from_triangular {mastered : Code limits → Prop}
-    (known : mastered InkTriangle.unorderedFacts) : Achievable weights mastered compareBand 65 23 := by
-  refine ⟨_,.refl _,?_⟩
-  exact .lookup (Or.inl rfl)
-    (.sweep (.lookup (Or.inl rfl) (.lookup (Or.inr ⟨compare_supported,orderedAssembly known⟩)
-      (.lookup (Or.inl rfl) (.lookup (Or.inl rfl) (.move (.move (.move (.move .stop)))))))) .stop)
-
+/-- Learn the complete comparison sweep from its written instructions. -/
+theorem comparison_cold (mastered : Code limits → Prop) :
+    Achievable weights mastered compareBand 163 105 :=
+  ⟨compareBand, .refl _, derives_cold _ _⟩
 
 private def laneSpecimen : GcdLcmInput := (⟨1,by decide⟩,⟨2,by decide⟩)
 
@@ -196,7 +88,7 @@ theorem advancing_lane_from_column {mastered : Code limits → Prop}
   have atSeed : scope seeded := ⟨start,⟨(out,true),acts,ran⟩,wrote⟩
   have seen : sees seeded (.occupied multiple) = true := by decide +kernel
   refine ⟨_,.refl _,?_⟩
-  exact .lookup (Or.inl rfl)
+  exact .lookup
     (.sweep (.reuse ⟨seeded,⟨.entry atSeed,seen⟩⟩ known .stop) (derives_cold retreat _))
 
 def advanceBlocks (adv : Bool) : List (Code limits × Bool) :=

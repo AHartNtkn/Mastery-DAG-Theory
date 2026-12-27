@@ -1,5 +1,4 @@
 import InkProcedure
-import InkRowSupport
 
 /-! Study of an intact Ink procedure using whole procedures and deliberate bindings. -/
 
@@ -14,11 +13,6 @@ variable {limits : Limits}
 /-- A whole procedure is available if a mastered program has the same labeled runs. -/
 def Available (mastered : Code limits → Prop) (segment : Code limits) : Prop :=
   ∃ source, mastered source ∧ Procedure.Equivalent source segment
-
-/-- Row assembly may draw only on a fully supported standalone lookup. -/
-def TrainedLookup (mastered : Code limits → Prop) (key : Code limits) : Prop :=
-  ∃ table : Table limits, key = .inferAt table .stop ∧
-    table.rows ≠ [] ∧ FullySupported (fun _ => True) table ∧ Available mastered key
 
 /-- Continue at a sequential return. Sweep bodies keep their own returns. -/
 def append : Code limits → Code limits → Code limits
@@ -60,7 +54,7 @@ inductive SweepHead (scope : Board limits → Prop) (sensor : Sensor limits) (bo
       SweepHead scope sensor body next
 
 /-- Price a realization at its entry scope. Reuse needs an invocation and covers a
-whole sequential prefix. Row assembly needs successful observation of every target row. -/
+whole sequential prefix. -/
 inductive Derives (prices : Weights) (mastered : Code limits → Prop) :
     (Board limits → Prop) → Code limits → Nat → Nat → Prop where
   | stop {scope} : Derives prices mastered scope .stop 0 0
@@ -74,14 +68,12 @@ inductive Derives (prices : Weights) (mastered : Code limits → Prop) :
       Derives prices mastered scope (.require sensor rest)
         (prices.tick * (Ink.probe sensor).ticks + prices.bind + work)
         (max (prices.slot * (Ink.probe sensor).shared + prices.focus) peak)
-  | lookup {scope} {table : Table limits} {rest : Code limits} {units work peak : Nat}
-      (assembled : units = max 1 table.rows.length ∨
-        FullySupported scope table ∧ Assembly (TrainedLookup mastered) table.inputs.length table.rows units)
+  | lookup {scope} {table : Table limits} {rest : Code limits} {work peak : Nat}
       (tail : Derives prices mastered
         (fun board => ∃ input, scope input ∧ fill table input = some board) rest work peak) :
       Derives prices mastered scope (.inferAt table rest)
-        (prices.tick * (Ink.lookup table).ticks + prices.bind * units + work)
-        (max (prices.slot * (Ink.lookup table).shared + prices.focus * units) peak)
+        (prices.tick * (Ink.lookup table).ticks + prices.bind * descriptionSize (.inferAt table .stop) + work)
+        (max (prices.slot * (Ink.lookup table).shared + prices.focus * descriptionSize (.inferAt table .stop)) peak)
   | sweep {scope} {sensor : Sensor limits} {body rest : Code limits}
       {bodyWork bodyPeak restWork restPeak : Nat}
       (child : Derives prices mastered
@@ -116,13 +108,7 @@ theorem Derives.transfer (derivation : Derives prices mastered scope code work p
   | stop => exact .stop
   | move _ tail => exact .move tail
   | probe _ tail => exact .probe tail
-  | lookup built _ tail =>
-    apply Derives.lookup (tail := tail)
-    rcases built with raw | ⟨supported, built⟩
-    · exact Or.inl raw
-    refine Or.inr ⟨supported, Ink.transfer built ?_⟩
-    rintro table size ⟨otherTable, same, nonempty, full, known⟩
-    exact .trained table size ⟨otherTable, same, nonempty, full, incl _ known⟩
+  | lookup _ tail => exact .lookup tail
   | sweep _ _ child tail => exact .sweep child tail
   | reuse invoked known _ tail => exact .reuse invoked (incl _ known) tail
 
@@ -160,9 +146,9 @@ theorem raw (prices : Weights) (mastered : Code limits → Prop) (program : Code
   | require _ _ ih =>
     obtain ⟨_, _, tail⟩ := ih _
     exact ⟨_, _, .probe tail⟩
-  | inferAt table _ ih =>
+  | inferAt _ _ ih =>
     obtain ⟨_, _, tail⟩ := ih _
-    exact ⟨_, _, .lookup (Or.inl (show max 1 table.rows.length = _ from rfl)) tail⟩
+    exact ⟨_, _, .lookup tail⟩
   | sweep _ _ _ childIH tailIH =>
     obtain ⟨_, _, child⟩ := childIH _
     obtain ⟨_, _, tail⟩ := tailIH _
@@ -186,7 +172,7 @@ theorem Derives.physicalWork_le (derivation : Derives prices mastered scope code
     physicalWork prices code ≤ work := by
   induction derivation with
   | stop => simp [physicalWork, outline]
-  | move _ ih | probe _ ih | lookup _ _ ih =>
+  | move _ ih | probe _ ih | lookup _ ih =>
     simp only [physicalWork, outline, List.map_cons, List.sum_cons] at ih ⊢
     omega
   | sweep _ _ childIH tailIH =>
@@ -226,7 +212,7 @@ theorem Derives.physicalPeak_le (derivation : Derives prices mastered scope code
     simp only [physicalPeak, outline, List.foldr_cons, Nat.max_le] at ih ⊢
     exact ⟨Nat.le_trans (Nat.le_add_right _ _) (Nat.le_max_left _ _),
       Nat.le_trans ih (Nat.le_max_right _ _)⟩
-  | lookup _ _ ih =>
+  | lookup _ ih =>
     simp only [physicalPeak, outline, List.foldr_cons, Nat.max_le] at ih ⊢
     exact ⟨Nat.le_trans (Nat.le_add_right _ _) (Nat.le_max_left _ _),
       Nat.le_trans ih (Nat.le_max_right _ _)⟩
@@ -255,19 +241,6 @@ theorem Derives.physicalPeak_le (derivation : Derives prices mastered scope code
     · exact Nat.le_trans ((physicalPeak_le_iff _ _ _).mp ih moment after)
         (Nat.le_max_right _ _)
 
-private theorem empty_assembly_positive {width units : Nat} {rows : List (Row limits)}
-    (assembled : Assembly (TrainedLookup (fun _ => False)) width rows units) :
-    1 ≤ units := by
-  induction assembled with
-  | raw _ _ => decide
-  | trained table _ seen =>
-    obtain ⟨_, _, _, _, _, impossible, _⟩ := seen
-    exact impossible.elim
-  | join _ _ _ _ => omega
-  | reorder _ _ ih => exact ih
-  | swap _ _ ih => exact ih
-  | dedup _ _ _ ih => exact ih
-
 /-- A lookup at the start of an unprepared realization bears its full raw peak. -/
 private theorem firstLookup_peak_of_eq {table : Table limits} {rest : Code limits}
     (derivation : Derives prices (fun _ => False) scope code work peak)
@@ -275,16 +248,9 @@ private theorem firstLookup_peak_of_eq {table : Table limits} {rest : Code limit
     prices.slot * (Ink.lookup table).shared + prices.focus * max 1 table.rows.length ≤ peak := by
   cases derivation with
   | stop | move | probe | sweep => cases starts
-  | lookup built _ =>
+  | lookup _ =>
     cases starts
-    rcases built with rfl | ⟨_, built⟩
-    · exact Nat.le_max_left _ _
-    have bound := assembly_bound (bound := 1) (by decide)
-      (fun _ _ ⟨_, _, _, _, _, impossible, _⟩ => impossible.elim) built
-    rw [Nat.max_eq_right (empty_assembly_positive built), Nat.one_mul] at bound
-    exact Nat.le_trans
-      (Nat.add_le_add_left (Nat.mul_le_mul_left _ (Nat.max_le.mpr ⟨empty_assembly_positive built, bound⟩)) _)
-      (Nat.le_max_left _ _)
+    exact Nat.le_max_left _ _
   | reuse _ known _ =>
     obtain ⟨_, impossible, _⟩ := known
     exact impossible.elim

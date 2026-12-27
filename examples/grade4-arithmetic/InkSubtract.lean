@@ -526,7 +526,7 @@ theorem solves_subtraction (input : SubtractInput) :
 theorem subtraction_cold {mastered : Code limits → Prop} :
     Achievable weights mastered program 213 105 :=
   ⟨program, Procedure.Equivalent.refl _,
-    .lookup (Or.inl rfl) (.sweep (.lookup (Or.inl rfl) (.lookup (Or.inl rfl) finish_cold)) .stop)⟩
+    .lookup (.sweep (.lookup (.lookup finish_cold)) .stop)⟩
 
 private theorem addition_suffix_invoked :
     ∃ out board, (SweepHead
@@ -551,7 +551,7 @@ theorem subtraction_after_addition_column {mastered : Code limits → Prop}
     (known : Available mastered InkDecimal.column) :
     Achievable weights mastered program 35 14 := by
   refine ⟨program, Procedure.Equivalent.refl _,
-    .lookup (Or.inl rfl) (.sweep (.lookup (Or.inl rfl)
+    .lookup (.sweep (.lookup
       (.reuse addition_suffix_invoked known .stop)) .stop)⟩
 
 end Grade4.InkSubtract

@@ -296,8 +296,8 @@ theorem solves_roundToPlace (input : RoundToPlaceInput) :
 
 theorem round_cold {mastered : Code limits → Prop} :
     Achievable weights mastered roundProgram 218 105 :=
-  ⟨roundProgram, Equivalent.refl _, .sweep (.lookup (Or.inl rfl) (.move .stop))
-    (.lookup (Or.inl rfl) (.sweep (.lookup (Or.inl rfl) finish_cold) .stop))⟩
+  ⟨roundProgram, Equivalent.refl _, .sweep (.lookup (.move .stop))
+    (.lookup (.sweep (.lookup finish_cold) .stop))⟩
 
 
 private theorem suffix_invoked :
@@ -326,7 +326,7 @@ theorem round_after_addition {mastered : Code limits → Prop} (known : Availabl
       (SweepHead (Completed roundProgram) below clear input ∧ sees input below = false) ∧
         fill thresholdTable input = some board) program 18 4 :=
     Derives.reuse (rest := .stop) suffix_invoked known .stop
-  exact ⟨roundProgram, Equivalent.refl _, .sweep (.lookup (Or.inl rfl) (.move .stop))
-    (.lookup (Or.inl rfl) reuse)⟩
+  exact ⟨roundProgram, Equivalent.refl _, .sweep (.lookup (.move .stop))
+    (.lookup reuse)⟩
 
 end Grade4.InkRound

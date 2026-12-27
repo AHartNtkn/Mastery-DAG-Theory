@@ -1,7 +1,7 @@
 import SkillModel
 import InkMachine
 
-/-! Ternary addition, staged acquisition and independence from a unary lookup. -/
+/-! Ternary addition and independence from a unary lookup. -/
 
 set_option autoImplicit false
 
@@ -56,45 +56,10 @@ theorem diagonal (row : Row limits) :
   simp only [halfTable, swappedTable, table, List.mem_cons, List.not_mem_nil]
   grind
 
-/-- Exchanging the two operand positions preserves demand in every knowledge state. -/
-theorem column_invariance (known : Code limits → Prop) :
-    demand known (lesson halfTable) = demand known (lesson swappedTable) := by
-  apply relocate known halfTable swappedTable rfl [0]
-  decide
-
 private abbrev State := MasteryState (Code limits)
 
 /-- Mastery before studying any of the tables. -/
 def empty : MasteryState (Code limits) := fun _ => False
-
-/-- Learning one triangle reduces the nine cold rows to two overlapping pieces. -/
-theorem half_suffices :
-    cold (machine limits) empty (lesson fullTable) = 9 ∧
-    cold (machine limits) (gain empty (lesson halfTable)) (lesson fullTable) = 2 := by
-  constructor
-  · exact shattered (easy (machine limits) empty) fullTable (by simp [easy, empty]) (by decide)
-  have seen : easy (machine limits) (gain empty (lesson halfTable)) (lesson halfTable) :=
-    ⟨_, Or.inr rfl, _, List.mem_cons_self, rfl⟩
-  apply Nat.le_antisymm
-  case h₂ =>
-    let known := easy (machine limits) (gain empty (lesson halfTable))
-    have prior (other : Table limits) (_ : other.inputs.length = fullTable.inputs.length)
-        (automatic : known (lesson other)) : other.rows.length ≤ 6 := by
-      obtain ⟨program, learned, moment, member, direct⟩ := automatic
-      rcases learned with impossible | rfl
-      · exact False.elim impossible
-      rw [List.mem_singleton.mp (show moment ∈ [lookup halfTable] from member)] at direct
-      cases (Code.inferAt.inj (Option.some.inj direct)).1
-      decide
-    have lower : 9 ≤ 6 * demand known (lesson fullTable) :=
-      jump_bound known fullTable (bound := 6) (by decide) prior (by decide)
-    change 2 ≤ demand known (lesson fullTable)
-    omega
-  apply overlap_union_bound _ fullTable halfTable halfTable rfl rfl seen seen [] [0]
-  intro row
-  simp only [fullTable, subA, middle, subB, halfTable, table, List.foldl_cons, List.foldl_nil,
-    List.map_cons, List.map_nil, turn, exchange, List.mem_append, List.mem_cons, List.not_mem_nil]
-  grind
 
 private theorem low_ne_high : lesson subA ≠ lesson subB := by
   intro equal
@@ -147,102 +112,21 @@ def staged : Curriculum (Code limits) Unit where
 /-- Unit prices for all five components. -/
 def prices : Weights := ⟨1, 1, 1, 1, 1, by decide⟩
 
-private theorem assemble_full (mastered : State) (low : mastered (lesson subA))
-    (high : mastered (lesson subB)) :
-    Assembly (easy (machine limits) mastered) 2 fullTable.rows 5 := by
-  let known := easy (machine limits) mastered
-  have first : Assembly known 2 subA.rows 0 :=
-    .trained subA rfl ⟨_, low, _, List.mem_cons_self, rfl⟩
-  have last : Assembly known 2 subB.rows 0 :=
-    .trained subB rfl ⟨_, high, _, List.mem_cons_self, rfl⟩
-  exact (first.join (fromRows known 2 middle)).join last
-
-private theorem both_fit (mastered : State) (low : mastered (lesson subA))
-    (high : mastered (lesson subB)) : Fits (machine limits) prices mastered (lesson fullTable) 8 := by
-  let known := easy (machine limits) mastered
-  have bound := (optimum known 2 fullTable.rows).2 _ (assemble_full mastered low high)
-  unfold Fits lesson
-  rw [tableStudy]
-  change 1 * (2 + 1) + 1 * load known 2 fullTable.rows ≤ 8
-  omega
-
-private theorem group_fits (mastered : State) (rule : Table limits) (size : rule.rows.length = 3) :
-    Fits (machine limits) prices mastered (lesson rule) 8 := by
-  have bound := (optimum (easy (machine limits) mastered) rule.inputs.length rule.rows).2 _
-    (fromRows _ _ _)
-  have width := rule.small
-  change rule.inputs.length + 1 ≤ 3 at width
-  unfold Fits lesson
-  rw [tableStudy]
-  simp only [prices, Nat.one_mul, Ink.demand]
-  omega
-
-private theorem frontier_fits {mastered : State} {program : Code limits}
-    (front : Front staged.toMasteryDAG mastered program) :
-    Fits (machine limits) prices mastered program 8 := by
-  rcases (show program = lesson subA ∨ program = lesson subB ∨ program = lesson fullTable by
-    simpa [staged, bag] using front.1) with rfl | rfl | rfl
-  · exact group_fits _ _ rfl
-  · exact group_fits _ _ rfl
-  · exact both_fit _ (front.2.2 _ ⟨Or.inl rfl, rfl⟩) (front.2.2 _ ⟨Or.inr rfl, rfl⟩)
-
--- Column exchange preserves the output glyph, so previously unseen sums require raw rows.
-private theorem unseen_bound (unseen : Glyph limits → Bool) {known : Code limits → Prop}
-    (prior : ∀ rule : Table limits, known (lesson rule) →
-      (rule.rows.filter fun row => unseen row.1) = [])
-    {rows : List (Row limits)} {cost : Nat} (built : Assembly known 2 rows cost) :
-    (rows.filter fun row => unseen row.1).length ≤ cost := by
-  induction built with
-  | raw rows small => exact Nat.le_trans (List.length_filter_le _ _) small
-  | trained rule _ seen => simp [prior rule seen]
-  | join _ _ first second =>
-    rw [List.filter_append, List.length_append]
-    omega
-  | reorder _ perm previous => exact (perm.filter _).length_eq ▸ previous
-  | swap _ index previous =>
-    rw [List.filter_map, List.length_map]
-    exact previous
-  | dedup _ distinct same previous =>
-    apply Nat.le_trans _ previous
-    apply List.Nodup.length_le_of_subset (distinct.filter _)
-    intro row member
-    obtain ⟨present, selected⟩ := List.mem_filter.mp member
-    exact List.mem_filter.mpr ⟨(same row).mp present, selected⟩
-
-private theorem missing_group (mastered : State) (other : Table limits)
-    (onlyOther : ∀ program, mastered program → program = lesson other)
-    (unseen : Glyph limits → Bool) (prior : (other.rows.filter fun row => unseen row.1) = [])
-    (missing : (fullTable.rows.filter fun row => unseen row.1).length = 6) :
-    ¬ Fits (machine limits) prices mastered (lesson fullTable) 8 := by
-  let known := easy (machine limits) mastered
-  have trained (rule : Table limits) (seen : known (lesson rule)) :
-      (rule.rows.filter fun row => unseen row.1) = [] := by
-    obtain ⟨program, learned, moment, member, direct⟩ := seen
-    rw [onlyOther program learned] at member
-    change moment ∈ [lookup other] at member
-    rw [List.mem_singleton.mp member] at direct
-    have equal := (Code.inferAt.inj (Option.some.inj direct)).1
-    exact equal ▸ prior
-  have bound := unseen_bound unseen trained (optimum known 2 fullTable.rows).1
-  rw [missing] at bound
-  unfold Fits lesson
-  rw [tableStudy]
-  change ¬ 1 * (2 + 1) + 1 * load known 2 fullTable.rows ≤ 8
-  omega
-
-/-- Each prerequisite enables the complete table at a feasible peak. -/
-theorem enabled (group : Code limits) (member : group = lesson subA ∨ group = lesson subB) :
-    EnablesPeak (machine limits) prices staged.toMasteryDAG group (lesson fullTable) := by
-  refine ⟨⟨⟨member, rfl⟩, ?_⟩, 8, both_fit _ ⟨Or.inl rfl, rfl⟩ ⟨Or.inr rfl, rfl⟩, ?_, ?_⟩
-  · rintro ⟨_, ⟨_, rfl⟩, either, _⟩
-    exact either.elim (Ne.symm low_ne_full) (Ne.symm high_ne_full)
-  · rcases member with rfl | rfl
-    · exact missing_group _ subB (fun _ evidence => evidence.1.1.resolve_left evidence.2)
-        (fun glyph => decide (glyph.val ≤ 2)) (by decide) (by decide)
-    · exact missing_group _ subA (fun _ evidence => evidence.1.1.resolve_right evidence.2)
-        (fun glyph => decide (2 ≤ glyph.val)) (by decide) (by decide)
-  · rintro _ ⟨either, _⟩
-    rcases either with rfl | rfl <;> exact group_fits _ _ rfl
+/-- The two partial tables leave the full table's study peak at twelve. -/
+theorem full_peak_after_groups :
+    (study (machine limits) prices (fun prior => staged.before prior (lesson fullTable))
+      (lesson fullTable)).live = 12 := by
+  let prior : State := fun program => staged.before program (lesson fullTable)
+  have unfamiliar : ¬ easy (machine limits) prior (lesson fullTable) := by
+    rintro ⟨program, ⟨learned, _⟩, event, member, direct⟩
+    rcases learned with rfl | rfl
+    · rw [List.mem_singleton.mp (show event ∈ [lookup subA] from member)] at direct
+      exact low_ne_full (Option.some.inj direct)
+    · rw [List.mem_singleton.mp (show event ∈ [lookup subB] from member)] at direct
+      exact high_ne_full (Option.some.inj direct)
+  change (study (machine limits) prices prior (.inferAt fullTable .stop)).live = 12
+  rw [tableStudy, demand_unfamiliar _ (.inferAt fullTable .stop) unfamiliar]
+  rfl
 
 /-- At full mastery the cue retrieves the complete table alone. -/
 theorem staged_count : rivalCount staged () (full staged.toMasteryDAG) = 1 := by
@@ -286,68 +170,6 @@ private def init (_ : Unit) := empty
 noncomputable def candidate (course : Curriculum (Code limits) Unit) :=
   toPortCandidate (machine limits) prices course id ports init
 
-private theorem initial_ideal (course : Curriculum (Code limits) Unit) :
-    Ideal course.toMasteryDAG empty :=
-  ⟨fun _ impossible => impossible.elim, fun _ _ _ impossible => impossible.elim⟩
-
-variable {Continuation : Type}
-
-/-- All staged frontiers are safe at eight, including those reached off the chosen study path. -/
-theorem staged_ready (entry : Unit) (exam : Demand Unit Continuation)
-    (plan : Prescription (Code limits) (fun _ => Method (Code limits)) exam) :
-    Ready SkillCost.orderedCost SkillCost.peakBound (compile (candidate staged)) entry 8 exam plan := by
-  apply (ready_iff_front_fits (machine limits) prices staged id ports init entry
-    (initial_ideal staged) 8 exam plan).mpr
-  exact fun _ _ _ _ frontier => frontier_fits frontier
-
-private def afterLow := gain empty (lesson subA)
-private def afterBoth := gain afterLow (lesson subB)
-/-- Comparing the full outline at entry and after both groups are mastered saves at least
-four units of work and four units of peak at unit prices. -/
-theorem staged_study_savings :
-    let before := study (machine limits) prices empty (lesson fullTable)
-    let after := study (machine limits) prices afterBoth (lesson fullTable)
-    after.work + 4 ≤ before.work ∧ after.live + 4 ≤ before.live := by
-  have built := assemble_full afterBoth (Or.inl (Or.inr rfl)) (Or.inr rfl)
-  have coldDemand : load (easy (machine limits) empty) 2 fullTable.rows = 9 := half_suffices.1
-  have baseline : ∀ cost, Assembly (easy (machine limits) empty) 2 fullTable.rows cost →
-      9 ≤ cost := by
-    intro cost construction
-    rw [← coldDemand]
-    exact (optimum (easy (machine limits) empty) 2 fullTable.rows).2 cost construction
-  simpa [prices, lesson] using tableStudy_savings fullTable prices empty afterBoth
-    (saving := 4) built baseline (by decide)
-
-private def lessons := [lesson subA, lesson subB, lesson fullTable]
-
-private theorem learn_step {mastered : State} {program : Code limits}
-    (ideal : Ideal staged.toMasteryDAG mastered) (frontier : Front staged.toMasteryDAG mastered program) :
-    ∃ charge, (compile (candidate staged)).learn mastered program = some (gain mastered program, charge) ∧
-      charge.peak ≤ 8 :=
-  ⟨_, (exact_toPortCandidate_learn (machine limits) prices staged id ports init).mpr
-    ⟨_, ⟨ideal, frontier, rfl, rfl⟩, rfl⟩, frontier_fits frontier⟩
-
-private theorem study_all :
-    ∃ charge, Study SkillCost.orderedCost (compile (candidate staged)) lessons empty SkillCost.zero =
-      some (full staged.toMasteryDAG, charge) ∧ charge.peak ≤ 8 := by
-  obtain ⟨low, learnedLow, lowFits⟩ := learn_step (program := lesson subA) (initial_ideal staged)
-    (by simp [Front, staged, bag, empty, low_ne_full])
-  obtain ⟨high, learnedHigh, highFits⟩ := learn_step (mastered := afterLow) (program := lesson subB)
-    (by simp [Ideal, afterLow, gain, empty, staged, bag, Ne.symm low_ne_full])
-    (by simp [Front, afterLow, gain, empty, staged, bag, high_ne_full, Ne.symm low_ne_high])
-  obtain ⟨complete, learnedFull, fullFits⟩ := learn_step (mastered := afterBoth) (program := lesson fullTable)
-    (by simp [Ideal, afterBoth, afterLow, gain, empty, staged, bag, Ne.symm low_ne_full, Ne.symm high_ne_full])
-    (by simp [Front, afterBoth, afterLow, gain, empty, staged, bag, Ne.symm low_ne_full, Ne.symm high_ne_full])
-  have terminal : gain afterBoth (lesson fullTable) = full staged.toMasteryDAG := by
-    funext program
-    simp [gain, afterBoth, afterLow, empty, full, staged, bag, or_assoc]
-  unfold afterBoth afterLow at learnedFull terminal
-  unfold afterLow at learnedHigh
-  unfold lessons
-  simp only [study_cons, learnedLow, learnedHigh, learnedFull, study_nil, terminal, Option.bind_some]
-  refine ⟨_, rfl, ?_⟩
-  simp [SkillCost.orderedCost, SkillCost.add, SkillCost.zero, Nat.max_le, lowFits, highFits, fullFits]
-
 /-- The compiled exam call costs four ticks, three live slots and one mark, with no rival charge. -/
 theorem staged_call (input : Input) :
     (compile (candidate staged)).call (full staged.toMasteryDAG) () [[lesson fullTable]] input =
@@ -369,115 +191,6 @@ theorem staged_call (input : Input) :
     (assessCost (machine limits) prices staged () (full staged.toMasteryDAG) [lookup fullTable] [lesson fullTable]).live 1
   rw [time, live]
   rfl
-
-/-- Staging passes the addition exam from scratch at the enabling cap. -/
-theorem staged_passes :
-    Pass SkillCost.orderedCost SkillCost.peakBound (view := id) (compile (candidate staged))
-      (fun _ => True) (Demand.terminal (Continuation := Continuation) ()) (fun _ _ _ => True) (some 8) := by
-  obtain ⟨charge, studied, fits⟩ := study_all
-  intro observation occupied
-  refine ⟨(lessons, fun _ _ => [[lesson fullTable]], fun _ _ _ impossible => impossible.elim), ?_⟩
-  intro entry observed
-  refine ⟨⟨_, _, studied, ?_⟩, ?_⟩
-  · rintro ⟨⟩ offered input
-    refine ⟨_, staged_call input, ⟨trivial, ?_⟩, fun _ impossible => impossible.elim⟩
-    rintro _ equal
-    cases equal
-    change max charge.peak 0 ≤ 8
-    simpa using fits
-  · intro bound equal
-    cases equal
-    exact staged_ready _ _ _
-
-private theorem learned_member (course : Curriculum (Code limits) Unit)
-    {sequence : List (Code limits)} {initial terminal : State} {startCharge charge : SkillCost}
-    (studied : Study SkillCost.orderedCost (compile (candidate course)) sequence initial startCharge =
-      some (terminal, charge)) (learned : terminal (lesson fullTable)) :
-    initial (lesson fullTable) ∨ lesson fullTable ∈ sequence := by
-  induction sequence generalizing initial startCharge with
-  | nil =>
-    cases Option.some.inj studied
-    exact Or.inl learned
-  | cons program rest previous =>
-    rw [study_cons] at studied
-    cases step : (compile (candidate course)).learn initial program with
-    | none => simp [step] at studied
-    | some transition =>
-      obtain ⟨nextState, cost⟩ := transition
-      rw [step] at studied
-      obtain ⟨_, ⟨_, _, rfl, _⟩, _⟩ :=
-        (exact_toPortCandidate_learn (machine limits) prices course id ports init).mp step
-      simpa [gain, or_assoc] using previous studied
-
-/-- All populated, downward-closed tests with study peak capped at eight. -/
-def atPeak (cohort : Unit → Prop) (exam : Demand Unit Continuation)
-    (limit : Limit SkillCost (fun _ => Input) exam) (cap : Option Nat) :=
-  Admitted SkillCost.orderedCost cohort exam limit ∧ cap = some 8
-
-private theorem strict_at_peak (course : Curriculum (Code limits) Unit)
-    (offered : Front course.toMasteryDAG empty (lesson fullTable))
-    (onlyFull : ∀ program, course.indexed () program → program = lesson fullTable) :
-    PortStrictDominates SkillCost.orderedCost SkillCost.peakBound (view := id)
-      (candidate staged) (candidate course) (atPeak (Continuation := Continuation)) := by
-  have fails (cohort : Unit → Prop) (populated : ∃ entry, cohort entry) (exam : Demand Unit Continuation)
-      (limit : Limit SkillCost (fun _ => Input) exam) :
-      ¬ Pass SkillCost.orderedCost SkillCost.peakBound (view := id) (compile (candidate course))
-        cohort exam limit (some 8) := by
-    intro passing
-    obtain ⟨entry, member⟩ := populated
-    obtain ⟨plan, plays⟩ := passing entry ⟨entry, member, rfl⟩
-    obtain ⟨root, ready⟩ := plays ⟨entry, member⟩ rfl
-    have frontFits := (ready_iff_front_fits (machine limits) prices course id ports init entry
-      (initial_ideal course) 8 exam plan).mp (ready 8 rfl)
-    have used : Uses (lesson fullTable) exam plan := by
-      cases exam with
-      | node tags live next child =>
-        obtain ⟨⟨⟩, allowed⟩ := live
-        obtain ⟨sequence, methods, continuations⟩ := plan
-        obtain ⟨mastered, cost, studied, calls⟩ := root
-        obtain ⟨_, called, _⟩ := calls () allowed (0, 0)
-        obtain ⟨⟨_, nonempty, available⟩, _⟩ :=
-          (exact_toPortCandidate_call (machine limits) prices course id ports init).mp called
-        obtain ⟨queue, queued⟩ := List.exists_mem_of_ne_nil (methods () allowed) nonempty
-        obtain ⟨populated, usable⟩ := available queue queued
-        obtain ⟨program, member⟩ := List.exists_mem_of_ne_nil queue populated
-        obtain ⟨known, indexed⟩ := usable program member
-        have complete : mastered (lesson fullTable) := (onlyFull program indexed) ▸ known
-        exact Or.inl ((learned_member course studied complete).resolve_left (fun impossible => impossible))
-    have fit := frontFits _ _ used .start offered
-    change Fits (machine limits) prices empty (lesson fullTable) 8 at fit
-    unfold Fits lesson at fit
-    rw [tableStudy] at fit
-    have coldFull : demand (easy (machine limits) empty) (lesson fullTable) = 9 := half_suffices.1
-    change 1 * 3 + 1 * demand (easy (machine limits) empty) (lesson fullTable) ≤ 8 at fit
-    omega
-  refine ⟨?_, ⟨fun _ => True, Demand.terminal (), fun _ _ _ => True, some 8⟩, ?_, ?_⟩
-  · rintro ⟨cohort, exam, limit, cap⟩ ⟨⟨admitted, rfl⟩, passed⟩
-    exact (fails cohort admitted.1 exam limit passed).elim
-  · exact ⟨⟨⟨⟨(), trivial⟩, fun _ _ _ _ _ _ => trivial⟩, rfl⟩, staged_passes⟩
-  · exact fun passed => fails _ ⟨(), trivial⟩ _ _ passed.2
-
-/-- At peak eight the staged table strictly dominates the single cold lesson. -/
-theorem dominates_alone :
-    PortStrictDominates SkillCost.orderedCost SkillCost.peakBound (view := id)
-      (candidate staged) (candidate alone) (atPeak (Continuation := Continuation)) := by
-  exact strict_at_peak alone (by simp [Front, alone, single, empty]) (fun _ indexed => indexed)
-
-/-- At peak eight the same vertices without prerequisites fail readiness at entry. -/
-theorem dominates_bag :
-    PortStrictDominates SkillCost.orderedCost SkillCost.peakBound (view := id)
-      (candidate staged) (candidate bag) (atPeak (Continuation := Continuation)) := by
-  exact strict_at_peak bag (by simp [Front, bag, empty]) (fun _ indexed => indexed)
-
-/-- Empty entrants face the same baseline with or without the two prerequisite groups. -/
-theorem baseline_alone :
-    SharedBaseline SkillCost.orderedCost (candidate staged) (candidate alone) := by
-  exact sharedBaseline_empty (Entrant := Unit) (machine limits) prices staged alone id ports
-
-/-- Empty entrants face the same baseline with or without the prerequisite edges. -/
-theorem baseline_bag :
-    SharedBaseline SkillCost.orderedCost (candidate staged) (candidate bag) := by
-  exact sharedBaseline_empty (Entrant := Unit) (machine limits) prices staged bag id ports
 
 /-- A unary lookup that exchanges zero and one and fixes two. -/
 def unaryFlip : Table limits where
@@ -532,7 +245,7 @@ theorem new_binding {mastered : State} (ideal : Ideal staged.toMasteryDAG master
   rw [List.mem_singleton.mp (show moment ∈ [lookup rule] from member)] at direct
   exact outside ((show lesson rule = lesson unaryFlip from Option.some.inj direct) ▸ inside)
 
-/-- Unary bindings cannot supply trained groups for binary addition. -/
+/-- Learning the unary lookup preserves deliberate demand for every addition binding. -/
 theorem separated : BlockSeparated (machine limits) combined block (· = true) := by
   constructor
   · exact fun prior target _ before => (staged.ends prior target before).1
@@ -546,14 +259,21 @@ theorem separated : BlockSeparated (machine limits) combined block (· = true) :
     · exact demand_antitone (known := easy (machine limits) restricted)
         (later := easy (machine limits) mastered)
         (fun _ => easy_mono (machine limits) (fun _ known => known.1)) (lesson rule)
-    apply (optimum (easy (machine limits) restricted) rule.inputs.length rule.rows).2
-    apply transfer (optimum (easy (machine limits) mastered) rule.inputs.length rule.rows).1
-    rintro other size ⟨source, learned, event, present, direct⟩
-    rcases List.mem_cons.mp (supported source learned) with rfl | localSource
-    · rw [List.mem_singleton.mp (show event ∈ [lookup unaryFlip] from present)] at direct
-      cases (Code.inferAt.inj (Option.some.inj direct)).1
-      exact absurd (size.trans width) (by decide : unaryFlip.inputs.length ≠ 2)
-    · exact .trained other size ⟨source, ⟨learned, localSource⟩, event, present, direct⟩
+    change demand (easy (machine limits) restricted) (lesson rule) ≤
+      demand (easy (machine limits) mastered) (lesson rule)
+    by_cases known : easy (machine limits) mastered (lesson rule)
+    · rw [demand_automatic _ _ known]
+      obtain ⟨source, learned, event, present, direct⟩ := known
+      rcases List.mem_cons.mp (supported source learned) with rfl | localSource
+      · rw [List.mem_singleton.mp (show event ∈ [lookup unaryFlip] from present)] at direct
+        cases (Code.inferAt.inj (Option.some.inj direct)).1
+        exact False.elim ((by decide : unaryFlip.inputs.length ≠ 2) width)
+      · rw [demand_automatic _ _ ⟨source, ⟨learned, localSource⟩, event, present, direct⟩]
+        exact Nat.le_refl _
+    · have unfamiliar : ¬ easy (machine limits) restricted (lesson rule) :=
+        fun easy => known (easy_mono (machine limits) (fun _ source => source.1) easy)
+      rw [demand_unfamiliar _ _ known, demand_unfamiliar _ _ unfamiliar]
+      exact Nat.le_refl _
   · rintro cue program (rfl : cue = true) indexed
     exact staged.indexed_mem () program indexed
 

@@ -174,13 +174,20 @@ private def ColumnSpacing.fuel : ColumnSpacing → Nat
   | .adjacent => 15
   | .interleaved => 17
 
-/-- The same arithmetic writes at the ports fixed by the column spacing. -/
-def columnFor (spacing : ColumnSpacing) : Code limits :=
-  .inferAt spacing.lowTable (.inferAt spacing.highTable
-    (.inferAt partialSumFacts (.inferAt partialLowFacts (.inferAt partialCarryFacts
+/-- Write both digits of the elementary product in the column's working area. -/
+def writeProduct (spacing : ColumnSpacing) : Code limits :=
+  .inferAt spacing.lowTable (.inferAt spacing.highTable .stop)
+
+/-- Add the accumulator and carry, then advance to the next column. -/
+def finishColumn (spacing : ColumnSpacing) : Code limits :=
+  .inferAt partialSumFacts (.inferAt partialLowFacts (.inferAt partialCarryFacts
     (.inferAt finalSumFacts (.inferAt resultFacts (.inferAt finalCarryFacts
     (.inferAt highFacts (.inferAt spacing.carryTable
-    (.inferAt spacing.shiftTable (.inferAt spacing.echoTable spacing.advance)))))))))))
+    (.inferAt spacing.shiftTable (.inferAt spacing.echoTable spacing.advance)))))))))
+
+/-- The same arithmetic writes at the ports fixed by the column spacing. -/
+def columnFor (spacing : ColumnSpacing) : Code limits :=
+  Preparation.append (writeProduct spacing) (finishColumn spacing)
 
 def column : Code limits := columnFor .adjacent
 
@@ -346,7 +353,7 @@ private theorem sample_cols (spacing : ColumnSpacing) (board : Board limits) (a 
   cases spacing <;>
     dsimp only [ColumnSpacing.lowTable, ColumnSpacing.highTable, ColumnSpacing.carryTable,
       ColumnSpacing.shiftTable, ColumnSpacing.echoTable] at fill1 fill2 fill10 fill11 fill12
-  all_goals simp only [columnFor, ColumnSpacing.lowTable, ColumnSpacing.highTable,
+  all_goals simp only [columnFor, Preparation.append, writeProduct, finishColumn, ColumnSpacing.lowTable, ColumnSpacing.highTable,
       ColumnSpacing.carryTable, ColumnSpacing.shiftTable, ColumnSpacing.echoTable, ColumnSpacing.advance, ColumnSpacing.fuel, eval, fill1, fill2, fill3,
       fill4, fill5, fill6, fill7, fill8, fill9, fill10, fill11, fill12, bind, Option.bind, pure, outline]
   all_goals simp [out, update, applyMarks, marks, write, shift, ColumnSpacing.stride, Int.add_assoc] <;> rfl

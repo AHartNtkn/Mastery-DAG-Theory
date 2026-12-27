@@ -10,31 +10,16 @@ open SkillModel
 
 variable {limits : Limits} {earlier later : MasteryState (Code limits)}
 
-/-- Zero demand for each formerly automatic key allows all its table assemblies to be reused. -/
+/-- Retaining zero demand for every formerly automatic key preserves or lowers demand. -/
 theorem cold_le_of_easy_zero
     (covered : ∀ key, easy (machine limits) earlier key → cold (machine limits) later key = 0) :
-    ∀ key, cold (machine limits) later key ≤ cold (machine limits) earlier key := by
-  classical
-  intro key
-  change demand (easy (machine limits) later) key ≤ demand (easy (machine limits) earlier) key
-  unfold demand
-  split
-  · apply (optimum _ _ _).2
-    apply transfer (optimum _ _ _).1
-    intro table size seen
-    have zero := covered _ seen
-    change load (easy (machine limits) later) table.inputs.length table.rows = 0 at zero
-    rw [← zero, ← size]
-    exact (optimum _ _ _).1
-  · rename_i _ notTable
-    by_cases known : easy (machine limits) earlier key
-    · have zero := covered _ known
-      change demand (easy (machine limits) later) key = 0 at zero
-      unfold demand at zero
-      split at zero
-      · exact (notTable _ rfl).elim
-      · simp [known, zero]
-    · by_cases laterKnown : easy (machine limits) later key <;> simp [known, laterKnown]
+    ∀ key, cold (machine limits) later key ≤ cold (machine limits) earlier key :=
+  demand_antitone fun key known => (demand_zero_iff _ key).mp (covered key known)
+
+/-- A binding has zero cold demand exactly when it occurs in a mastered outline. -/
+theorem cold_zero_iff_easy (mastered : MasteryState (Code limits)) (key : Code limits) :
+    cold (machine limits) mastered key = 0 ↔ easy (machine limits) mastered key :=
+  demand_zero_iff _ key
 
 /-- Cold demand of the direct binding, or zero when there is no direct binding. -/
 noncomputable def directDemand (mastered : MasteryState (Code limits)) (event : Event limits) : Nat :=

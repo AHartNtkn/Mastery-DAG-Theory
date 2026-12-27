@@ -305,7 +305,7 @@ theorem comparison_after_whole {mastered : Code limits → Prop}
     apply Derives.reuse (rest := .stop) _ known .stop
     obtain ⟨first, valid⟩ := return_invoked
     exact ⟨_, _, ⟨first, valid, rfl⟩, rfl⟩
-  exact ⟨program, Equivalent.refl _, .sweep (.lookup (Or.inl rfl) (.lookup (Or.inl rfl) (.move .stop)))
+  exact ⟨program, Equivalent.refl _, .sweep (.lookup (.lookup (.move .stop)))
     (.sweep (.move .stop) (.move (.move reuse)))⟩
 
 /-- The written columns determine both decimal forms, including their displayed scales. -/

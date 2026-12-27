@@ -157,234 +157,51 @@ def eval : Nat → Code limits → Board limits → Option ((Board limits × Boo
 /-- An output glyph and its complete input tuple. -/
 abbrev Row (limits : Limits) := Glyph limits × List (Glyph limits)
 
-/-- Swap two adjacent inputs, leaving the list unchanged outside its bounds. -/
-def exchange {Item : Type} : Nat → List Item → List Item
-  | 0, first :: second :: items => second :: first :: items
-  | index + 1, head :: items => head :: exchange index items
-  | _, items => items
-
-/-- Exchange adjacent columns without moving the output. -/
-def turn (index : Nat) (row : Row limits) : Row limits := (row.1, exchange index row.2)
-
-/-- Build a relation from whole known groups and raw rows, identifying duplicates. -/
-inductive Assembly (known : Code limits → Prop) (width : Nat) :
-    List (Row limits) → Nat → Prop where
-  | raw (rows) (small : rows.length ≤ 1) : Assembly known width rows 1
-  | trained (table : Table limits) (size : table.inputs.length = width)
-      (seen : known (.inferAt table .stop)) : Assembly known width table.rows 0
-  | join {firstRows secondRows firstCost secondCost}
-      (left : Assembly known width firstRows firstCost)
-      (right : Assembly known width secondRows secondCost) :
-      Assembly known width (firstRows ++ secondRows) (max 1 firstCost + max 1 secondCost)
-  | reorder {firstRows secondRows firstCost} (built : Assembly known width firstRows firstCost)
-      (perm : firstRows.Perm secondRows) :
-      Assembly known width secondRows firstCost
-  | swap {firstRows firstCost} (built : Assembly known width firstRows firstCost) (index : Nat) :
-      Assembly known width (firstRows.map (turn index)) firstCost
-  | dedup {original unique : List (Row limits)} {cost} (built : Assembly known width original cost)
-      (distinct : unique.Nodup) (same : ∀ row, row ∈ unique ↔ row ∈ original) :
-      Assembly known width unique cost
-
-variable {known later : Code limits → Prop} {width cost : Nat} {rows : List (Row limits)}
-
-/-- Substitute zero-cost derivations for trained groups. -/
-theorem transfer (built : Assembly known width rows cost)
-    (move : ∀ table : Table limits, table.inputs.length = width → known (.inferAt table .stop) →
-      Assembly later width table.rows 0) : Assembly later width rows cost := by
-  induction built with
-  | raw rows small => exact .raw rows small
-  | trained table size seen => exact move table size seen
-  | join _ _ firstProof secondProof => exact .join firstProof secondProof
-  | reorder _ perm ih => exact .reorder ih perm
-  | swap _ index ih => exact .swap ih index
-  | dedup _ distinct same ih => exact .dedup ih distinct same
-
-/-- Raw rows always suffice, with a minimum charge of one. -/
-theorem fromRows (known : Code limits → Prop) (width : Nat) (rows : List (Row limits)) :
-    Assembly known width rows (max 1 rows.length) := by
-  induction rows with
-  | nil => exact .raw [] (by simp)
-  | cons head tail ih =>
-    cases tail with
-    | nil => exact .raw [head] (by simp)
-    | cons nextRow rest =>
-      have built := Assembly.join (.raw [head] (by simp)) ih
-      rw [show max 1 1 + max 1 (max 1 (nextRow :: rest).length) =
-        max 1 (head :: nextRow :: rest).length by simp; omega] at built
-      exact built
-
-private theorem least {predicate : Nat → Prop} (witness : ∃ index, predicate index) :
-    ∃ index, predicate index ∧ ∀ other, predicate other → index ≤ other := by
-  obtain ⟨index, holds⟩ := witness
-  induction index using Nat.strongRecOn with
-  | ind index ih =>
-    by_cases lower : ∃ other, other < index ∧ predicate other
-    · obtain ⟨other, lt, found⟩ := lower
-      exact ih other lt found
-    · exact ⟨index, holds, fun other found => Nat.le_of_not_gt fun lt => lower ⟨other, lt, found⟩⟩
-
-/-- The least cost of assembling the row set at this width. -/
-noncomputable def load (known : Code limits → Prop) (width : Nat) (rows : List (Row limits)) :=
-  (least (predicate := Assembly known width rows) ⟨_, fromRows known width rows⟩).choose
-
-/-- The minimum load is attained and bounds every derivation from below. -/
-theorem optimum (known : Code limits → Prop) (width : Nat) (rows : List (Row limits)) :
-    Assembly known width rows (load known width rows) ∧
-      ∀ other, Assembly known width rows other → load known width rows ≤ other :=
-  (least (predicate := Assembly known width rows) ⟨_, fromRows known width rows⟩).choose_spec
+/-- The raw description size of an unfamiliar instruction key. -/
+def descriptionSize : Code limits → Nat
+  | .inferAt table .stop => max 1 table.rows.length
+  | _ => 1
 
 open Classical in
-/-- Charge table assembly for inference and one unit for other unfamiliar keys. -/
-noncomputable def demand (known : Code limits → Prop) : Code limits → Nat
-  | .inferAt table .stop => load known table.inputs.length table.rows
-  | key => if known key then 0 else 1
+/-- An automatic key has zero deliberate demand. Other keys pay their raw description size. -/
+noncomputable def demand (known : Code limits → Prop) (key : Code limits) : Nat :=
+  if known key then 0 else descriptionSize key
 
-/-- Additional automatic keys cannot increase demand. -/
-theorem demand_antitone (grow : ∀ key, known key → later key) (key : Code limits) :
-    demand later key ≤ demand known key := by
-  unfold demand
-  split
-  · exact (optimum later _ _).2 _ (transfer (optimum known _ _).1
-      (fun table size seen => .trained table size (grow _ seen)))
-  · split <;> split <;> grind
+/-- An unfamiliar key has its full raw demand. -/
+theorem demand_unfamiliar (known : Code limits → Prop) (key : Code limits)
+    (unfamiliar : ¬ known key) : demand known key = descriptionSize key := by
+  simp [demand, unfamiliar]
 
 /-- Every automatic key has zero demand. -/
 theorem demand_automatic (known : Code limits → Prop) (key : Code limits) (witness : known key) :
     demand known key = 0 := by
-  unfold demand
-  split
-  · exact Nat.eq_zero_of_le_zero ((optimum known _ _).2 0 (.trained _ rfl witness))
-  · simp [witness]
+  simp [demand, witness]
 
-/-- An adjacent exchange is its own inverse. -/
-theorem exchange_twice {Item : Type} (index : Nat) (items : List Item) :
-    exchange index (exchange index items) = items := by
-  induction index generalizing items with
-  | zero =>
-    match items with
-    | [] | [_] | _ :: _ :: _ => rfl
-  | succ index ih => cases items <;> simp [exchange, ih]
+/-- Exactly the automatic keys have zero demand. -/
+theorem demand_zero_iff (known : Code limits → Prop) (key : Code limits) :
+    demand known key = 0 ↔ known key := by
+  classical
+  have positive : 0 < descriptionSize key := by
+    cases key with
+    | inferAt table rest => cases rest <;> simp [descriptionSize] <;> omega
+    | _ => simp [descriptionSize]
+  constructor
+  · intro zero
+    by_cases automatic : known key
+    · exact automatic
+    · rw [demand_unfamiliar known key automatic] at zero
+      omega
+  · exact demand_automatic known key
 
-/-- Permuting the rows preserves minimum load. -/
-theorem load_reorder (known : Code limits → Prop) (width : Nat) {items reordered : List (Row limits)}
-    (perm : items.Perm reordered) : load known width items = load known width reordered :=
-  Nat.le_antisymm ((optimum known width items).2 _ ((optimum known width reordered).1.reorder perm.symm))
-    ((optimum known width reordered).2 _ ((optimum known width items).1.reorder perm))
-
-/-- Exchanging two input columns throughout a table preserves load. -/
-theorem load_swap (known : Code limits → Prop) (width index : Nat) (items : List (Row limits)) :
-    load known width items = load known width (items.map (turn index)) := by
-  refine Nat.le_antisymm ((optimum known width items).2 _ ?_)
-    ((optimum known width _).2 _ ((optimum known width items).1.swap index))
-  have twice : turn (limits := limits) index ∘ turn index = id := by
-    funext row
-    simp [Function.comp, turn, exchange_twice]
-  simpa [List.map_map, twice] using ((optimum known width (items.map (turn index))).1.swap index)
-
-private theorem aligned_bound {bound : Nat} (positive : 1 ≤ bound)
-    (built : Assembly known width rows cost)
-    (prior : ∀ table : Table limits, table.inputs.length = width → known (.inferAt table .stop) →
-      ∀ moves : List Nat, (moves.foldl (fun items index => items.map (turn index)) table.rows) ⊆ rows →
-        table.rows.length ≤ bound) : rows.length ≤ bound * max 1 cost := by
-  induction built with
-  | raw rows small => simpa using Nat.le_trans small positive
-  | trained table size seen => simpa using prior table size seen [] (fun _ member => member)
-  | join _ _ firstBound secondBound =>
-    rw [List.length_append, Nat.max_eq_right (by omega), Nat.mul_add]
-    apply Nat.add_le_add
-    · apply firstBound
-      exact fun table size seen moves subset =>
-        prior table size seen moves fun _ member => List.mem_append_left _ (subset member)
-    · apply secondBound
-      exact fun table size seen moves subset =>
-        prior table size seen moves fun _ member => List.mem_append_right _ (subset member)
-  | reorder _ perm ih =>
-    rw [← perm.length_eq]
-    apply ih
-    exact fun table size seen moves subset =>
-      prior table size seen moves fun _ member => perm.mem_iff.mp (subset member)
-  | swap _ index ih =>
-    rw [List.length_map]
-    apply ih
-    intro table size seen moves subset
-    apply prior table size seen (moves ++ [index])
-    rw [List.foldl_append, List.foldl_cons, List.foldl_nil]
-    exact List.map_subset _ subset
-  | dedup _ distinct same ih =>
-    apply Nat.le_trans (distinct.length_le_of_subset fun _ member => (same _).mp member)
-    apply ih
-    exact fun table size seen moves subset =>
-      prior table size seen moves fun _ member => (same _).mpr (subset member)
-
-/-- The size of each known group bounds how many rows one unit can contribute. -/
-theorem assembly_bound {bound : Nat} (positive : 1 ≤ bound)
-    (prior : ∀ table : Table limits, table.inputs.length = width →
-      known (.inferAt table .stop) → table.rows.length ≤ bound)
-    (built : Assembly known width rows cost) : rows.length ≤ bound * max 1 cost :=
-  aligned_bound positive built fun table size seen _ _ => prior table size seen
-
-/-- A table larger than every prior group must pay for enough groups to cover it. -/
-theorem jump_bound (known : Code limits → Prop) (table : Table limits) {bound : Nat} (pos : 1 ≤ bound)
-    (prior : ∀ other : Table limits, other.inputs.length = table.inputs.length →
-      known (.inferAt other .stop) → other.rows.length ≤ bound) (larger : bound < table.rows.length) :
-    table.rows.length ≤ bound * demand known (.inferAt table .stop) := by
-  have estimate := assembly_bound pos prior (optimum known _ table.rows).1
-  change table.rows.length ≤ bound * load known table.inputs.length table.rows
-  rw [Nat.max_def] at estimate
-  split at estimate
-  · exact estimate
-  · simp at estimate; omega
-
-/-- Singleton preparation gives no discount on a larger relation. -/
-theorem shattered (known : Code limits → Prop) (table : Table limits)
-    (prior : ∀ other : Table limits, other.inputs.length = table.inputs.length →
-      known (.inferAt other .stop) → other.rows.length ≤ 1) (many : 1 < table.rows.length) :
-    demand known (.inferAt table .stop) = table.rows.length := by
-  apply Nat.le_antisymm
-  · simpa [demand, Nat.max_eq_right (Nat.le_of_lt many)] using
-      (optimum known table.inputs.length table.rows).2 _ (fromRows known _ _)
-  · simpa using jump_bound known table (bound := 1) (by decide) prior many
-
-/-- Without any whole aligned group inside the target, its rows must be learned individually. -/
-theorem no_reuse (known : Code limits → Prop) (table : Table limits)
-    (prior : ∀ other : Table limits, other.inputs.length = table.inputs.length →
-      known (.inferAt other .stop) → ∀ moves : List Nat,
-        ¬ (moves.foldl (fun rows index => rows.map (turn index)) other.rows) ⊆ table.rows)
-    (many : 1 < table.rows.length) :
-    demand known (.inferAt table .stop) = table.rows.length := by
-  have estimate := aligned_bound (bound := 1) (by decide)
-    (optimum known table.inputs.length table.rows).1
-    (fun other size seen moves subset => (prior other size seen moves subset).elim)
-  have upper := (optimum known table.inputs.length table.rows).2 _ (fromRows known _ _)
-  rw [demand]
-  simp only [Nat.one_mul] at estimate
-  omega
-
-private theorem aligned_assembly (built : Assembly known width rows cost) (moves : List Nat) :
-    Assembly known width (moves.foldl (fun items index => items.map (turn index)) rows) cost := by
-  induction moves generalizing rows with
-  | nil => exact built
-  | cons index rest ih => exact ih (built.swap index)
-
-/-- Two aligned known groups cost at most two units for their union, even when they overlap. -/
-theorem overlap_union_bound (known : Code limits → Prop) (table firstTable secondTable : Table limits)
-    (firstWidth : firstTable.inputs.length = table.inputs.length)
-    (secondWidth : secondTable.inputs.length = table.inputs.length)
-    (firstKnown : known (.inferAt firstTable .stop)) (secondKnown : known (.inferAt secondTable .stop))
-    (firstMoves secondMoves : List Nat)
-    (union : ∀ row, row ∈ table.rows ↔
-      row ∈ firstMoves.foldl (fun items index => items.map (turn index)) firstTable.rows ∨
-      row ∈ secondMoves.foldl (fun items index => items.map (turn index)) secondTable.rows) :
-    demand known (.inferAt table .stop) ≤ 2 := by
-  have first := aligned_assembly (.trained firstTable firstWidth firstKnown) firstMoves
-  have second := aligned_assembly (.trained secondTable secondWidth secondKnown) secondMoves
-  apply (optimum known table.inputs.length table.rows).2
-  apply (first.join second).dedup
-  · apply table.proper.1.imp
-    intro firstRow secondRow less equal
-    subst secondRow
-    exact (List.lt_irrefl _) less
-  · simpa only [List.mem_append] using union
+/-- Additional automatic keys cannot increase demand. -/
+theorem demand_antitone {known later : Code limits → Prop}
+    (grow : ∀ key, known key → later key) (key : Code limits) :
+    demand later key ≤ demand known key := by
+  classical
+  by_cases automatic : later key
+  · simp [demand, automatic]
+  · have unfamiliar : ¬ known key := fun prior => automatic (grow key prior)
+    simp [demand, automatic, unfamiliar]
 
 /-- The computation exposes successful executions at any sufficient depth budget. -/
 noncomputable def machine (limits : Limits) : Computation (Board limits) (Code limits) (Code limits) where
@@ -577,7 +394,7 @@ theorem lawful (limits : Limits) : Lawful (machine limits) where
     exact eval_included ran
   positive_ticks := outline_positive_ticks
 
-/-- Studying one inference charges its ports, assembly demand and one mark. -/
+/-- Studying one inference charges its ports, deliberate demand and one mark. -/
 theorem tableStudy (table : Table limits) (mastered : MasteryState (Code limits)) (prices : Weights) :
     let ports := table.inputs.length + 1
     let units := demand (easy (machine limits) mastered) (.inferAt table .stop)
@@ -585,50 +402,6 @@ theorem tableStudy (table : Table limits) (mastered : MasteryState (Code limits)
       ⟨prices.tick * (ports + 1) + prices.bind * units, prices.slot * ports + prices.focus * units, 1⟩ := by
   simp [study, SkillModel.measure, machine, outline, lookup, SkillModel.momentWork, SkillModel.momentLive,
     cold, List.eraseDups, List.eraseDupsBy, List.eraseDupsBy.loop]
-
-/-- Compare the same study outline counterfactually at two fixed mastery states. -/
-theorem tableStudy_savings (table : Table limits) (prices : Weights)
-    (earlier later : MasteryState (Code limits)) {upper lower saving : Nat}
-    (built : Assembly (easy (machine limits) later) table.inputs.length table.rows upper)
-    (baseline : ∀ cost, Assembly (easy (machine limits) earlier) table.inputs.length table.rows cost →
-      lower ≤ cost)
-    (gap : upper + saving ≤ lower) :
-    let before := study (machine limits) prices earlier (.inferAt table .stop)
-    let after := study (machine limits) prices later (.inferAt table .stop)
-    after.work + saving * prices.bind ≤ before.work ∧
-      after.live + saving * prices.focus ≤ before.live := by
-  have laterMinimum := optimum (easy (machine limits) later) table.inputs.length table.rows
-  have earlierMinimum := optimum (easy (machine limits) earlier) table.inputs.length table.rows
-  have saved : demand (easy (machine limits) later) (.inferAt table .stop) + saving ≤
-      demand (easy (machine limits) earlier) (.inferAt table .stop) :=
-    Nat.le_trans (Nat.add_le_add_right (laterMinimum.2 upper built) saving)
-      (Nat.le_trans gap (baseline _ earlierMinimum.1))
-  dsimp only
-  rw [tableStudy table earlier prices, tableStudy table later prices]
-  constructor
-  · have weighted := Nat.mul_le_mul_left prices.bind saved
-    rw [Nat.mul_add, Nat.mul_comm prices.bind saving] at weighted
-    simpa only [Nat.add_assoc] using Nat.add_le_add_left weighted
-      (prices.tick * (table.inputs.length + 1 + 1))
-  · have weighted := Nat.mul_le_mul_left prices.focus saved
-    rw [Nat.mul_add, Nat.mul_comm prices.focus saving] at weighted
-    simpa only [Nat.add_assoc] using Nat.add_le_add_left weighted
-      (prices.slot * (table.inputs.length + 1))
-
-/-- Row order, offsets and uniform input permutations do not affect demand. -/
-theorem relocate (known : Code limits → Prop) (source target : Table limits)
-    (width : source.inputs.length = target.inputs.length) (moves : List Nat)
-    (rows : (moves.foldl (fun items index => items.map (turn index)) source.rows).Perm target.rows) :
-    demand known (.inferAt source .stop) = demand known (.inferAt target .stop) := by
-  let arity := target.inputs.length
-  have loop (items : List (Row limits)) :
-      load known arity items =
-        load known arity (moves.foldl (fun current index => current.map (turn index)) items) := by
-    clear rows; induction moves generalizing items with
-    | nil => rfl
-    | cons index rest ih => exact (load_swap known arity index items).trans (ih _)
-  simp only [demand, width]
-  exact (loop _).trans (load_reorder known _ rows)
 
 /-- A carrier program must bear the peak of each inference it contains. -/
 theorem carrierPeak (prices : Weights) (mastered : MasteryState (Code limits))

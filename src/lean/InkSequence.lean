@@ -298,19 +298,6 @@ variable {limits : Limits}
 def completing (mastered : Code limits → Prop) : Code limits → Prop :=
   fun code => mastered code ∧ ∃ board, Completed code board
 
-private theorem trained_completing {mastered : Code limits → Prop} {key : Code limits}
-    (trained : TrainedLookup mastered key) : TrainedLookup (completing mastered) key := by
-  obtain ⟨table, rfl, nonempty, supported, source, learned, same⟩ := trained
-  have rowExists : ∃ row, row ∈ table.rows := by
-    cases rows : table.rows with
-    | nil => exact (nonempty rows).elim
-    | cons row tail => exact ⟨row, by simp⟩
-  obtain ⟨row, member⟩ := rowExists
-  obtain ⟨input, updated, _, _, written, _⟩ := supported row member
-  have ran := standalone_lookup_runs written
-  exact ⟨table, rfl, nonempty, supported, source,
-    ⟨learned, input, _, _, (same _ _ _).mpr ran⟩, same⟩
-
 /-- Every reuse in a derivation over completed entries has a mastered source with a completed run. -/
 theorem Derives.completing {prices : Weights} {mastered : Code limits → Prop}
     {scope : Board limits → Prop} {code : Code limits} {work peak : Nat}
@@ -326,12 +313,8 @@ theorem Derives.completing {prices : Weights} {mastered : Code limits → Prop}
     exact completed_move (complete input inScope)
   | probe _ ih =>
     exact .probe (ih fun board ⟨inScope, passed⟩ => completed_probe (complete board inScope) passed)
-  | lookup built _ ih =>
+  | lookup _ ih =>
     apply Derives.lookup
-    · rcases built with raw | ⟨supported, assembled⟩
-      · exact .inl raw
-      exact .inr ⟨supported, Ink.transfer assembled fun _ size known =>
-        .trained _ size (trained_completing known)⟩
     apply ih
     rintro board ⟨input, inScope, written⟩
     exact completed_lookup (complete input inScope) written

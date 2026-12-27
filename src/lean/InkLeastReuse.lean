@@ -63,9 +63,7 @@ theorem atTickWork_iff_study_work_le_forcedMastery (weights : Weights)
     · exact cold_eq_zero_of_easy (machine limits)
         ⟨key, extendsBackground key prior, event, inKey, binds⟩
     · obtain ⟨trace, listed, source, occurs, directs⟩ := used
-      obtain ⟨_, _, _, _, played⟩ := completed trace listed
-      obtain ⟨program, inOutline⟩ := play_moment_in_outline played source occurs
-      exact cold_zero_of_binding_of_cold_zero (program := program) inOutline directs
+      exact cold_zero_of_binding_of_cold_zero
         (free trace listed source occurs key directs) inKey binds
   · intro covered trace listed moment member key direct
     obtain ⟨_, _, _, _, played⟩ := completed trace listed

@@ -46,10 +46,10 @@ theorem recorded_windows_separate {length : Nat} {window : Site → Prop}
   have samePrompt := promptLocal index _ _ same
   obtain ⟨trace, returned, ran⟩ := finishes first index
   obtain ⟨support, inside, replay⟩ := localReplay first index trace returned ran
-  obtain ⟨replayed, replayedRun, matches⟩ := replay
+  obtain ⟨replayed, replayedRun, sameInk⟩ := replay
     (prompted index (recorded second)) (fun site member => samePrompt site (inside site member))
   rw [← correct first index trace returned ran, ← correct second index trace replayed replayedRun,
-    matches answerSite (samePrompt answerSite answerLocal)]
+    sameInk answerSite (samePrompt answerSite answerLocal)]
 
 /-- The radix code of a finite word, with the first symbol in the low digits. -/
 def radix (base : Nat) : (length : Nat) → (Fin length → Fin base) → Fin (base ^ length)
@@ -289,9 +289,9 @@ theorem square_capacity {length ticks : Nat}
     have bound := localSupport site member
     have cost := budget bits index trace returned ran
     unfold InSquare at bound ⊢
-    omega
+    exact ⟨by omega, by omega, by omega, by omega⟩
   · intro other agreement
-    obtain ⟨replayed, replayedRun, _, matches⟩ := replay other agreement
-    exact ⟨replayed, replayedRun, matches⟩
+    obtain ⟨replayed, replayedRun, _, sameInk⟩ := replay other agreement
+    exact ⟨replayed, replayedRun, sameInk⟩
 
 end Ink.Control.IndexedRetrieval

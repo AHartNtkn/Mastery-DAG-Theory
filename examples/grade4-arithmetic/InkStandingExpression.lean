@@ -84,7 +84,7 @@ theorem expression_printed (input : Suite.Input .evalExpr) :
   refine ⟨output, actions, ran, ?_⟩
   change (Suite.tasks .evalExpr).decoded.accepts input
     (InkExpr.readout (eraseHeader (worksheetCursor .evalExpr) output))
-  rw [erase_expression_readout, read]
-  exact correct
+  rw [erase_expression_readout]
+  exact ⟨answer, read, correct⟩
 
 end Grade4.Standing

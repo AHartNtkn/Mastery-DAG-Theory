@@ -1,4 +1,4 @@
-import InkControlStudy
+import InkDirectStudy
 
 /-! A paid standing entry and whole-prefix reuse in a one-glyph controller. -/
 
@@ -173,5 +173,98 @@ theorem assessment_after_link (law : Overlap.Law) :
         cases returned with
         | refl => rfl
         | step after _ => cases after
+
+private theorem cold_check_bounds {resulting : Memory limits} {scope : Scope limits} {work peak : Nat}
+    (outline : Derives unitPrices empty resulting .study scope learnedCheck work peak) :
+    3 ≤ work ∧ 2 ≤ peak := by
+  generalize equation : learnedCheck = term at outline
+  cases outline <;> try (cases equation; done)
+  case branch =>
+    cases equation
+    rw [unit_branch_demand]
+    exact ⟨Nat.le_add_right _ _, Nat.le_max_left _ _⟩
+  case reuse known _ _ _ =>
+    simp [empty] at known
+
+private theorem physical_check_work {earlier resulting : Memory limits} {scope : Scope limits}
+    {work peak : Nat} (outline : Derives unitPrices earlier resulting .physical scope learnedCheck work peak) :
+    2 ≤ work := by
+  change Derives unitPrices earlier resulting .physical scope (Term.require sensor .stop) work peak at outline
+  cases outline with
+  | branch _ _ => exact Nat.le_add_right _ _
+
+private theorem prior_check_move_work {resulting : Memory limits} {scope : Scope limits} {work peak : Nat}
+    (outline : Derives unitPrices afterCheck resulting .study scope checkedMove work peak) :
+    2 ≤ work := by
+  generalize equation : checkedMove = term at outline
+  cases outline <;> try (cases equation; done)
+  case branch =>
+    cases equation
+    rw [unit_branch_demand]
+    exact Nat.le_trans (by decide : 2 ≤ 3) (Nat.le_add_right _ _)
+  case reuse known _ sourceOutline _ =>
+    have same : _ = learnedCheck := List.mem_singleton.mp known
+    rw [same] at sourceOutline
+    exact Nat.le_trans (physical_check_work sourceOutline) (Nat.le_add_right _ _)
+
+private theorem two_acquisitions_bounds {capacity : Nat} {memory : Memory limits}
+    {preparation : SkillCost}
+    (route : Schedule unitPrices capacity (· ∈ repertoire) empty
+      [.acquire learnedCheck, .acquire checkedMove, .link checkedMove] memory preparation) :
+    memory = ready ∧ 7 ≤ preparation.investment ∧ 2 ≤ preparation.peak := by
+  cases route
+  rename_i acquireCheck route
+  cases acquireCheck
+  rename_i checkOutline
+  cases route
+  rename_i acquireMove route
+  cases acquireMove
+  rename_i moveOutline
+  cases route
+  rename_i link route
+  cases link
+  cases route
+  obtain ⟨checkWork, checkPeak⟩ := cold_check_bounds checkOutline
+  have moveWork := prior_check_move_work moveOutline
+  refine ⟨rfl, ?_, ?_⟩
+  · simp [SkillCost.studyCharge, SkillCost.add, SkillCost.zero, unitPrices]
+    omega
+  · exact Nat.le_trans checkPeak (Nat.le_max_left _ _)
+
+private def moveTask (_ : Unit) : Task Unit (Board limits) :=
+  ⟨⟨()⟩, fun _ board => board = output, fun _ => ⟨output, rfl⟩⟩
+
+private noncomputable def family (tag : Unit) : Representation (moveTask tag) (Board limits) (Board limits) :=
+  .ofDisplay (moveTask tag) (fun _ => input) (fun {_ _} _ => Subsingleton.elim _ _) some
+
+private theorem baseline_solves (law : Overlap.Law) : Solves family unitPrices law ready := by
+  intro tag display
+  have equal : display.val = input := by
+    obtain ⟨_, equal⟩ := display.property
+    exact equal.symm
+  have correct := assessment_after_link law
+  rw [equal]
+  exact ⟨correct.1, fun trace final submitted => ⟨final, rfl, correct.2 trace final submitted⟩⟩
+
+private theorem actual_request : Nonempty (Σ tag, (family tag).ValidDisplay) :=
+  ⟨⟨(), ⟨input, ⟨(), rfl⟩⟩⟩⟩
+
+/-- Every legal derivation of the two acquisitions followed by a link costs
+more than direct study and linking, which use six work units at peak two. -/
+theorem direct_move_improves_preparation (law : Overlap.Law)
+    {capacity : Nat} {memory : Memory limits} {preparation : SkillCost}
+    (route : Schedule unitPrices capacity (· ∈ repertoire) empty
+      [.acquire learnedCheck, .acquire checkedMove, .link checkedMove] memory preparation) :
+    let directMemory : Memory limits := ⟨[checkedMove], some checkedMove⟩
+    let directCosts := checks family unitPrices law directMemory ⟨6, 2, 0, 0, 0⟩
+    let baselineCosts := checks family unitPrices law memory preparation
+    Feasible family unitPrices law capacity repertoire directCosts ∧
+    Order.Includes (Order.Hull CheckLe baselineCosts) directCosts ∧
+    ¬ Order.Includes (Order.Hull CheckLe directCosts) baselineCosts := by
+  obtain ⟨rfl, investment, peak⟩ := two_acquisitions_bounds route
+  have cheaper : 6 < preparation.investment := Nat.lt_of_lt_of_le (by decide : 6 < 7) investment
+  have compared := strict_direct_study family route rfl (show checkedMove.Standalone from fun _ => True.intro)
+    cold_move (baseline_solves law) actual_request cheaper peak
+  exact compared.2
 
 end Ink.Control.Study.Example

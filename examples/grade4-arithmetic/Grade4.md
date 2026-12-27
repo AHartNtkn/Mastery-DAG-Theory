@@ -43,7 +43,7 @@ The table reports achievable charges for these paths. The Ink study and assessme
 
 ## Joint Ink study and assessment
 
-[Suite.lean](Suite.lean) gives all 22 frozen tasks typed contracts and rejects undecodable submissions. [Joint.lean](Joint.lean) checks one study sequence for fifteen full-domain tasks using thirteen Ink procedures. These are the programs selected and executed by the joint assessment. The separately verified methods in [Methods.lean](Methods.lean) witness that each contract has answers.
+[Suite.lean](Suite.lean) gives all 22 frozen tasks typed contracts and rejects undecodable submissions. [Joint.lean](Joint.lean) checks one study sequence for sixteen full-domain tasks using fourteen Ink procedures. These are the programs selected and executed by the joint assessment. The separately verified methods in [Methods.lean](Methods.lean) witness that each contract has answers.
 
 The arrows show reuse in the checked study sequence. Independent steps can start without mastered programs. Each node gives its investment and study peak under unit prices.
 
@@ -70,11 +70,16 @@ flowchart LR
     T --> B
     B --> K["Fraction comparison · 219 / 23"]
     A --> K
+    A --> LA["Add a base to a multiple · 111 / 41"]
+    A --> LC["Compare the current multiples · 65 / 23"]
+    LA --> LL["Advance one list · 36 / 5"]
+    LL --> LM["Least common multiple · 223 / 18"]
+    LC --> LM
     V["Place-value extraction · 29 / 25"]
     F["Fraction-to-decimal conversion · 14 / 3"]
 ```
 
-The full sequence costs **4,073 investment** at **peak 58**. Every assessment visits its full procedure once. At the shared open cue, its time charge is its execution ticks plus nineteen for the other mastered programs.
+The full sequence costs **4,508 investment** at **peak 58**. Every assessment visits its full procedure once. At the shared open cue, its time charge is its execution ticks plus twenty-three for the other mastered programs.
 
 The verified preparation paths for [addition](InkTriangle.lean), [subtraction](InkSubtract.lean), [whole-number comparison](InkCompare.lean), [decimal comparison](InkCompareDecimal.lean), [rounding](InkRound.lean), and [multiplication](InkMultiplyStudy.lean) use the arrows above. [InkPlaces.lean](InkPlaces.lean) implements place-value extraction and fraction-to-decimal conversion. Multiplication starts with a zero accumulator. [Mixed-number conversion](InkMixed.lean) starts the same program with the given remainder and reads the unchanged denominator from the worksheet. Both readouts validate the written numerator or product. Mixed conversion starts on a prearranged multiplication worksheet. Recognizing ordinary mixed-number notation and setting up that worksheet are outside the verified execution. Work done by the display to set up a board is outside the Ink execution charge.
 
@@ -91,6 +96,10 @@ The verified preparation paths for [addition](InkTriangle.lean), [subtraction](I
 | Factors of 121 | 11 | 25,812 | 4,191 | 759 | 44 | 19,697 | 35 | 50,538 |
 
 The execution counts include copying the original dividend back onto a fresh band, incrementing the trial divisor, and charging the checks that move or stop the search. The joint assessment adds the open-cue time charge to those counts.
+
+[Least common multiple](InkLcmCorrect.lean) keeps two written lists of multiples. The worksheet presents each given base beside its identical first list entry. At each comparison it advances the smaller entry by one copy of its base. Equal entries end the search. The proof gives exactly `lcm/a + lcm/b − 2` advances. The [study path](InkLcmStudy.lean) adds four mastered programs at 435 incremental investment and peak 41 after the unordered addition facts are mastered. It reuses the unordered addition facts for the comparison and advancing column. The copied entries, return movements, and branch decisions incur their Ink charges. Direct study of the same worksheet has an achievable charge of 745 investment at peak 109. Each advance adds a full decimal band, so execution work grows with the advance count and the padded width.
+
+The most advance-intensive of the 80 frozen LCM tests is 109 and 105. The reference evaluator returned 11,445 after 212 advances in 43.4 seconds on this checkout.
 
 ## Build
 

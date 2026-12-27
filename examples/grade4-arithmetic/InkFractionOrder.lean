@@ -160,9 +160,9 @@ private theorem split_place (value i : Nat) :
 
 /-- The comparison traverses the product digits from least to most significant and writes
 an order mark at the right boundary. -/
-theorem compareRows_runs (input : Board limits) (x y : Int) (w a b : Nat)
+theorem compareRows_to_sentinel (input : Board limits) (x y : Int) (w a b : Nat)
     (cursor : input.pos = (x,y))
-    (left : ∀ i : Nat, read input (col x i) (y-3) =
+    (left : ∀ i : Nat, i ≤ w → read input (col x i) (y-3) =
       if i < w then some (digitGlyph (digitAt a i)) else none)
     (right : ∀ i : Nat, i < w → read input (col x i+2) (y-3) =
       some (digitGlyph (digitAt b i)))
@@ -190,7 +190,7 @@ theorem compareRows_runs (input : Board limits) (x y : Int) (w a b : Nat)
     obtain ⟨order, position, prior, ordered, frame⟩ := valid
     have sourceLeft : read board (col x i) (y-3) = some (digitGlyph (digitAt a i)) := by
       rw [frame _ _ (.inl (by omega)) (.inl (by omega))]
-      simpa [inside] using left i
+      simpa [inside] using left i (by omega)
     have sourceRight : read board (col x i+2) (y-3) = some (digitGlyph (digitAt b i)) := by
       rw [frame _ _ (.inl (by omega)) (.inl (by omega))]
       exact right i inside
@@ -223,7 +223,7 @@ theorem compareRows_runs (input : Board limits) (x y : Int) (w a b : Nat)
     obtain ⟨order, position, prior, ordered, frame⟩ := valid
     have blank : read board (col x w) (y-3) = none := by
       rw [frame _ _ (.inl (by omega)) (.inl (by omega))]
-      simpa using left w
+      simpa using left w (by omega)
     have sampleBlank : sample board leftDigit = none := by
       simpa [sample, shift, position, InkDecimal.read, Int.sub_eq_add_neg] using blank
     simp [sees, sampleBlank]
@@ -235,5 +235,25 @@ theorem compareRows_runs (input : Board limits) (x y : Int) (w a b : Nat)
     sweep_runs (.occupied leftDigit) compareColumn inv w step halt input start
   exact ⟨out, actions, order, ran, pos, written, result,
     fun u v noDigit noState => frame u v (.inl noDigit) (.inl noState)⟩
+
+/-- Whole-row version of the comparison lemma. -/
+theorem compareRows_runs (input : Board limits) (x y : Int) (w a b : Nat)
+    (cursor : input.pos = (x,y))
+    (left : ∀ i : Nat, read input (col x i) (y-3) =
+      if i < w then some (digitGlyph (digitAt a i)) else none)
+    (right : ∀ i : Nat, i < w → read input (col x i+2) (y-3) =
+      some (digitGlyph (digitAt b i)))
+    (same : read input x (y-2) = some (glyph (by decide) (1 : OrderMark)))
+    (work : ∀ i : Nat, i < w →
+      read input (col x i) (y-1) = none ∧
+      read input (col x i+1) (y-1) = none ∧
+      read input (col x i+1) (y-2) = none ∧
+      read input (col x (i+1)) (y-2) = none) :
+    ∃ out actions order, Runs compareRows input (out,true) actions ∧
+      out.pos = (col x w,y) ∧
+      read out (col x w) (y-2) = some (glyph (by decide) order) ∧
+      decode order = compare (a % 10^w) (b % 10^w) ∧
+      (∀ u v, v ≠ y-1 → v ≠ y-2 → read out u v = read input u v) :=
+  compareRows_to_sentinel input x y w a b cursor (fun i _ => left i) right same work
 
 end Grade4.InkFractionOrder

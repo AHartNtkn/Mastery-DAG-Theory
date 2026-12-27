@@ -98,18 +98,19 @@ theorem profile_mapResponses_eq (key : Response → Key) (injective : Function.I
     profile (mapResponses key memory) observed (key selected) = profile memory observed selected := by
   have compatibleCount : (compatibleResponses (mapResponses key memory) observed (key selected)).length =
       (compatibleResponses memory observed selected).length := by
-    apply Nat.le_antisymm (profile_mapResponses_le key memory observed selected).1
-    have included : (compatibleResponses memory observed selected).map key ⊆
-        compatibleResponses (mapResponses key memory) observed (key selected) := by
-      intro label present
-      obtain ⟨response, rival, rfl⟩ := List.mem_map.mp present
-      obtain ⟨different, cue, acquired, shared, agrees⟩ := mem_compatibleResponses.mp rival
-      exact mem_compatibleResponses.mpr
-        ⟨fun same => different (injective same), cue, mem_mapResponses.mpr ⟨response, acquired, rfl⟩,
-          shared, agrees⟩
-    simpa only [List.length_map] using
-      (nodup_map_of_injective injective (compatibleResponses_nodup memory observed selected)).length_le_of_subset
-        included
+    apply Nat.le_antisymm
+    · exact (profile_mapResponses_le key memory observed selected).1
+    · have included : (compatibleResponses memory observed selected).map key ⊆
+          compatibleResponses (mapResponses key memory) observed (key selected) := by
+        intro label present
+        obtain ⟨response, rival, rfl⟩ := List.mem_map.mp present
+        obtain ⟨different, cue, acquired, shared, agrees⟩ := mem_compatibleResponses.mp rival
+        exact mem_compatibleResponses.mpr
+          ⟨fun same => different (injective same), cue, mem_mapResponses.mpr ⟨response, acquired, rfl⟩,
+            shared, agrees⟩
+      simpa only [List.length_map] using
+        (nodup_map_of_injective injective (compatibleResponses_nodup memory observed selected)).length_le_of_subset
+          included
   have factCount (fact : Fact Role Value) :
       (factResponses (mapResponses key memory) fact (key selected)).length =
         (factResponses memory fact selected).length := by
@@ -144,7 +145,7 @@ namespace Ink.Control.ResponseControl
 open Ink.Overlap
 
 /-- Three glyphs, one input column, and three rows suffice for the control. -/
-def limits : Limits := ⟨3, 1, 2, 3⟩
+abbrev limits : Limits := ⟨3, 1, 2, 3⟩
 
 def target : Offset limits := ⟨(0, 0), by decide⟩
 def operand : Offset limits := ⟨(1, 0), by decide⟩
@@ -193,7 +194,7 @@ private theorem fill_with (variant : Bool) (board : Board limits) :
     let site := shift board.pos target.val
     return { board with ink := fun position => if position = site then some result else board.ink position }) = _
   cases targetValue : sample board target <;> cases operandValue : sample board operand <;>
-    simp [targetValue, operandValue, List.mapM]
+    simp [operandValue, List.mapM_cons, guard]
 
 /-- The two written lookups have the same effect at every board. -/
 theorem fill_eq (board : Board limits) : fill (table false) board = fill (table true) board := by
@@ -302,7 +303,7 @@ theorem guard_profile {Key : Type} [DecidableEq Key] (key : Consequence limits �
   have expectedMembers (label : Key) : label ∈ expected ↔ label ≠ selected ∧ label = other := by
     by_cases same : other = selected
     · simp [expected, same]
-    · simp only [expected, same, if_false, List.mem_singleton]
+    · simp only [expected, same, ite_false, List.mem_singleton]
       exact ⟨fun equal => ⟨equal ▸ same, equal⟩, And.right⟩
   have expectedDistinct : expected.Nodup := by
     by_cases same : other = selected <;> simp [expected, same]
@@ -319,10 +320,10 @@ theorem guard_profile {Key : Type} [DecidableEq Key] (key : Consequence limits �
 /-- Structural identity yields one compatible rival and one rival at the
 single observed fact, although the written lookups agree on every board. -/
 theorem structural_guard_profile :
-    letI : DecidableEq (Consequence limits) := Classical.decEq _
+    letI : DecidableEq (Consequence limits) := Classical.typeDecidableEq _
     profile memory.associations [gateFact] (continuation false) = ⟨1, [1]⟩ := by
-  letI : DecidableEq (Consequence limits) := Classical.decEq _
-  have unchanged (entries : List (Association (Offset limits) (Option (Glyph limits)) (Consequence limits)) :
+  letI : DecidableEq (Consequence limits) := Classical.typeDecidableEq _
+  have unchanged (entries : List (Association (Offset limits) (Option (Glyph limits)) (Consequence limits))) :
       mapResponses id entries = entries := by
     induction entries with
     | nil => rfl

@@ -119,6 +119,63 @@ private theorem literalTransition {width index value : Nat} {tokens rest : List 
   exact completeToken_runs handler (removed := []) s (show Runs .stop board (board,true) [] from ⟨1,[],rfl⟩)
     written (by simp [tokenCases]) (show tokenGlyph (.literal value) = tokenGlyph (.literal 0) from rfl) rfl
 
+
+/-- Changes in row five cannot alter the initial expression worksheet invariant. -/
+theorem initialWorksheet_of_offRowFive (width : Nat) (tokens : List Token) (board : Board limits)
+    (cursor : board.pos = (displayTokens width tokens).pos)
+    (same : ∀ x y : Int, y ≠ 5 → board.ink (x,y) = (displayTokens width tokens).ink (x,y)) :
+    Worksheet width tokens 0 [] tokens board := by
+  have initial := initialWorksheet width tokens
+  refine ⟨initial.bound, initial.suffix, cursor.trans initial.cursor, ?_, ?_, ?_, ?_,
+    initial.ordered, initial.earlier, ?_, ?_, ?_, ?_, ?_⟩
+  · refine ⟨?_, ?_⟩
+    · intro i within
+      rw [same _ _ (by decide)]
+      exact initial.rail.token i within
+    · intro i within dx positive small
+      rw [same _ _ (by decide)]
+      exact initial.rail.gapCell i within dx positive small
+  · intro j
+    rw [same _ _ (by decide)]
+    exact initial.routing j
+  · intro j
+    rw [same _ _ (by decide)]
+    exact initial.completed j
+  · intro j
+    rw [same _ _ (by decide)]
+    exact initial.popped j
+  · intro entry present i within
+    rw [same _ _ (by decide)]
+    exact initial.values entry present i within
+  · intro j i within available
+    rw [same _ _ (by decide)]
+    exact initial.uncopied j i within available
+  · intro j i future within
+    rw [same _ _ (by decide)]
+    exact initial.future j i future within
+  · intro j
+    rw [same _ _ (by decide)]
+    exact initial.before j
+  · intro u v lower high
+    rw [same _ _ (by omega)]
+    exact initial.freshPanel u v lower high
+
+/-- Reading the result depends on the cursor and row two. -/
+theorem readout_eq_of_row (board other : Board limits) (position : other.pos = board.pos)
+    (row : ∀ x : Int, other.ink (x,2) = board.ink (x,2)) :
+    readout other = readout board := by
+  have backward (fuel : Nat) : ∀ (x : Int) (acc : Nat),
+      readBackward other x acc fuel = readBackward board x acc fuel := by
+    induction fuel with
+    | zero => intro x acc; rfl
+    | succ fuel ih => intro x acc; simp only [readBackward, row, ih]
+  by_cases atRow : board.pos.2 = 2
+  · have cursor : other.ink board.pos = board.ink board.pos := by
+      have pair : (board.pos.1, 2) = board.pos := Prod.ext rfl atRow.symm
+      exact pair ▸ row board.pos.1
+    simp only [readout, position, cursor, row, backward]
+  · simp [readout, position, atRow, guard, bind, Option.bind, failure]
+
 /-- The written expression procedure depends on the initial worksheet invariant. -/
 theorem solves_evalExpr_from (input : EvalExprInput) (start : Board limits)
     (initial : Worksheet (worksheetWidth input.val) (postorder input.val) 0 []

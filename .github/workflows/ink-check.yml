@@ -39,6 +39,9 @@ jobs:
               compile "$project_dir" InkStandingProduct
               exit "$failed" ;;
           esac
+          for module in InkFactReuse InkProductReuse InkAdditionRepresentation InkJointSharedDisplay InkBand; do
+            compile "$project_dir" "$module"
+          done
           shopt -s nullglob
           for file in "$project_dir"/InkStanding*.lean; do
             compile "$project_dir" "$(basename "$file" .lean)"

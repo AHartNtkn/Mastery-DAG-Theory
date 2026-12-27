@@ -58,7 +58,7 @@ private def locations (board : Board limits) (offsets : List (Offset limits)) : 
 private theorem coordinate_near (coordinate : Int) (radius : Nat)
     (bound : coordinate.natAbs ≤ radius) :
     -(radius : Int) ≤ coordinate ∧ coordinate ≤ (radius : Int) := by
-  cases coordinate <;> simp_all [Int.natAbs] <;> omega
+  cases coordinate <;> constructor <;> simp_all [Int.natAbs] <;> omega
 
 private theorem locations_near (board : Board limits) (offsets : List (Offset limits)) :
     ∀ site ∈ locations board offsets, Near limits.radius board.pos site := by
@@ -336,7 +336,8 @@ private theorem finishDeposit_pos (board : Board limits) (stack : List (Frame li
     (ticks slots : Nat) :
     (finishDeposit board stack target glyph rest ticks slots).2.board.pos = board.pos := by
   unfold finishDeposit depositAt
-  by_cases fresh : (sample board target).isNone = true <;> simp [fresh]
+  by_cases fresh : (sample board target).isNone = true <;>
+    simp [fresh, guard, bind, Option.bind, pure, failure]
 
 private theorem lookupResult_pos (memory : Memory limits) (board : Board limits)
     (stack : List (Frame limits)) (table : Table limits) (rest : Term limits) :

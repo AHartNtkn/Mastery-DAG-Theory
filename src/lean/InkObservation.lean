@@ -261,7 +261,7 @@ private theorem Step.replay {memory : Memory limits} {state next : State limits}
       unfold occupiedResponse
       rw [agrees_sample position agreement (by simp [field, sensorField, sensorOffset])]
     refine ⟨State.take other stack (occupiedResponse offset rest board), ?_, ?_⟩
-    · simpa only [field] at observed
+    · dsimp only [field] at observed
       simpa only [← observed, ← response] using Step.occupied (memory := memory) other stack offset rest
     · simpa only [← response] using replayedState.take position stack (occupiedResponse offset rest board)
   | sweep board stack sensor body rest =>

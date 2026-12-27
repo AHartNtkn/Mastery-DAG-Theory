@@ -30,6 +30,23 @@ private def blueFact : Fact limits := (origin, some blue)
 private def success : Consequence limits := .reply true
 private def decline : Consequence limits := .enter .decline
 
+private def oneGlyphLimits : Limits := ⟨1, 1, 2, 2⟩
+private def oneGlyphOrigin : Offset oneGlyphLimits := ⟨(0, 0), by decide⟩
+private def onlyGlyph : Glyph oneGlyphLimits := ⟨0, by decide⟩
+private def oneGlyphBoard : Board oneGlyphLimits :=
+  ⟨fun site => if site = (0, 0) then some onlyGlyph else none, (0, 0)⟩
+private def blueBoard : Board limits :=
+  ⟨fun site => if site = (0, 0) then some blue else none, (0, 0)⟩
+
+/-- The red match still names red when blue is available. Occupancy also accepts blue. -/
+theorem occupancy_and_literal_match_under_alphabet_extension :
+    occupiedResponse oneGlyphOrigin .stop oneGlyphBoard = .reply true ∧
+    branchResponse (sensorField (.isGlyph oneGlyphOrigin onlyGlyph))
+      (glyphCases oneGlyphOrigin onlyGlyph) (fun _ => .stop) oneGlyphBoard = .reply true ∧
+    occupiedResponse origin .stop blueBoard = .reply true ∧
+    branchResponse field (glyphCases origin red) (fun _ => .stop) blueBoard = .reply false :=
+  ⟨rfl, rfl, rfl, rfl⟩
+
 private theorem red_ne_blue : redFact ≠ blueFact := by decide
 private theorem decline_ne_success : decline ≠ success := by simp [decline, success]
 
@@ -215,21 +232,21 @@ theorem new_alternative_defeats_recall (calibration : Overlap.Law) :
   obtain rfl := Option.some.inj standing
   exact rival_defeats_recall List.mem_cons_self finishes
 
-private theorem branch_response : branchResponse field (passing redTest) (fun _ => .stop) redBoard = success := rfl
+private theorem branch_response : branchResponse field (glyphCases origin red) (fun _ => .stop) redBoard = success := rfl
 
 private noncomputable def directedRead : Interval :=
   readMoment directed (field.observe redBoard).facts success (physical (limits := limits) [] 2 1 0)
 
 private theorem directed_step :
     Step directed (State.start succeeds redBoard) directedRead (State.returned redBoard true) := by
-  have stepped := Step.branch (memory := directed) redBoard [] field (passing redTest) (fun _ => .stop)
+  have stepped := Step.branch (memory := directed) redBoard [] field (glyphCases origin red) (fun _ => .stop)
   rw [branch_response] at stepped
   exact stepped
 
 private theorem directed_step_unique {interval : Interval} {next : State limits}
     (step : Step directed (State.start succeeds redBoard) interval next) :
     interval = directedRead ∧ next = State.returned redBoard true := by
-  change Step directed ⟨redBoard, .enter (.branch field (passing redTest) (fun _ => .stop)), []⟩ interval next at step
+  change Step directed ⟨redBoard, .enter (.branch field (glyphCases origin red) (fun _ => .stop)), []⟩ interval next at step
   cases step with
   | branch =>
     rw [branch_response]
@@ -257,7 +274,7 @@ theorem directed_entry_pays_for_red_rival (calibration : Overlap.Law) :
   · rintro trace output ⟨entry, _, standing, run⟩
     change some succeeds = some entry at standing
     obtain rfl := Option.some.inj standing
-    change Run directed ⟨redBoard, .enter (.branch field (passing redTest) (fun _ => .stop)), []⟩
+    change Run directed ⟨redBoard, .enter (.branch field (glyphCases origin red) (fun _ => .stop)), []⟩
       trace ⟨output, .reply true, []⟩ at run
     cases run with
     | step head remaining =>
@@ -283,27 +300,23 @@ private theorem enough_addresses : Fits capacity ambiguous := by
 private theorem require_outline {earlier resulting : Memory limits} {scope : Scope limits}
     (site : Offset limits) (glyph : Glyph limits) {rest : Term limits} {work peak : Nat}
     (arm : Derives prices earlier resulting .study
-      (ArmScope scope (passing (.isGlyph site glyph)) (fun _ => rest) rest) rest work peak) :
+      (ArmScope scope (glyphCases site glyph) (fun _ => rest) rest) rest work peak) :
     Derives prices earlier resulting .study scope (.require (.isGlyph site glyph) rest)
       (3 + work) (max 2 peak) := by
   let sensor := Sensor.isGlyph site glyph
-  have arms : distinctArms (passing sensor) (fun _ => rest) = [rest] := rfl
-  have demand :
-      branchDemand (.branch (sensorField sensor) (passing sensor) fun _ => rest)
-        (passing sensor).samples.length = 1 := by
-    rw [branchDemand, ite_eq_left ⟨sensor, rest, rfl⟩]
+  have arms : distinctArms (glyphCases site glyph) (fun _ => rest) = [rest] := rfl
   have outline := Derives.branch (prices := prices) (earlier := earlier)
     (resulting := resulting) (mode := .study) (scope := scope)
-    (arms := fun _ : {observed // observed ∈ (passing sensor).samples} => rest)
+    (arms := fun _ : {observed // observed ∈ (glyphCases site glyph).samples} => rest)
     (work := fun _ => work) (peak := fun _ => peak)
-    ((Or.inr ⟨sensor, rest, rfl⟩) : BranchAllowed (sensorField sensor) (passing sensor) fun _ => rest)
+    ((Or.inr ⟨site, glyph, rest, rfl⟩) : BranchAllowed (sensorField sensor) (glyphCases site glyph) fun _ => rest)
     (by
       intro selected member
       rw [arms, List.mem_singleton] at member
       subst selected
       exact arm)
   change Derives prices earlier resulting .study scope (.require sensor rest) _ _ at outline
-  rw [arms, demand] at outline
+  rw [arms] at outline
   change Derives prices earlier resulting .study scope (.require sensor rest)
     (3 + (work + 0)) (max 2 (max peak 0)) at outline
   simpa using outline

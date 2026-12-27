@@ -63,6 +63,8 @@ theorem Step.of_procedure_permutation (same : smaller.procedures.Perm larger.pro
   | lookup board stack table rest =>
     simpa only [lookupSame] using Step.lookup (memory := larger) board stack table rest
   | deposit board stack target glyph rest => exact .deposit board stack target glyph rest
+  | occupied board stack offset rest =>
+    simpa only [readSame] using Step.occupied (memory := larger) board stack offset rest
   | branch board stack field cases arms =>
     simpa only [readSame] using Step.branch (memory := larger) board stack field cases arms
   | sweep board stack sensor body rest =>
@@ -192,6 +194,8 @@ private theorem Step.match_in_larger_memory
     exact ⟨_, same ▸ Step.lookup board stack table rest, charges⟩
   | deposit board stack target glyph rest =>
     exact ⟨_, .deposit board stack target glyph rest, fun _ _ => Nat.le_refl _, rfl, rfl⟩
+  | occupied board stack offset rest =>
+    exact ⟨_, .occupied board stack offset rest, readMoment_charge included _ _ _⟩
   | branch board stack field cases arms =>
     exact ⟨_, .branch board stack field cases arms, readMoment_charge included _ _ _⟩
   | sweep board stack sensor body rest =>
@@ -256,6 +260,7 @@ private theorem Step.enabled_after_pruning
   | decline board stack => exact ⟨_, _, .decline board stack⟩
   | lookup board stack table rest => exact ⟨_, _, .lookup board stack table rest⟩
   | deposit board stack target glyph rest => exact ⟨_, _, .deposit board stack target glyph rest⟩
+  | occupied board stack offset rest => exact ⟨_, _, .occupied board stack offset rest⟩
   | branch board stack field cases arms => exact ⟨_, _, .branch board stack field cases arms⟩
   | sweep board stack sensor body rest => exact ⟨_, _, .sweep board stack sensor body rest⟩
   | call board stack target yes no _ => exact ⟨_, _, .call board stack target yes no (access (.refl _))⟩

@@ -22,6 +22,7 @@ theorem Derives.tick_le_work {prices : Weights} {earlier resulting : Memory limi
   | decline => exact Nat.le_refl _
   | move => simp only [Ink.walk, Nat.mul_one]; exact Nat.le_add_right _ _
   | lookup => simp only [Ink.lookup, Nat.mul_add, Nat.mul_one]; omega
+  | occupied => simp only [Nat.mul_succ, Nat.mul_zero]; omega
   | branch => simp only [Nat.mul_add, Nat.mul_one]; omega
   | sweep => simp only [Ink.test, Ink.resumeAt, Nat.reduceAdd, Nat.mul_succ, Nat.mul_zero]; omega
   | «recall» => simp only [Nat.mul_add, Nat.mul_one]; omega
@@ -29,8 +30,11 @@ theorem Derives.tick_le_work {prices : Weights} {earlier resulting : Memory limi
   | @reuse _ source rest _ _ _ _ _ _ _ _ outline tail =>
     cases source with
     | stop => exact Nat.le_trans (tail active) (Nat.le_add_left _ _)
-    | move | inferAt | require | sweep =>
-      exact Nat.le_trans (outline (by simp [Term.ofCode, Term.splice, Term.require]))
+    | require sensor _ =>
+      exact Nat.le_trans (outline (by cases sensor <;> simp [Term.ofCode, Term.splice, Term.require]))
+        (Nat.le_add_right _ _)
+    | move | inferAt | sweep =>
+      exact Nat.le_trans (outline (by simp [Term.ofCode, Term.splice]))
         (Nat.le_add_right _ _)
 
 open Classical in

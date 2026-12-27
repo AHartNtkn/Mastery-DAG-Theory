@@ -71,6 +71,7 @@ private theorem Derives.with_entry {prices : Weights} {earlier resulting : Memor
   | decline => exact .decline
   | move _ tail => exact .move tail
   | lookup _ tail => exact .lookup tail
+  | occupied _ tail => exact .occupied tail
   | branch allowed _ arms => exact .branch allowed arms
   | sweep _ _ body tail =>
     exact .sweep (by simpa only [sweepHead_with_entry]) (by simpa only [sweepHead_with_entry])

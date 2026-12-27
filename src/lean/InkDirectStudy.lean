@@ -12,7 +12,7 @@ variable {limits : Limits}
 every arm and sweep body. -/
 def Term.Standalone : Term limits → Prop
   | .stop | .decline => True
-  | .move _ rest | .inferAt _ rest => rest.Standalone
+  | .move _ rest | .inferAt _ rest | .occupied _ rest => rest.Standalone
   | .branch _ _ arms => ∀ observed, (arms observed).Standalone
   | .sweep _ body rest => body.Standalone ∧ rest.Standalone
   | .call _ _ _ | .recall _ => False
@@ -97,6 +97,12 @@ private theorem Step.standalone {memory : Memory limits} {state next : State lim
   | decline => exact ⟨True.intro, held⟩
   | lookup _ _ _ rest => exact standalone_lookup (rest := rest) current held
   | deposit _ _ _ _ rest => exact standalone_finishDeposit (rest := rest) current held
+  | occupied board _ offset rest =>
+    apply standalone_take (board := board) _ held
+    unfold occupiedResponse occupiedCase
+    split
+    · exact standalone_enter (term := rest) current
+    · exact True.intro
   | branch => exact standalone_take (standalone_branch current) held
   | sweep => exact standalone_take (standalone_sweep current) held
   | call => exact current.elim

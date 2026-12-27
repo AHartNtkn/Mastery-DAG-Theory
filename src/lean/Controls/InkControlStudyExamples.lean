@@ -1,7 +1,7 @@
 import InkDirectStudy
-import InkDAG
+import InkDAGNormalization
 
-/-! A paid standing entry and whole-prefix reuse in a one-glyph controller. -/
+/-! A paid standing entry, whole-prefix reuse, and prerequisite removal controls. -/
 
 set_option autoImplicit false
 
@@ -272,24 +272,25 @@ private theorem move_ne_check : checkedMove ≠ learnedCheck := by
   intro equal
   exact new_move (by simp [afterCheck, install, empty, equal])
 
-private def moveOrganization (hasPrerequisite : Bool) : DAG.Organization limits where
+private def twoTermOrganization (prior entry : Term limits) (distinct : entry ≠ prior)
+    (hasPrerequisite : Bool) : DAG.Organization limits where
   dag :=
-    { vertices := ready.procedures
-      nodup := by
-        change [checkedMove, learnedCheck].Nodup
-        simp [move_ne_check]
-      before := fun first second => hasPrerequisite = true ∧ first = learnedCheck ∧ second = checkedMove
+    { vertices := [entry, prior]
+      nodup := by simp [distinct]
+      before := fun first second => hasPrerequisite = true ∧ first = prior ∧ second = entry
       ends := by
         rintro _ _ ⟨_, rfl, rfl⟩
-        change learnedCheck ∈ [checkedMove, learnedCheck] ∧ checkedMove ∈ [checkedMove, learnedCheck]
         simp
       irrefl := by
-        rintro _ ⟨_, check, move⟩
-        exact move_ne_check (move.symm.trans check)
+        rintro _ ⟨_, first, second⟩
+        exact distinct (second.symm.trans first)
       trans := by
-        rintro _ _ _ ⟨_, _, move⟩ ⟨_, check, _⟩
-        exact (move_ne_check (move.symm.trans check)).elim }
-  entry := checkedMove
+        rintro _ _ _ ⟨_, _, second⟩ ⟨_, first, _⟩
+        exact (distinct (second.symm.trans first)).elim }
+  entry := entry
+
+private def moveOrganization (hasPrerequisite : Bool) : DAG.Organization limits :=
+  twoTermOrganization learnedCheck checkedMove move_ne_check hasPrerequisite
 
 private noncomputable def moveCapacity : Nat := ready.addresses.length
 
@@ -420,5 +421,123 @@ theorem move_dag_costs (law : Overlap.Law) :
     ∀ cost, DAG.Prepares unitPrices moveCapacity (moveOrganization false) cost → 9 ≤ cost.investment :=
   ⟨⟨_, move_DAG_prepares true, baseline_solves law, rfl⟩,
     ⟨_, move_DAG_prepares false, baseline_solves law, rfl⟩, fun _ prepares => (edgeless_cost_bound prepares).1⟩
+
+private def independentMove (hasPrerequisite : Bool) : DAG.Organization limits :=
+  twoTermOrganization .decline moveEast (by intro equal; cases equal) hasPrerequisite
+
+private theorem no_decline_source (source : Code limits) : Term.ofCode source ≠ .decline := by
+  cases source <;> intro equal <;> cases equal
+
+private theorem east_outline_cost {prices : Weights} {earlier resulting : Memory limits}
+    {scope : Scope limits} {work peak : Nat}
+    (inert : ∀ source, Term.ofCode source ∉ earlier.procedures) :
+    Derives prices earlier resulting .study scope moveEast work peak ↔ work = prices.tick ∧ peak = 0 := by
+  constructor
+  · intro derives
+    generalize equal : moveEast = term at derives
+    cases derives <;> try (cases equal; done)
+    case move tail =>
+      cases equal
+      generalize stopEqual : (Term.stop : Term limits) = term at tail
+      cases tail <;> try (cases stopEqual; done)
+      case stop => exact ⟨by simp [Ink.walk], rfl⟩
+      case reuse known _ _ _ => exact (inert _ known).elim
+    case reuse known _ _ _ => exact (inert _ known).elim
+  · rintro ⟨rfl, rfl⟩
+    simpa [Ink.walk, moveEast] using (Derives.move (prices := prices) (earlier := earlier)
+      (resulting := resulting) (mode := .study) (scope := scope) (step := east) .stop)
+
+private theorem decline_outline_cost {prices : Weights} {earlier resulting : Memory limits}
+    {scope : Scope limits} {work peak : Nat}
+    (inert : ∀ source, Term.ofCode source ∉ earlier.procedures) :
+    Derives prices earlier resulting .study scope (.decline : Term limits) work peak ↔
+      work = prices.tick ∧ peak = 0 := by
+  constructor
+  · intro derives
+    generalize equal : (Term.decline : Term limits) = term at derives
+    cases derives <;> try (cases equal; done)
+    case decline => exact ⟨rfl, rfl⟩
+    case reuse known _ _ _ => exact (inert _ known).elim
+  · rintro ⟨rfl, rfl⟩
+    exact .decline
+
+private theorem independent_ancestors_inert (edge : Bool) (term : Term limits) (source : Code limits) :
+    Term.ofCode source ∉ ((independentMove edge).ancestors term).procedures := by
+  rw [DAG.Organization.mem_ancestors]
+  exact fun before => no_decline_source source before.2.1
+
+private theorem independent_study_cost (prices : Weights) (edge : Bool) {term : Term limits}
+    (member : term ∈ (independentMove edge).dag.vertices) (effort : Effort) :
+    let earlier := (independentMove edge).ancestors term
+    let resulting := install earlier term
+    Derives prices earlier resulting .study (Completed resulting term) term effort.work effort.live ↔
+      effort.work = prices.tick ∧ effort.live = 0 := by
+  change term ∈ [moveEast, .decline] at member
+  rcases List.mem_cons.mp member with rfl | member
+  · exact east_outline_cost (independent_ancestors_inert edge moveEast)
+  · obtain rfl := List.mem_singleton.mp member
+    exact decline_outline_cost (independent_ancestors_inert edge .decline)
+
+private theorem independent_preparation (prices : Weights) (capacity : Nat) (candidate baseline : Bool)
+    {cost : SkillCost} (prepares : DAG.Prepares prices capacity (independentMove baseline) cost) :
+    DAG.Prepares prices capacity (independentMove candidate) cost := by
+  obtain ⟨entry, fits, effort, derives, charge⟩ := prepares
+  exact ⟨entry, fits, effort, fun term member =>
+    (independent_study_cost prices candidate member (effort term)).mpr
+      ((independent_study_cost prices baseline member (effort term)).mp (derives term member)), charge⟩
+
+private theorem independent_entry_solves (law : Overlap.Law) :
+    Solves family unitPrices law (independentMove false).memory := by
+  intro tag display
+  obtain ⟨_, equal⟩ := display.property
+  rw [← equal]
+  refine ⟨⟨moveEast, List.mem_cons_self, rfl, ?_⟩, ?_⟩
+  · refine .advance ⟨_, _, Step.move input [] east .stop⟩ ?_
+    intro interval next step
+    cases step
+    exact .submit output
+  · intro trace final submitted
+    obtain ⟨entry, _, linked, run⟩ := submitted
+    have selected : moveEast = entry := Option.some.inj linked
+    subst entry
+    cases run with
+    | step first remaining =>
+      cases first
+      cases remaining with
+      | refl => exact ⟨output, rfl, rfl⟩
+      | step after _ => cases after
+
+private theorem independent_entry_feasible (law : Overlap.Law) :
+    let organization := independentMove false
+    DAG.Feasible family unitPrices law organization.memory.addresses.length organization
+      (checks family unitPrices law organization.memory ⟨4, 2, 0, 0, 0⟩) := by
+  refine ⟨⟨4, 2, 0, 0, 0⟩, ⟨List.mem_cons_self, fits _ (Nat.le_refl _), fun _ => ⟨1, 0, 0⟩, ?_, rfl⟩,
+    independent_entry_solves law, rfl⟩
+  intro term member
+  exact (independent_study_cost unitPrices false member _).mpr ⟨rfl, rfl⟩
+
+/-- A standing east move solves the task after removal of the requirement to
+learn immediate decline first. The removal preserves every preparation budget. -/
+theorem independent_move_normalizes (law : Overlap.Law) :
+    let normalized := independentMove false
+    DAG.NormalizationStep (independentMove true) normalized ∧
+      DAG.Feasible family unitPrices law normalized.memory.addresses.length normalized
+        (checks family unitPrices law normalized.memory ⟨4, 2, 0, 0, 0⟩) := by
+  refine ⟨⟨⟨⟨rfl, fun {_ _} before => Bool.noConfusion before.1⟩, ?_⟩,
+    ⟨.decline, moveEast, ⟨rfl, rfl, rfl⟩, fun before => Bool.noConfusion before.1⟩⟩,
+    independent_entry_feasible law⟩
+  intro prices capacity cost prepares
+  exact ⟨cost, independent_preparation prices capacity false true prepares,
+    SkillCost.orderedCost.le_refl cost⟩
+
+/-- The occupancy check cannot be removed by semantic normalization. The
+checked move loses the eight-unit preparation and needs at least nine units. -/
+theorem useful_move_edge_cannot_be_removed (law : Overlap.Law) :
+    ¬ DAG.NormalizationStep (moveOrganization true) (moveOrganization false) := by
+  intro removal
+  obtain ⟨cost, preparation, withinBudget⟩ :=
+    removal.1.preserves unitPrices moveCapacity _ (move_DAG_prepares true)
+  have lower := (move_dag_costs law).2.2 cost preparation
+  exact (by decide : ¬ 9 ≤ 8) (Nat.le_trans lower withinBudget.1)
 
 end Ink.Control.Study.Example

@@ -1,8 +1,9 @@
 import InkControlPruning
 import InkDAG
 
-/-! Study charges certified from a term's prerequisites remain valid when
-other terms have already been acquired. -/
+/-! Study outlines certified from prerequisites remain valid when more terms
+are acquired. Each linear extension realizes the same pooled installation
+charge by paying the increase in installed weight at every acquisition. -/
 
 set_option autoImplicit false
 
@@ -81,6 +82,21 @@ open SkillModel Contracts Study
 
 variable {limits : Limits} {organization : Organization limits} {prices : Weights} {capacity : Nat}
 
+private theorem study_fold_add (terms : List (Term limits)) (effort : Term limits → Effort)
+    (base extra : SkillCost) :
+    (terms.foldr (fun term total => (SkillCost.studyCharge (effort term)).add total) base).add extra =
+      terms.foldr (fun term total => (SkillCost.studyCharge (effort term)).add total) (base.add extra) := by
+  induction terms with
+  | nil => rfl
+  | cons term rest ih =>
+    simp only [List.foldr_cons]
+    exact (SkillCost.orderedCost.add_assoc (SkillCost.studyCharge (effort term)) _ extra).trans
+      (congrArg (SkillCost.add (SkillCost.studyCharge (effort term))) ih)
+
+private noncomputable def unpaidInstallation (prices : Weights) (studied remaining : List (Term limits)) :
+    SkillCost :=
+  ⟨prices.bind * (Installation.weight (studied ++ remaining) - Installation.weight studied), 0, 0, 0, 0⟩
+
 private theorem schedule_remaining {effort : Term limits → Effort}
     (entryKnown : organization.entry ∈ organization.dag.vertices) (fits : Fits capacity organization.memory)
     (certified : ∀ term ∈ organization.dag.vertices,
@@ -93,15 +109,18 @@ private theorem schedule_remaining {effort : Term limits → Effort}
     Schedule prices capacity (· ∈ organization.dag.vertices) ⟨studied.reverse, none⟩
       (remaining.map StudyStep.acquire ++ [.link organization.entry])
       ⟨(studied ++ remaining).reverse, some organization.entry⟩
-      (remaining.foldr (fun term total => (SkillCost.studyCharge (effort term)).add total) (linkCharge prices)) := by
+      ((remaining.foldr (fun term total => (SkillCost.studyCharge (effort term)).add total)
+        (linkCharge prices)).add (unpaidInstallation prices studied remaining)) := by
   induction remaining generalizing studied with
   | nil =>
     simp only [List.append_nil, List.map_nil, List.nil_append, List.foldr_nil] at *
     have known : organization.entry ∈ studied.reverse := List.mem_reverse.mpr (enumerates.mem_iff.mpr entryKnown)
     have link := Learns.link (prices := prices) (capacity := capacity)
       (permits := (· ∈ organization.dag.vertices)) (before := ⟨studied.reverse, none⟩) known (by simp)
-    simpa only [show (linkCharge prices).add SkillCost.zero = linkCharge prices from
-      SkillCost.orderedCost.add_zero _] using Schedule.next link Schedule.done
+    have paid : unpaidInstallation prices studied [] = SkillCost.zero := by
+      simp [unpaidInstallation, SkillCost.zero]
+    rw [paid]
+    exact Schedule.next link Schedule.done
   | cons term tail liftTail =>
     have inRemaining : term ∈ term :: tail := List.mem_cons_self
     have permitted := enumerates.mem_iff.mp (List.mem_append_right studied inRemaining)
@@ -141,6 +160,33 @@ private theorem schedule_remaining {effort : Term limits → Effort}
     have beforeLater : (⟨(studied ++ [term]).reverse, none⟩ : Memory limits) = install before term := by
       simp [before, install, List.reverse_append]
     rw [beforeLater] at later
+    have firstWeight :
+        Installation.weight (install before term).procedures = Installation.weight (studied ++ [term]) := by
+      rw [← beforeLater]
+      exact Installation.weight_perm (List.reverse_perm _)
+    have priorWeight : Installation.weight before.procedures = Installation.weight studied :=
+      Installation.weight_perm (List.reverse_perm _)
+    have growing : Installation.weight studied ≤ Installation.weight (studied ++ [term]) :=
+      Installation.weight_mono (fun _ member => List.mem_append_left _ member)
+    have stillGrowing : Installation.weight (studied ++ [term]) ≤
+        Installation.weight (studied ++ term :: tail) := by
+      rw [← separates]
+      exact Installation.weight_mono (fun _ member => List.mem_append_left _ member)
+    have splitWeight : Installation.weight (studied ++ term :: tail) - Installation.weight studied =
+        (Installation.weight (studied ++ [term]) - Installation.weight studied) +
+          (Installation.weight (studied ++ term :: tail) - Installation.weight (studied ++ [term])) := by
+      omega
+    have physicalBase : (SkillCost.studyCharge ⟨(effort term).work +
+        installationIncrement prices before term, (effort term).live, 0⟩).add
+          ((tail.foldr (fun term total => (SkillCost.studyCharge (effort term)).add total)
+            (linkCharge prices)).add (unpaidInstallation prices (studied ++ [term]) tail)) =
+        ((List.foldr (fun term total => (SkillCost.studyCharge (effort term)).add total)
+          (linkCharge prices) (term :: tail))).add (unpaidInstallation prices studied (term :: tail)) := by
+      simp only [List.foldr_cons, SkillCost.add, SkillCost.studyCharge, unpaidInstallation,
+        installationIncrement, firstWeight, priorWeight, separates]
+      rw [splitWeight, Nat.mul_add]
+      simp [Nat.add_assoc, Nat.add_left_comm, Nat.add_comm]
+    rw [← physicalBase]
     exact .next learned later
 
 /-- Every linear extension studies all vertices at the certified preparation
@@ -159,7 +205,11 @@ theorem Prepares.schedule_of_linear_extension {preparation : SkillCost} {order :
   have sameCharge := enumerates.foldr_eq'
     (f := fun term total => (SkillCost.studyCharge (effort term)).add total)
     (by intros; simp [SkillCost.add, Nat.add_left_comm, Nat.max_left_comm]) (linkCharge prices)
-  simpa only [empty, List.reverse_nil, List.nil_append, sameCharge, preparationCharge] using scheduled
+  have installation : unpaidInstallation prices [] order =
+      Installation.charge prices organization.dag.vertices := by
+    simp [unpaidInstallation, Installation.charge, Installation.weight_perm enumerates]
+  simpa only [empty, List.reverse_nil, List.nil_append, sameCharge, installation,
+    study_fold_add, preparationCharge] using scheduled
 
 /-- Strengthening prerequisites while keeping the assessment memory preserves
 every certified preparation charge. -/

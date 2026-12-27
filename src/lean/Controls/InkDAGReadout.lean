@@ -42,7 +42,17 @@ private theorem prepares_stop (prices : Weights) {capacity : Nat} (fits : 1 ≤ 
     have equal : term = .stop := by simpa [stopOrganization] using member
     subst term
     exact .stop
-  · exact (SkillCost.orderedCost.zero_add (linkCharge prices)).symm
+  · have noInstallation : Installation.charge prices ([.stop] : List (Term limits)) =
+        SkillCost.zero := by
+      have noKeys : Installation.weight ([.stop] : List (Term limits)) = 0 := by
+        rw [Installation.weight_of_nodup_keys]
+        · rfl
+        · exact List.nodup_nil
+      simp [Installation.charge, noKeys, SkillCost.zero]
+    change linkCharge prices = SkillCost.zero.add
+      ((linkCharge prices).add (Installation.charge prices ([.stop] : List (Term limits))))
+    rw [noInstallation]
+    exact ((SkillCost.orderedCost.zero_add _).trans (SkillCost.orderedCost.add_zero _)).symm
 
 private theorem submitted_stop (board : Board limits) :
     Submitted (stopOrganization limits).memory board [] board :=

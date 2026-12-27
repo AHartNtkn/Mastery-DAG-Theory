@@ -32,11 +32,11 @@ noncomputable def Organization.ancestors (organization : Organization limits) (t
   simp only [Organization.ancestors, List.mem_filter, decide_eq_true_eq]
   exact ⟨And.right, fun before => ⟨(organization.dag.ends prior term before).1, before⟩⟩
 
-/-- Preparation pays the study charge of every vertex and the standing link. -/
-def preparationCharge (prices : Weights) (organization : Organization limits)
+/-- Preparation pays physical study at every vertex, pooled decision installation, and the standing link. -/
+noncomputable def preparationCharge (prices : Weights) (organization : Organization limits)
     (effort : Term limits → Effort) : SkillCost :=
   organization.dag.vertices.foldr (fun term total => (SkillCost.studyCharge (effort term)).add total)
-    (Study.linkCharge prices)
+    ((Study.linkCharge prices).add (Installation.charge prices organization.dag.vertices))
 
 /-- A preparation has a fitting full memory and a study derivation for every vertex
 using its strict ancestors. Every vertex and the standing link are paid for. -/

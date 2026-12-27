@@ -147,7 +147,7 @@ if the two response keys are distinct. The later operand read cannot support
 a rival because its cue concerns a different site. -/
 theorem guard_profile {Key : Type} [DecidableEq Key] (key : Consequence limits → Key) :
     profile (mapResponses key memory.associations) [gateFact] (key (continuation false)) =
-      if key (continuation true) = key (continuation false) then ⟨0, []⟩ else ⟨1, [1]⟩ := by
+      if key (continuation true) = key (continuation false) then ⟨[], []⟩ else ⟨[1], [1]⟩ := by
   let acquired := mapResponses key memory.associations
   let selected := key (continuation false)
   let other := key (continuation true)
@@ -183,7 +183,7 @@ theorem guard_profile {Key : Type} [DecidableEq Key] (key : Consequence limits �
 single observed fact, although the written lookups agree on every board. -/
 theorem structural_guard_profile :
     letI : DecidableEq (Consequence limits) := Classical.typeDecidableEq _
-    profile memory.associations [gateFact] (continuation false) = ⟨1, [1]⟩ := by
+    profile memory.associations [gateFact] (continuation false) = ⟨[1], [1]⟩ := by
   letI : DecidableEq (Consequence limits) := Classical.typeDecidableEq _
   have unchanged (entries : List (Association (Offset limits) (Option (Glyph limits)) (Consequence limits))) :
       mapResponses id entries = entries := by
@@ -198,18 +198,18 @@ theorem structural_guard_profile :
 /-- Identifying the two continuations removes the guard rivalry. -/
 theorem identified_guard_profile {Key : Type} [DecidableEq Key]
     (key : Consequence limits → Key) (same : key (continuation true) = key (continuation false)) :
-    profile (mapResponses key memory.associations) [gateFact] (key (continuation false)) = ⟨0, []⟩ := by
+    profile (mapResponses key memory.associations) [gateFact] (key (continuation false)) = ⟨[], []⟩ := by
   simpa [same] using guard_profile key
 
 /-- The operational read price sees no extra rival at the common guard. -/
-theorem repaired_guard_profile : responseProfile memory [gateFact] (continuation false) = ⟨0, []⟩ := by
+theorem repaired_guard_profile : responseProfile memory [gateFact] (continuation false) = ⟨[], []⟩ := by
   classical
   exact identified_guard_profile Consequence.responseKey rfl
 
 /-- Pricing an actual read uses the normalized continuation on both sides. -/
 theorem repaired_guard_read :
     (readMoment memory (((sensorField (.isGlyph gate 0)).observe exampleBoard).facts)
-      (continuation false) (physical (limits := limits) [] 1 0 0)).recognition = some ⟨0, []⟩ := by
+      (continuation false) (physical (limits := limits) [] 1 0 0)).recognition = some ⟨[], []⟩ := by
   rw [observes_gate]
   exact congrArg some repaired_guard_profile
 

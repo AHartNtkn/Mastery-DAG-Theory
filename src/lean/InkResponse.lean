@@ -40,17 +40,26 @@ private theorem nodup_map_of_injective {key : Response → Key} (injective : Fun
 
 variable [DecidableEq Role] [DecidableEq Value] [DecidableEq Response] [DecidableEq Key]
 
-private theorem compatible_map_subset (key : Response → Key)
+private theorem supported_map_subset (key : Response → Key)
     (memory : List (Association Role Value Response))
-    (observed : Observation Role Value) (selected : Response) :
-    compatibleResponses (mapResponses key memory) observed (key selected) ⊆
-      (compatibleResponses memory observed selected).map key := by
+    (observed : Observation Role Value) (selected : Response) (threshold : Nat) :
+    supportedResponses (mapResponses key memory) observed (key selected) threshold ⊆
+      (supportedResponses memory observed selected threshold).map key := by
   intro label present
-  obtain ⟨different, cue, acquired, shared, agrees⟩ := mem_compatibleResponses.mp present
+  obtain ⟨different, cue, acquired, enough, agrees⟩ := mem_supportedResponses.mp present
   obtain ⟨response, acquired, equal⟩ := mem_mapResponses.mp acquired
   have originalDifferent : response ≠ selected := fun same => different (equal.symm.trans (congrArg key same))
   exact List.mem_map.mpr
-    ⟨response, mem_compatibleResponses.mpr ⟨originalDifferent, cue, acquired, shared, agrees⟩, equal⟩
+    ⟨response, mem_supportedResponses.mpr ⟨originalDifferent, cue, acquired, enough, agrees⟩, equal⟩
+
+private theorem supported_map_count_le (key : Response → Key)
+    (memory : List (Association Role Value Response))
+    (observed : Observation Role Value) (selected : Response) (threshold : Nat) :
+    (supportedResponses (mapResponses key memory) observed (key selected) threshold).length ≤
+      (supportedResponses memory observed selected threshold).length := by
+  simpa only [List.length_map] using
+    (supportedResponses_nodup (mapResponses key memory) observed (key selected) threshold).length_le_of_subset
+      (supported_map_subset key memory observed selected threshold)
 
 private theorem fact_map_subset (key : Response → Key)
     (memory : List (Association Role Value Response)) (fact : Fact Role Value) (selected : Response) :
@@ -70,9 +79,14 @@ theorem profile_mapResponses_le (key : Response → Key)
     (profile (mapResponses key memory) observed (key selected)).noMoreThan
       (profile memory observed selected) := by
   constructor
-  · simpa only [profile, List.length_map] using
-      (compatibleResponses_nodup (mapResponses key memory) observed (key selected)).length_le_of_subset
-        (compatible_map_subset key memory observed selected)
+  · intro threshold
+    cases threshold with
+    | zero =>
+      simpa only [Profile.supportAtLeast_zero, profile_compatibleRivals, compatibleResponses] using
+        supported_map_count_le key memory observed selected 1
+    | succ threshold =>
+      simpa only [profile_supportAtLeast _ _ _ (Nat.succ_pos _)] using
+        supported_map_count_le key memory observed selected (threshold + 1)
   · intro threshold positive
     rw [profile_atLeast _ _ _ positive, profile_atLeast _ _ _ positive]
     apply List.countP_mono_left
@@ -96,39 +110,39 @@ theorem profile_mapResponses_eq (key : Response → Key) (injective : Function.I
     (memory : List (Association Role Value Response))
     (observed : Observation Role Value) (selected : Response) :
     profile (mapResponses key memory) observed (key selected) = profile memory observed selected := by
-  have compatibleCount : (compatibleResponses (mapResponses key memory) observed (key selected)).length =
-      (compatibleResponses memory observed selected).length := by
-    apply Nat.le_antisymm
-    · exact (profile_mapResponses_le key memory observed selected).1
-    · have included : (compatibleResponses memory observed selected).map key ⊆
-          compatibleResponses (mapResponses key memory) observed (key selected) := by
-        intro label present
-        obtain ⟨response, rival, rfl⟩ := List.mem_map.mp present
-        obtain ⟨different, cue, acquired, shared, agrees⟩ := mem_compatibleResponses.mp rival
-        exact mem_compatibleResponses.mpr
-          ⟨fun same => different (injective same), cue, mem_mapResponses.mpr ⟨response, acquired, rfl⟩,
-            shared, agrees⟩
-      simpa only [List.length_map] using
-        (nodup_map_of_injective injective (compatibleResponses_nodup memory observed selected)).length_le_of_subset
-          included
-  have factCount (fact : Fact Role Value) :
-      (factResponses (mapResponses key memory) fact (key selected)).length =
-        (factResponses memory fact selected).length := by
-    apply Nat.le_antisymm
-    · simpa only [List.length_map] using
-        (factResponses_nodup (mapResponses key memory) fact (key selected)).length_le_of_subset
-          (fact_map_subset key memory fact selected)
-    · have included : (factResponses memory fact selected).map key ⊆
-          factResponses (mapResponses key memory) fact (key selected) := by
-        intro label present
-        obtain ⟨response, rival, rfl⟩ := List.mem_map.mp present
-        obtain ⟨different, cue, acquired, supports⟩ := mem_factResponses.mp rival
-        exact mem_factResponses.mpr
-          ⟨fun same => different (injective same), cue, mem_mapResponses.mpr ⟨response, acquired, rfl⟩, supports⟩
-      simpa only [List.length_map] using
-        (nodup_map_of_injective injective (factResponses_nodup memory fact selected)).length_le_of_subset included
-  unfold profile
-  rw [compatibleCount, List.map_congr_left (fun fact _ => factCount fact)]
+  apply profile_eq_of_thresholds
+  · intro threshold _
+    apply Nat.le_antisymm (supported_map_count_le key memory observed selected threshold)
+    have included : (supportedResponses memory observed selected threshold).map key ⊆
+        supportedResponses (mapResponses key memory) observed (key selected) threshold := by
+      intro label present
+      obtain ⟨response, rival, rfl⟩ := List.mem_map.mp present
+      obtain ⟨different, cue, acquired, enough, agrees⟩ := mem_supportedResponses.mp rival
+      exact mem_supportedResponses.mpr
+        ⟨fun same => different (injective same), cue, mem_mapResponses.mpr ⟨response, acquired, rfl⟩,
+          enough, agrees⟩
+    simpa only [List.length_map] using
+      (nodup_map_of_injective injective (supportedResponses_nodup memory observed selected threshold)).length_le_of_subset
+        included
+  · intro threshold positive
+    rw [profile_atLeast _ _ _ positive, profile_atLeast _ _ _ positive]
+    have factCount (fact : Fact Role Value) :
+        (factResponses (mapResponses key memory) fact (key selected)).length =
+          (factResponses memory fact selected).length := by
+      apply Nat.le_antisymm
+      · simpa only [List.length_map] using
+          (factResponses_nodup (mapResponses key memory) fact (key selected)).length_le_of_subset
+            (fact_map_subset key memory fact selected)
+      · have included : (factResponses memory fact selected).map key ⊆
+            factResponses (mapResponses key memory) fact (key selected) := by
+          intro label present
+          obtain ⟨response, rival, rfl⟩ := List.mem_map.mp present
+          obtain ⟨different, cue, acquired, supports⟩ := mem_factResponses.mp rival
+          exact mem_factResponses.mpr
+            ⟨fun same => different (injective same), cue, mem_mapResponses.mpr ⟨response, acquired, rfl⟩, supports⟩
+        simpa only [List.length_map] using
+          (nodup_map_of_injective injective (factResponses_nodup memory fact selected)).length_le_of_subset included
+    simp only [factCount]
 
 /-- Injective response identity also preserves every admissible read price. -/
 theorem price_mapResponses_eq (law : Law) (key : Response → Key) (injective : Function.Injective key)

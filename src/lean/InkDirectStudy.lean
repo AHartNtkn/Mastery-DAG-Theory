@@ -180,8 +180,8 @@ private theorem empty_fits (capacity : Nat) : Fits capacity (empty : Memory limi
     simpa [empty, Memory.addresses] using address.property
   exact ⟨fun address => (noAddress address).elim, fun {address} => (noAddress address).elim⟩
 
-/-- Acquiring a term from empty memory and linking it costs its cold
-study charge and the link charge. -/
+/-- Acquiring a term from empty memory and linking it pays for its cold outline,
+its decision keys, and the standing link. -/
 theorem Schedule.direct {prices : Weights} {capacity : Nat} {permits : Term limits → Prop}
     {entry : Term limits} {work peak : Nat}
     (permitted : permits entry) (fits : Fits capacity (install empty entry))
@@ -189,7 +189,7 @@ theorem Schedule.direct {prices : Weights} {capacity : Nat} {permits : Term limi
       (Completed (install empty entry) entry) entry work peak) :
     Schedule prices capacity permits empty [.acquire entry, .link entry]
       ⟨[entry], some entry⟩
-      ⟨work + (prices.tick + prices.bind), max peak (prices.slot + prices.focus), 0, 0, 0⟩ := by
+      ⟨work + installationIncrement prices empty entry + (prices.tick + prices.bind), max peak (prices.slot + prices.focus), 0, 0, 0⟩ := by
   simpa [linkCharge, SkillCost.studyCharge, SkillCost.add, SkillCost.zero, install, empty] using
     Schedule.next (.acquire permitted (by simp [empty]) fits cold)
       (Schedule.next (.link (term := entry) (by simp [install]) (by simp [install, empty])) .done)
@@ -201,8 +201,8 @@ variable {Tag : Type} {Input Output : Tag → Type}
   (representations : ∀ tag, Representation (tasks tag) (Board limits) (Board limits))
 
 /-- Direct study of a standalone entry can strictly improve a fixed preparation
-in the same repertoire. Its own cold outline determines its study charge, and
-a successful original schedule supplies the capacity and task guarantee. -/
+in the same repertoire. Its cold outline and decision keys determine its acquisition charge.
+A successful original schedule supplies the capacity and task guarantee. -/
 theorem strict_direct_study {prices : Weights} {law : Overlap.Law} {capacity : Nat}
     {repertoire : List (Term limits)} {steps : List (StudyStep limits)} {memory : Memory limits}
     {preparation : SkillCost} {entry : Term limits} {work peak : Nat}
@@ -212,11 +212,11 @@ theorem strict_direct_study {prices : Weights} {law : Overlap.Law} {capacity : N
       (Completed (install empty entry) entry) entry work peak)
     (solves : Solves representations prices law memory)
     (inhabited : Nonempty (Σ tag, (representations tag).ValidDisplay))
-    (lessInvestment : work + (prices.tick + prices.bind) < preparation.investment)
+    (lessInvestment : work + installationIncrement prices empty entry + (prices.tick + prices.bind) < preparation.investment)
     (noHigherPeak : max peak (prices.slot + prices.focus) ≤ preparation.peak) :
     let directMemory : Memory limits := ⟨[entry], some entry⟩
     let directCharge : SkillCost :=
-      ⟨work + (prices.tick + prices.bind), max peak (prices.slot + prices.focus), 0, 0, 0⟩
+      ⟨work + installationIncrement prices empty entry + (prices.tick + prices.bind), max peak (prices.slot + prices.focus), 0, 0, 0⟩
     let directChecks := checks representations prices law directMemory directCharge
     let baselineChecks := checks representations prices law memory preparation
     Schedule prices capacity (· ∈ repertoire) empty [.acquire entry, .link entry] directMemory directCharge ∧

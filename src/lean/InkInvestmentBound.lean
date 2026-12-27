@@ -150,14 +150,14 @@ variable {limits : Limits}
 
 open Classical in
 private theorem investment_ge_distinct {prices : Weights} {terms : List (Term limits)}
-    {effort : Term limits → Effort} (distinct : terms.Nodup)
+    {effort : Term limits → Effort} (installation : SkillCost) (distinct : terms.Nodup)
     (activePaid : ∀ term ∈ terms, term ≠ .stop → prices.tick ≤ (effort term).work) :
     prices.tick * terms.length + prices.bind + (if Term.stop ∈ terms then 0 else prices.tick) ≤
       (terms.foldr (fun term total => (SkillCost.studyCharge (effort term)).add total)
-        (linkCharge prices)).investment := by
+        ((linkCharge prices).add installation)).investment := by
   classical
   induction terms with
-  | nil => simp [linkCharge, SkillCost.studyCharge, Nat.add_comm]
+  | nil => simp [linkCharge, SkillCost.studyCharge, SkillCost.add]; omega
   | cons term terms remaining =>
     obtain ⟨fresh, noRepeats⟩ := List.nodup_cons.mp distinct
     have paid := remaining noRepeats (fun prior known => activePaid prior (List.mem_cons_of_mem _ known))
@@ -178,7 +178,8 @@ theorem Prepares.investment_ge_vertices {prices : Weights} {capacity : Nat}
     (prepared : Prepares prices capacity organization preparation) :
     prices.tick * organization.dag.vertices.length + prices.bind ≤ preparation.investment := by
   obtain ⟨_, _, effort, study, rfl⟩ := prepared
-  have paid := investment_ge_distinct organization.dag.nodup (effort := effort)
+  have paid := investment_ge_distinct (Installation.charge prices organization.dag.vertices)
+    organization.dag.nodup (effort := effort)
     (fun term member active => (study term member).tick_le_work active)
   exact Nat.le_trans (Nat.le_add_right _ _) paid
 

@@ -1,5 +1,6 @@
 import InkDirectStudy
 import InkDAGNormalization
+import InkInvestmentBound
 
 /-! A paid standing entry, whole-prefix reuse, and prerequisite removal controls. -/
 
@@ -24,13 +25,12 @@ private def output : Board limits := { input with pos := (1, 0) }
 
 private theorem check_outline {before resulting : Memory limits} {scope : Scope limits} (mode : Mode) :
     Derives unitPrices before resulting mode scope learnedCheck
-      (match mode with | .study => 3 | .physical => 2)
-      (match mode with | .study => 2 | .physical => 1) := by
+      2 (match mode with | .study => 2 | .physical => 1) := by
   cases mode <;> exact .occupied .stop
 
-/-- The written cold derivation charges four units for the test and move. -/
+/-- The cold outline uses three work units for the test and move. -/
 theorem cold_move {resulting : Memory limits} {scope : Scope limits} :
-    Derives unitPrices empty resulting .study scope checkedMove 4 2 :=
+    Derives unitPrices empty resulting .study scope checkedMove 3 2 :=
   .occupied (.move .stop)
 
 private theorem occupied_passes (rest : Term limits) :
@@ -86,11 +86,46 @@ private theorem new_move : checkedMove ∉ afterCheck.procedures := by
   change Term.move east .stop = Term.stop at equalTail
   cases equalTail
 
+private theorem move_ne_check : checkedMove ≠ learnedCheck := by
+  intro equal
+  exact new_move (by simp [afterCheck, install, empty, equal])
+
+private theorem move_ne_stop : moveEast ≠ .stop := by
+  intro same
+  cases same
+
+private theorem check_weight : Installation.weight [learnedCheck] = 1 := by
+  rw [Installation.weight_of_nodup_keys (by
+    change [Installation.Key.occupied origin .stop].Nodup
+    simp)]
+  rfl
+
+private theorem move_weight : Installation.weight [checkedMove] = 1 := by
+  rw [Installation.weight_of_nodup_keys (by
+    change [Installation.Key.occupied origin moveEast].Nodup
+    simp)]
+  rfl
+
+private theorem pair_weight : Installation.weight [checkedMove, learnedCheck] = 2 := by
+  rw [Installation.weight_of_nodup_keys (by
+    change [Installation.Key.occupied origin moveEast, Installation.Key.occupied origin .stop].Nodup
+    simp [move_ne_stop])]
+  rfl
+
+private theorem check_installation : installationIncrement unitPrices empty learnedCheck = 1 := by
+  simp [installationIncrement, empty, install, check_weight, unitPrices]
+
+private theorem move_installation : installationIncrement unitPrices afterCheck checkedMove = 1 := by
+  simp [installationIncrement, afterCheck, empty, install, check_weight, pair_weight, unitPrices]
+
+private theorem cold_move_installation : installationIncrement unitPrices empty checkedMove = 1 := by
+  simp [installationIncrement, empty, install, move_weight, unitPrices]
+
 /-- From empty mastery, acquire the check, reuse it in the move, and pay to
 install the composed entry. The same fixed address capacity covers all three steps. -/
 theorem acquire_and_link :
     ∃ capacity, Schedule unitPrices capacity (· ∈ repertoire) empty
-      [.acquire learnedCheck, .acquire checkedMove, .link checkedMove] ready ⟨8, 2, 0, 0, 0⟩ := by
+      [.acquire learnedCheck, .acquire checkedMove, .link checkedMove] ready ⟨9, 2, 0, 0, 0⟩ := by
   let capacity := max afterCheck.addresses.length afterMove.addresses.length
   refine ⟨capacity, ?_⟩
   have first := Learns.acquire (prices := unitPrices) (capacity := capacity) (before := empty)
@@ -103,7 +138,9 @@ theorem acquire_and_link :
   have link := Learns.link (prices := unitPrices) (capacity := capacity)
     (permits := (· ∈ repertoire)) (before := afterMove) (term := checkedMove)
     (by simp [afterMove, install]) (by simp [afterMove, afterCheck, install, empty])
-  exact .next first (.next second (.next link .done))
+  have schedule := Schedule.next first (.next second (.next link .done))
+  simp only [check_installation, move_installation] at schedule
+  exact schedule
 
 /-- Acquiring both procedures alone does not authorize an assessment. -/
 theorem no_assessment_before_link (law : Overlap.Law) :
@@ -141,7 +178,7 @@ theorem assessment_after_link (law : Overlap.Law) :
 
 private theorem cold_check_bounds {resulting : Memory limits} {scope : Scope limits} {work peak : Nat}
     (outline : Derives unitPrices empty resulting .study scope learnedCheck work peak) :
-    3 ≤ work ∧ 2 ≤ peak := by
+    2 ≤ work ∧ 2 ≤ peak := by
   generalize equation : learnedCheck = term at outline
   cases outline <;> try (cases equation; done)
   case occupied =>
@@ -159,22 +196,27 @@ private theorem physical_check_work {earlier resulting : Memory limits} {scope :
 
 private theorem prior_check_move_work {resulting : Memory limits} {scope : Scope limits} {work peak : Nat}
     (outline : Derives unitPrices afterCheck resulting .study scope checkedMove work peak) :
-    2 ≤ work := by
+    3 ≤ work := by
   generalize equation : checkedMove = term at outline
   cases outline <;> try (cases equation; done)
-  case occupied =>
+  case occupied tail =>
     cases equation
-    exact Nat.le_trans (by decide : 2 ≤ 3) (Nat.le_add_right _ _)
-  case reuse known _ sourceOutline _ =>
+    have cost := tail.tick_le_work move_ne_stop
+    exact Nat.add_le_add_left cost 2
+  case reuse known _ sourceOutline tail =>
     have same : _ = learnedCheck := List.mem_singleton.mp known
     rw [same] at sourceOutline
-    exact Nat.le_trans (physical_check_work sourceOutline) (Nat.le_add_right _ _)
+    have tailActive := fun (stopped : _ = (Term.stop : Term limits)) =>
+      move_ne_check ((equation.trans (congrArg _ stopped)).trans same)
+    have sourceCost := physical_check_work sourceOutline
+    have tailCost := tail.tick_le_work tailActive
+    exact Nat.add_le_add sourceCost tailCost
 
 private theorem two_acquisitions_bounds {capacity : Nat} {memory : Memory limits}
     {preparation : SkillCost}
     (route : Schedule unitPrices capacity (· ∈ repertoire) empty
       [.acquire learnedCheck, .acquire checkedMove, .link checkedMove] memory preparation) :
-    memory = ready ∧ 7 ≤ preparation.investment ∧ 2 ≤ preparation.peak := by
+    memory = ready ∧ 9 ≤ preparation.investment ∧ 2 ≤ preparation.peak := by
   cases route
   rename_i acquireCheck route
   cases acquireCheck
@@ -190,7 +232,9 @@ private theorem two_acquisitions_bounds {capacity : Nat} {memory : Memory limits
   obtain ⟨checkWork, checkPeak⟩ := cold_check_bounds checkOutline
   have moveWork := prior_check_move_work moveOutline
   refine ⟨rfl, ?_, ?_⟩
-  · simp [linkCharge, SkillCost.studyCharge, SkillCost.add, SkillCost.zero, unitPrices]
+  · simp only [linkCharge, SkillCost.studyCharge, SkillCost.add, SkillCost.zero]
+    rw [check_installation, show install empty learnedCheck = afterCheck from rfl, move_installation]
+    change 9 ≤ _ + 1 + (_ + 1 + 2)
     omega
   · exact Nat.le_trans checkPeak (Nat.le_max_left _ _)
 
@@ -225,14 +269,12 @@ theorem direct_move_improves_preparation (law : Overlap.Law)
     Order.Includes (Order.Hull CheckLe baselineCosts) directCosts ∧
     ¬ Order.Includes (Order.Hull CheckLe directCosts) baselineCosts := by
   obtain ⟨rfl, investment, peak⟩ := two_acquisitions_bounds route
-  have cheaper : 6 < preparation.investment := Nat.lt_of_lt_of_le (by decide : 6 < 7) investment
+  have cheaper : 6 < preparation.investment := Nat.lt_of_lt_of_le (by decide : 6 < 9) investment
   have compared := strict_direct_study family route rfl (show checkedMove.Standalone from True.intro)
-    cold_move (baseline_solves law) actual_request cheaper peak
-  exact compared.2
-
-private theorem move_ne_check : checkedMove ≠ learnedCheck := by
-  intro equal
-  exact new_move (by simp [afterCheck, install, empty, equal])
+    cold_move (baseline_solves law) actual_request (by rw [cold_move_installation]; exact cheaper) peak
+  have result := compared.2
+  simp only [cold_move_installation] at result
+  exact result
 
 private def twoTermOrganization (prior entry : Term limits) (distinct : entry ≠ prior)
     (hasPrerequisite : Bool) : DAG.Organization limits where
@@ -286,12 +328,12 @@ private theorem move_has_check_ancestor :
 open Classical in
 private noncomputable def moveEffort (hasPrerequisite : Bool) (term : Term limits) : Effort :=
   if term = checkedMove then
-    if hasPrerequisite then ⟨3, 1, 0⟩ else ⟨4, 2, 0⟩
-  else ⟨3, 2, 0⟩
+    if hasPrerequisite then ⟨3, 1, 0⟩ else ⟨3, 2, 0⟩
+  else ⟨2, 2, 0⟩
 
 private theorem move_DAG_prepares (hasPrerequisite : Bool) :
     DAG.Prepares unitPrices moveCapacity (moveOrganization hasPrerequisite)
-      (if hasPrerequisite then ⟨8, 2, 0, 0, 0⟩ else ⟨9, 2, 0, 0, 0⟩) := by
+      ⟨9, 2, 0, 0, 0⟩ := by
   refine ⟨List.mem_cons_self, fits ready (Nat.le_refl _), moveEffort hasPrerequisite, ?_, ?_⟩
   · intro term member
     change term ∈ [checkedMove, learnedCheck] at member
@@ -309,78 +351,66 @@ private theorem move_DAG_prepares (hasPrerequisite : Bool) :
         exact check_outline .study
   · change _ = [checkedMove, learnedCheck].foldr
       (fun term total => (SkillCost.studyCharge (moveEffort hasPrerequisite term)).add total)
-      (linkCharge unitPrices)
+      ((linkCharge unitPrices).add (Installation.charge unitPrices [checkedMove, learnedCheck]))
     cases hasPrerequisite <;>
-      simp [moveEffort, Ne.symm move_ne_check, linkCharge, SkillCost.studyCharge, SkillCost.add, unitPrices]
-
-private theorem cold_east_work {resulting : Memory limits} {scope : Scope limits} {work peak : Nat}
-    (outline : Derives unitPrices empty resulting .study scope moveEast work peak) : 1 ≤ work := by
-  generalize equation : moveEast = term at outline
-  cases outline <;> try (cases equation; done)
-  case move => exact Nat.le_add_right _ _
-  case reuse known _ _ _ => simp [empty] at known
+      simp [moveEffort, Ne.symm move_ne_check, linkCharge, SkillCost.studyCharge, SkillCost.add,
+        Installation.charge, pair_weight, unitPrices]
 
 private theorem cold_move_work {resulting : Memory limits} {scope : Scope limits} {work peak : Nat}
-    (outline : Derives unitPrices empty resulting .study scope checkedMove work peak) : 4 ≤ work := by
+    (outline : Derives unitPrices empty resulting .study scope checkedMove work peak) : 3 ≤ work := by
   generalize equation : checkedMove = term at outline
   cases outline <;> try (cases equation; done)
-  case occupied prepared =>
+  case occupied tail =>
     cases equation
-    exact Nat.add_le_add_left (cold_east_work prepared) 3
+    exact Nat.add_le_add_left (tail.tick_le_work move_ne_stop) 2
   case reuse known _ _ _ => simp [empty] at known
 
-private theorem edgeless_cost_bound {cost : SkillCost}
-    (prepares : DAG.Prepares unitPrices moveCapacity (moveOrganization false) cost) :
+private theorem move_cost_bound {edge : Bool} {cost : SkillCost}
+    (prepares : DAG.Prepares unitPrices moveCapacity (moveOrganization edge) cost) :
     SkillCost.le ⟨9, 2, 0, 0, 0⟩ cost := by
   obtain ⟨_, _, effort, derives, rfl⟩ := prepares
   have check := derives learnedCheck (List.mem_cons_of_mem _ List.mem_cons_self)
   have move := derives checkedMove List.mem_cons_self
-  simp only [no_move_ancestors] at check move
-  have checkWork := (cold_check_bounds check).1
-  have moveWork := cold_move_work move
+  have checkBounds : 2 ≤ (effort learnedCheck).work ∧ 2 ≤ (effort learnedCheck).live := by
+    cases edge
+    · rw [no_move_ancestors] at check
+      exact cold_check_bounds check
+    · rw [check_has_no_ancestors] at check
+      exact cold_check_bounds check
+  have moveWork : 3 ≤ (effort checkedMove).work := by
+    cases edge
+    · rw [no_move_ancestors] at move
+      exact cold_move_work move
+    · rw [move_has_check_ancestor] at move
+      exact prior_check_move_work move
   change SkillCost.le _ ((SkillCost.studyCharge (effort checkedMove)).add
-    ((SkillCost.studyCharge (effort learnedCheck)).add (linkCharge unitPrices)))
-  simp [SkillCost.le, SkillCost.add, SkillCost.studyCharge, linkCharge, unitPrices]
+    ((SkillCost.studyCharge (effort learnedCheck)).add
+      ((linkCharge unitPrices).add (Installation.charge unitPrices [checkedMove, learnedCheck]))))
+  simp [SkillCost.le, SkillCost.add, SkillCost.studyCharge, linkCharge, Installation.charge,
+    pair_weight, unitPrices]
   omega
 
-private theorem edge_improves_checks (law : Overlap.Law) {cost : SkillCost}
-    (prepares : DAG.Prepares unitPrices moveCapacity (moveOrganization false) cost) :
-    let withEdge := checks family unitPrices law ready ⟨8, 2, 0, 0, 0⟩
-    let withoutEdge := checks family unitPrices law ready cost
-    Order.Includes (Order.Hull CheckLe withoutEdge) withEdge ∧
-    ¬ Order.Includes (Order.Hull CheckLe withEdge) withoutEdge := by
-  have lower := edgeless_cost_bound prepares
-  exact strict_checks_of_lower_preparation family (baseline_solves law) actual_request
-    ⟨Nat.le_trans (by decide : 8 ≤ 9) lower.1, lower.2⟩
-    (Nat.lt_of_lt_of_le (by decide : 8 < 9) lower.1)
-
-/-- Holding the two procedures and standing entry fixed, requiring the standalone
-check before the checked move allows whole-prefix reuse. At unit prices this
-strictly improves the DAG for every recognition law. -/
-theorem prerequisite_improves_move_dag (law : Overlap.Law) :
-    DAG.StrictlyDominatesAt family family unitPrices law moveCapacity
-      (moveOrganization true) (moveOrganization false) := by
-  have withEdge : DAG.Feasible family unitPrices law moveCapacity (moveOrganization true)
-      (checks family unitPrices law ready ⟨8, 2, 0, 0, 0⟩) :=
-    ⟨_, move_DAG_prepares true, baseline_solves law, rfl⟩
-  constructor
-  · rintro _ ⟨cost, preparation, _, rfl⟩
-    exact ⟨_, withEdge, (edge_improves_checks law preparation).1⟩
-  · intro reverse
-    obtain ⟨_, ⟨cost, preparation, _, rfl⟩, covered⟩ := reverse _ withEdge
-    exact (edge_improves_checks law preparation).2 covered
-
-/-- Both prerequisite orders admit full accepted assessments at the same capacity.
-The edge permits an investment of eight units, while nine is attainable and
-necessary without the edge. Both witnesses use the same peak load. -/
-theorem move_dag_costs (law : Overlap.Law) :
-    DAG.Feasible family unitPrices law moveCapacity (moveOrganization true)
-      (checks family unitPrices law ready ⟨8, 2, 0, 0, 0⟩) ∧
-    DAG.Feasible family unitPrices law moveCapacity (moveOrganization false)
+/-- The edge lowers the checked move's local focus. Both complete preparations
+pay for the same decisions and reach peak two, with minimum investment nine. -/
+theorem move_dag_costs (law : Overlap.Law) (edge : Bool) :
+    DAG.Feasible family unitPrices law moveCapacity (moveOrganization edge)
       (checks family unitPrices law ready ⟨9, 2, 0, 0, 0⟩) ∧
-    ∀ cost, DAG.Prepares unitPrices moveCapacity (moveOrganization false) cost → 9 ≤ cost.investment :=
-  ⟨⟨_, move_DAG_prepares true, baseline_solves law, rfl⟩,
-    ⟨_, move_DAG_prepares false, baseline_solves law, rfl⟩, fun _ prepares => (edgeless_cost_bound prepares).1⟩
+    ∀ cost, DAG.Prepares unitPrices moveCapacity (moveOrganization edge) cost →
+      SkillCost.le ⟨9, 2, 0, 0, 0⟩ cost :=
+  ⟨⟨_, move_DAG_prepares edge, baseline_solves law, rfl⟩, fun _ prepares => move_cost_bound prepares⟩
+
+/-- Either prerequisite choice covers every feasible footprint of the other at unit prices. -/
+theorem move_dags_equivalent (law : Overlap.Law) (candidate baseline : Bool) :
+    DAG.DominatesAt family family unitPrices law moveCapacity
+      (moveOrganization candidate) (moveOrganization baseline) := by
+  rintro _ ⟨cost, prepared, _, rfl⟩
+  refine ⟨_, (move_dag_costs law candidate).1, ?_⟩
+  rintro ⟨⟨tag, input⟩, actual⟩ ⟨display, trace, output, rfl, submitted, rfl⟩
+  let execution := charge unitPrices law trace
+  let upper : Check (fun _ : Unit => Unit) := ⟨⟨tag, (family tag).abstractInput display⟩,
+    cost.add ⟨0, 0, execution.work, execution.live, execution.marks⟩⟩
+  exact ⟨upper, ⟨display, trace, output, rfl, submitted, rfl⟩, rfl,
+    SkillCost.orderedCost.add_le_add (move_cost_bound prepared) (SkillCost.orderedCost.le_refl _)⟩
 
 private def independentMove (hasPrerequisite : Bool) : DAG.Organization limits :=
   twoTermOrganization .decline moveEast (by intro equal; cases equal) hasPrerequisite
@@ -473,10 +503,16 @@ private theorem independent_entry_feasible (law : Overlap.Law) :
     let organization := independentMove false
     DAG.Feasible family unitPrices law organization.memory.addresses.length organization
       (checks family unitPrices law organization.memory ⟨4, 2, 0, 0, 0⟩) := by
-  refine ⟨⟨4, 2, 0, 0, 0⟩, ⟨List.mem_cons_self, fits _ (Nat.le_refl _), fun _ => ⟨1, 0, 0⟩, ?_, rfl⟩,
+  refine ⟨⟨4, 2, 0, 0, 0⟩, ⟨List.mem_cons_self, fits _ (Nat.le_refl _), fun _ => ⟨1, 0, 0⟩, ?_, ?_⟩,
     independent_entry_solves law, rfl⟩
-  intro term member
-  exact (independent_study_cost unitPrices false member _).mpr ⟨rfl, rfl⟩
+  · intro term member
+    exact (independent_study_cost unitPrices false member _).mpr ⟨rfl, rfl⟩
+  · have noKeys : Installation.weight ([moveEast, .decline] : List (Term limits)) = 0 := by
+      rw [Installation.weight_of_nodup_keys (by exact List.nodup_nil)]
+      rfl
+    change _ = [moveEast, .decline].foldr (fun _ total => (SkillCost.studyCharge ⟨1, 0, 0⟩).add total)
+      ((linkCharge unitPrices).add (Installation.charge unitPrices [moveEast, .decline]))
+    simp [linkCharge, Installation.charge, noKeys, SkillCost.studyCharge, SkillCost.add, unitPrices]
 
 /-- A standing east move solves the task after removal of the requirement to
 learn immediate decline first. The removal preserves every preparation budget. -/
@@ -491,15 +527,5 @@ theorem independent_move_normalizes (law : Overlap.Law) :
   intro prices capacity cost prepares
   exact ⟨cost, independent_preparation prices capacity false true prepares,
     SkillCost.orderedCost.le_refl cost⟩
-
-/-- The occupancy check cannot be removed by semantic normalization. The
-checked move loses the eight-unit preparation and needs at least nine units. -/
-theorem useful_move_edge_cannot_be_removed (law : Overlap.Law) :
-    ¬ DAG.NormalizationStep (moveOrganization true) (moveOrganization false) := by
-  intro removal
-  obtain ⟨cost, preparation, withinBudget⟩ :=
-    removal.1.preserves unitPrices moveCapacity _ (move_DAG_prepares true)
-  have lower := (move_dag_costs law).2.2 cost preparation
-  exact (by decide : ¬ 9 ≤ 8) (Nat.le_trans lower withinBudget.1)
 
 end Ink.Control.Study.Example

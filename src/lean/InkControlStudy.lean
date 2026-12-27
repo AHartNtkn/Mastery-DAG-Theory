@@ -1,4 +1,5 @@
 import InkExecution
+import InkInstallation
 
 /-! Acquisition and family assessment for the controller in
 `docs/research/responses/ink-cognitive-control.md`. Ordinary Ink intervals and
@@ -13,19 +14,20 @@ open SkillModel Contracts
 
 variable {limits : Limits}
 
-/-- An outline can count new bindings as well as physical activity, or count physical activity alone. -/
+/-- A study outline tracks attention to decisions as well as physical activity.
+A physical outline tracks physical activity alone. -/
 inductive Mode where
   | study
   | physical
 
-private def binding (prices : Weights) (mode : Mode) (demand : Nat) : Nat :=
+/-- The focus charge is attention to a local decision within a new study outline.
+Rows and cases can be inscribed serially. A sweep or call holds its control in
+focus during the child outline. A repeated installed key still requires focus
+in study mode. Intact reused code uses its physical outline even if splicing
+changes an installation key. -/
+def decisionFocus (prices : Weights) (mode : Mode) : Nat :=
   match mode with
-  | .study => prices.bind * demand
-  | .physical => 0
-
-private def focus (prices : Weights) (mode : Mode) (demand : Nat) : Nat :=
-  match mode with
-  | .study => prices.focus * demand
+  | .study => prices.focus
   | .physical => 0
 
 open Classical in
@@ -79,14 +81,14 @@ inductive Derives (prices : Weights) (earlier resulting : Memory limits) :
       (tail : Derives prices earlier resulting mode
         (fun board => ∃ input, scope input ∧ fill table input = some board) rest work peak) :
       Derives prices earlier resulting mode scope (.inferAt table rest)
-        (prices.tick * (Ink.lookup table).ticks + binding prices mode (max 1 table.rows.length) + work)
-        (max (prices.slot * (Ink.lookup table).shared + focus prices mode (max 1 table.rows.length)) peak)
+        (prices.tick * (Ink.lookup table).ticks + work)
+        (max (prices.slot * (Ink.lookup table).shared + decisionFocus prices mode) peak)
   | occupied {mode scope offset rest work peak}
       (tail : Derives prices earlier resulting mode
         (fun board => scope board ∧ sees board (.occupied offset) = true) rest work peak) :
       Derives prices earlier resulting mode scope (.occupied offset rest)
-        (prices.tick * 2 + binding prices mode 1 + work)
-        (max (prices.slot + focus prices mode 1) peak)
+        (prices.tick * 2 + work)
+        (max (prices.slot + decisionFocus prices mode) peak)
   | branch {mode scope} {field : Field limits} {cases : Cases field}
       {arms : {observed // observed ∈ cases.samples} → Term limits}
       {work peak : Term limits → Nat}
@@ -95,10 +97,9 @@ inductive Derives (prices : Weights) (earlier resulting : Memory limits) :
         (ArmScope scope cases arms arm) arm (work arm) (peak arm)) :
       Derives prices earlier resulting mode scope (.branch field cases arms)
         (prices.tick * (field.sites.length + 1) +
-          binding prices mode (max 1 cases.samples.length) +
           ((distinctArms cases arms).map work).sum)
         (max (prices.slot * field.sites.length +
-          focus prices mode (max 1 cases.samples.length))
+          decisionFocus prices mode)
           ((distinctArms cases arms).foldr (fun arm load => max (peak arm) load) 0))
   | sweep {mode scope sensor body rest bodyWork bodyPeak restWork restPeak}
       (child : Derives prices earlier resulting mode
@@ -109,13 +110,13 @@ inductive Derives (prices : Weights) (earlier resulting : Memory limits) :
         rest restWork restPeak) :
       Derives prices earlier resulting mode scope (.sweep sensor body rest)
         (prices.tick * ((Ink.test sensor .stop).ticks + (Ink.resumeAt sensor .stop).ticks) +
-          binding prices mode 1 + bodyWork + restWork)
-        (max (prices.slot + focus prices mode 1 + bodyPeak) restPeak)
+          bodyWork + restWork)
+        (max (prices.slot + decisionFocus prices mode + bodyPeak) restPeak)
   | recall {mode scope field}
       (allowed : field.sites.length ≤ limits.arity) :
       Derives prices earlier resulting mode scope (.recall field)
-        (prices.tick * (field.sites.length + 1) + binding prices mode 1)
-        (prices.slot * field.sites.length + focus prices mode 1)
+        (prices.tick * (field.sites.length + 1))
+        (prices.slot * field.sites.length + decisionFocus prices mode)
   | call {mode scope target onSuccess onDecline targetWork targetPeak successWork successPeak
       declineWork declinePeak}
       (known : target ∈ earlier.procedures)
@@ -125,8 +126,8 @@ inductive Derives (prices : Weights) (earlier resulting : Memory limits) :
       (decline : Derives prices earlier resulting mode (After resulting scope target false)
         onDecline declineWork declinePeak) :
       Derives prices earlier resulting mode scope (.call target onSuccess onDecline)
-        (prices.tick * 2 + binding prices mode 1 + targetWork + successWork + declineWork)
-        (max (prices.slot + focus prices mode 1 + targetPeak) (max successPeak declinePeak))
+        (prices.tick * 2 + targetWork + successWork + declineWork)
+        (max (prices.slot + decisionFocus prices mode + targetPeak) (max successPeak declinePeak))
   | reuse {scope} {source : Ink.Code limits} {rest sourceWork sourcePeak work peak}
       (invoked : ∃ board, scope board)
       (known : Term.ofCode source ∈ earlier.procedures)
@@ -135,6 +136,28 @@ inductive Derives (prices : Weights) (earlier resulting : Memory limits) :
         (After resulting scope (Term.ofCode source) true) rest work peak) :
       Derives prices earlier resulting .study scope (Term.splice source rest)
         (sourceWork + work) (max sourcePeak peak)
+
+/-- Altering the alternatives of a local lookup cannot change its inscription
+peak when the number of read ports and the continuation peak agree. The two
+continuation derivations are required separately, since changing the lookup
+can change the boards that reach them. Installation is priced across the acquired repertoire. -/
+theorem Derives.lookup_peak_eq {prices : Weights} {earlier resulting : Memory limits}
+    {mode : Mode} {firstScope secondScope : Scope limits} {first second : Table limits}
+    {firstRest secondRest : Term limits} {firstWork secondWork peak : Nat}
+    (sameWidth : first.inputs.length = second.inputs.length)
+    (firstTail : Derives prices earlier resulting mode
+      (fun board => ∃ input, firstScope input ∧ fill first input = some board) firstRest firstWork peak)
+    (secondTail : Derives prices earlier resulting mode
+      (fun board => ∃ input, secondScope input ∧ fill second input = some board) secondRest secondWork peak) :
+    ∃ firstTotal secondTotal commonPeak,
+      Derives prices earlier resulting mode firstScope (.inferAt first firstRest) firstTotal commonPeak ∧
+        Derives prices earlier resulting mode secondScope (.inferAt second secondRest) secondTotal commonPeak := by
+  have sameLoad : (Ink.lookup first).shared = (Ink.lookup second).shared := by
+    simp only [Ink.lookup, sameWidth]
+  have firstOutline := Derives.lookup (table := first) firstTail
+  have secondOutline := Derives.lookup (table := second) secondTail
+  rw [← sameLoad] at secondOutline
+  exact ⟨_, _, _, firstOutline, secondOutline⟩
 
 /-- Study can acquire a fresh term or install a standing link to a known term. -/
 inductive StudyStep (limits : Limits) where
@@ -152,6 +175,12 @@ def install (memory : Memory limits) (term : Term limits) : Memory limits :=
 def linkCharge (prices : Weights) : SkillCost :=
   SkillCost.studyCharge ⟨prices.tick + prices.bind, prices.slot + prices.focus, 0⟩
 
+/-- The investment for decisions added by an acquisition, including none for keys already installed. -/
+noncomputable def installationIncrement (prices : Weights) (before : Memory limits)
+    (term : Term limits) : Nat :=
+  prices.bind * (Installation.weight (install before term).procedures -
+    Installation.weight before.procedures)
+
 /-- One permitted step changes only long-term memory and incurs its study charge. -/
 inductive Learns (prices : Weights) (capacity : Nat) (permits : Term limits → Prop) :
     Memory limits → StudyStep limits → Memory limits → SkillCost → Prop where
@@ -162,7 +191,7 @@ inductive Learns (prices : Weights) (capacity : Nat) (permits : Term limits → 
       (study : Derives prices before (install before term) .study
         (Completed (install before term) term) term work peak) :
       Learns prices capacity permits before (.acquire term) (install before term)
-        (SkillCost.studyCharge ⟨work, peak, 0⟩)
+        (SkillCost.studyCharge ⟨work + installationIncrement prices before term, peak, 0⟩)
   | link {before term}
       (known : term ∈ before.procedures)
       (changed : before.entry ≠ some term) :

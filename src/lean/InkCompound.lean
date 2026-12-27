@@ -146,17 +146,16 @@ The other reply declines the enclosing procedure. -/
 def calls (blocks : List (Code limits)) : Term limits :=
   blocks.foldr (fun source rest => .call (Term.ofCode source) rest .decline) .stop
 
-/-- Study work for the written calls includes a call and a return, a call
-binding, and the written decline arm at each block. -/
+/-- Physical study work for the written calls includes a call, return, and decline arm at each block. -/
 def callWork (prices : Weights) (blocks : List (Code limits)) : Nat :=
   blocks.foldr (fun source rest =>
-    prices.tick * 2 + prices.bind * 1 + Preparation.physicalWork prices source + rest + prices.tick) 0
+    prices.tick * 2 + Preparation.physicalWork prices source + rest + prices.tick) 0
 
-/-- The call binding and suspended return destination are held over the
+/-- The fresh call decision and suspended return destination are held over the
 physical callee outline. -/
 def callPeak (prices : Weights) (blocks : List (Code limits)) : Nat :=
   blocks.foldr (fun source rest =>
-    max (prices.slot + prices.focus * 1 + Preparation.physicalPeak prices source) (max rest 0)) 0
+    max (prices.slot + decisionFocus prices .study + Preparation.physicalPeak prices source) (max rest 0)) 0
 
 /-- The ordinary call rule charges the displayed fees and held slots. -/
 theorem Traverses.study_calls {prices : Weights} {earlier resulting : Memory limits}
@@ -182,14 +181,14 @@ attained floor by the per-block call and decline charges. -/
 theorem Traverses.callWork_eq {resulting : Memory limits} {blocks : List (Code limits)}
     {input output : Board limits} (path : Traverses resulting blocks input output) (prices : Weights) :
     callWork prices blocks = prefixWork prices (sequence blocks) +
-      blocks.length * (prices.tick * 2 + prices.bind + prices.tick) := by
+      blocks.length * (prices.tick * 2 + prices.tick) := by
   induction path with
   | done => simp [callWork, sequence, prefixWork]
   | @next source remaining input middle output straight ran rest ih =>
-    change prices.tick * 2 + prices.bind * 1 + Preparation.physicalWork prices source +
+    change prices.tick * 2 + Preparation.physicalWork prices source +
       callWork prices remaining + prices.tick =
       prefixWork prices (Term.splice source (sequence remaining)) +
-        (remaining.length + 1) * (prices.tick * 2 + prices.bind + prices.tick)
+        (remaining.length + 1) * (prices.tick * 2 + prices.tick)
     rw [(straight.splice_cost prices (sequence remaining)).1, ih, Nat.add_mul]
     omega
 
@@ -202,7 +201,7 @@ theorem Traverses.peak_le_callPeak {resulting : Memory limits} {blocks : List (C
   | done => exact Nat.le_refl _
   | @next source remaining input middle output straight ran rest ih =>
     change prefixPeak prices (Term.splice source (sequence remaining)) ≤
-      max (prices.slot + prices.focus * 1 + Preparation.physicalPeak prices source)
+      max (prices.slot + decisionFocus prices .study + Preparation.physicalPeak prices source)
         (max (callPeak prices remaining) 0)
     rw [(straight.splice_cost prices (sequence remaining)).2]
     omega

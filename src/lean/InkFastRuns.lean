@@ -603,9 +603,16 @@ theorem fast_pairs_investment {prices : SkillModel.Weights} {capacity : Nat}
   have cueDistinct : (pairs.attach.map cue).Nodup :=
     List.nodup_iff_pairwise_ne.mpr (List.Pairwise.map cue (fun _ _ unequal equal => unequal (injective equal))
       (List.nodup_iff_pairwise_ne.mp attachedDistinct))
-  have bound := DAG.Prepares.root_cues_investment prepared (pairs.attach.map cue) cueDistinct
-    (fun _ member => by obtain ⟨pair, _, rfl⟩ := List.mem_map.mp member; exact (witnesses pair).1)
-    (fun _ member => by obtain ⟨pair, _, rfl⟩ := List.mem_map.mp member; exact (witnesses pair).2.2.2)
+  have bound := DAG.Prepares.multisite_cues_investment prepared (pairs.attach.map cue) cueDistinct
+    (fun _ member => by
+      obtain ⟨pair, _, rfl⟩ := List.mem_map.mp member
+      exact Nat.le_of_eq (witnesses pair).1.symm)
+    (fun _ member => by
+      obtain ⟨pair, _, rfl⟩ := List.mem_map.mp member
+      obtain ⟨term, mastered, reply, stored⟩ := (witnesses pair).2.2.2
+      have atRoot : term ∈ instructions term := by cases term <;> simp [instructions]
+      exact ⟨reply, List.mem_flatMap.mpr ⟨term, mastered,
+        List.mem_flatMap.mpr ⟨term, atRoot, stored⟩⟩⟩)
   simpa only [List.length_map, List.length_attach] using bound
 
 end BinaryTarget

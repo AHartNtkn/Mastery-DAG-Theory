@@ -1,4 +1,5 @@
 import InkProductReuse
+import InkMultiplyLayout
 import InkCodeExecution
 import InkDAG
 
@@ -10,7 +11,8 @@ set_option maxHeartbeats 16000000
 
 namespace Grade4.InkStandingProduct
 
-open Ink Ink.Control InkMultiply InkDecimal InkProductReuse SkillModel
+open Ink Ink.Control InkDecimal InkProductReuse SkillModel
+open InkMultiply hiding displayOperands
 
 private abbrev low := productLowFacts
 private abbrev high := productHighFacts
@@ -262,5 +264,34 @@ theorem occupied_tens_fails :
   have stuck : (lookupResult memory table .stop withUnits []).2 = ⟨withUnits, .stuck, []⟩ := rfl
   rw [stuck] at failed
   exact Finishes.not_stuck withUnits [] failed
+
+-- Lookup destinations distinguish the tables. Sweep sites and body lengths
+-- distinguish the four controls in this particular written program.
+private def multiplicationDecisionSite : Installation.Key limits →
+    Option (Sum (Offset limits) (Offset limits × Nat))
+  | .lookup table => some (.inl table.target)
+  | .sweep (.occupied site) body _ => some (.inr (site, (instructions body).length))
+  | _ => none
+
+/-- The written multiplication routine takes 67 outline ticks and installs 540
+binding units. The standing link is charged separately. -/
+theorem inline_multiplication_work :
+    Preparation.physicalWork weights InkMultiply.program = 67 ∧
+    Installation.weight [Term.ofCode InkMultiply.program] = 540 := by
+  refine ⟨by decide +kernel, ?_⟩
+  have unique : ([Term.ofCode InkMultiply.program].flatMap Installation.keys).Nodup := by
+    apply List.Pairwise.of_map (S := (· ≠ ·)) multiplicationDecisionSite
+      (fun _ _ different same => different (congrArg multiplicationDecisionSite same))
+    decide
+  rw [Installation.weight_of_nodup_keys unique]
+  decide +kernel
+
+/-- The fixed 77 × 55 worksheet exercises the inline program in 468 ticks with
+96 deposits. -/
+theorem inline_multiplication_trace :
+    ((Procedure.evaluate 1000 InkMultiply.program (InkMultiply.display (77, 55))).map
+      (fun result => (result.1.2, (result.2.2.map Moment.ticks).sum, (result.2.2.map Moment.marks).sum))) =
+      some (true, 468, 96) := by
+  decide +kernel
 
 end Grade4.InkStandingProduct

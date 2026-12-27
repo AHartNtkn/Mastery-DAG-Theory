@@ -66,8 +66,8 @@ private theorem share_singleton {fact : Fact limits} : Overlap.Shares [fact] [re
 open Classical in
 /-- A learned blue decline has no overlap on red, while adding a red decline contributes both rival counts. -/
 theorem red_profiles :
-    responseProfile unambiguous (field.observe redBoard).facts success = ⟨0, []⟩ ∧
-    responseProfile ambiguous (field.observe redBoard).facts success = ⟨1, [1]⟩ := by
+    responseProfile unambiguous (field.observe redBoard).facts success = ⟨[], []⟩ ∧
+    responseProfile ambiguous (field.observe redBoard).facts success = ⟨[1], [1]⟩ := by
   have original :
       Overlap.mapResponses Consequence.responseKey unambiguous.associations = unambiguous.associations := rfl
   have extended :
@@ -259,7 +259,7 @@ private theorem directed_step_unique {interval : Interval} {next : State limits}
     exact ⟨rfl, rfl⟩
 
 private theorem directed_read_price (calibration : Overlap.Law) :
-    charge prices calibration [directedRead] = ⟨2 + calibration.price ⟨1, [1]⟩, 1, 0⟩ := by
+    charge prices calibration [directedRead] = ⟨2 + calibration.price ⟨[1], [1]⟩, 1, 0⟩ := by
   have overlap := red_profiles.2
   change charge prices calibration
     [readMoment directed (field.observe redBoard).facts success (physical (limits := limits) [] 2 1 0)] = _
@@ -273,7 +273,7 @@ private theorem directed_read_price (calibration : Overlap.Law) :
 /-- Directed entry still succeeds with the red rival present and pays the corresponding surcharge. -/
 theorem directed_entry_pays_for_red_rival (calibration : Overlap.Law) :
     Guarantees prices calibration directed redBoard
-      (fun output effort => output = redBoard ∧ effort = ⟨2 + calibration.price ⟨1, [1]⟩, 1, 0⟩) := by
+      (fun output effort => output = redBoard ∧ effort = ⟨2 + calibration.price ⟨[1], [1]⟩, 1, 0⟩) := by
   constructor
   · refine ⟨succeeds, by simp [directed, ambiguous, install, unambiguous], rfl, ?_⟩
     apply Finishes.advance
@@ -312,7 +312,7 @@ private theorem require_outline {earlier resulting : Memory limits} {scope : Sco
     (arm : Derives prices earlier resulting .study
       (ArmScope scope (glyphCases site glyph) (fun _ => rest) rest) rest work peak) :
     Derives prices earlier resulting .study scope (.require (.isGlyph site glyph) rest)
-      (3 + work) (max 2 peak) := by
+      (2 + work) (max 2 peak) := by
   let sensor := Sensor.isGlyph site glyph
   have arms : distinctArms (glyphCases site glyph) (fun _ => rest) = [rest] := rfl
   have outline := Derives.branch (prices := prices) (earlier := earlier)
@@ -328,7 +328,7 @@ private theorem require_outline {earlier resulting : Memory limits} {scope : Sco
   change Derives prices earlier resulting .study scope (.require sensor rest) _ _ at outline
   rw [arms] at outline
   change Derives prices earlier resulting .study scope (.require sensor rest)
-    (3 + (work + 0)) (max 2 (max peak 0)) at outline
+    (2 + (work + 0)) (max 2 (max peak 0)) at outline
   simpa using outline
 
 private theorem succeeds_ne_blue : succeeds ≠ declinesOnBlue := by
@@ -370,7 +370,7 @@ private theorem ambiguous_nodup : ambiguous.procedures.Nodup :=
 
 open Classical in
 private noncomputable def coldCharge (term : Term limits) : Effort :=
-  if term = openEntry ∨ term = succeeds then ⟨3, 2, 0⟩ else ⟨4, 2, 0⟩
+  if term = openEntry ∨ term = succeeds then ⟨2, 2, 0⟩ else ⟨3, 2, 0⟩
 
 private theorem cold_outline (term : Term limits) (member : term ∈ ambiguous.procedures) :
     Derives prices empty (install empty term) .study
@@ -479,7 +479,7 @@ Its sole execution read charges the red rival's profile. -/
 theorem directed_red_dag_feasible (calibration : Overlap.Law) :
     (∃ footprint, DAG.Feasible redFamily prices calibration capacity directedDAG footprint) ∧
     Guarantees prices calibration directedDAG.memory redBoard
-      (fun output effort => output = redBoard ∧ effort = ⟨2 + calibration.price ⟨1, [1]⟩, 1, 0⟩) := by
+      (fun output effort => output = redBoard ∧ effort = ⟨2 + calibration.price ⟨[1], [1]⟩, 1, 0⟩) := by
   have known : succeeds ∈ ambiguous.procedures := by
     simp [ambiguous, install, unambiguous]
   obtain ⟨cost, preparation⟩ := roots_prepare (unique := ambiguous_nodup) known (fun _ member => member)
@@ -530,7 +530,7 @@ private theorem pair_memory : partialMemory.associations = [([redFact], success)
 open Classical in
 /-- Red suggests a learned red-and-blank response even though the unary recall never pays to sample the blank. -/
 theorem partial_cue_interferes_without_recall :
-    Overlap.profile partialMemory.associations (field.observe redBoard).facts success = ⟨1, [1]⟩ ∧
+    Overlap.profile partialMemory.associations (field.observe redBoard).facts success = ⟨[1], [1]⟩ ∧
       ¬ partialMemory.OpenCases field redBoard decline := by
   have compatible : Overlap.Compatible [redFact, blankFact] [redFact] := by
     simp [Overlap.Compatible, redFact, blankFact, origin, adjacent]

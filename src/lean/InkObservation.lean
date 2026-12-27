@@ -252,6 +252,18 @@ private theorem Step.replay {memory : Memory limits} {state next : State limits}
     refine ⟨State.take other stack (branchResponse field cases arms board), ?_, ?_⟩
     · simpa only [← observed, ← response] using Step.branch (memory := memory) other stack field cases arms
     · simpa only [← response] using replayedState.take position stack (branchResponse field cases arms board)
+  | occupied board stack offset rest =>
+    let field := sensorField (Sensor.occupied offset)
+    refine ⟨locations board field.sites, by simp [locations, field, sensorField, readMoment, physical],
+      fun _ _ => by rw [take_board], fun _ other position agreement => ?_⟩
+    have observed : field.observe board = field.observe other := agrees_observe position agreement
+    have response : occupiedResponse offset rest board = occupiedResponse offset rest other := by
+      unfold occupiedResponse
+      rw [agrees_sample position agreement (by simp [field, sensorField, sensorOffset])]
+    refine ⟨State.take other stack (occupiedResponse offset rest board), ?_, ?_⟩
+    · simpa only [field] at observed
+      simpa only [← observed, ← response] using Step.occupied (memory := memory) other stack offset rest
+    · simpa only [← response] using replayedState.take position stack (occupiedResponse offset rest board)
   | sweep board stack sensor body rest =>
     refine ⟨locations board (sensorField sensor).sites, by simp [locations, sensorField, readMoment, physical],
       fun _ _ => by rw [take_board], fun _ other position agreement => ?_⟩

@@ -68,27 +68,33 @@ private theorem fits (plan : Plan) : Ink.Control.Fits capacity (organization pla
   intro a b same
   apply Subtype.ext
   have index : addresses.idxOf a.val = addresses.idxOf b.val := congrArg Fin.val same
-  have foundA := List.getElem_idxOf (List.idxOf_lt_length_iff.mpr a.property)
-  have foundB := List.getElem_idxOf (List.idxOf_lt_length_iff.mpr b.property)
-  simpa only [index, foundB] using foundA.symm
+  have found (address : {value // value ∈ addresses}) :
+      addresses[addresses.idxOf address.val]'(List.idxOf_lt_length_iff.mpr address.property) =
+        address.val := List.getElem_idxOf _
+  calc
+    a.val = addresses[addresses.idxOf a.val]'(List.idxOf_lt_length_iff.mpr a.property) := (found a).symm
+    _ = addresses[addresses.idxOf b.val]'(List.idxOf_lt_length_iff.mpr b.property) := by
+      simp only [index]
+    _ = b.val := found b
 
 private theorem completed_of_eval {memory : Memory limits} {code : Code limits}
-    {fuel : Nat} {input output : Board limits} {trace : SkillModel.Trace (Code limits)}
-    (ran : eval fuel code input = some ((output, true), trace)) :
+    {fuel : Nat} {input output : Board limits} {accepted : Bool}
+    {trace : SkillModel.Trace (Code limits)}
+    (ran : eval fuel code input = some ((output, accepted), trace)) :
     Study.Completed memory (Term.ofCode code) input := by
   obtain ⟨actual, path, _⟩ := ofCode_execution ran memory []
-  exact ⟨output, true, actual, path.run⟩
+  exact ⟨output, accepted, actual, path.run⟩
 
 /-- Reuse is justified by a completed run that enters the guarded body. -/
 private theorem sweep_scope (memory : Memory limits) :
     ∃ board, Study.SweepHead memory (Study.Completed memory sweepTerm)
       hasColumn columnTerm board ∧ sees board hasColumn = true := by
   obtain ⟨output, trace, ran, _⟩ := solves_addition (0, 0)
-  exact ⟨display (0, 0), .entry (completed_of_eval ran), by decide⟩
+  exact ⟨display (0, 0), .entry (completed_of_eval ran), (sweep_starts_digit_pair 0 0).2⟩
 
 private theorem column_scope (memory : Memory limits) :
     ∃ board, Study.Completed memory columnTerm board := by
-  obtain ⟨output, actions, fuel, trace, ran⟩ := column_starts_digit_pair 0 0
+  obtain ⟨⟨output, accepted⟩, actions, fuel, trace, ran⟩ := column_starts_digit_pair 0 0
   exact ⟨display (0, 0), completed_of_eval (Procedure.eval_iff_exists_actions.mpr ⟨actions, ran⟩)⟩
 
 section Study
@@ -118,7 +124,7 @@ private theorem reuseColumn (known : columnTerm ∈ earlier.procedures)
   .reuse (source := column) (rest := .stop) invoked known
     (.lookup (.lookup (.lookup (.lookup (.move .stop))))) .stop
 
-private abbrev Earlier (plan : Plan) (term : Term limits) := (organization plan).ancestors term
+private noncomputable abbrev Earlier (plan : Plan) (term : Term limits) := (organization plan).ancestors term
 
 private abbrev Acquires (plan : Plan) (term : Term limits) (work peak : Nat) :=
   let earlier := Earlier plan term
@@ -170,17 +176,17 @@ theorem prepares (plan : Plan) : DAG.Prepares weights capacity (organization pla
       obtain rfl := List.mem_singleton.mp member
       exact directSweep
     · change term ∈ [factTerm, sweepTerm] at member
-      simp only [List.mem_cons, List.mem_singleton] at member
+      simp at member
       rcases member with rfl | rfl
       · exact studyFact
       · exact factsSweep
     · change term ∈ [columnTerm, sweepTerm] at member
-      simp only [List.mem_cons, List.mem_singleton] at member
+      simp at member
       rcases member with rfl | rfl
       · exact studyColumn
       · exact columnSweep
     · change term ∈ [factTerm, columnTerm, sweepTerm] at member
-      simp only [List.mem_cons, List.mem_singleton] at member
+      simp at member
       rcases member with rfl | rfl | rfl
       · exact studyFact
       · exact bothColumn
@@ -192,8 +198,9 @@ at any shared recognition law. -/
 theorem solves (plan : Plan) (law : Overlap.Law) :
     Study.Solves InkAdditionRepresentation.canonical weights law (organization plan).memory := by
   intro tag displayed
-  obtain ⟨input, shown, same⟩ :=
-    (InkAdditionRepresentation.canonical tag).ofDisplay_valid_display displayed
+  let input := (InkAdditionRepresentation.canonical tag).abstractInput displayed
+  have shown : display input = displayed.val :=
+    congrArg Subtype.val (Representation.encode_abstractInput displayed)
   obtain ⟨output, trace, ran, answer⟩ := solves_addition input
   obtain ⟨actual, _, guaranteed⟩ :=
     ofCode_guarantees (prices := weights) (law := law) ran (entry_learned plan) rfl
@@ -203,12 +210,92 @@ theorem solves (plan : Plan) (law : Overlap.Law) :
   · intro billed board submitted
     rw [← shown] at submitted
     obtain ⟨rfl, _⟩ := guaranteed.2 billed board submitted
-    exact ⟨input.1 + input.2, answer, rfl⟩
+    exact ((InkAdditionRepresentation.canonical tag).accepts_readout_iff displayed output).mpr
+      ⟨input.1 + input.2, answer, rfl⟩
 
 theorem feasible (plan : Plan) (law : Overlap.Law) :
     DAG.Feasible InkAdditionRepresentation.canonical weights law capacity (organization plan)
       (Study.checks InkAdditionRepresentation.canonical weights law (organization plan).memory
         (attained plan)) :=
   ⟨attained plan, prepares plan, solves plan law, rfl⟩
+
+private abbrev Association := Observation limits × Consequence limits
+
+private theorem column_cases_in_sweep (association : Association)
+    (member : association ∈ (instructions columnTerm).flatMap casesAt) :
+    association ∈ (instructions sweepTerm).flatMap casesAt := by
+  obtain ⟨term, instruction, supported⟩ := List.mem_flatMap.mp member
+  apply List.mem_flatMap.mpr
+  refine ⟨term, ?_, supported⟩
+  change term ∈ sweepTerm :: (instructions columnTerm ++ instructions (.stop : Term limits))
+  exact List.mem_cons_of_mem _ (List.mem_append_left _ instruction)
+
+private theorem same_associations_plain (association : Association) :
+    association ∈ (organization .column).memory.associations ↔
+      association ∈ (organization .direct).memory.associations := by
+  change association ∈ (instructions columnTerm).flatMap casesAt ++
+      ((instructions sweepTerm).flatMap casesAt ++ []) ↔
+    association ∈ (instructions sweepTerm).flatMap casesAt ++ []
+  simp only [List.append_nil, List.mem_append]
+  exact ⟨fun member => member.elim (column_cases_in_sweep _) id, Or.inr⟩
+
+private theorem same_associations_facts (association : Association) :
+    association ∈ (organization .factsColumn).memory.associations ↔
+      association ∈ (organization .facts).memory.associations := by
+  change association ∈ (instructions factTerm).flatMap casesAt ++
+      ((instructions columnTerm).flatMap casesAt ++ ((instructions sweepTerm).flatMap casesAt ++ [])) ↔
+    association ∈ (instructions factTerm).flatMap casesAt ++ ((instructions sweepTerm).flatMap casesAt ++ [])
+  simp only [List.append_nil, List.mem_append]
+  exact ⟨fun member => member.elim Or.inl (fun rest => Or.inr (rest.elim (column_cases_in_sweep _) id)),
+    fun member => member.elim Or.inl (fun rest => Or.inr (Or.inr rest))⟩
+
+private theorem direct_associations_in_facts :
+    (organization .direct).memory.associations ⊆ (organization .facts).memory.associations := by
+  intro association member
+  change association ∈ (instructions factTerm).flatMap casesAt ++
+    ((instructions sweepTerm).flatMap casesAt ++ [])
+  exact List.mem_append_right _ member
+
+private theorem priced_mem {first second : Memory limits} (included : first.associations ⊆ second.associations) :
+    Overlap.mapResponses Consequence.responseKey first.associations ⊆
+      Overlap.mapResponses Consequence.responseKey second.associations := by
+  intro association member
+  obtain ⟨source, known, rfl⟩ := List.mem_map.mp member
+  exact List.mem_map.mpr ⟨source, included known, rfl⟩
+
+/-- The standalone column duplicates cases already supplied by the sweep. Both
+organization pairs have identical recognition profiles on every read. -/
+theorem column_preserves_profiles (observed : Observation limits) (selected : Consequence limits) :
+    responseProfile (organization .column).memory observed selected =
+      responseProfile (organization .direct).memory observed selected ∧
+    responseProfile (organization .factsColumn).memory observed selected =
+      responseProfile (organization .facts).memory observed selected := by
+  classical
+  constructor
+  · exact Overlap.profile_extensional (fun association =>
+      ⟨priced_mem (fun item => (same_associations_plain item).mp),
+       priced_mem (fun item => (same_associations_plain item).mpr)⟩) (fun _ => Iff.rfl) _
+  · exact Overlap.profile_extensional (fun association =>
+      ⟨priced_mem (fun item => (same_associations_facts item).mp),
+       priced_mem (fun item => (same_associations_facts item).mpr)⟩) (fun _ => Iff.rfl) _
+
+/-- In isolation, adding digit facts can only increase the price of a fixed read
+at a common recognition law. -/
+theorem facts_read_price (law : Overlap.Law) (observed : Observation limits)
+    (selected : Consequence limits) :
+    law.price (responseProfile (organization .direct).memory observed selected) ≤
+      law.price (responseProfile (organization .facts).memory observed selected) := by
+  classical
+  exact law.monotone (Overlap.profile_monotone (priced_mem direct_associations_in_facts) _ _)
+
+/-- A comparison of the attained witnesses. The direct preparation uses less
+investment, while all three preparations with reuse have the same lower study peak. -/
+theorem attained_tradeoff :
+    (attained .direct).investment < (attained .facts).investment ∧
+    (attained .facts).investment < (attained .column).investment ∧
+    (attained .column).investment < (attained .factsColumn).investment ∧
+    (attained .facts).peak < (attained .direct).peak ∧
+    (attained .facts).peak = (attained .column).peak ∧
+    (attained .column).peak = (attained .factsColumn).peak := by decide
 
 end Grade4.InkStandingAddition

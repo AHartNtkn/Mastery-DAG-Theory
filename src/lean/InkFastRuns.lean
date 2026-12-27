@@ -117,16 +117,437 @@ theorem fast_trace_singleton {memory : Memory limits} (solves : problem.Solves m
   have three : 3 ≤ sites.length := by
     apply problem.distinct.length_le_of_subset
     intro site present
-    simp only [List.mem_cons, List.mem_singleton] at present
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at present
     rcases present with rfl | rfl | rfl
     · exact firstPresent
     · exact secondPresent
     · exact targetPresent
   cases trace with
-  | nil => simp at budget; omega
+  | nil => simp at budget fast; omega
   | cons head tail =>
     have empty : tail.length = 0 := by simp at budget; omega
     exact ⟨head, by rw [List.length_eq_zero_iff.mp empty]⟩
+
+
+/-- The actual mastered case identifies the values at both operand sites. -/
+def RootCase (memory : Memory limits) (x y : Glyph limits) (cue : Observation limits) : Prop :=
+  cue.length = 2 ∧ (problem.first, some x) ∈ cue ∧ (problem.second, some y) ∈ cue ∧
+  ∃ term ∈ memory.procedures, ∃ response, (cue, response) ∈ casesAt term
+
+private theorem operand_pair (x y : Glyph limits) :
+    sample (problem.input x y) problem.first = some x ∧
+    sample (problem.input x y) problem.second = some y := by
+  have second : problem.second.val ≠ problem.first.val :=
+    fun equal => (List.nodup_cons.mp problem.distinct).1 (by simp [equal])
+  simp [input, sample, shift_eq, second]
+
+private theorem missing_operand {memory : Memory limits} (solves : problem.Solves memory)
+    {x y : Glyph limits} {offsets : List (Offset limits)}
+    (resubmit : ∀ x' y', (∀ offset ∈ offsets,
+      sample (problem.input x y) offset = sample (problem.input x' y') offset) →
+      ∃ trace output, Submitted memory (problem.input x' y') trace output ∧
+        sample output problem.target = some (problem.result x y)) :
+    problem.first ∈ offsets ∧ problem.second ∈ offsets := by
+  constructor
+  · apply Classical.byContradiction
+    intro absent
+    obtain ⟨other, different⟩ := problem.variesFirst x y
+    obtain ⟨trace, output, submitted, result⟩ := resubmit other y (by
+      intro offset member
+      have outside : offset.val ≠ problem.first.val :=
+        fun equal => absent (Subtype.ext equal ▸ member)
+      simp [sample, input, shift_eq, outside])
+    exact different (Option.some.inj (result.symm.trans (solves other y trace output submitted).2.1))
+  · apply Classical.byContradiction
+    intro absent
+    obtain ⟨other, different⟩ := problem.variesSecond x y
+    obtain ⟨trace, output, submitted, result⟩ := resubmit x other (by
+      intro offset member
+      have outside : offset.val ≠ problem.second.val :=
+        fun equal => absent (Subtype.ext equal ▸ member)
+      simp [sample, input, shift_eq, outside])
+    exact different (Option.some.inj (result.symm.trans (solves x other trace output submitted).2.1))
+
+private theorem record_target (x y glyph : Glyph limits) :
+    ∃ output, depositAt problem.target glyph (problem.input x y) = some output ∧
+      sample output problem.target = some glyph := by
+  let board := problem.input x y
+  let site := shift board.pos problem.target.val
+  refine ⟨{ board with ink := fun atSite => if atSite = site then some glyph else board.ink atSite }, ?_, ?_⟩
+  · simp [depositAt, board, site, problem.fresh, guard, bind, Option.bind, pure]
+  · simp [sample, site]
+
+private theorem resubmit_write {memory : Memory limits} {entry rest : Term limits}
+    (learned : entry ∈ memory.procedures) (standing : memory.entry = some entry)
+    (stopped : enter rest = .reply true) (x y glyph : Glyph limits) (ticks slots : Nat)
+    (perform : ∃ interval, Step memory (State.start entry (problem.input x y)) interval
+        (finishDeposit (problem.input x y) [] problem.target glyph rest ticks slots).2) :
+    ∃ trace output, Submitted memory (problem.input x y) trace output ∧
+      sample output problem.target = some glyph := by
+  obtain ⟨output, written, marked⟩ := problem.record_target x y glyph
+  obtain ⟨interval, stepped⟩ := perform
+  have returned : (finishDeposit (problem.input x y) [] problem.target glyph rest ticks slots).2 =
+      State.returned output true := by simp [finishDeposit, written, stopped, State.returned]
+  rw [returned] at stepped
+  exact ⟨[interval], output, ⟨entry, learned, standing, .step stepped (.refl _)⟩, marked⟩
+
+private theorem check_deposit
+    {input output : Board limits} {target : Offset limits} {glyph : Glyph limits}
+    {rest : Term limits} {ticks slots : Nat}
+    (finished : (finishDeposit input [] target glyph rest ticks slots).2 = State.returned output true) :
+    (finishDeposit input [] target glyph rest ticks slots).1.ticks = ticks + 2 ∧
+      enter rest = .reply true ∧ depositAt target glyph input = some output := by
+  cases result : depositAt target glyph input with
+  | none => simp [finishDeposit, result, State.returned] at finished
+  | some updated =>
+    simp [finishDeposit, result, State.returned] at finished
+    obtain ⟨rfl, stopped⟩ := finished
+    exact ⟨by simp [finishDeposit, result, physical], stopped, rfl⟩
+
+private theorem deposit_target (x y : Glyph limits) {output : Board limits}
+    {target : Offset limits} {glyph : Glyph limits}
+    (correct : problem.Correct x y output)
+    (written : depositAt target glyph (problem.input x y) = some output) :
+    target = problem.target ∧ glyph = problem.result x y := by
+  unfold depositAt at written
+  cases fresh : (sample (problem.input x y) target).isNone <;>
+    simp [fresh, guard, bind, Option.bind, pure] at written
+  subst output
+  have targetEqual : target = problem.target := by
+    apply Classical.byContradiction
+    intro outside
+    have different : problem.target.val ≠ target.val := fun equal => outside (Subtype.ext equal.symm)
+    have answer := correct.2.1
+    simp only [sample, input] at answer
+    have inputBlank := problem.fresh x y
+    simp only [sample, input] at inputBlank
+    simp only [shift_eq, different, if_false, inputBlank] at answer
+    contradiction
+  subst target
+  have answer := correct.2.1
+  simpa [sample] using answer
+
+private theorem mapM_samples {offsets : List (Offset limits)} {one another : Board limits}
+    (matches : ∀ offset ∈ offsets, sample one offset = sample another offset) :
+    offsets.mapM (sample one) = offsets.mapM (sample another) := by
+  induction offsets with
+  | nil => rfl
+  | cons head tail ih =>
+    simp only [List.mapM_cons, matches head (List.mem_cons_self ..)]
+    rw [ih (fun child present => matches child (List.mem_cons_of_mem _ present))]
+
+private theorem lookup_association (table : Table limits) (rest : Term limits) (board : Board limits)
+    (nonempty : table.inputs ≠ []) {glyph : Glyph limits}
+    (resolved : lookupResponse table rest board = .deposit table.target glyph rest) :
+    (operandFacts table board, .deposit table.target glyph rest) ∈ casesAt (.inferAt table rest) := by
+  unfold lookupResponse at resolved
+  cases sampled : table.inputs.mapM (sample board) with
+  | none => simp [sampled, Option.bind] at resolved
+  | some values =>
+    have answered : answer table values = some glyph := by
+      cases result : answer table values <;> simp_all [Option.bind]
+    have rowExists : ∃ row ∈ table.rows, row.2 = values := by
+      apply Classical.byContradiction
+      intro missing
+      have empty : table.rows.filter (fun row => values == row.2) = [] := by
+        cases filtered : table.rows.filter (fun row => values == row.2) with
+        | nil => rfl
+        | cons row tail =>
+          have member : row ∈ table.rows.filter (fun row => values == row.2) := by
+            rw [filtered]
+            exact List.mem_cons_self
+          have checks := List.mem_filter.mp member
+          exact (missing ⟨row, checks.1, (beq_iff_eq.mp checks.2).symm⟩).elim
+      simp [answer, empty, unanimous] at answered
+    have observations : operandFacts table board = table.inputs.zip (values.map some) := by
+      unfold operandFacts
+      suffices ∀ (offsets : List (Offset limits)) (seen : List (Glyph limits)),
+          offsets.mapM (sample board) = some seen →
+          offsets.map (fun offset => (offset, sample board offset)) = offsets.zip (seen.map some) by
+        exact this _ _ sampled
+      intro offsets
+      induction offsets with
+      | nil => intros; rfl
+      | cons offset tail ih =>
+        intro seen read
+        simp only [List.mapM_cons] at read
+        cases first : sample board offset <;> cases later : tail.mapM (sample board) <;>
+          simp [first, later, bind, Option.bind, pure] at read
+        subst seen
+        simp [first, ih _ later]
+    obtain ⟨row, present, equal⟩ := rowExists
+    have hasInputs : table.inputs.isEmpty = false := by cases inputs : table.inputs <;> simp_all
+    simp only [casesAt, hasInputs, Bool.false_eq_true, ↓reduceIte]
+    apply List.mem_filterMap.mpr
+    exact ⟨row, present, by simp [equal, answered, observations]⟩
+
+private theorem field_facts (field : Field limits) (board : Board limits) :
+    (field.observe board).facts = field.sites.map (fun offset => (offset, sample board offset)) := by
+  change field.sites.zip (field.sites.map (sample board)) = _
+  generalize field.sites = offsets
+  induction offsets with
+  | nil => rfl
+  | cons offset tail ih => simp [ih]
+
+private theorem zip_nodup {α β : Type} {left : List α} (right : List β)
+    (distinct : left.Nodup) : (left.zip right).Nodup := by
+  induction left generalizing right with
+  | nil => simp
+  | cons head tail ih =>
+    cases right with
+    | nil => simp
+    | cons next rest =>
+      obtain ⟨absent, tailDistinct⟩ := List.nodup_cons.mp distinct
+      exact List.nodup_cons.mpr ⟨fun present => absent (List.of_mem_zip present).1, ih rest tailDistinct⟩
+
+private theorem case_nodup {term : Term limits} {cue : Observation limits} {response : Consequence limits}
+    (belongs : (cue, response) ∈ casesAt term) : cue.Nodup := by
+  cases term with
+  | branch field cases arms =>
+    obtain ⟨entry, _, equal⟩ := List.mem_map.mp belongs
+    cases equal
+    exact zip_nodup _ (List.nodup_iff_pairwise_ne.mpr (field.ordered.imp (by
+      intro first second order equal
+      subst second
+      exact order.elim (Int.lt_irrefl _) (fun same => Int.lt_irrefl _ same.2))))
+  | sweep sensor body rest =>
+    obtain ⟨value, _, equal⟩ := List.mem_map.mp belongs
+    cases equal
+    simp [Sample.facts, singletonSample, sensorField]
+  | inferAt table rest =>
+    simp only [casesAt] at belongs
+    split at belongs
+    · simp at belongs
+    · obtain ⟨row, _, result⟩ := List.mem_filterMap.mp belongs
+      cases reply : answer table row.2 with
+      | none => simp [reply] at result
+      | some glyph =>
+        simp only [reply, Option.map_some, Option.some.injEq, Prod.mk.injEq] at result
+        obtain ⟨rfl, _⟩ := result
+        exact zip_nodup _ (List.nodup_cons.mp table.distinct).2
+  | _ => simp [casesAt] at belongs
+
+private theorem make_root_case {memory : Memory limits} {x y : Glyph limits}
+    {cue : Observation limits} {term : Term limits} {response : Consequence limits}
+    (learned : term ∈ memory.procedures) (belongs : (cue, response) ∈ casesAt term)
+    (upper : cue.length ≤ 2)
+    (operands : problem.first ∈ cue.map Prod.fst ∧ problem.second ∈ cue.map Prod.fst)
+    (values : ∀ fact ∈ cue, fact.2 = sample (problem.input x y) fact.1) :
+    problem.RootCase memory x y cue := by
+  obtain ⟨first, firstMember, firstSite⟩ := List.mem_map.mp operands.1
+  obtain ⟨second, secondMember, secondSite⟩ := List.mem_map.mp operands.2
+  have firstFact : first = (problem.first, some x) :=
+    Prod.ext firstSite (by simpa [firstSite] using (values first firstMember).trans (by rw [firstSite]; exact (problem.operand_pair x y).1))
+  have secondFact : second = (problem.second, some y) :=
+    Prod.ext secondSite (by simpa [secondSite] using (values second secondMember).trans (by rw [secondSite]; exact (problem.operand_pair x y).2))
+  have unequal : problem.first ≠ problem.second := by
+    intro equal
+    exact (List.nodup_cons.mp problem.distinct).1 (by simp [equal])
+  have lower : 2 ≤ cue.length := by
+    apply (show [(problem.first, some x), (problem.second, some y)].Nodup by simp [unequal]).length_le_of_subset
+    intro fact present
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at present
+    rcases present with rfl | rfl
+    · exact firstFact ▸ firstMember
+    · exact secondFact ▸ secondMember
+  exact ⟨by omega, firstFact ▸ firstMember, secondFact ▸ secondMember, term, learned, response, belongs⟩
+
+
+private theorem recall_case {memory : Memory limits} (solves : problem.Solves memory)
+    {field : Field limits} {x y : Glyph limits} {rest : Term limits}
+    (learned : Term.recall field ∈ memory.procedures)
+    (standing : memory.entry = some (.recall field))
+    (stopped : enter rest = .reply true)
+    (available : memory.OpenCases field (problem.input x y)
+      (.deposit problem.target (problem.result x y) rest))
+    (arity : field.sites.length ≤ 2) :
+    ∃ cue, problem.RootCase memory x y cue := by
+  obtain ⟨term, mastered, cue, belongs, matches⟩ := available
+  have observed : cue ⊆ field.sites.map (fun offset => (offset, sample (problem.input x y) offset)) := by
+    simpa only [field_facts] using matches
+  have operands := problem.missing_operand solves (offsets := cue.map Prod.fst) (x := x) (y := y)
+    (fun x' y' agrees => problem.resubmit_write learned standing stopped x' y' _
+      field.sites.length field.sites.length (by
+        have opens : memory.OpenCases field (problem.input x' y')
+            (.deposit problem.target (problem.result x y) rest) := by
+          refine ⟨term, mastered, cue, belongs, ?_⟩
+          intro fact present
+          rw [field_facts]
+          obtain ⟨offset, sampled, rfl⟩ := List.mem_map.mp (observed present)
+          exact List.mem_map.mpr ⟨offset, sampled,
+            Prod.ext rfl ((agrees offset (List.mem_map_of_mem present)).symm)⟩
+        exact ⟨_, Step.recall _ [] field _ opens⟩))
+  have upper := (case_nodup belongs).length_le_of_subset observed
+  rw [List.length_map] at upper
+  refine ⟨cue, problem.make_root_case mastered belongs (by omega) operands ?_⟩
+  intro fact present
+  obtain ⟨site, _, rfl⟩ := List.mem_map.mp (observed present)
+  rfl
+
+private theorem lookup_case {memory : Memory limits} (solves : problem.Solves memory)
+    {table : Table limits} {x y : Glyph limits} {rest : Term limits}
+    (learned : Term.inferAt table rest ∈ memory.procedures)
+    (standing : memory.entry = some (.inferAt table rest))
+    (stopped : enter rest = .reply true)
+    (target : table.target = problem.target)
+    (resolved : lookupResponse table rest (problem.input x y) =
+      .deposit table.target (problem.result x y) rest)
+    (nonempty : table.inputs ≠ []) (arity : table.inputs.length ≤ 2) :
+    ∃ cue, problem.RootCase memory x y cue := by
+  have operands := problem.missing_operand solves (offsets := table.inputs) (x := x) (y := y)
+    (fun x' y' agrees => problem.resubmit_write learned standing stopped x' y' _
+      table.inputs.length table.inputs.length (by
+        have same : lookupResponse table rest (problem.input x' y') =
+            .deposit table.target (problem.result x y) rest := by
+          unfold lookupResponse at resolved ⊢
+          rw [← mapM_samples agrees, resolved]
+        have head := Step.lookup (memory := memory) (problem.input x' y') [] table rest
+        refine ⟨_, ?_⟩
+        simpa [State.start, enter, nonempty, lookupResult, same, target] using head))
+  let cue := operandFacts table (problem.input x y)
+  have belongs := lookup_association table rest (problem.input x y) nonempty resolved
+  have mapSites : cue.map Prod.fst = table.inputs := by
+    simp [cue, operandFacts, List.map_map, Function.comp_def]
+  refine ⟨cue, problem.make_root_case learned belongs (by simpa [cue, operandFacts] using arity)
+    (by simpa only [mapSites] using operands) ?_⟩
+  intro fact present
+  obtain ⟨offset, _, rfl⟩ := List.mem_map.mp present
+  rfl
+
+private theorem enter_inferAt {term : Term limits} {table : Table limits} {rest : Term limits}
+    (active : enter term = .enter (.inferAt table rest)) :
+    term = .inferAt table rest := by
+  cases term <;> simp only [enter, Consequence.enter.injEq] at active
+  case inferAt other tail =>
+    split at active
+    · split at active
+      · cases active
+      · simpa using active
+    · simpa using active
+  all_goals cases active
+
+private theorem enter_recall {term : Term limits} {field : Field limits}
+    (active : enter term = .enter (.recall field)) : term = .recall field := by
+  cases term <;> simp only [enter, Consequence.enter.injEq] at active
+  case inferAt table rest =>
+    split at active
+    · split at active <;> cases active
+    · cases active
+  all_goals cases active <;> rfl
+
+private theorem board_take (board : Board limits) (stack : List (Frame limits))
+    (selected : Consequence limits) : (State.take board stack selected).board = board := by
+  cases selected <;> rfl
+
+private theorem recall_returns_deposit {memory : Memory limits} {board output : Board limits}
+    {stack : List (Frame limits)} {field : Field limits} {selected : Consequence limits}
+    (finished : (recallResult memory field board stack selected).2 = State.returned output true)
+    (changed : output.ink ≠ board.ink) :
+    ∃ target glyph rest, selected = .deposit target glyph rest := by
+  cases selected <;> try exact ⟨_, _, _, rfl⟩
+  all_goals
+    exfalso
+    apply changed
+    have same := congrArg (fun state : State limits => state.board.ink) finished
+    simpa [recallResult, board_take, State.returned] using same.symm
+
+
+/-- A four-tick submission uses an acquired case identifying both operands. -/
+theorem fast_submission_root_case {memory : Memory limits} (solves : problem.Solves memory)
+    {x y : Glyph limits} {trace : Trace} {output : Board limits}
+    (submitted : Submitted memory (problem.input x y) trace output)
+    (fast : (trace.map Interval.ticks).sum ≤ 4) :
+    ∃ cue, problem.RootCase memory x y cue := by
+  have correct := solves x y trace output submitted
+  have changed : output.ink ≠ (problem.input x y).ink := by
+    intro equal
+    have same := congrFun equal (Ink.shift problem.base.pos problem.target.val)
+    change _ = sample (problem.input x y) problem.target at same
+    rw [problem.fresh, ← correct.1] at same
+    change sample output problem.target = none at same
+    rw [correct.2.1] at same
+    contradiction
+  obtain ⟨interval, rfl⟩ := problem.fast_trace_singleton solves submitted fast
+  have tickBound : interval.ticks ≤ 4 := by simpa using fast
+  obtain ⟨entry, learned, standing, ran⟩ := submitted
+  have single : Step memory (State.start entry (problem.input x y)) interval (State.returned output true) := by
+    cases ran with
+    | step head tail =>
+      cases tail
+      exact head
+  generalize sourceEq : State.start entry (problem.input x y) = source at single
+  generalize returnEq : State.returned output true = destination at single
+  cases single with
+  | lookup board stack table rest =>
+    have sameBoard : problem.input x y = board := congrArg State.board sourceEq
+    have sameStack : [] = stack := congrArg State.stack sourceEq
+    subst board
+    subst stack
+    have active : enter entry = .enter (.inferAt table rest) := congrArg State.current sourceEq
+    have root := enter_inferAt active
+    subst entry
+    have picked : ∃ glyph, lookupResponse table rest (problem.input x y) =
+        .deposit table.target glyph rest := by
+      cases result : ((table.inputs.mapM (sample (problem.input x y))).bind (answer table)) with
+      | some glyph => exact ⟨glyph, by simp [lookupResponse, result]⟩
+      | none =>
+        have impossible := congrArg State.current returnEq
+        simp [lookupResult, lookupResponse, result, State.returned, State.take] at impossible
+    obtain ⟨glyph, picked⟩ := picked
+    have finished := check_deposit (by simpa [lookupResult, picked] using returnEq.symm)
+    obtain ⟨target, value⟩ := problem.deposit_target x y correct finished.2.2
+    have nonempty : table.inputs ≠ [] := by
+      intro empty
+      have answered : answer table [] = some glyph := by
+        cases result : answer table [] <;> simp [lookupResponse, empty, result, Option.bind] at picked ⊢
+        exact picked
+      simp [enter, empty, answered] at active
+    have exactTicks : (lookupResult memory table rest (problem.input x y) []).1.ticks =
+        table.inputs.length + 2 := by
+      simp only [lookupResult, picked]
+      split <;> simpa [readMoment] using finished.1
+    exact problem.lookup_case solves learned standing finished.2.1 target
+      (by simpa [value] using picked) nonempty (by omega)
+  | «recall» board stack field selected available =>
+    have sameBoard : problem.input x y = board := congrArg State.board sourceEq
+    have sameStack : [] = stack := congrArg State.stack sourceEq
+    subst board
+    subst stack
+    have root := enter_recall (show enter entry = .enter (.recall field) from congrArg State.current sourceEq)
+    subst entry
+    obtain ⟨target, glyph, rest, rfl⟩ := recall_returns_deposit returnEq.symm changed
+    have finished := check_deposit (by simpa [recallResult] using returnEq.symm)
+    obtain ⟨targetEqual, value⟩ := problem.deposit_target x y correct finished.2.2
+    subst target
+    subst glyph
+    have exactTicks : (recallResult memory field (problem.input x y) []
+        (.deposit problem.target (problem.result x y) rest)).1.ticks = field.sites.length + 2 := by
+      simpa [recallResult, readMoment] using finished.1
+    exact problem.recall_case solves learned standing finished.2.1 available (by omega)
+  | deposit board stack target glyph rest =>
+    have sameBoard : problem.input x y = board := congrArg State.board sourceEq
+    have sameStack : [] = stack := congrArg State.stack sourceEq
+    subst board
+    subst stack
+    have active : enter entry = .deposit target glyph rest := congrArg State.current sourceEq
+    have finished := check_deposit returnEq.symm
+    obtain ⟨targetEqual, value⟩ := problem.deposit_target x y correct finished.2.2
+    subst target
+    subst glyph
+    have operands := problem.missing_operand solves (offsets := []) (x := x) (y := y)
+      (fun x' y' _ => problem.resubmit_write learned standing finished.2.1 x' y' _ 0 0 (by
+        refine ⟨_, ?_⟩
+        simpa [State.start, active] using
+          Step.deposit (memory := memory) (problem.input x' y') [] problem.target (problem.result x y) rest))
+    simp at operands
+  | _ =>
+    exfalso
+    apply changed
+    have atStart := congrArg (fun state : State limits => state.board.ink) sourceEq
+    have atEnd := congrArg (fun state : State limits => state.board.ink) returnEq
+    simp only [State.start] at atStart
+    simp only [State.returned, board_take, recallResult] at atEnd
+    exact atEnd.trans atStart.symm
 
 end BinaryTarget
 

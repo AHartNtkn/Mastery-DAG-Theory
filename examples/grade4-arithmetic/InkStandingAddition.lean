@@ -529,7 +529,7 @@ private theorem splice_work (source : Code limits) (rest : Term limits) :
     writtenWork (fun _ => 0) (Term.splice source rest) ≤
       writtenWork (fun _ => 0) (Term.ofCode source) + writtenWork (fun _ => 0) rest := by
   induction source generalizing rest with
-  | stop => exact Nat.le_refl _
+  | stop => simp [Term.ofCode, Term.splice, writtenWork]
   | move step tail ih =>
     have lower := ih rest
     simp only [Term.ofCode, Term.splice, writtenWork] at lower ⊢
@@ -560,11 +560,19 @@ private theorem work_bounds {earlier resulting : Memory limits}
     cases mode
     · constructor
       · change table.inputs.length + 2 + 0 + writtenWork (fun _ => 0) rest ≤
-          table.inputs.length + 2 + max 1 table.rows.length + work
+          1 * (table.inputs.length + 2) + 1 * max 1 table.rows.length + work
         omega
       · intro empty _
-        exact Nat.add_le_add_left (ih.2 empty rfl) _
-    · exact ⟨Nat.add_le_add_left physical _, fun _ equal => by cases equal⟩
+        have cold := ih.2 empty rfl
+        change table.inputs.length + 2 + max 1 table.rows.length + writtenWork id rest ≤
+          1 * (table.inputs.length + 2) + 1 * max 1 table.rows.length + work
+        omega
+    · constructor
+      · change table.inputs.length + 2 + 0 + writtenWork (fun _ => 0) rest ≤
+          1 * (table.inputs.length + 2) + 0 + work
+        omega
+      · intro _ equal
+        cases equal
   | @sweep mode scope sensor body rest bodyWork bodyPeak restWork restPeak child tail childIH tailIH =>
     have bodyPhysical := childIH.1
     have restPhysical := tailIH.1
@@ -627,5 +635,30 @@ theorem direct_passes_investment_limit (law : Overlap.Law) :
     have lower := column_preparation_investment prepared
     change preparation.investment + 0 ≤ 199 at check
     omega
+
+/-- The direct and column-before-sweep organizations are incomparable at the
+shared calibration. One passes the investment limit and the other passes the
+study-peak limit. -/
+theorem direct_column_incomparable (law : Overlap.Law) :
+    ¬ DAG.DominatesAt InkAdditionRepresentation.canonical InkAdditionRepresentation.canonical
+        weights law capacity (organization .direct) (organization .column) ∧
+    ¬ DAG.DominatesAt InkAdditionRepresentation.canonical InkAdditionRepresentation.canonical
+        weights law capacity (organization .column) (organization .direct) := by
+  constructor
+  · intro dominates
+    have preserves := (DAG.dominatesAt_iff_downward_limits InkAdditionRepresentation.canonical
+      InkAdditionRepresentation.canonical weights law capacity _ _).mp dominates
+    have lower : Order.Lower Study.CheckLe peakLimit := by
+      intro point upper comparable accepted
+      exact Nat.le_trans comparable.2.2.1 accepted
+    exact (column_passes_peak_limit law).2 (preserves peakLimit lower (column_passes_peak_limit law).1)
+  · intro dominates
+    have preserves := (DAG.dominatesAt_iff_downward_limits InkAdditionRepresentation.canonical
+      InkAdditionRepresentation.canonical weights law capacity _ _).mp dominates
+    have lower : Order.Lower Study.CheckLe investmentLimit := by
+      intro point upper comparable accepted
+      exact Nat.le_trans comparable.2.1 accepted
+    exact (direct_passes_investment_limit law).2
+      (preserves investmentLimit lower (direct_passes_investment_limit law).1)
 
 end Grade4.InkStandingAddition

@@ -165,12 +165,15 @@ inductive ClientRun (memory : Memory limits) :
 /-- The initial charge pays for both preparations once and records the actual
 initial standing run. Subsequent rounds incur only their actual execution. -/
 def PreparedClientRun (capacity : Nat) (learner : DAG.Organization limits)
+    (signalPreparation learnerPreparation : SkillCost)
+    (decode : Board limits → Option Answer) (answer : Answer)
     (history : History) (input : Board limits) (initialView : Public)
     (transcript : List (Prompt × Public)) (total : SkillCost) : Prop :=
-  ∃ signalPreparation learnerPreparation trace returned,
-    SignalPrepared client prices capacity signalPreparation ∧
-    DAG.Prepares prices capacity learner learnerPreparation ∧
+  SignalPrepared client prices capacity signalPreparation ∧
+  DAG.Prepares prices capacity learner learnerPreparation ∧
+  ∃ trace returned,
     Submitted learner.memory input trace returned ∧
+    decode returned = some answer ∧
     client.observe returned = initialView ∧
     ClientRun client prices law learner.memory history returned
       ((learnerPreparation.add signalPreparation).add (executionCost prices law trace))
@@ -220,6 +223,59 @@ theorem clientRun_match {candidate baseline : Memory limits}
       simpa only [before, after] using tail
     refine ⟨baselineTotal, ?_, totalCost⟩
     simpa only [after] using (ClientRun.step ran baselineTail)
+
+/-- One baseline and one candidate preparation serve all valid candidate
+displays. Initial matching supplies a baseline display of the same semantic
+input, the same committed answer, and a related actual return. The shared
+client preparation is charged once on each side. -/
+theorem preparedClientRun_match {Input : Type} {task : Task Input Answer}
+    (candidateRepresentation baselineRepresentation :
+      Representation task (Board limits) (Board limits))
+    {capacity : Nat} {candidate baseline : DAG.Organization limits}
+    {signalPreparation candidatePreparation baselinePreparation : SkillCost}
+    (baselinePrepared : DAG.Prepares prices capacity baseline baselinePreparation)
+    {related : Board limits → Board limits → Prop}
+    (simulation : Simulates client prices law candidate.memory baseline.memory related)
+    (initialMatch : ∀ (display : candidateRepresentation.ValidDisplay) trace returned answer,
+      Submitted candidate.memory display.val trace returned →
+      candidateRepresentation.abstractOutput returned = some answer →
+      ∃ (baselineDisplay : baselineRepresentation.ValidDisplay) baselineTrace baselineReturned,
+        baselineRepresentation.abstractInput baselineDisplay =
+          candidateRepresentation.abstractInput display ∧
+        Submitted baseline.memory baselineDisplay.val baselineTrace baselineReturned ∧
+        baselineRepresentation.abstractOutput baselineReturned = some answer ∧
+        related returned baselineReturned ∧
+        SkillCost.le
+          ((candidatePreparation.add signalPreparation).add (executionCost prices law trace))
+          ((baselinePreparation.add signalPreparation).add (executionCost prices law baselineTrace)))
+    (candidateCommits : Commits candidateRepresentation prices law candidate.memory
+      (fun _ _ => True))
+    (display : candidateRepresentation.ValidDisplay)
+    {answer : Answer} {history : History} {initialView : Public}
+    {transcript : List (Prompt × Public)} {candidateTotal : SkillCost}
+    (actual : PreparedClientRun client prices law capacity candidate
+      signalPreparation candidatePreparation candidateRepresentation.abstractOutput answer
+      history display.val initialView transcript candidateTotal) :
+    task.accepts (candidateRepresentation.abstractInput display) answer ∧
+    ∃ (baselineDisplay : baselineRepresentation.ValidDisplay) baselineTotal,
+      baselineRepresentation.abstractInput baselineDisplay =
+        candidateRepresentation.abstractInput display ∧
+      PreparedClientRun client prices law capacity baseline
+        signalPreparation baselinePreparation baselineRepresentation.abstractOutput answer
+        history baselineDisplay.val initialView transcript baselineTotal ∧
+      SkillCost.le candidateTotal baselineTotal := by
+  obtain ⟨signalPrepared, _, trace, returned, submitted, decoded, observed, later⟩ := actual
+  obtain ⟨committed, commitment, accepted, _⟩ :=
+    (candidateCommits display).2 trace returned submitted
+  have answerEq : committed = answer := Option.some.inj (commitment.symm.trans decoded)
+  obtain ⟨baselineDisplay, baselineTrace, baselineReturned, inputEq, baselineSubmitted,
+      baselineDecoded, paired, cheaper⟩ := initialMatch display trace returned answer submitted decoded
+  obtain ⟨baselineTotal, baselineLater, totalCost⟩ :=
+    clientRun_match client prices law simulation paired cheaper later
+  have baselineObserved := (simulation.1 returned baselineReturned paired).symm.trans observed
+  exact ⟨answerEq ▸ accepted, baselineDisplay, baselineTotal, inputEq,
+    ⟨signalPrepared, baselinePrepared, baselineTrace, baselineReturned, baselineSubmitted,
+      baselineDecoded, baselineObserved, baselineLater⟩, totalCost⟩
 
 /-- Readiness includes a downward bound on every actual finite prefix through
 the given horizon, starting with charges already incurred. -/

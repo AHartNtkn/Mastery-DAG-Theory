@@ -1,4 +1,4 @@
-import InkStandingSuite
+import InkStandingDispatch
 import InkDAG
 
 /-! A finite preparation and standing link for the signed Grade 4 controller. -/
@@ -105,10 +105,10 @@ private theorem derive_controller (prices : Weights) (earlier resulting : Memory
   exact ⟨_, _, .branch (work := work) (peak := peak) (branch_allowed program) prepared⟩
 
 /-- The standing controller can be acquired as a single written term. -/
-def organization : DAG.Organization limits where
-  entry := controller Joint.program
+def organizationFor (program : Tag → Code limits) : DAG.Organization limits where
+  entry := controller program
   dag := {
-    vertices := [controller Joint.program]
+    vertices := [controller program]
     nodup := by simp
     before := fun _ _ => False
     ends := fun _ _ absent => absent.elim
@@ -130,25 +130,20 @@ private theorem fits_address_count (memory : Memory limits) :
   simpa only [index, foundB] using foundA.symm
 
 /-- Full cold acquisition of the standing term and its standing link has finite charge. -/
-theorem prepares (prices : Weights) :
-    ∃ charge, DAG.Prepares prices organization.memory.addresses.length organization charge := by
+theorem prepares_controller (prices : Weights) (program : Tag → Code limits) :
+    ∃ charge, DAG.Prepares prices (organizationFor program).memory.addresses.length
+      (organizationFor program) charge := by
+  let organization := organizationFor program
   let earlier := organization.ancestors organization.entry
   let resulting := Study.install earlier organization.entry
   obtain ⟨work, peak, acquisition⟩ :=
-    derive_controller prices earlier resulting Joint.program (Study.Completed resulting organization.entry)
+    derive_controller prices earlier resulting program (Study.Completed resulting organization.entry)
   let effort : Term limits → Effort := fun _ => ⟨work, peak, 0⟩
-  refine ⟨DAG.preparationCharge prices organization effort, List.mem_singleton_self _, 
+  refine ⟨DAG.preparationCharge prices organization effort, List.mem_singleton_self _,
     fits_address_count _, effort, ?_, rfl⟩
   intro term member
   change term ∈ [organization.entry] at member
   obtain rfl := List.mem_singleton.mp member
   exact acquisition
-
-/-- One finite prepared organization serves every signed Grade 4 worksheet. -/
-theorem feasible (prices : Weights) (law : Overlap.Law) :
-    ∃ footprint, DAG.Feasible representations prices law organization.memory.addresses.length
-      organization footprint := by
-  obtain ⟨charge, paid⟩ := prepares prices
-  exact ⟨_, charge, paid, solves prices law, rfl⟩
 
 end Grade4.Standing

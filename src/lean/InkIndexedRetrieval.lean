@@ -156,9 +156,17 @@ theorem bits_injective (length : Nat) : Function.Injective (bits length) := by
     intro x y equal
     have head := congrFun equal 0
     change (x.val % 2 == 1) = (y.val % 2 == 1) at head
-    have tail := fun index : Fin length => congrFun equal index.succ
-    have tailEq := congrArg Fin.val (ih (funext tail))
-    change x.val / 2 = y.val / 2 at tailEq
+    have xBound : x.val / 2 < 2 ^ length := by
+      have bound := x.isLt
+      rw [Nat.pow_succ] at bound
+      omega
+    have yBound : y.val / 2 < 2 ^ length := by
+      have bound := y.isLt
+      rw [Nat.pow_succ] at bound
+      omega
+    have tails : bits length ⟨x.val / 2, xBound⟩ = bits length ⟨y.val / 2, yBound⟩ :=
+      funext (fun index => congrFun equal index.succ)
+    have tailEq : x.val / 2 = y.val / 2 := congrArg Fin.val (ih tails)
     apply Fin.ext
     by_cases parity : x.val % 2 = 1
     · have other : y.val % 2 = 1 := by simpa [parity] using head.symm
@@ -246,9 +254,7 @@ private theorem withSignal_agrees {window : Site → Prop}
   have rowFirst : (shift first.pos site).2 - first.pos.2 = site.2 := by unfold shift; omega
   have cellSecond : (shift second.pos site).1 - second.pos.1 = site.1 := by unfold shift; omega
   have rowSecond : (shift second.pos site).2 - second.pos.2 = site.2 := by unfold shift; omega
-  simp only [withSignal, cellFirst, rowFirst, cellSecond, rowSecond, same site inside]
-  cases site
-  rfl
+  simp only [withSignal, cellFirst, rowFirst, cellSecond, rowSecond, same site inside] <;> rfl
 
 /-- An index supplied by a common relative signal and a retrieval run
 bounded by physical ticks can distinguish at most the contents of its

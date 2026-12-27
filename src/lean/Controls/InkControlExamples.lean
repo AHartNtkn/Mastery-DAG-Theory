@@ -30,6 +30,23 @@ private def blueFact : Fact limits := (origin, some blue)
 private def success : Consequence limits := .reply true
 private def decline : Consequence limits := .enter .decline
 
+private def oneGlyphLimits : Limits := ⟨1, 1, 2, 2⟩
+private def oneGlyphOrigin : Offset oneGlyphLimits := ⟨(0, 0), by decide⟩
+private def onlyGlyph : Glyph oneGlyphLimits := ⟨0, by decide⟩
+private def oneGlyphBoard : Board oneGlyphLimits :=
+  ⟨fun site => if site = (0, 0) then some onlyGlyph else none, (0, 0)⟩
+private def blueBoard : Board limits :=
+  ⟨fun site => if site = (0, 0) then some blue else none, (0, 0)⟩
+
+/-- The red match still names red when blue is available. Occupancy also accepts blue. -/
+theorem occupancy_and_literal_match_under_alphabet_extension :
+    occupiedResponse oneGlyphOrigin .stop oneGlyphBoard = .reply true ∧
+    branchResponse (sensorField (.isGlyph oneGlyphOrigin onlyGlyph))
+      (glyphCases oneGlyphOrigin onlyGlyph) (fun _ => .stop) oneGlyphBoard = .reply true ∧
+    occupiedResponse origin .stop blueBoard = .reply true ∧
+    branchResponse field (glyphCases origin red) (fun _ => .stop) blueBoard = .reply false :=
+  ⟨rfl, rfl, rfl, rfl⟩
+
 private theorem red_ne_blue : redFact ≠ blueFact := by decide
 private theorem decline_ne_success : decline ≠ success := by simp [decline, success]
 

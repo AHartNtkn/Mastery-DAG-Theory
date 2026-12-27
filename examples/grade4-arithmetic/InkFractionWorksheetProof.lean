@@ -56,12 +56,12 @@ theorem numerator_on_routing_worksheet (i : FractionForm × FractionForm) (op : 
       (∀ x : Int, x < 0 ∨ 4*(modelWidth i : Int) < x ∨ x%4 = 1 →
         read out x (worksheetTop i+3) = read original x (worksheetTop i+3)) := by
   let input := InkTranslate.translate 0 (-origin) original
-  have localCursor : input.pos = (0,0) := by simp [input, InkTranslate.translate, cursor]
+  have localCursor : input.pos = (0,0) := by simp [input, InkTranslate.translate, cursor] <;> omega
   have localSheet : InkFractionCompare.OnWorksheet i input := by
     intro x y west east below above
     refine Eq.trans ?_ (numeratorSheet i x y west east below above)
-    change read original x (y - -origin) = read (display i) x (y - -origin)
-    exact paper _ _ (.inl west)
+    simpa only [input, InkTranslate.translate, InkDecimal.read, Int.sub_zero] using
+      paper x (y - -origin) (.inl west)
   obtain ⟨mid,trace,ds,ran,row,frame,above⟩ :=
     InkFractionNumerator.numerator_on_worksheet op i input localCursor localSheet nonnegative
   let out := InkTranslate.translate 0 origin mid

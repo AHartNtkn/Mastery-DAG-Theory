@@ -209,7 +209,7 @@ theorem repaired_guard_profile : responseProfile memory [gateFact] (continuation
 /-- Pricing an actual read uses the normalized continuation on both sides. -/
 theorem repaired_guard_read :
     (readMoment memory (((sensorField (.isGlyph gate 0)).observe exampleBoard).facts)
-      (continuation false) (physical [] 1 0 0)).recognition = some ⟨0, []⟩ := by
+      (continuation false) (physical (limits := limits) [] 1 0 0)).recognition = some ⟨0, []⟩ := by
   rw [observes_gate]
   exact congrArg some repaired_guard_profile
 

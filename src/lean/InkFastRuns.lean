@@ -11,41 +11,43 @@ variable {limits : Limits}
 
 /-- The two operands vary independently at fixed relative sites. The base board
 supplies the cursor and every other cell except for the fresh target. -/
-structure BinaryTarget (limits : Limits) where
+structure BinaryTarget (limits : Limits) (First Second : Type) where
   first : Offset limits
   second : Offset limits
   target : Offset limits
   distinct : [first.val, second.val, target.val].Nodup
   base : Board limits
-  result : Glyph limits → Glyph limits → Glyph limits
+  firstGlyph : First → Glyph limits
+  secondGlyph : Second → Glyph limits
+  firstInjective : Function.Injective firstGlyph
+  secondInjective : Function.Injective secondGlyph
+  result : First → Second → Glyph limits
   variesFirst : ∀ x y, ∃ other, result x y ≠ result other y
   variesSecond : ∀ x y, ∃ other, result x y ≠ result x other
 
 namespace BinaryTarget
 
-variable (problem : BinaryTarget limits)
+variable {First Second : Type} (problem : BinaryTarget limits First Second)
 
-def input (x y : Glyph limits) : Board limits :=
+def input (x : First) (y : Second) : Board limits :=
   { problem.base with ink := fun site =>
-      if site = Ink.shift problem.base.pos problem.first.val then some x
-      else if site = Ink.shift problem.base.pos problem.second.val then some y
+      if site = Ink.shift problem.base.pos problem.first.val then some (problem.firstGlyph x)
+      else if site = Ink.shift problem.base.pos problem.second.val then some (problem.secondGlyph y)
       else if site = Ink.shift problem.base.pos problem.target.val then none
       else problem.base.ink site }
 
-def Correct (x y : Glyph limits) (output : Board limits) : Prop :=
+def Correct (x : First) (y : Second) (output : Board limits) : Prop :=
   output.pos = problem.base.pos ∧
-  sample output problem.target = some (problem.result x y) ∧
-  ∀ site, site ≠ Ink.shift problem.base.pos problem.target.val →
-    output.ink site = (problem.input x y).ink site
+  sample output problem.target = some (problem.result x y)
 
-def Solves (memory : Memory limits) : Prop :=
+def AllSubmissionsCorrect (memory : Memory limits) : Prop :=
   ∀ x y trace output, Submitted memory (problem.input x y) trace output →
     problem.Correct x y output
 
 private theorem shift_eq (origin a b : Site) : Ink.shift origin a = Ink.shift origin b ↔ a = b := by
   simp [Ink.shift, Prod.ext_iff]
 
-private theorem fresh (x y : Glyph limits) :
+private theorem fresh (x : First) (y : Second) :
     sample (problem.input x y) problem.target = none := by
   have first : problem.target.val ≠ problem.first.val :=
     fun equal => (List.nodup_cons.mp problem.distinct).1 (by simp [equal])
@@ -53,8 +55,8 @@ private theorem fresh (x y : Glyph limits) :
     fun equal => (List.nodup_cons.mp (List.nodup_cons.mp problem.distinct).2).1 (by simp [equal])
   simp [input, sample, shift_eq, first, second]
 
-private theorem replay_operand {memory : Memory limits} (solves : problem.Solves memory)
-    {x y x' y' : Glyph limits} {trace : Trace} {output : Board limits} {sites : List Site}
+private theorem replay_operand {memory : Memory limits} (solves : problem.AllSubmissionsCorrect memory)
+    {x x' : First} {y y' : Second} {trace : Trace} {output : Board limits} {sites : List Site}
     (correct : problem.Correct x y output)
     (replay : ∀ other : Board limits,
       (∀ site ∈ sites, (problem.input x y).ink (Ink.shift (problem.input x y).pos site) =
@@ -74,8 +76,8 @@ private theorem replay_operand {memory : Memory limits} (solves : problem.Solves
     simp only [problem.fresh])
   change output.ink (Ink.shift problem.base.pos problem.target.val) =
     replayed.ink (Ink.shift problem.base.pos problem.target.val) at equal
-  have first := correct.2.1
-  have second := accepted.2.1
+  have first := correct.2
+  have second := accepted.2
   unfold sample at first second
   rw [correct.1] at first
   rw [accepted.1] at second
@@ -83,8 +85,8 @@ private theorem replay_operand {memory : Memory limits} (solves : problem.Solves
 
 /-- Replaying a submission must read both operands. The fresh target adds one
 further observation, and each successful transition reserves a physical tick. -/
-theorem fast_trace_singleton {memory : Memory limits} (solves : problem.Solves memory)
-    {x y : Glyph limits} {trace : Trace} {output : Board limits}
+theorem fast_trace_singleton {memory : Memory limits} (solves : problem.AllSubmissionsCorrect memory)
+    {x : First} {y : Second} {trace : Trace} {output : Board limits}
     (submitted : Submitted memory (problem.input x y) trace output)
     (fast : (trace.map Interval.ticks).sum ≤ 4) :
     ∃ interval, trace = [interval] := by
@@ -97,7 +99,7 @@ theorem fast_trace_singleton {memory : Memory limits} (solves : problem.Solves m
     change output.ink (Ink.shift problem.base.pos problem.target.val) = sample (problem.input x y) problem.target at equal
     rw [problem.fresh, ← correct.1] at equal
     change sample output problem.target = none at equal
-    rw [correct.2.1] at equal
+    rw [correct.2] at equal
     contradiction
   have firstPresent : problem.first.val ∈ sites := by
     apply Classical.byContradiction
@@ -135,19 +137,19 @@ theorem fast_trace_singleton {memory : Memory limits} (solves : problem.Solves m
 
 
 /-- The actual mastered case identifies the values at both operand sites. -/
-def RootCase (memory : Memory limits) (x y : Glyph limits) (cue : Observation limits) : Prop :=
-  cue.length = 2 ∧ (problem.first, some x) ∈ cue ∧ (problem.second, some y) ∈ cue ∧
+def RootCase (memory : Memory limits) (x : First) (y : Second) (cue : Observation limits) : Prop :=
+  cue.length = 2 ∧ (problem.first, some (problem.firstGlyph x)) ∈ cue ∧ (problem.second, some (problem.secondGlyph y)) ∈ cue ∧
   ∃ term ∈ memory.procedures, ∃ response, (cue, response) ∈ casesAt term
 
-private theorem operand_pair (x y : Glyph limits) :
-    sample (problem.input x y) problem.first = some x ∧
-    sample (problem.input x y) problem.second = some y := by
+private theorem operand_pair (x : First) (y : Second) :
+    sample (problem.input x y) problem.first = some (problem.firstGlyph x) ∧
+    sample (problem.input x y) problem.second = some (problem.secondGlyph y) := by
   have second : problem.second.val ≠ problem.first.val :=
     fun equal => (List.nodup_cons.mp problem.distinct).1 (by simp [equal])
   simp [input, sample, shift_eq, second]
 
-private theorem missing_operand {memory : Memory limits} (solves : problem.Solves memory)
-    {x y : Glyph limits} {offsets : List (Offset limits)}
+private theorem missing_operand {memory : Memory limits} (solves : problem.AllSubmissionsCorrect memory)
+    {x : First} {y : Second} {offsets : List (Offset limits)}
     (resubmit : ∀ x' y', (∀ offset ∈ offsets,
       sample (problem.input x y) offset = sample (problem.input x' y') offset) →
       ∃ trace output, Submitted memory (problem.input x' y') trace output ∧
@@ -162,7 +164,7 @@ private theorem missing_operand {memory : Memory limits} (solves : problem.Solve
       have outside : offset.val ≠ problem.first.val :=
         fun equal => absent (Subtype.ext equal ▸ member)
       simp [sample, input, shift_eq, outside])
-    exact different (Option.some.inj (result.symm.trans (solves other y trace output submitted).2.1))
+    exact different (Option.some.inj (result.symm.trans (solves other y trace output submitted).2))
   · apply Classical.byContradiction
     intro absent
     obtain ⟨other, different⟩ := problem.variesSecond x y
@@ -171,9 +173,9 @@ private theorem missing_operand {memory : Memory limits} (solves : problem.Solve
       have outside : offset.val ≠ problem.second.val :=
         fun equal => absent (Subtype.ext equal ▸ member)
       simp [sample, input, shift_eq, outside])
-    exact different (Option.some.inj (result.symm.trans (solves x other trace output submitted).2.1))
+    exact different (Option.some.inj (result.symm.trans (solves x other trace output submitted).2))
 
-private theorem record_target (x y glyph : Glyph limits) :
+private theorem record_target (x : First) (y : Second) (glyph : Glyph limits) :
     ∃ output, depositAt problem.target glyph (problem.input x y) = some output ∧
       sample output problem.target = some glyph := by
   let board := problem.input x y
@@ -184,7 +186,7 @@ private theorem record_target (x y glyph : Glyph limits) :
 
 private theorem resubmit_write {memory : Memory limits} {entry rest : Term limits}
     (learned : entry ∈ memory.procedures) (standing : memory.entry = some entry)
-    (stopped : enter rest = .reply true) (x y glyph : Glyph limits) (ticks slots : Nat)
+    (stopped : enter rest = .reply true) (x : First) (y : Second) (glyph : Glyph limits) (ticks slots : Nat)
     (perform : ∃ interval, Step memory (State.start entry (problem.input x y)) interval
         (finishDeposit (problem.input x y) [] problem.target glyph rest ticks slots).2) :
     ∃ trace output, Submitted memory (problem.input x y) trace output ∧
@@ -209,7 +211,7 @@ private theorem check_deposit
     obtain ⟨rfl, stopped⟩ := finished
     exact ⟨by simp [finishDeposit, result, physical], stopped, rfl⟩
 
-private theorem deposit_target (x y : Glyph limits) {output : Board limits}
+private theorem deposit_target (x : First) (y : Second) {output : Board limits}
     {target : Offset limits} {glyph : Glyph limits}
     (correct : problem.Correct x y output)
     (written : depositAt target glyph (problem.input x y) = some output) :
@@ -222,7 +224,7 @@ private theorem deposit_target (x y : Glyph limits) {output : Board limits}
     apply Classical.byContradiction
     intro outside
     have different : problem.target.val ≠ target.val := fun equal => outside (Subtype.ext equal.symm)
-    have answer := correct.2.1
+    have answer := correct.2
     simp only [sample, input] at answer
     have inputBlank := problem.fresh x y
     simp only [sample, input] at inputBlank
@@ -231,7 +233,7 @@ private theorem deposit_target (x y : Glyph limits) {output : Board limits}
     rw [inputBlank] at answer
     contradiction
   subst target
-  have answer := correct.2.1
+  have answer := correct.2
   simpa [sample] using answer
 
 private theorem mapM_samples {offsets : List (Offset limits)} {one another : Board limits}
@@ -317,6 +319,10 @@ private theorem case_nodup {term : Term limits} {cue : Observation limits} {resp
       intro first second order equal
       subst second
       exact order.elim (Int.lt_irrefl _) (fun same => Int.lt_irrefl _ same.2))))
+  | occupied offset rest =>
+    obtain ⟨value, _, equal⟩ := List.mem_map.mp belongs
+    cases equal
+    simp [Sample.facts, singletonSample, sensorField]
   | sweep sensor body rest =>
     obtain ⟨value, _, equal⟩ := List.mem_map.mp belongs
     cases equal
@@ -334,7 +340,7 @@ private theorem case_nodup {term : Term limits} {cue : Observation limits} {resp
         exact zip_nodup _ (List.nodup_cons.mp table.distinct).2
   | _ => simp [casesAt] at belongs
 
-private theorem make_root_case {memory : Memory limits} {x y : Glyph limits}
+private theorem make_root_case {memory : Memory limits} {x : First} {y : Second}
     {cue : Observation limits} {term : Term limits} {response : Consequence limits}
     (learned : term ∈ memory.procedures) (belongs : (cue, response) ∈ casesAt term)
     (upper : cue.length ≤ 2)
@@ -343,15 +349,15 @@ private theorem make_root_case {memory : Memory limits} {x y : Glyph limits}
     problem.RootCase memory x y cue := by
   obtain ⟨first, firstMember, firstSite⟩ := List.mem_map.mp operands.1
   obtain ⟨second, secondMember, secondSite⟩ := List.mem_map.mp operands.2
-  have firstFact : first = (problem.first, some x) :=
+  have firstFact : first = (problem.first, some (problem.firstGlyph x)) :=
     Prod.ext firstSite (by simpa [firstSite] using (values first firstMember).trans (by rw [firstSite]; exact (problem.operand_pair x y).1))
-  have secondFact : second = (problem.second, some y) :=
+  have secondFact : second = (problem.second, some (problem.secondGlyph y)) :=
     Prod.ext secondSite (by simpa [secondSite] using (values second secondMember).trans (by rw [secondSite]; exact (problem.operand_pair x y).2))
   have unequal : problem.first ≠ problem.second := by
     intro equal
     exact (List.nodup_cons.mp problem.distinct).1 (by simp [equal])
   have lower : 2 ≤ cue.length := by
-    apply (show [(problem.first, some x), (problem.second, some y)].Nodup by simp [unequal]).length_le_of_subset
+    apply (show [(problem.first, some (problem.firstGlyph x)), (problem.second, some (problem.secondGlyph y))].Nodup by simp [unequal]).length_le_of_subset
     intro fact present
     simp only [List.mem_cons, List.not_mem_nil, or_false] at present
     rcases present with rfl | rfl
@@ -360,8 +366,8 @@ private theorem make_root_case {memory : Memory limits} {x y : Glyph limits}
   exact ⟨by omega, firstFact ▸ firstMember, secondFact ▸ secondMember, term, learned, response, belongs⟩
 
 
-private theorem recall_case {memory : Memory limits} (solves : problem.Solves memory)
-    {field : Field limits} {x y : Glyph limits} {rest : Term limits}
+private theorem recall_case {memory : Memory limits} (solves : problem.AllSubmissionsCorrect memory)
+    {field : Field limits} {x : First} {y : Second} {rest : Term limits}
     (learned : Term.recall field ∈ memory.procedures)
     (standing : memory.entry = some (.recall field))
     (stopped : enter rest = .reply true)
@@ -371,7 +377,7 @@ private theorem recall_case {memory : Memory limits} (solves : problem.Solves me
     ∃ cue, problem.RootCase memory x y cue := by
   obtain ⟨term, mastered, cue, belongs, matching⟩ := available
   have observed : cue ⊆ field.sites.map (fun offset => (offset, sample (problem.input x y) offset)) := by
-    simpa only [field_facts] using matching
+    simpa only [Overlap.FullyMatches, field_facts] using matching
   have operands := problem.missing_operand solves (offsets := cue.map Prod.fst) (x := x) (y := y)
     (fun x' y' agrees => problem.resubmit_write learned standing stopped x' y' _
       field.sites.length field.sites.length (by
@@ -391,8 +397,8 @@ private theorem recall_case {memory : Memory limits} (solves : problem.Solves me
   obtain ⟨site, _, rfl⟩ := List.mem_map.mp (observed present)
   rfl
 
-private theorem lookup_case {memory : Memory limits} (solves : problem.Solves memory)
-    {table : Table limits} {x y : Glyph limits} {rest : Term limits}
+private theorem lookup_case {memory : Memory limits} (solves : problem.AllSubmissionsCorrect memory)
+    {table : Table limits} {x : First} {y : Second} {rest : Term limits}
     (learned : Term.inferAt table rest ∈ memory.procedures)
     (standing : memory.entry = some (.inferAt table rest))
     (stopped : enter rest = .reply true)
@@ -461,8 +467,8 @@ private theorem recall_returns_deposit {memory : Memory limits} {board output : 
 
 
 /-- A four-tick submission uses an acquired case identifying both operands. -/
-theorem fast_submission_root_case {memory : Memory limits} (solves : problem.Solves memory)
-    {x y : Glyph limits} {trace : Trace} {output : Board limits}
+theorem fast_submission_root_case {memory : Memory limits} (solves : problem.AllSubmissionsCorrect memory)
+    {x : First} {y : Second} {trace : Trace} {output : Board limits}
     (submitted : Submitted memory (problem.input x y) trace output)
     (fast : (trace.map Interval.ticks).sum ≤ 4) :
     ∃ cue, problem.RootCase memory x y cue := by
@@ -473,7 +479,7 @@ theorem fast_submission_root_case {memory : Memory limits} (solves : problem.Sol
     change _ = sample (problem.input x y) problem.target at same
     rw [problem.fresh, ← correct.1] at same
     change sample output problem.target = none at same
-    rw [correct.2.1] at same
+    rw [correct.2] at same
     contradiction
   obtain ⟨interval, rfl⟩ := problem.fast_trace_singleton solves submitted fast
   have tickBound : interval.ticks ≤ 4 := by simpa using fast
@@ -563,8 +569,8 @@ The finite list states the portion of the task family to be charged. -/
 theorem fast_pairs_investment {prices : SkillModel.Weights} {capacity : Nat}
     {organization : DAG.Organization limits} {preparation : SkillModel.SkillCost}
     (prepared : DAG.Prepares prices capacity organization preparation)
-    (solves : problem.Solves organization.memory)
-    (pairs : List (Glyph limits × Glyph limits)) (distinct : pairs.Nodup)
+    (solves : problem.AllSubmissionsCorrect organization.memory)
+    (pairs : List (First × Second)) (distinct : pairs.Nodup)
     (fast : ∀ pair ∈ pairs, ∃ trace output,
       Submitted organization.memory (problem.input pair.1 pair.2) trace output ∧
         (trace.map Interval.ticks).sum ≤ 4) :
@@ -586,8 +592,8 @@ theorem fast_pairs_investment {prices : SkillModel.Weights} {capacity : Nat}
     rw [← same] at firstAgain secondAgain
     apply Subtype.ext
     exact Prod.ext
-      (Option.some.inj (assign _ firstSeen _ firstAgain rfl))
-      (Option.some.inj (assign _ secondSeen _ secondAgain rfl))
+      (problem.firstInjective (Option.some.inj (assign _ firstSeen _ firstAgain rfl)))
+      (problem.secondInjective (Option.some.inj (assign _ secondSeen _ secondAgain rfl)))
   have attachedDistinct : pairs.attach.Nodup := by
     rw [List.nodup_iff_pairwise_ne, List.pairwise_iff_getElem]
     intro first second firstBound secondBound ordered equal

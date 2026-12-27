@@ -211,8 +211,9 @@ theorem clientRun_match {candidate baseline : Memory limits}
       simulation.2 history board second paired prompt returned roundCharge actual
     have before := simulation.1 board second paired
     have after := simulation.1 returned baselineReturned pairedReturn
-    obtain ⟨baselineTotal, tail, totalCost⟩ :=
-      ih pairedReturn (SkillCost.orderedCost.add_le_add initialCost cheaper)
+    have prefixCost : SkillCost.le (cost.add roundCharge) (baselineInitial.add baselineCharge) :=
+      SkillCost.orderedCost.add_le_add initialCost cheaper
+    obtain ⟨baselineTotal, tail, totalCost⟩ := ih pairedReturn prefixCost
     have baselineTail : ClientRun client prices law baseline
         (client.advance history (client.observe second) prompt (client.observe baselineReturned))
         baselineReturned (baselineInitial.add baselineCharge) transcript baselineTotal := by

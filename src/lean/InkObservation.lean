@@ -108,7 +108,8 @@ private theorem deposit_support (board : Board limits) (stack : List (Frame limi
     subst updated
     simp [locations] at outside
     simp [outside]
-  · exact (live rfl).elim
+  · rename_i missing
+    exact (live (by simp [missing])).elim
 
 private theorem mapM_agrees {α β : Type} (sites : List α) (first second : α → Option β)
     (equal : ∀ site ∈ sites, first site = second site) :
@@ -143,13 +144,14 @@ private theorem replay_lookup (memory : Memory limits) (table : Table limits) (r
   refine ⟨locations board offsets, ?_, ?_, ?_⟩
   · simp only [locations, List.length_map, offsets, List.length_append, List.length_singleton,
       lookupResult, resolved]
-    split <;> simpa [readMoment] using paid.1.le
+    split <;> simpa [readMoment] using (Nat.le_of_eq paid.1)
   · intro site outside
     simp only [lookupResult, resolved]
     apply paid.2 site
     intro present
     apply outside
-    exact List.mem_append_right _ present
+    simpa only [offsets, locations, List.map_append] using
+      List.mem_append_right (locations board table.inputs) present
   · intro delta other position agreement
     have samples : ∀ offset ∈ table.inputs, sample board offset = sample other offset :=
       fun offset present => agrees_sample position agreement (inputs offset present)
@@ -160,7 +162,9 @@ private theorem replay_lookup (memory : Memory limits) (table : Table limits) (r
       rw [mapM_agrees _ _ _ samples]
     simp only [lookupResult, ← response, ← operands, resolved]
     have targetAgreement : agrees delta board other (locations board [table.target]) :=
-      fun site present => agreement site (List.mem_append_right _ present)
+      fun site present => agreement site (by
+        simpa only [offsets, locations, List.map_append] using
+          List.mem_append_right (locations board table.inputs) present)
     obtain ⟨interval, related⟩ := agrees_deposit position stack table.target glyph rest
       table.inputs.length table.inputs.length targetAgreement
     simp [interval, related]
@@ -182,12 +186,13 @@ private theorem replay_recall (memory : Memory limits) (field : Field limits) (b
     have paid := deposit_support board stack target glyph rest field.sites.length field.sites.length
       (by simpa [recallResult] using live)
     refine ⟨locations board (field.sites ++ [target]), ?_, ?_, ?_⟩
-    · simpa [locations, recallResult, readMoment] using paid.1.le
+    · simpa [locations, recallResult, readMoment] using (Nat.le_of_eq paid.1)
     · intro site outside
       apply paid.2 site
       intro present
       apply outside
-      exact List.mem_append_right _ present
+      simpa only [locations, List.map_append] using
+        List.mem_append_right (locations board field.sites) present
     · intro delta other position agreement
       simp only [locations, List.map_append] at agreement
       have observed : field.observe board = field.observe other :=
@@ -233,7 +238,7 @@ private theorem Step.replay {memory : Memory limits} {state next : State limits}
     exact ⟨_, interval.symm ▸ Step.lookup other stack table rest, related⟩
   | deposit board stack target glyph rest =>
     have paid := deposit_support board stack target glyph rest 0 0 live
-    refine ⟨locations board [target], by simpa [locations] using paid.1.le, paid.2,
+    refine ⟨locations board [target], by simpa [locations] using (Nat.le_of_eq paid.1), paid.2,
       fun _ other position agreement => ?_⟩
     obtain ⟨interval, related⟩ := agrees_deposit position stack target glyph rest 0 0 agreement
     exact ⟨_, interval.symm ▸ Step.deposit other stack target glyph rest, related⟩
@@ -332,7 +337,7 @@ theorem Submitted.replay_budget {memory : Memory limits} {input output : Board l
     apply outside
     have member := List.mem_map_of_mem (f := displacement input.pos) present
     have equal : displacement input.pos (shift input.pos site) = site := by
-      apply Prod.ext <;> simp [shift, displacement]
+      apply Prod.ext <;> simp [shift, displacement] <;> omega
     simpa only [equal] using member
   intro other agreement
   let delta := displacement input.pos other.pos

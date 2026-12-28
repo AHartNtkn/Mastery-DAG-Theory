@@ -16,7 +16,7 @@ Notation is an essential degree of freedom. A task is formally well defined, but
 
 A heuristic can become effortless to apply while its use remains a choice. Several heuristics may apply at the same point in an argument, and each may help reveal something about the problem. Sometimes a collection of heuristics makes it possible to compute an operation across its whole domain. The existence of a complete algorithm leaves open which parts of that work can become automatic. Computing an operation and reasoning with its properties may also draw on different heuristics.
 
-Task correctness, the computational and effort model of skills, the structure of mastery and prerequisites, and the cross-DAG improvement judgment are separate research questions. For a given model of tasks and skills, compare plausible mastery structures—including compulsory prerequisite orders and more general representations of attainable preparations—to determine which skills are available next, what earlier mastery makes easy, and when rival structures disagree.
+Task correctness, the computational and effort model of skills, the structure of mastery and prerequisites, and the cross-DAG improvement judgment are separate research questions.
 
 The project must justify its criterion for judging curriculum improvements. To do that, we must identify which external distinctions a comparison must preserve (such as full-domain task correctness, joint preparation versus separate success, and invariance under cosmetic relabeling or regrouping), distinguish parameter-free dominance from principled incomparability and explicitly parameterized trade-offs, and prove that strict verdicts cannot be won solely by gaming the measurement.
 

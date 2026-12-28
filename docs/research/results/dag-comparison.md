@@ -23,7 +23,8 @@ A method that is harder to learn can be better on all large enough problems. `Ou
 
 These are decisions about how to model mastery DAGs. The project's goal does not require them. The tentative ones may turn out to be wrong, and nothing should be rejected only for departing from them.
 
-- **When a DAG solves a task (tentative).** A DAG solves a task when the program of one of its skills solves it, where that program is made of what the skill and everything before it contribute. Skills that would solve the task only together do not count unless some skill comes after all of them. `Teaches` in Lean asks for less, because it lets the chosen skill draw on every skill in the DAG.
+- **What each skill's program is.** Each skill has its own program, made of what it and everything before it in the DAG contribute, and nothing else. Skills never refer to, call or contain each other.
+- **When a DAG solves a task (tentative).** A DAG solves a task when the program of one of its skills solves it. Skills that would solve the task only together do not count unless some skill comes after all of them. `Teaches` in Lean asks for less, because it lets the chosen skill draw on every skill in the DAG.
 - **What is mastered when a task is done.** The effort of doing a task is measured with every skill in the DAG mastered. Teaching several ways to do the same task can help, but many of them may interfere with each other.
 - **What a DAG must solve.** A valid DAG solves all of its tasks. A single skill may fail to produce an answer, or make only partial progress, and still be a valid skill and a valid prerequisite.
 - **How an edge's benefit is proved (tentative).** The author proves a dominance between learning the later skill with the edge and learning it without the edge. `Beneficial` in Lean instead asks whether the earlier skill can help some learner, whatever else that learner has mastered.

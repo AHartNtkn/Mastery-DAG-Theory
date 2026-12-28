@@ -32,9 +32,6 @@ theorem shown_inRow {written : List (Words limits)} {value n : Nat} (length : Na
   repeat' split
   all_goals first | rfl | exact shown_digit written value n _ spelled
 
-theorem shown_mark (written : List (Words limits)) (content : Option (Glyph limits)) :
-    (Cell.mark content).shown written = content := rfl
-
 theorem inRow_natCast {value length place : Nat} (inside : place < length) :
     inRow value length (place : Int) = digitCell value place := by
   simp [inRow, inside, show ¬ (place : Int) < 0 by omega]
@@ -1158,9 +1155,6 @@ theorem expressionCell_shown (tokens : List InkExpr.Token) (x y : Int) :
         · rw [decimal_get n _ inside]; rfl
         · rw [beyond _ _ (by omega), List.getElem?_eq_none (by rw [decimal_length]; omega)]; rfl
   · rfl
-
-theorem expression_sizes (tree : Expr) :
-    (sizes [write ⟨.expression, tree⟩]).getD 0 [] = ((InkExpr.postorder tree).map tokenWord).map List.length := rfl
 
 def Questions.evalExpr : Asked .evalExpr where
   layout := ⟨fun measured => expressionCell (measured.getD 0 []), fun _ => (0, 0)⟩

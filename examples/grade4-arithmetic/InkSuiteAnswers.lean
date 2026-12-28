@@ -218,9 +218,9 @@ def answered : Suite.Tag → (kind : Kind) → Style kind
   | .isPrime, .truth => true
   | _, kind => homeStyle kind
 
-/-- Where the answer to a task stands on the finished sheet. The checked reader of the worksheet
-and this layout agree on every board on which the reader finds an answer and the cells that end the
-answer are blank. Nothing is said about how the board came to look that way. -/
+/-- Where the answer to a task stands on the finished sheet. On every board that satisfies `ends`, an
+answer found by the checked reader is the one that the layout shows. In each case below `ends` says
+that the cell after the answer is blank. That finished boards satisfy it is not proved here. -/
 structure Answered (tag : Suite.Tag) where
   layout : AnswerLayout limits
   ends : Board limits → Prop
@@ -814,17 +814,16 @@ def Answers.compareFraction : Answered .compareFraction where
       simp [wordTrack, Track.site, Origin.start, sample, shift]
     · simpa [wordTrack, Track.site, Origin.start, sample, shift] using blank
 
-/-- The mark for yes or no stands above and beside the cursor. The cell after it is the one left of
-the cursor, where the search would have found more digits to divide. -/
-def primeTracks : AnswerLayout limits := tracks [wordTrack (.edge, .cursor) (-1, 3) (-2, 0) (0, 0)]
+/-- The mark for yes or no stands three rows above the cursor, with a blank to its left. -/
+def primeTracks : AnswerLayout limits := tracks [wordTrack (.edge, .cursor) (-1, 3) (-2, 3) (-1, 0)]
 
 theorem prime_mark {board : Board limits} {answer : Bool} (found : InkFactors.readPrime board = some answer) :
-    ∃ mark, board.pos.1 = 0 ∧ InkDecimal.read board (-1) (board.pos.2 + 3) = some mark ∧
+    ∃ mark, InkDecimal.read board (-1) (board.pos.2 + 3) = some mark ∧
       workedTruth.writes answer [[mark]] := by
   unfold InkFactors.readPrime at found
   simp only [bind, Option.bind_eq_some_iff] at found
-  obtain ⟨_, left, mark, seen, found⟩ := found
-  refine ⟨mark, (guard_some left).1, seen, ?_⟩
+  obtain ⟨_, _, mark, seen, found⟩ := found
+  refine ⟨mark, seen, ?_⟩
   split at found
   · next yes => cases found; rw [yes]; exact rfl
   · split at found
@@ -837,15 +836,15 @@ theorem prime_mark {board : Board limits} {answer : Bool} (found : InkFactors.re
 
 /-- A board on which the checked reader finds yes or no shows that answer, in the marks of the search. -/
 theorem prime_shown {board : Board limits} {answer : Bool} (found : InkFactors.readPrime board = some answer)
-    (blank : sample board InkDivide.unread = none) :
+    (blank : InkDecimal.read board (-2) (board.pos.2 + 3) = none) :
     (∃ words, workedTruth.writes answer words ∧ primeTracks.Shows [words] board) ∧
       ∀ other words, workedTruth.writes other words → primeTracks.Shows [words] board → other = answer := by
-  obtain ⟨mark, left, seen, writes⟩ := prime_mark found
-  have shows := mark_shows (origin := (.edge, .cursor)) (first := (-1, 3)) (second := (-2, 0)) (step := (0, 0))
+  obtain ⟨mark, seen, writes⟩ := prime_mark found
+  have shows := mark_shows (origin := (.edge, .cursor)) (first := (-1, 3)) (second := (-2, 3)) (step := (-1, 0))
     (board := board) (mark := mark)
     (by simpa [wordTrack, Track.site, Origin.start, InkDecimal.read] using seen)
     (by
-      simpa [wordTrack, Track.site, Origin.start, sample, shift, left] using blank)
+      simpa [wordTrack, Track.site, Origin.start, InkDecimal.read] using blank)
   have layout (word : List (Glyph limits)) : AnswerLayout.Shows primeTracks
       [[word]] board ↔ word = [mark] := by
     refine ⟨fun every => (shows word).mp (every 0 (Nat.zero_le _)), fun same value inside => ?_⟩
@@ -863,7 +862,8 @@ theorem prime_shown {board : Board limits} {answer : Bool} (found : InkFactors.r
 
 /-- The decimal places stand in one row from the edge, and the whole number in the row below them,
 back from the cursor. If the two ran together in one row, the reader would have to
-find the decimal point for the learner. -/
+find the decimal point for the learner. `InkPlaces.fractionProgram` leaves them in one row, so its
+finished board shows no answer here. -/
 def decimalTracks : AnswerLayout limits :=
   tracks [digitTrack (.cursor, .edge) (-1, 7) (-2, 7) (-1, 0) true, wordTrack (.edge, .edge) (0, 8) (1, 8) (1, 0)]
 

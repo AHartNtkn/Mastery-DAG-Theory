@@ -122,7 +122,7 @@ private theorem written_mem {table : Recollection limits} {input output : Board 
   simp only [fill, guard, bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at read
   obtain ⟨_, _, cues, sampled, _, _, _⟩ := read
   exact List.mem_map.mpr ⟨(glyph, cues),
-    observedRow_mem (scope := fun _ => True) ⟨input, output, trivial, sampled, filled, written⟩, rfl⟩
+    observedItem_mem (scope := fun _ => True) ⟨input, output, trivial, sampled, filled, written⟩, rfl⟩
 
 private theorem tens_rows {first second : Recollection limits} {rest : Code limits}
     (same : Equivalent (.inferAt first (.inferAt second rest)) multiply) :

@@ -1,6 +1,8 @@
 # M1. Formal specification of representational rewrite theories and routine effort
 
 > **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written.
+>
+> The model of a skill in this note is a source for the one now being restored. [What is being replaced, and why](../../../results/ink-cognitive-control.md#this-model-is-being-replaced).
 
 **Active researcher task when written.** Read [AGENTS.md](../../../../../AGENTS.md), the [research charter](../../../charter.md), and the three settled summaries in [docs/research/results/](../../../results/) before writing code or proofs. Do **not** reopen the archived A1–A2 debates in `docs/research/responses/archive/`.
 

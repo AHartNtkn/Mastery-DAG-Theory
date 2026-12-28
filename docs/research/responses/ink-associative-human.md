@@ -1,5 +1,7 @@
 # What associative memory predicts for applying a learned rule
 
+> **Do not extend the Ink machine.** It departs from the approved model of a skill. [This model is being replaced](../results/ink-cognitive-control.md#this-model-is-being-replaced).
+
 **Draft research note.** Ink distinguishes storing a learned response, finding it from a read, and choosing what to do. Evidence about one of those operations cannot by itself establish a law for the others.
 
 ## Finding a learned association

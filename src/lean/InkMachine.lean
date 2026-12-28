@@ -1,7 +1,10 @@
 import SkillModel
 import TaskContract
 
-/-! Local inference and scoped sweeps on an oriented integer grid. -/
+/-! Local inference and scoped sweeps on an oriented integer grid.
+
+Do not extend this machine. It departs from the approved model of a skill and is being replaced. See
+`docs/research/results/ink-cognitive-control.md`. -/
 
 set_option autoImplicit false
 

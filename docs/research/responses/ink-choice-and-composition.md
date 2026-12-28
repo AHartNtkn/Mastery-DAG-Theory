@@ -1,5 +1,7 @@
 # Choice and composition at fixed Ink mastery
 
+> **Do not extend the Ink machine.** It departs from the approved model of a skill. [This model is being replaced](../results/ink-cognitive-control.md#this-model-is-being-replaced).
+
 **Draft technical note.** The advice lemmas are Lean-checked. The counting extension, structural argument, and addition witness below are pen-and-paper results.
 
 ## Advice and executable knowledge

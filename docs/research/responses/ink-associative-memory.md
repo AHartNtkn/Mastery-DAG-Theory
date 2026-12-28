@@ -1,5 +1,7 @@
 # Associative memory and credible comparisons in Ink
 
+> **Do not extend the Ink machine.** It departs from the approved model of a skill. [This model is being replaced](../results/ink-cognitive-control.md#this-model-is-being-replaced).
+
 > **About an earlier study rule.** The learning efforts, prices, binding keys and address capacity discussed here belong to a study rule that has since been replaced. The present one counts steps to learn and steps to carry out, as described in the [settled results](../results/ink-cognitive-control.md). Links to files that no longer exist show their last version.
 
 **Draft research synthesis.** Choices about retrieval, acquisition work and capacity can change which prerequisites look valuable in DAG comparisons on task requirements specified independently of the candidate DAGs. [Research charter](../charter.md) · [Mastery and comparison](../results/ink-mastery-and-comparison.md)

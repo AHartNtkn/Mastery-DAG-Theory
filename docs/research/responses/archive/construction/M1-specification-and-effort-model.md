@@ -1,6 +1,8 @@
 # M1. Represented moves, preparation and task effort
 
 > **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+>
+> The model of a skill in this note is a source for the one now being restored. [What is being replaced, and why](../../../results/ink-cognitive-control.md#this-model-is-being-replaced).
 
 **Draft mathematical specification** · baseline [`b9882ed`](https://github.com/AHartNtkn/Mastery-DAG-Theory/tree/b9882ed) · empirical input [E1-mastery-systems-and-cognitive-grounding.md](../../E1-mastery-systems-and-cognitive-grounding.md).
 

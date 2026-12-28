@@ -1,5 +1,7 @@
 # Draft · Sharing acquired Ink prefixes
 
+> **Do not extend the Ink machine.** It departs from the approved model of a skill. [This model is being replaced](../results/ink-cognitive-control.md#this-model-is-being-replaced).
+
 A prefix tree can let mastered responses share work before their first distinguishing lookup. This draft analyzes a historical queue-based model with [lookup-field scans](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/fb399ca411c16a6d15cc602713a9632011154e11/docs/research/responses/ink-indexed-recall.md). The tree shares identical acquired commands. The rivalry charge initially proposed for its forks fails the counterexample below.
 
 ## Recognition on a shared path

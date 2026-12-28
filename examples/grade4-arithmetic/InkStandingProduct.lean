@@ -46,12 +46,6 @@ theorem product_from_nothing {effort : Nat} (learns : LearnsAt [] product effort
     (fun _ held => ⟨recalls_iff.mpr held, by simp⟩) places places_distinct (List.Subset.refl _)
   rwa [memorized.2] at least
 
-/-- That many steps are enough. -/
-theorem product_learned_alone : LearnsAt [] product 202 := by
-  have learns := LearnsAt.ofCode [] (writeProduct .adjacent) _ (List.Subset.refl _)
-  rw [memorized.2] at learns
-  exact learns
-
 private abbrev uses (upper : Bool) : List (NewStep limits) :=
   [.use (half upper productLowFacts), .use (half upper productHighFacts)]
 
@@ -101,7 +95,7 @@ private theorem half_counts (upper : Bool) :
     (things (part upper)).length = 100 ∧ ((things product).filter (· ∉ things (part upper))).length = 100 := by
   cases upper <;> decide +kernel
 
-/-- Mastering either half alone saves at least 98 steps, so each half is a beneficial prerequisite. -/
+/-- Mastering either half alone saves 98 of the 202 steps, so each half is a beneficial prerequisite. -/
 theorem half_is_beneficial (upper : Bool) : DAG.Beneficial (part upper) product := by
   let fresh := (things product).filter (· ∉ things (part upper))
   refine ⟨[], 104, ⟨places ++ uses upper ++ fresh.map .recall, ?_, ?_⟩,

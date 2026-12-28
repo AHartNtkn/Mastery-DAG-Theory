@@ -1,6 +1,6 @@
 # Does Ink measure the burden of acquiring a procedure?
 
-> **About an earlier study rule.** The learning efforts, prices, binding keys and address capacity discussed here belong to a study rule that has since been replaced. The present one counts steps to learn and steps to carry out, as described in the [settled results](../results/ink-cognitive-control.md). Operand recall, which took any matching mastered procedure without naming one, has been removed as well. Links to files that no longer exist show their last version.
+> **About an earlier study rule.** The learning efforts, prices, binding keys and address capacity discussed here belong to a study rule that has since been replaced. The present one counts steps to learn and steps to carry out, as described in the [settled results](../results/ink-cognitive-control.md). Links to files that no longer exist show their last version.
 
 *Research assessment. The adequacy judgments and proposed tests below are provisional.*
 

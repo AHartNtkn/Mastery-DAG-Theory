@@ -192,7 +192,7 @@ theorem Finishes.not_stuck (board : Board limits) (stack : List (Frame limits)) 
     obtain ⟨_, _, head⟩ := enabled
     cases head
 
-/-- What finishes still finishes after its next step. -/
+/-- Universal finishing follows every valid choice. -/
 theorem Finishes.after_step (finished : Finishes memory state)
     (stepped : Step memory state interval next) : Finishes memory next := by
   cases finished with
@@ -216,7 +216,7 @@ theorem Finishes.maximal_submits (finished : Finishes memory state) {trace : Tra
     obtain ⟨interval, output, stepped⟩ := enabled
     exact (maximal interval output stepped).elim
 
-/-- Whatever finishes has an actual submission. -/
+/-- Universal finishing contains an actual submission, even when no particular choice is prescribed. -/
 theorem Finishes.some_submission (finished : Finishes memory state) :
     ∃ trace board, Run memory state trace (State.returned board true) := by
   induction finished with
@@ -240,7 +240,7 @@ theorem Finishes.no_infinite (finished : Finishes memory state) :
     obtain ⟨interval, head⟩ := infinite 0
     exact terminates (start ▸ head) ⟨fun index => path (index + 1), rfl, fun index => infinite (index + 1)⟩
 
-/-- A state that steps to itself never finishes. -/
+/-- A permitted self-loop suffices to defeat the guarantee, regardless of other choices. -/
 theorem Finishes.not_loop (loops : Step memory state interval state) : ¬ Finishes memory state := by
   intro finished
   exact finished.no_infinite ⟨fun _ => state, rfl, fun _ => ⟨interval, loops⟩⟩

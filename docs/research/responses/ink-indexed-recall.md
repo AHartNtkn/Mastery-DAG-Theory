@@ -1,6 +1,6 @@
 # Ink recall by operand field
 
-> **About an instruction that was removed.** A standing recall took any matching mastered procedure without naming one. What a skill does in each situation is now written in the skill, as described in the [settled results](../results/ink-cognitive-control.md). The links show the last version that had it.
+> **About an instruction that was removed.** A standing recall took any matching mastered procedure without naming one. A skill now names the mastered skills that it uses, as described in the [settled results](../results/ink-cognitive-control.md). The links show the last version that had it.
 
 A standing recall reads one fixed field of distinct relative sites. Its samples give an observation of the current board. The acquired root cases matching that observation determine the eligible consequences. A recall can choose any eligible consequence and is stuck if there is none. A correctness guarantee must cover every eligible choice. An explicitly directed branch chooses according to its own written cases. [Recall cases](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/d55bac9/src/lean/InkControl.lean) · [Execution](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/d55bac9/src/lean/InkExecution.lean)
 

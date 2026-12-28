@@ -199,11 +199,12 @@ private theorem Step.enabled_after_pruning
   | resumeSweep board stack sensor body rest reply =>
     exact ⟨_, _, .resumeSweep board stack sensor body rest reply⟩
 
-/-- Every run with fewer procedures has a matching endpoint before pruning. At any common
+/-- Every retained run has a matching endpoint before pruning. At any common
 prices and law it uses no more work and the same live load and marks. -/
 theorem Run.match_before_pruning (prices : Weights) (law : Overlap.Law)
     (included : smaller.procedures ⊆ larger.procedures)
-    {start output : State limits} {trace : Trace} (ran : Run smaller start trace output) :
+    {start output : State limits} {trace : Trace} (ran : Run smaller start trace output)
+    (access : RetainsAccess smaller start) :
     ∃ matched, Run larger start matched output ∧
       (charge prices law trace).work ≤ (charge prices law matched).work ∧
       (charge prices law trace).live = (charge prices law matched).live ∧
@@ -211,7 +212,7 @@ theorem Run.match_before_pruning (prices : Weights) (law : Overlap.Law)
   induction ran with
   | refl => exact ⟨[], .refl _, Nat.le_refl _, rfl, rfl⟩
   | step step _ inductionHypothesis =>
-    obtain ⟨matched, matchedRun, work, live, marks⟩ := inductionHypothesis
+    obtain ⟨matched, matchedRun, work, live, marks⟩ := inductionHypothesis (access.after_step step)
     obtain ⟨interval, matchedStep, intervalCharge, slots, intervalMarks⟩ :=
       step.match_before_pruning included
     have intervalWork := intervalCharge prices law
@@ -241,14 +242,15 @@ theorem Finishes.after_pruning (included : smaller.procedures ⊆ larger.procedu
 input before pruning, with weakly higher work and identical live load and marks. -/
 theorem Submitted.match_before_pruning (prices : Weights) (law : Overlap.Law)
     (included : smaller.procedures ⊆ larger.procedures) (entrySame : smaller.entry = larger.entry)
-    {input output : Board limits} {trace : Trace} (submitted : Submitted smaller input trace output) :
+    {input output : Board limits} {trace : Trace} (submitted : Submitted smaller input trace output)
+    (access : ∀ entry, smaller.entry = some entry → RetainsAccess smaller (State.start entry input)) :
     ∃ matched, Submitted larger input matched output ∧
       (charge prices law trace).work ≤ (charge prices law matched).work ∧
       (charge prices law trace).live = (charge prices law matched).live ∧
       (charge prices law trace).marks = (charge prices law matched).marks := by
   obtain ⟨entry, known, standing, ran⟩ := submitted
   obtain ⟨matched, ranBefore, compared⟩ :=
-    ran.match_before_pruning prices law included
+    ran.match_before_pruning prices law included (access entry standing)
   exact ⟨matched, ⟨entry, included known, entrySame.symm.trans standing, ranBefore⟩, compared⟩
 
 namespace Study
@@ -283,7 +285,7 @@ theorem solves_of_pruning (included : smaller.procedures ⊆ larger.procedures)
     finished.after_pruning included (access tag display entry retained)⟩, ?_⟩
   intro trace output submitted
   obtain ⟨matched, submittedBefore, _⟩ :=
-    submitted.match_before_pruning prices law included entrySame
+    submitted.match_before_pruning prices law included entrySame (access tag display)
   exact correct matched output submittedBefore
 
 end Study

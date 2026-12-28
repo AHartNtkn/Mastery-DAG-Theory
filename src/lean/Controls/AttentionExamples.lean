@@ -11,8 +11,6 @@ abbrev Steps := List (Step Nat)
 def write (sees : List (Site × Option Nat)) (place : Site) (mark : Nat) : Step Nat :=
   { sees := sees.map fun look => (look.1, look.2.map .mark), does := .write place (.mark mark) }
 
-def content (steps : Steps) : Nat := (steps.map (·.size)).sum
-
 /-- The attention that this page takes once all the steps are automatic, when the work is over within this many steps. -/
 def mastered (steps : Steps) (page : Page Nat) (mind : List Nat := []) (count := 24) : Rat :=
   average steps (fun _ => true) count ⟨page, mind⟩
@@ -41,7 +39,6 @@ def halves : Steps :=
   ([0, 1, 2, 3].flatMap fun first => [0, 1].map fun mark => write [((0, 0), some (20 + first)), ((1, 0), none)] (1, 0) (30 + 2 * first + mark))
 def cued : Steps := (List.range 8).map fun mark => write [((0, 0), some (200 + mark)), ((1, 0), none)] (1, 0) mark
 #guard mastered eight [((0, 0), 100)] = 8 ∧ mastered halves [((0, 0), 100)] = 6 ∧ mastered cued [((0, 0), 203)] = 1
-#guard content eight = 24 ∧ content halves = 42 ∧ content cued = 24
 
 /-! Twenty ways to start on the same question. If each looks for the blank where the others start, choosing one of them rules out
 the other nineteen. If none does, the learner ends up doing all twenty. -/

@@ -1,4 +1,4 @@
-import Order
+import Std
 
 /-!
 A fixed alphabet of advice symbols for choosing one acceptable option per request.
@@ -80,13 +80,18 @@ theorem sufficient_mono {RefinedObservation : Type}
   obtain ⟨index, accepted⟩ := hits request ((refines request).symm.trans (congrArg forget observed))
   exact ⟨index, enlarges request (choices index) accepted⟩
 
+/-- A choice belongs to the menu when it is acceptable at every matching observation. -/
+def Menu {I X Y : Type} (observe : I → X) (acceptable : I → Y → Prop)
+    (observation : X) (choice : Y) : Prop :=
+  ∀ input, observe input = observation → acceptable input choice
+
 /-- Requests with the same observation and symbol must share an acceptable choice.
 Only occupied observation-symbol classes require such a choice. -/
 theorem sufficient_iff_menus {symbols : Nat} :
     Sufficient observe acceptable symbols ↔
       ∃ advice : Request → Fin symbols,
         ∀ request, ∃ choice,
-          Order.Menu (fun other => (observe other, advice other)) acceptable
+          Menu (fun other => (observe other, advice other)) acceptable
             (observe request, advice request) choice := by
   constructor
   · rintro ⟨select, advice, sound⟩

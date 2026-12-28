@@ -1,9 +1,9 @@
 # Research agenda
 
-The [charter](charter.md) asks when one supplied mastery DAG improves on another. To answer that question, specify what the task requires independently of how a learner performs it. Distinguish the work that mastery makes automatic from the effort of choosing and combining skills.
+The [charter](charter.md) asks when one supplied mastery DAG improves on another. A DAG is learned, so the answer turns on the effort of learning. Distinguish the work that mastery makes automatic from the effort of choosing and combining skills.
 
 ## Preparation and comparison
 
-What does the supplied prerequisite structure make easier to learn or do? A theory of prerequisites must explain how mastering earlier skills simplifies learning later ones and which abilities the resulting preparation supports together.
+How much effort does learning a skill take, given what is already mastered? The answer has to cover heuristics that get only part of the way. A theory of prerequisites must explain how mastering one skill makes learning another easier, and how to tell a prerequisite that belongs to a skill from an unrelated one that only lets new problems be solved. [What an answer must respect](results/dag-comparison.md#what-learning-effort-and-helpful-edges-must-respect)
 
-When does a difference in preparation or capability justify calling one supplied curriculum better? The comparison must explain which differences establish a genuine improvement, when a verdict requires explicit trade-offs, and why cosmetic changes to skill names or groupings cannot manufacture a gain.
+When is one supplied DAG better? The two axes are the total effort of learning all skills and the effort of the hardest one. A prerequisite saves effort later but takes effort to learn. The comparison must explain when the saving is worth it, when neither DAG is better, whether interference between mastered skills counts, and why cosmetic changes to skill names or groupings cannot manufacture a gain.

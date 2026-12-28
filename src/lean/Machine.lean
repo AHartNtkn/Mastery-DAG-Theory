@@ -180,9 +180,6 @@ def average (all : List (Step Mark)) (automatic : Step Mark → Bool) : Nat → 
 def Takes (all : List (Step Mark)) (automatic : Step Mark → Bool) (work : Work Mark) (most : Rat) : Prop :=
   ∀ count, average all automatic count work ≤ most
 
-/-- What there is to learn in a step: what it does, and each thing that it goes by, on the page or in mind. -/
-def Step.size (step : Step Mark) : Nat := 1 + step.recalls.length + step.cue
-
 /-- Whatever the learner chooses, the work is over within this many steps. -/
 def OverWithin (all : List (Step Mark)) : Nat → Work Mark → Prop
   | 0, work => options all work = []
@@ -266,6 +263,23 @@ theorem over_congr {one other : List (Step Mark)} (same : ∀ step, step ∈ one
   have := options_perm same work
   rw [over] at this
   exact this.nil_eq.symm
+
+theorem OverWithin.congr {one other : List (Step Mark)} (same : ∀ step, step ∈ one ↔ step ∈ other) : ∀ {count work},
+    OverWithin one count work → OverWithin other count work
+  | 0, _, over => over_congr same over
+  | _ + 1, work, over => fun act can => (over act ((options_perm same work).mem_iff.mpr can)).congr same
+
+/-- Work that is over within some number of steps does come to an end. -/
+theorem OverWithin.ends {all : List (Step Mark)} : ∀ {count work}, OverWithin all count work →
+    ∃ last, Reaches all work last ∧ options all last = []
+  | 0, work, over => ⟨work, .refl, over⟩
+  | count + 1, work, over => by
+    cases here : options all work with
+    | nil => exact ⟨work, .refl, here⟩
+    | cons act rest =>
+      have can : act ∈ options all work := by simp [here]
+      obtain ⟨last, reaches, done⟩ := (over act can).ends
+      exact ⟨last, .step can reaches, done⟩
 
 theorem inv_nonneg (count : Nat) : 0 ≤ (count : Rat)⁻¹ := by
   cases count with

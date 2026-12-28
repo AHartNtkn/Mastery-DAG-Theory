@@ -1,6 +1,6 @@
 # A1. When does a theory supply a reusable reasoning step?
 
-> **Archived.** This comes from the first investigations into deriving skills from bare theories. The parts that were settled are summarized in [modeling boundaries](../../results/modeling-boundaries.md) and [preservation and prerequisites](../../results/preservation-and-prerequisites.md). Do not resume the investigation from this file.
+> **Archived.** This comes from the first investigations into deriving skills from bare theories. The parts that were settled are summarized in [modeling boundaries](../../results/modeling-boundaries.md) and [preservation and prerequisites](../../results/prerequisite-orders.md). Do not resume the investigation from this file.
 
 ## What can a researcher derive from a new theory?
 

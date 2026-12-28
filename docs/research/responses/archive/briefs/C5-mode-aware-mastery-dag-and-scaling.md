@@ -8,7 +8,7 @@
 
 - Closed [C2](C2-bounded-cognitive-machine-and-skills.md) `(A, P, T, L)` skill semantics and [C3](C3-finite-slice-skill-discovery.md) discovered skill libraries.
 - Prior back-end results in [R3](../construction/R3-backend-audit-and-reintegration.md) and the scaling bottleneck measured in [S1 theory-derived probe](../construction/S1-theory-derived-probe.md) (upfront $h \cdot 3^{h-1}$ / $c \cdot 2^h$ compiler wall at $|H| = 12\text{–}13$).
-- [Settled preservation and prerequisite results](../../../results/preservation-and-prerequisites.md) and [completion standard](../../../completion.md).
+- [Settled preservation and prerequisite results](../../../results/prerequisite-orders.md) and [completion standard](../../../completion.md).
 
 ## Core question and constraints
 

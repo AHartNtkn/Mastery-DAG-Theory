@@ -1,6 +1,6 @@
 import Paper
 
-/-! Why the comparison accepts no reader of answers. If a reader could be chosen freely, a DAG that teaches nothing would solve
+/-! Why a DAG brings no reader of answers. If a reader could be chosen freely, a DAG that teaches nothing would solve
 any tasks. On a sheet it solves only what the sheet and its notations give away. -/
 
 set_option autoImplicit false
@@ -27,13 +27,8 @@ variable {Tag : Type} {Input Output : Tag → Type} {tasks : ∀ tag, Task (Inpu
 theorem leaves (valid : course.Valid) (tag : Tag) (input : Input tag) : ∃ all last,
     Drawing.Lists (course.parts course.all) all ∧ Reaches all ⟨course.writing.drawing.page tag input, []⟩ last ∧ options all last = [] ∧
       course.writing.drawing.Answers tag input last.page := by
-  obtain ⟨_, solves, ends⟩ := valid tag
-  obtain ⟨all, lists, right⟩ := solves input
-  obtain ⟨_, other, lists', takes⟩ := (ends input).2
-  obtain ⟨last, reaches, over⟩ := takes.ends
-  have same := Drawing.lists_same lists' lists
-  have reaches := reaches.congr same
-  have over := over_congr same over
+  obtain ⟨all, lists, ⟨_, within⟩, right⟩ := (valid tag).2 input
+  obtain ⟨last, reaches, over⟩ := within.ends
   exact ⟨all, last, lists, reaches, over, right last reaches over⟩
 
 /-- A DAG that teaches nothing solves a task only when every question sheet already gives a right answer. -/
@@ -53,8 +48,8 @@ theorem shared_page (valid : course.Valid) {one two : Tag} {first : Input one} {
     (same : course.writing.drawing.page one first = course.writing.drawing.page two second) :
     ∃ page, course.writing.drawing.Answers one first page ∧ course.writing.drawing.Answers two second page := by
   obtain ⟨all, last, lists, reaches, over, answers⟩ := leaves valid one first
-  have right := (valid two).2.1 second
-  exact ⟨last.page, answers, (right_iff lists).mp right last (same ▸ reaches) over⟩
+  have right := (valid two).2 second
+  exact ⟨last.page, answers, ((solves_iff lists).mp right).2 last (same ▸ reaches) over⟩
 
 #print axioms free_reader
 #print axioms idle_solves_only

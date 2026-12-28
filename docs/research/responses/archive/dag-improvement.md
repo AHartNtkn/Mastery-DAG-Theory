@@ -1,10 +1,10 @@
 # Can we judge a proposed curriculum before we can invent one?
 
-> **Historical.** The I9 scripts this runs have been removed, so its commands no longer work and its next trial is not a task.
+> **Archived.** This compares DAGs by what a learner can do on tasks. DAGs are compared by the effort of learning them, and tasks only say what a DAG has to cover. The definitions and scripts discussed here have been removed.
 
 **Draft exploration against main at 5edb49f.** Start with a curriculum someone would actually teach. Ask which change we can defend. A person can supply the first draft, point out a missing skill or suggest a different mathematical method. The evidence for accepting an edit can be the same whoever proposed it.
 
-This separates two claims in the [charter](../charter.md). We can show that one supplied curriculum beats another under stated assumptions. That leaves open whether the theory alone would have suggested either one, and whether a better one exists. Handwritten procedures belong on the candidate side of the comparison. Keep the task specification independent of them.
+This separates two claims in the [charter](../../charter.md). We can show that one supplied curriculum beats another under stated assumptions. That leaves open whether the theory alone would have suggested either one, and whether a better one exists. Handwritten procedures belong on the candidate side of the comparison. Keep the task specification independent of them.
 
 ## One edit, two verdicts
 
@@ -26,12 +26,12 @@ Witness G sets the threshold to 11 and charges 100 per unit above it. The edge r
 
 1. **Check the proposed order as submitted.** Then try [optimize_order](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/61445e4e259e61e1f628b701e826f179c541b26d/src/mastery_dag/i9/synthesize.py) on the same evidence. When it finishes, it tells us how much we could gain by rearranging prerequisites and selecting optional lessons within this library. If the best order still looks poor, further edge search has little to offer.
 2. **Change what can be taught separately.** Extract a repeated operation into a procedure. Compare the original, the refactoring alone, and the refactoring with a separate lesson. This isolates savings from shorter code from savings due to preparation. Recompute evidence across the library because a change can affect credit elsewhere.
-3. **Change the mathematical method.** A teacher might propose a different use of intermediate work. [I11](archive/construction/I11-general-sparse-and-compositional-synthesis.md) can suggest parts. Its shared-table example shows how better predictions can arise without any new teaching edge. Let a whole replacement compete even when each intermediate edit would lose.
+3. **Change the mathematical method.** A teacher might propose a different use of intermediate work. [I11](construction/I11-general-sparse-and-compositional-synthesis.md) can suggest parts. Its shared-table example shows how better predictions can arise without any new teaching edge. Let a whole replacement compete even when each intermediate edit would lose.
 
 ## What could fool us?
 
 - **A diagram alone leaves the work unspecified.** I9 needs executable procedures and exercises. An optional lesson needs demonstrated work. Adding separate practice as a required target changes the problem for both candidates. A missing demonstration leaves us uncertain about an edge's value.
-- **A peak can hide widespread savings.** A skill that helps on almost every exercise can fail withdrawal if it misses the hardest one. Inspect the particular exercises and the [skills now available](../results/preservation-and-prerequisites.md) after the same prior preparation. A single edge can delay many downstream lessons.
+- **A peak can hide widespread savings.** A skill that helps on almost every exercise can fail withdrawal if it misses the hardest one. Inspect the particular exercises and the [skills now available](../../results/prerequisite-orders.md) after the same prior preparation. A single edge can delay many downstream lessons.
 - **The benchmark can move.** Total execution time sums over examples. Changing the mix changes the implicit weight of each topic. The [Grade 4 evaluator](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/61445e4e259e61e1f628b701e826f179c541b26d/scripts/eval_grade4_i9.py) also limits its joint run to standalone successes. Keep the intended task list visible so dropping a difficult topic cannot count as an improvement.
 
 ## Next trial

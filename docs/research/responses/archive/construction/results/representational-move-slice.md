@@ -48,7 +48,7 @@ A prerequisite means compulsory earlier mastery in the chosen order. A cover is 
 - **Theorem 3 (exact agreement with KST).** Let $\mathcal K$ be the sets reached by single affordable additions from $\varnothing$, and $\mathcal K|_V=\mathcal K\cap 2^V$. On an attainable $V$, this is an accessible, union-closed learning space. A preparation clause for $s$ is an inclusion-minimal $P\in\mathcal K|_V$ omitting $s$ with $L_s(P)\le t$. The corresponding surmise clause is $P\cup\{s\}$. From an attainable $M$ omitting $s$, adding $s$ is affordable iff $M$ contains a preparation clause for $s$.
   Every faithful DAG ideal belongs to $\mathcal K|_V$. The native family equals the ideals of a unique labeled compulsory order iff every skill in $V$ has exactly one preparation clause, equivalently iff $\mathcal K|_V$ is intersection-closed. With incomparable clauses, their states containing $s$ have unattainable intersection, so a faithful compulsory DAG cannot admit both.
 
-*Sources:* [M2-skills-prerequisites-and-dag.md](../M2-skills-prerequisites-and-dag.md) (§§1–4), [E1-mastery-systems-and-cognitive-grounding.md](../../../E1-mastery-systems-and-cognitive-grounding.md) (§2), [preservation-and-prerequisites.md](../../../../results/preservation-and-prerequisites.md), [modeling-boundaries.md](../../../../results/modeling-boundaries.md).
+*Sources:* [M2-skills-prerequisites-and-dag.md](../M2-skills-prerequisites-and-dag.md) (§§1–4), [E1-mastery-systems-and-cognitive-grounding.md](../../../E1-mastery-systems-and-cognitive-grounding.md) (§2), [preservation-and-prerequisites.md](../../../../results/prerequisite-orders.md), [modeling-boundaries.md](../../../../results/modeling-boundaries.md).
 
 ## 4. Optimality and exact construction (M3)
 

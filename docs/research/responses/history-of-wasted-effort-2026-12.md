@@ -24,7 +24,7 @@ The Lean version added 1,127 lines and was [reverted](https://github.com/AHartNt
 
 **Infrastructure had no requirement behind it.** The code accumulated versioned certificates, manifests, binary formats, hash-checked fixtures and a subprocess around a library call. [907ccfb](https://github.com/AHartNtkn/Mastery-DAG-Theory/commit/907ccfb) removed 47,000 lines.
 
-**Semantics and computation were confused repeatedly.** Work kept returning to whether task definitions must be efficient, whether rival curricula must share a representation, and whether evaluating an answer is computation by the learner. The present account is [who performs the computation](../results/ink-mastery-and-comparison.md#who-performs-the-computation).
+**Semantics and computation were confused repeatedly.** Work kept returning to whether task definitions must be efficient, whether rival curricula must share a representation, and whether evaluating an answer is computation by the learner. The present account is [who performs the computation](../results/writing-tasks.md#who-performs-the-computation).
 
 **Formalization came too early, or stopped too long.** Python code was treated as a specification for Lean while its justification was the thing in doubt. At other times independent formal work was suspended because a few definitions were unsettled.
 

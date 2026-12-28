@@ -4,7 +4,11 @@
 
 Expression inputs are supplied as parsed, ordered syntax trees. Their shape retains grouping, operand order, and precedence. Decimal values retain one or two fractional digits, including leading and trailing zeros in that field. Fractions retain their displayed numerator and denominator. Both GCD and LCM take positive integers, as the frozen benchmark's `verify_suite` explicitly requires.
 
-The [method call DAG](DAG.md) records calls found in Lean definitions. The [method diagrams](diagrams/README.md) visualize those calls by task family.
+The methods are Lean functions. They show that the tasks can be solved, and they are not skills.
+
+## DAGs
+
+[ColumnAddition.lean](ColumnAddition.lean) and [Divisibility.lean](Divisibility.lean) give small mastery DAGs and prove that each covers its task. They do not say which DAG is better.
 
 ## Worksheets
 
@@ -22,4 +26,4 @@ Use Lean 4.35.0. The build compiles against the [sources in this checkout](../..
 ./build.sh
 ```
 
-The script checks the methods and examples, regenerates `DAG.md`, and compiles the comparison library and the worksheets. Put `lean` on `PATH` or set `LEAN` to its executable path. To regenerate the SVGs, run `python3 render-dag.py` with Graphviz's `dot` on `PATH`.
+The script checks the methods and examples, and compiles the library, the worksheets and the DAGs. Put `lean` on `PATH` or set `LEAN` to its executable path.

@@ -61,7 +61,7 @@ end SkillDAG
 
 /-- A judgment about a skill depends only on the skill and what comes before it. The tasks are there so that a judgment that
 uses them can be tested too. It passes only if they make no difference. Everything in a judgment that varies with the tasks has
-to be supplied through them, such as the problems of a model and what comes up on them. Fixing the tasks beforehand and then
+to be supplied through them, such as the problems of a model. Fixing the tasks beforehand and then
 calling the judgment local would hide what it depends on. -/
 def Local (judge : Tasks → SkillDAG Content Skill → Skill → Verdict) : Prop :=
   ∀ tasks others one other skill, SkillDAG.AlikeUpTo skill one other → judge tasks one skill = judge others other skill

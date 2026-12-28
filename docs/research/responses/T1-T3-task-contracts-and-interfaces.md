@@ -2,13 +2,13 @@
 
 # Which procedure earned this successful call?
 
-> **Standing.** The reasoning here about meaning, observations and access is part of the main account of [who performs the computation](../results/ink-mastery-and-comparison.md#who-performs-the-computation). The single frozen port that this document requires of both DAGs is too strict, because DAGs for the same task may use different notations. The Lean definitions discussed here have since been removed or cut down.
+> **Standing.** The reasoning here about meaning, observations and access is part of the main account of [who performs the computation](../results/writing-tasks.md#who-performs-the-computation). The single frozen port that this document requires of both DAGs is too strict, because DAGs for the same task may use different notations. The Lean definitions discussed here have since been removed or cut down.
 
 ## 1. Intended distinctions
 
 **T1 fixes the promise.** For each public tag, specify the valid instances and what counts as a satisfactory response. **T2 binds the promise to execution.** At every prescribed post-study state, the very procedure whose effects and bill enter the comparison must terminate successfully on every valid instance. **T3 fixes the exchange with the outside world.** Candidates may change how they work between receiving the prompt and submitting the response. Charge the whole interval.
 
-In this deterministic, single-submission experiment, **one licensed success can change what is reachable. A prescribed demonstration must work on every valid input.** Both judgments use the same interpreter. As in [J1 §2](J1-cross-dag-comparison-outcome.md), a partial method can affect readiness through its off-plan successes.
+In this deterministic, single-submission experiment, **one licensed success can change what is reachable. A prescribed demonstration must work on every valid input.** Both judgments use the same interpreter. As in [J1 §2](archive/J1-cross-dag-comparison-outcome.md), a partial method can affect readiness through its off-plan successes.
 
 ## 2. Consequential alternatives
 
@@ -216,7 +216,7 @@ For stateful steps, compose_sound requires finite realization of H₁ from Entry
 
 The second stage receives the actual handoff and state. The conclusion records both run equations and their combined cost. Carry retained context explicitly. Hidden facts may appear in proofs but the second policy sees only its legal view. Charge any adapter. If the first stage may clear scratch, a consumer requiring a surviving mark fails the first implication even for a unique correct answer. A stronger H₁ proved for the exact producer can discharge it.
 
-In [Task.lean](../../../src/lean/Task.lean), hello permits “hola” and good morning permits “buenos días” and “buen día”. The goal ∃ m, translate i m ∧ o = “¡” ++ m ++ “!” follows by using the transmitted string as witness. A consumer accepting only “hola” and “buenos días” fails on “buen día”. If totalized by emitting an empty string there it violates the goal. For a taught translator proved to return the plural on morning, strengthen H₁ accordingly and retain the hello guarantee. This proves the specific composition only. If the handoff is just a success bit, the second stage cannot read the string by citing the existential witness.
+In [Task.lean](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/6664206/src/lean/Task.lean), hello permits “hola” and good morning permits “buenos días” and “buen día”. The goal ∃ m, translate i m ∧ o = “¡” ++ m ++ “!” follows by using the transmitted string as witness. A consumer accepting only “hola” and “buenos días” fails on “buen día”. If totalized by emitting an empty string there it violates the goal. For a taught translator proved to return the plural on morning, strengthen H₁ accordingly and retain the hello guarantee. This proves the specific composition only. If the handoff is just a success bit, the second stage cannot read the string by citing the existential witness.
 
 ### 3. Recovery is a returning branch
 
@@ -244,7 +244,7 @@ For an internal representation, convert_sound starts with an actual conv_in retu
 
 The checked fibres theorem requires a common **writable** answer on each display fibre. Necessity substitutes the common display. Sufficiency chooses a submission for each x, without any effectiveness conclusion. The condition on range display is logically equivalent to ∀ x, ∃ y, ∀ i, display i = x → R i (readout y). Restriction is immediate. Conversely take i₀ from Task.inhabited and a writable witness y₀ at display i₀. Reuse y₀ on every empty fibre, where the implication is vacuous. A common abstract answer suffices only if some common answer lies in range readout, automatic for surjective readout. A singleton input requiring 1 with only 0 writable refutes the weaker test. For a fixed state satisfying TotalAt the necessity applies because every i remains possible there. Extra input-dependent observations would require refining the fibre.
 
-The three sets {red,blue}, {blue,green}, {red,green} intersect pairwise but have no common element. One collapsed prompt is impossible. Displaying just the first addend identifies (0,0) and (0,1), requiring both 0 and 1. No deterministic solver can recover either missing distinction. These are instances of the [preservation criterion](../results/preservation-and-prerequisites.md).
+The three sets {red,blue}, {blue,green}, {red,green} intersect pairwise but have no common element. One collapsed prompt is impossible. Displaying just the first addend identifies (0,0) and (0,1), requiring both 0 and 1. No deterministic solver can recover either missing distinction. These are instances of the [preservation criterion](../results/writing-tasks.md#what-the-learner-must-observe).
 
 **Unbounded separation even for bijections.** For n ≥ 2 take all n-bit words, ask for the first bit, and use identity readout. Compare identity display with
 

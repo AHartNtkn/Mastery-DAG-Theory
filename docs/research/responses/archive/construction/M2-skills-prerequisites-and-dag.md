@@ -69,7 +69,7 @@ Thus the nonzero join-irreducibles are precisely $P_s\cup\{s\}$, ordered as the 
 With labels, $u\prec_G s$ iff $u\ne s$ and every ideal containing $s$ contains $u$. Every presentation needs each
 cover since an intervening path vertex contradicts covering. Finite chains of covers generate the order. Hence equal
 closures, equal ideal families and equal attainable states with frontiers are equivalent, with one minimum-edge
-presentation, as in the [settled frontier result](../../../results/preservation-and-prerequisites.md). $\square$
+presentation, as in the [settled frontier result](../../../results/prerequisite-orders.md). $\square$
 
 ### Direct edges and preparation
 
@@ -102,7 +102,7 @@ means and faithfulness. Its frontier may omit affordable steps. Histories and so
 
 **Proof.** Recover ideals and frontiers by Theorem 1. Evaluate $L_s(M)$ from the recovered set and M1 contexts,
 and evaluate each $d_x(V)$ by M1 bounded search, then take maximum and weighted sum. These decoders are constant
-on equal encodings, giving [exact recovery](../../../results/preservation-and-prerequisites.md). Transitive arrows,
+on equal encodings, giving [exact recovery](../../../results/writing-tasks.md#what-the-learner-must-observe). Transitive arrows,
 orders of acquisition leading to the same set, individual applications of a schema and selections among tied
 derivations have no separate records. The profile still distinguishes inputs when pricing them. For example, both
 first-equation routes cost 8 at the same repertoire. Alternative preparations can be recomputed from M1 even

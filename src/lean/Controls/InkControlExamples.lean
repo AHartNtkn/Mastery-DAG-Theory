@@ -377,7 +377,7 @@ private theorem cold_learns (term : Term limits) (member : term ∈ ambiguous.pr
 
 private def redTask (_ : Unit) : Task Unit Unit := ⟨⟨()⟩, fun _ _ => True, fun _ => ⟨(), trivial⟩⟩
 
-/-- The question and the answer hold no values. The sheet itself says what to leave behind. -/
+/-- The question and the answer hold no values. All that is asked is to submit. -/
 private def noContent : Content (fun _ : Unit => Unit) (fun _ => Unit) :=
   ⟨Empty, fun _ => Unit, fun _ _ => [], fun _ _ => []⟩
 
@@ -385,9 +385,7 @@ private def redSheet (tag : Unit) : Worksheet (redTask tag) (noContent.question 
     (noContent.answer tag) (fun kind : Empty => nomatch kind)
     (fun kind : Empty => nomatch kind) (limits := limits) where
   question := ⟨fun _ site => .mark (redBoard.ink site), fun _ => redBoard.pos⟩
-  answer
-    | (.edge, .edge), site, _ => some (.mark (redBoard.ink site))
-    | _, _, _ => none
+  answer := fun _ => none
   displays {_ written} spelled := by
     cases written with
     | nil => intro _ _ _ found; simp [glyphAt] at found
@@ -395,10 +393,7 @@ private def redSheet (tag : Unit) : Worksheet (redTask tag) (noContent.question 
   legible _ _ _ := rfl
 
 private theorem red_given : (redSheet ()).Gives redBoard () :=
-  ⟨⟨[], trivial, fun _ _ ⟨(across, up), chosen⟩ => by
-      cases across <;> cases up <;> cases chosen
-      rfl, fun _ _ _ found => by simp [glyphAt] at found⟩,
-    fun _ _ _ _ => rfl⟩
+  ⟨⟨[], trivial, fun _ within => Nat.le_zero.mp within⟩, fun _ _ _ _ => rfl⟩
 
 private def redPresentation : Presentation limits redTask noContent :=
   .single (fun kind : Empty => nomatch kind) (fun kind : Empty => nomatch kind) redSheet

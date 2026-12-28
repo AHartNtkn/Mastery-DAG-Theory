@@ -539,6 +539,19 @@ theorem solves_addition (input : Nat × Nat) :
   obtain ⟨output, trace, ran, value, _⟩ := solves_rows _ (decimalColumns_positive input)
   exact ⟨output, trace, ran, by simpa [operands.1, operands.2] using value⟩
 
+/-- The same run writes nothing left of the first column. -/
+theorem addition_keeps_margin (input : Nat × Nat) :
+    ∃ output trace, eval ((decimalColumns input.1 input.2).length + 6) program (display input) =
+      some ((output, true), trace) ∧ readout output = some (input.1 + input.2) ∧
+        ∀ y, read output (-1) y = none := by
+  have operands := decimalColumns_values input.1 input.2
+  have positive := decimalColumns_positive input
+  obtain ⟨output, trace, ran, value, cursor, preserved⟩ := sweep_runs _ _ _ _ (display_ready _)
+  refine ⟨output, trace, ran, ?_, fun y => ?_⟩
+  · simpa [readout, cursor, positive, operands.1, operands.2] using value
+  · rw [preserved (-1) y (by decide)]
+    simp [read, displayRows]
+
 /-- An accepted submission decodes to a number satisfying the frozen addition predicate. -/
 def task : Contracts.Task (Nat × Nat) (Option Nat) :=
   (Suite.tasks .add).decoded

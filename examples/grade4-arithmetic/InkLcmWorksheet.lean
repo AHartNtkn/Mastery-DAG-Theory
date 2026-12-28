@@ -27,31 +27,10 @@ def question : QuestionLayout InkDecimal.limits where
     else .mark none
   cursor _ := (0,0)
 
-/-- Every fourth cell of the row three below the cursor, back to the left edge. -/
-def answer : AnswerLayout InkDecimal.limits
-  | (.edge, .cursor), site, (across, _) =>
-    if site.2 = -3 ∧ 0 ≤ site.1 ∧ across = .lt ∧ site.1%4 = 0
-    then some (digitCell 0 (site.1/4).toNat) else none
-  | _, _, _ => none
+/-- Every fourth cell of the row three below the cursor, from the left edge to the first blank. -/
+def answerTrack : Track InkDecimal.limits := digitTrack (.edge, .cursor) (0, -3) (4, -3) (4, 0) false
 
-theorem answer_places (cursor site : Site) (cell : Cell InkDecimal.limits) :
-    answer.Places cursor site cell ↔
-      (site.2 - cursor.2 = -3 ∧ 0 ≤ site.1 ∧ site.1 < cursor.1 ∧ site.1%4 = 0) ∧
-        cell = digitCell 0 (site.1/4).toNat := by
-  have before : side cursor.1 site.1 = .lt ↔ site.1 < cursor.1 := by
-    unfold side; repeat' split
-    all_goals simp <;> omega
-  constructor
-  · rintro ⟨⟨_ | _, _ | _⟩, placed⟩ <;> simp only [answer, Origin.measure, before] at placed
-    case edge.cursor =>
-      split at placed
-      · next inside => exact ⟨inside, (Option.some.inj placed).symm⟩
-      · cases placed
-    all_goals cases placed
-  · rintro ⟨inside, rfl⟩
-    refine ⟨(.edge, .cursor), ?_⟩
-    simp only [answer, Origin.measure, before]
-    exact ite_eq_left inside
+def answer : AnswerLayout InkDecimal.limits := fun value => if value = 0 then some answerTrack else none
 
 theorem render_eq (input : GcdLcmInput) :
     question.render [[decimal input.1.val], [decimal input.2.val]] = InkLcm.display input := by
@@ -145,27 +124,34 @@ theorem gives_of_readout {board : Board InkDecimal.limits} {total : Nat}
     (found : InkLcm.readout board = some total) : worksheet.Gives board total := by
   unfold InkLcm.readout at found
   simp only [bind, Option.bind_eq_some_iff] at found
-  obtain ⟨_, placed, _, _, _, _, found⟩ := found
+  obtain ⟨_, placed, _, clear, _, _, found⟩ := found
   have grid : 0 < board.pos.1 ∧ board.pos.1%4 = 0 := by
     simp only [guard] at placed
     split at placed
     · next holds => exact ⟨holds.1, holds.2.1⟩
     · cases placed
+  have blank : read board board.pos.1 (board.pos.2 - 3) = none := by
+    simp only [guard] at clear
+    split at clear
+    · next holds => simp at holds; exact holds.2
+    · cases clear
   obtain ⟨bound, digits⟩ := readDigits_digits board _ _ 0 total found
   change total < 10 ^ (board.pos.1/4).toNat at bound
   change ∀ i < (board.pos.1/4).toNat, read board (0 + 4*(i : Int)) (board.pos.2 - 3) = _ at digits
-  have exact := shows_iff answer board total (board.pos.1/4).toNat (by omega) bound
-    (by
-      intro site cell chosen
-      obtain ⟨inside, rfl⟩ := (answer_places _ _ _).mp chosen
-      refine ⟨(site.1/4).toNat, by omega, rfl, ?_⟩
-      rw [← digits (site.1/4).toNat (by omega)]
-      exact congrArg board.ink (Prod.ext (by simp; omega) (by simp; omega)))
-    (by
-      intro i less
-      refine ⟨(4*(i : Int), board.pos.2 - 3), (answer_places _ _ _).mpr
-        ⟨⟨by dsimp only; omega, by dsimp only; omega, by dsimp only; omega, by dsimp only; omega⟩, ?_⟩⟩
-      rw [show (4*(i : Int)/4).toNat = i by omega])
+  have exact := shows_iff (origin := (.edge, .cursor)) (first := (0, -3)) (second := (4, -3))
+    (step := (4, 0)) (backward := false) (board := board) (by omega) bound (by
+      intro i within
+      have place : (digitTrack (.edge, .cursor) (0, -3) (4, -3) (4, 0) false).site board.pos 0 i =
+          (4*(i : Int), board.pos.2 - 3) := by
+        cases i <;> simp [Track.site, digitTrack, Origin.start] <;> omega
+      rw [place]
+      simp only [digitsOf, Bool.false_eq_true, ite_false, List.length_map, List.length_range] at within ⊢
+      by_cases less : i < (board.pos.1/4).toNat
+      · have here := digits i less
+        rw [Int.zero_add] at here
+        exact Eq.trans here (by simp [less])
+      · rw [List.getElem?_eq_none (by simp; omega), show 4*(i : Int) = board.pos.1 by omega]
+        exact blank)
   refine ⟨⟨[[decimal total]], ⟨rfl, trivial⟩, (exact total).mpr rfl⟩, ?_⟩
   intro other written spelled shows
   cases spelled_single spelled

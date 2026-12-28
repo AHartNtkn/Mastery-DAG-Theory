@@ -133,15 +133,6 @@ theorem pair_glyphs {a b value word place : Nat}
   | 1, _ + 1 => simp at present
   | _ + 2, _ => simp at present
 
-theorem single_glyphs {n value word place : Nat}
-    (present : (glyphAt [[decimal n]] value word place).isSome) :
-    word = 0 ∧ value = 0 ∧ place < InkMultiply.width n := by
-  unfold glyphAt at present
-  match value, word with
-  | 0, 0 => exact ⟨rfl, rfl, by simpa [decimal_length] using present⟩
-  | 0, _ + 1 => simp at present
-  | _ + 1, _ => simp at present
-
 theorem width_le {n size : Nat} (positive : 0 < size) (small : n < 10 ^ size) :
     InkMultiply.width n ≤ size := by
   induction size generalizing n with
@@ -157,37 +148,75 @@ theorem width_le {n size : Nat} (positive : 0 < size) (small : n < 10 ^ size) :
       have := ih (n := n / 10) positive (by rw [Nat.pow_succ] at small; omega)
       omega
 
-/-- An answer layout that shows the first `size` digits of a number, and has a cell for no other
-glyph, gives exactly that number. -/
-theorem shows_iff (layout : AnswerLayout InkDecimal.limits) (board : Board InkDecimal.limits)
-    (total size : Nat) (positive : 0 < size) (bound : total < 10 ^ size)
-    (only : ∀ site cell, layout.Places board.pos site cell → ∃ i < size, cell = digitCell 0 i ∧
-      board.ink site = some (digitGlyph (InkMultiply.digitAt total i)))
-    (every : ∀ i < size, ∃ site, layout.Places board.pos site (digitCell 0 i))
-    (n : Nat) : layout.Shows [[decimal n]] board ↔ n = total := by
+/-- The track of a decimal number, highest digit nearest the start when it runs backward, with
+zeros where the number does not fill it. -/
+def digitTrack (origin : Origin × Origin) (first second step : Site) (backward : Bool) :
+    Track InkDecimal.limits :=
+  ⟨origin, first, second, step, none, backward, none, some (digitGlyph 0)⟩
+
+/-- A text that spells the digits of a number, padded with zeros, reads as that number only. -/
+private theorem padded_iff {origin first second step backward} {text : List (Glyph InkDecimal.limits)}
+    {total : Nat} (positive : 0 < text.length) (bound : total < 10 ^ text.length)
+    (digits : ∀ i < text.length, text[i]? = some (digitGlyph (InkMultiply.digitAt total i)))
+    (n : Nat) : (digitTrack origin first second step backward).Padded text (decimal n) ↔ n = total := by
+  have spelled (m count i : Nat) (inside : i < InkMultiply.width m + count) :
+      (decimal m ++ List.replicate count (digitGlyph 0))[i]? =
+        some (digitGlyph (InkMultiply.digitAt m i)) := by
+    by_cases early : i < InkMultiply.width m
+    · rw [List.getElem?_append_left (by rwa [decimal_length]), decimal_get m i early]
+    · rw [List.getElem?_append_right (by rw [decimal_length]; omega), beyond m i (by omega),
+        List.getElem?_replicate, decimal_length]
+      exact ite_eq_left (by omega)
   constructor
-  · rintro ⟨agrees, displays⟩
-    have small : n < 10 ^ size := by
-      refine Nat.lt_of_lt_of_le (InkMultiply.width_bound n) (Nat.pow_le_pow_right (by decide) ?_)
-      have positive := InkMultiply.width_pos n
-      obtain ⟨site, filler, chosen⟩ := displays 0 0 (InkMultiply.width n - 1) (by
-        simp [glyphAt, decimal_length]; omega)
-      obtain ⟨i, less, same, _⟩ := only _ _ chosen
-      cases same
-      omega
-    refine InkDisplayDigits.eq_of_digits small bound fun i less => ?_
-    obtain ⟨site, chosen⟩ := every i less
-    obtain ⟨j, _, same, ink⟩ := only _ _ chosen
-    cases same
-    have agreed := (agrees _ _ chosen).symm.trans ink
-    rw [shown_digit _ 0 n i rfl] at agreed
+  · rintro ⟨_, count, same⟩
+    simp only [digitTrack, padding, List.nil_append] at same
+    have length := congrArg List.length same
+    simp only [List.length_append, decimal_length, List.length_replicate] at length
+    refine InkDisplayDigits.eq_of_digits (length := text.length) (Nat.lt_of_lt_of_le
+      (InkMultiply.width_bound n) (Nat.pow_le_pow_right (by decide) (by omega))) bound fun i less => ?_
+    have agreed := digits i less
+    rw [same, spelled n count i (by omega)] at agreed
     exact Fin.ext (congrArg Fin.val (Option.some.inj agreed) : _)
   · rintro rfl
-    refine ⟨fun site cell chosen => ?_, fun value word place present => ?_⟩
-    · obtain ⟨i, _, rfl, ink⟩ := only _ _ chosen
-      exact ink.trans (shown_digit _ 0 n i rfl).symm
-    · obtain ⟨rfl, rfl, small⟩ := single_glyphs present
-      obtain ⟨site, chosen⟩ := every place (Nat.lt_of_lt_of_le small (width_le positive bound))
-      exact ⟨site, _, chosen⟩
+    have fits := width_le positive bound
+    refine ⟨0, text.length - InkMultiply.width n, ?_⟩
+    simp only [digitTrack, padding, List.nil_append]
+    refine List.ext_getElem? fun i => ?_
+    by_cases inside : i < text.length
+    · rw [digits i inside, spelled n _ i (by omega)]
+    · rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by
+        simp only [List.length_append, decimal_length, List.length_replicate]; omega)]
+
+/-- The first `size` digits of a number, lowest first. -/
+def digitsOf (total size : Nat) : List (Glyph InkDecimal.limits) :=
+  (List.range size).map fun i => digitGlyph (InkMultiply.digitAt total i)
+
+/-- A sheet whose only track spells the digits of a number shows that number and no other. -/
+theorem shows_iff {origin first second step backward} {board : Board InkDecimal.limits}
+    {total size : Nat} (positive : 0 < size) (bound : total < 10 ^ size)
+    (spells : (digitTrack origin first second step backward).Text board 0
+      (if backward then (digitsOf total size).reverse else digitsOf total size)) (n : Nat) :
+    AnswerLayout.Shows (fun value => if value = 0 then some (digitTrack origin first second step backward)
+      else none) [[decimal n]] board ↔ n = total := by
+  have length : (digitsOf total size).length = size := by simp [digitsOf]
+  have read := padded_iff (origin := origin) (first := first) (second := second) (step := step)
+    (backward := backward) (text := digitsOf total size) (total := total)
+    (by omega) (by rwa [length]) (fun i less => by
+      rw [length] at less
+      simp [digitsOf, less]) n
+  constructor
+  · intro shows
+    obtain ⟨_, same, text, along, padded⟩ := shows 0 (Nat.zero_le _)
+    cases (List.cons.inj same).1
+    cases along.unique spells
+    refine read.mp ?_
+    cases backward <;> simpa [digitTrack] using padded
+  · intro same value inside
+    match value with
+    | 0 =>
+      refine ⟨decimal n, rfl, _, spells, ?_⟩
+      cases backward <;> simpa [digitTrack] using read.mpr same
+    | 1 => rfl
+    | _ + 2 => exact absurd inside (by simp)
 
 end Grade4.InkDecimalNotation

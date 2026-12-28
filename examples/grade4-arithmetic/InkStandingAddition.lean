@@ -283,17 +283,18 @@ theorem teaches (plan : Plan) :
   refine DAG.teachesIn_single fun tag => ⟨sweepTerm, entry_learned plan, fun displayed => ?_⟩
   obtain ⟨input, sets⟩ := displayed.property
   have shown := (InkAdditionWorksheet.sets_iff tag input _).mp sets
-  let board : (InkAdditionRepresentation.canonical tag).ValidDisplay := ⟨displayed.val, input, shown⟩
-  have asked : (InkAdditionRepresentation.canonical tag).abstractInput board = input :=
-    display_injective ((congrArg Subtype.val (Representation.encode_abstractInput board)).trans shown.symm)
-  obtain ⟨⟨entry, _, standing, finishes⟩, correct⟩ := solves plan Overlap.zeroLaw tag board
+  obtain ⟨output, trace, ran, answer, margin⟩ := addition_keeps_margin input
+  obtain ⟨_, _, ⟨_, _, standing, finishes⟩, only⟩ := ofCode_guarantees
+    (memory := (organization plan).memory sweepTerm) (prices := weights) (law := Overlap.zeroLaw)
+    ran (entry_learned plan) rfl
   obtain rfl := Option.some.inj standing
-  refine ⟨finishes, fun trace output submitted => ?_⟩
-  obtain ⟨total, read, accepted⟩ := correct trace output submitted
-  refine ⟨total, (InkAdditionWorksheet.worksheet tag).abstractOutput_eq
-    (InkAdditionWorksheet.gives_of_readout tag read), ?_⟩
-  rw [(InkAdditionWorksheet.worksheet tag).abstractInput_eq displayed sets, ← asked]
-  exact accepted
+  rw [shown] at finishes only
+  refine ⟨finishes, fun billed board submitted => ?_⟩
+  obtain ⟨rfl, _⟩ := only billed board submitted
+  refine ⟨input.1 + input.2, (InkAdditionWorksheet.worksheet tag).abstractOutput_eq
+    (InkAdditionWorksheet.gives_of_readout tag answer (margin _)), ?_⟩
+  rw [(InkAdditionWorksheet.worksheet tag).abstractInput_eq displayed sets]
+  exact rfl
 
 private theorem dominates_iff (candidate baseline : Plan) :
     DAG.DominatesAt InkAdditionWorksheet.presentation InkAdditionWorksheet.presentation

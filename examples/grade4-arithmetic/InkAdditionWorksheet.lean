@@ -28,34 +28,11 @@ def question : QuestionLayout InkDecimal.limits where
     if site.2 = 5 ∧ site.1.toNat = max first second then .mark (some 19) else .mark none
   cursor _ := (0,0)
 
-/-- The sum stands in the row below the operands, one digit for each column passed. The carry
-in the cursor's column is its highest digit. Places the sum does not need hold zeros. -/
-def answer : AnswerLayout InkDecimal.limits
-  | (.edge, .edge), site, (across, _) =>
-    if 0 ≤ site.1 ∧ (site.2 = -1 ∧ across = .lt ∨ site.2 = 2 ∧ across = .eq) then
-      some (digitCell 0 site.1.toNat) else none
-  | _, _, _ => none
-
-theorem answer_places (cursor site : Site) (cell : Cell InkDecimal.limits) :
-    answer.Places cursor site cell ↔
-      (0 ≤ site.1 ∧ (site.2 = -1 ∧ site.1 < cursor.1 ∨ site.2 = 2 ∧ site.1 = cursor.1)) ∧
-        cell = digitCell 0 site.1.toNat := by
-  have before : side cursor.1 site.1 = .lt ↔ site.1 < cursor.1 := by
-    unfold side; repeat' split
-    all_goals simp <;> omega
-  have here : side cursor.1 site.1 = .eq ↔ site.1 = cursor.1 := by
-    unfold side; repeat' split
-    all_goals simp <;> omega
-  constructor
-  · rintro ⟨⟨_ | _, _ | _⟩, placed⟩ <;> simp only [answer, Origin.measure, before, here] at placed
-    · split at placed
-      · next inside => exact ⟨inside, (Option.some.inj placed).symm⟩
-      · cases placed
-    all_goals cases placed
-  · rintro ⟨inside, rfl⟩
-    refine ⟨(.edge, .edge), ?_⟩
-    simp only [answer, Origin.measure, before, here]
-    exact ite_eq_left inside
+/-- The sum is read back from the cursor, highest digit first. That digit is the last carry, two
+rows above the cursor. The others stand in the row below, back to the margin. Places that the sum
+does not need hold zeros. -/
+def answer : AnswerLayout InkDecimal.limits := fun value =>
+  if value = 0 then some (digitTrack (.cursor, .cursor) (0, 2) (-1, -1) (-1, 0) true) else none
 
 theorem render_eq (input : Nat × Nat) :
     question.render [[decimal input.1], [decimal input.2]] = display input := by
@@ -174,40 +151,64 @@ theorem sets_iff (tag : Unit) (input : Nat × Nat) (board : Board InkDecimal.lim
   · rintro rfl
     exact ⟨[[decimal input.1], [decimal input.2]], ⟨rfl, rfl, trivial⟩, render_eq input⟩
 
-/-- Whatever the checked reader of the canonical worksheet returns is written on the board. -/
+/-- What the checked reader of the canonical worksheet returns is written on the board, as long as
+the margin is still clear. -/
 theorem gives_of_readout (tag : Unit) {board : Board InkDecimal.limits} {total : Nat}
-    (found : readout board = some total) : (worksheet tag).Gives board total := by
+    (found : readout board = some total) (margin : read board (-1) (-1) = none) :
+    (worksheet tag).Gives board total := by
   unfold readout at found
   by_cases exited : board.pos.2 = 0 ∧ 0 < board.pos.1
   case neg => rw [ite_eq_right exited] at found; cases found
   rw [ite_eq_left exited] at found
   obtain ⟨bound, digits, top⟩ := outputValue_digits board _ 0 total found
-  have reached : ((board.pos.1.toNat : Nat) : Int) = board.pos.1 := by omega
-  have exact := shows_iff answer board total (board.pos.1.toNat + 1) (Nat.succ_pos _) bound
-    (by
-      intro site cell chosen
-      obtain ⟨⟨positive, inside⟩, rfl⟩ := (answer_places _ _ _).mp chosen
-      refine ⟨site.1.toNat, by omega, rfl, ?_⟩
-      rcases inside with inRow | onTop
-      · rw [← digits site.1.toNat (by omega)]
-        exact congrArg board.ink (Prod.ext (by simp; omega) inRow.1)
-      · rw [show site.1.toNat = board.pos.1.toNat by omega, ← top]
-        exact congrArg board.ink (Prod.ext (by simp; omega) onTop.1))
-    (by
-      intro i less
-      by_cases inRow : i < board.pos.1.toNat
-      · exact ⟨((i : Int), -1), (answer_places _ _ _).mpr
-          ⟨⟨by dsimp only; omega, .inl ⟨rfl, by dsimp only; omega⟩⟩, rfl⟩⟩
-      · obtain rfl : i = board.pos.1.toNat := by omega
-        exact ⟨(board.pos.1, 2), (answer_places _ _ _).mpr ⟨⟨by dsimp only; omega, .inr ⟨rfl, rfl⟩⟩, rfl⟩⟩)
+  have exact := shows_iff (origin := (.cursor, .cursor)) (first := (0, 2)) (second := (-1, -1))
+    (step := (-1, 0)) (backward := true) (board := board) (Nat.succ_pos _) bound (by
+      intro i within
+      simp only [digitsOf, ite_true, List.length_reverse, List.length_map, List.length_range] at within ⊢
+      cases i with
+      | zero =>
+        have place : (digitTrack (.cursor, .cursor) (0, 2) (-1, -1) (-1, 0) true).site board.pos 0 0 =
+            (0 + (board.pos.1.toNat : Int), 2) := by
+          simp [Track.site, digitTrack, Origin.start]; omega
+        rw [place]
+        refine Eq.trans top ?_
+        rw [List.getElem?_reverse (by simp)]
+        simp
+      | succ i =>
+        have place : (digitTrack (.cursor, .cursor) (0, 2) (-1, -1) (-1, 0) true).site board.pos 0 (i + 1) =
+            (board.pos.1 - 1 - i, -1) := by
+          simp [Track.site, digitTrack, Origin.start]; omega
+        rw [place]
+        by_cases less : i < board.pos.1.toNat
+        · rw [List.getElem?_reverse (by simp; omega)]
+          have here := digits (board.pos.1.toNat - 1 - i) (by omega)
+          rw [show (0 : Int) + ((board.pos.1.toNat - 1 - i : Nat) : Int) = board.pos.1 - 1 - i by omega] at here
+          refine Eq.trans here ?_
+          simp only [List.length_map, List.length_range, List.getElem?_map]
+          rw [List.getElem?_range (by omega)]
+          simp only [Option.map_some]
+          congr 3
+          omega
+        · rw [List.getElem?_eq_none (by simp; omega), show board.pos.1 - 1 - (i : Int) = -1 by omega]
+          exact margin)
   refine ⟨⟨[[decimal total]], ⟨rfl, trivial⟩, (exact total).mpr rfl⟩, ?_⟩
   intro other written spelled shows
   cases spelled_single spelled
   exact (exact other).mp shows
 
+private theorem padding_get (filler : Option (Glyph InkDecimal.limits)) (count i : Nat) (mark : Glyph InkDecimal.limits)
+    (here : (padding filler count)[i]? = some mark) : filler = some mark := by
+  cases filler with
+  | none => simp [padding] at here
+  | some other =>
+    simp only [padding, List.getElem?_replicate] at here
+    split at here
+    · exact here
+    · cases here
+
 /-- In decimal numerals no layout lets a learner add by doing nothing. A sheet knows only that
-1 + 1, 1 + 2 and 2 + 1 have one-digit operands, so any one cell shows the same mark on all three,
-or a digit that two of them share. -/
+1 + 1 and 1 + 2 have one-digit operands, so a cell that shows an answer is the same on both. The
+sheet would show 2 and 3 side by side each time, and nothing says which one is meant. -/
 theorem idle_cannot_add {tag : Unit}
     (sheet : Worksheet (task tag) (content.question tag) (content.answer tag)
       (fun _ => numerals) (fun _ => numerals))
@@ -217,35 +218,140 @@ theorem idle_cannot_add {tag : Unit}
     rw [decimalColumns]
     simp [less]
   let page (a b : Nat) := sheet.question.render [[decimal a], [decimal b]]
+  have gives (a b : Nat) : sheet.Gives (page a b) (a + b) :=
+    idle (a, b) (page a b) ⟨[[decimal a], [decimal b]], ⟨rfl, rfl, trivial⟩, rfl⟩
   have shown (a b : Nat) : sheet.answer.Shows [[decimal (a + b)]] (page a b) := by
-    obtain ⟨⟨written, spelled, shows⟩, _⟩ :=
-      idle (a, b) (page a b) ⟨[[decimal a], [decimal b]], ⟨rfl, rfl, trivial⟩, rfl⟩
+    obtain ⟨written, spelled, shows⟩ := (gives a b).1
     cases spelled_single spelled
     exact shows
-  obtain ⟨site, filler, chosen⟩ := (shown 1 1).2 0 0 0 (by simp [glyphAt, small])
-  have cell (a b : Nat) (la : a < 10) (lb : b < 10) (lc : a + b < 10) :
-      (sheet.question.cell [[1], [1]] site).shown [[decimal a], [decimal b]] =
-        some (digitGlyph (units (a + b))) := by
-    have here := (shown a b).1 site (.glyph 0 0 0 filler) (by
-      simpa [page, QuestionLayout.render, sizes, small _ la, small _ lb, small _ lc,
-        small 1 (by decide), small 2 (by decide)] using chosen)
-    simpa [page, QuestionLayout.render, sizes, small _ la, small _ lb, small _ lc,
-      Cell.shown, glyphAt] using here
-  have first := cell 1 1 (by decide) (by decide) (by decide)
-  have second := cell 1 2 (by decide) (by decide) (by decide)
-  have third := cell 2 1 (by decide) (by decide) (by decide)
-  cases found : sheet.question.cell [[1], [1]] site with
-  | mark content =>
-    rw [found] at first second
-    exact absurd (first.symm.trans second) (by decide)
-  | glyph value word place filler =>
-    rw [found] at first second third
+  have one := small 1 (by decide)
+  have two := small 2 (by decide)
+  have three := small 3 (by decide)
+  have cursor : (page 1 1).pos = (page 1 2).pos := by
+    simp [page, QuestionLayout.render, sizes, one, two]
+  have cells (site : Site) : (page 1 1).ink site = (page 1 2).ink site ∨
+      (page 1 1).ink site = some (digitGlyph 1) ∧ (page 1 2).ink site = some (digitGlyph 2) := by
+    simp only [page, QuestionLayout.render, sizes, one, two, List.map_cons, List.map_nil,
+      List.length_cons, List.length_nil]
+    cases sheet.question.cell [[0 + 1], [0 + 1]] site with
+    | mark => exact .inl rfl
+    | glyph value word place filler =>
+      match value, word, place with
+      | 0, _, _ => exact .inl rfl
+      | 1, 0, 0 => exact .inr ⟨rfl, rfl⟩
+      | 1, 0, _ + 1 => exact .inl rfl
+      | 1, _ + 1, _ => exact .inl rfl
+      | _ + 2, _, _ => exact .inl rfl
+  have first := shown 1 1 0 (Nat.zero_le _)
+  have second := shown 1 2 0 (Nat.zero_le _)
+  have confused : sheet.answer.Shows [[decimal 3]] (page 1 1) := by
+    intro value inside
     match value with
-    | 0 => exact absurd (first.symm.trans second) (by decide)
-    | 1 => exact absurd (first.symm.trans third) (by decide)
-    | _ + 2 =>
-      simp only [Cell.shown, glyphAt] at first second
-      exact absurd (first.symm.trans second) (by decide)
+    | 1 => exact shown 1 1 1 (Nat.le_refl _)
+    | _ + 2 => exact absurd inside (by simp)
+    | 0 =>
+    revert first second
+    cases sheet.answer 0 with
+    | none => exact fun impossible => absurd impossible (by simp)
+    | some track =>
+    intro first second
+    replace first := Track.shows_single.mp first
+    refine Track.shows_single.mpr ⟨?_, first.2⟩
+    obtain ⟨text, along, i, j, spelled⟩ := first.1
+    obtain ⟨other, alongOther, k, l, spelledOther⟩ := (Track.shows_single.mp second).1
+    have related (place : Nat) (a : place ≤ text.length) (b : place ≤ other.length) :
+        text[place]? = other[place]? ∨
+          text[place]? = some (digitGlyph 1) ∧ other[place]? = some (digitGlyph 2) := by
+      rw [← along place a, ← alongOther place b, ← cursor]
+      exact cells _
+    have length : text.length = other.length := by
+      refine Nat.le_antisymm (Nat.le_of_not_lt fun less => ?_) (Nat.le_of_not_lt fun less => ?_)
+      · have := related _ (Nat.le_of_lt less) (Nat.le_refl _)
+        rw [List.getElem?_eq_none (Nat.le_refl _), List.getElem?_eq_getElem less] at this
+        simp at this
+      · have := related _ (Nat.le_refl _) (Nat.le_of_lt less)
+        rw [List.getElem?_eq_none (Nat.le_refl _), List.getElem?_eq_getElem less] at this
+        simp at this
+    refine ⟨text, along, ?_⟩
+    generalize turned : (if track.backward then text.reverse else text) = line at spelled ⊢
+    generalize turnedOther : (if track.backward then other.reverse else other) = lineOther at spelledOther
+    have same (place : Nat) : line[place]? = lineOther[place]? ∨
+        line[place]? = some (digitGlyph 1) ∧ lineOther[place]? = some (digitGlyph 2) := by
+      have straight (place : Nat) : text[place]? = other[place]? ∨
+          text[place]? = some (digitGlyph 1) ∧ other[place]? = some (digitGlyph 2) := by
+        by_cases within : place ≤ text.length
+        · exact related place within (length ▸ within)
+        · exact .inl (by rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by omega)])
+      subst turned turnedOther
+      cases track.backward with
+      | false => exact straight place
+      | true =>
+        by_cases within : place < text.length
+        · simp only [ite_true]
+          rw [List.getElem?_reverse within, List.getElem?_reverse (length ▸ within), ← length]
+          exact straight _
+        · exact .inl (by
+            simp only [ite_true]
+            rw [List.getElem?_eq_none (by simp; omega), List.getElem?_eq_none (by simp; omega)])
+    have decimalTwo : decimal (1 + 1) = [digitGlyph 2] := two
+    have decimalThree : decimal (1 + 2) = [digitGlyph 3] := three
+    rw [decimalTwo] at spelled
+    rw [decimalThree] at spelledOther
+    show track.Padded line (decimal 3)
+    rw [three]
+    have at_two : line[(padding track.before i).length]? = some (digitGlyph 2) := by
+      rw [spelled]; simp
+    have at_three : lineOther[(padding track.before k).length]? = some (digitGlyph 3) := by
+      rw [spelledOther]; simp
+    have two_other : lineOther[(padding track.before i).length]? = some (digitGlyph 2) := by
+      rcases same _ with equal | ⟨left, _⟩
+      · exact equal.symm.trans at_two
+      · exact absurd (left.symm.trans at_two) (by decide)
+    have three_here : line[(padding track.before k).length]? = some (digitGlyph 3) := by
+      rcases same _ with equal | ⟨_, right⟩
+      · exact equal.trans at_three
+      · exact absurd (right.symm.trans at_three) (by decide)
+    rcases Nat.lt_trichotomy (padding track.before i).length (padding track.before k).length with less | equal | less
+    · have before : track.before = some (digitGlyph 2) := by
+        refine padding_get _ k (padding track.before i).length _ ?_
+        rw [← two_other, spelledOther, List.append_assoc, List.getElem?_append_left less]
+      have after : track.after = some (digitGlyph 3) := by
+        refine padding_get _ j ((padding track.before k).length - (padding track.before i).length - 1) _ ?_
+        rw [← three_here, spelled, List.append_assoc, List.getElem?_append_right (Nat.le_of_lt less),
+          List.getElem?_append_right (by simp; omega)]
+        rfl
+      cases j with
+      | zero =>
+        rw [spelled] at three_here
+        simp only [before, after, padding, List.length_replicate, List.replicate_zero,
+          List.append_nil] at three_here less
+        rw [List.getElem?_eq_none (by simp; omega)] at three_here
+        cases three_here
+      | succ j =>
+        refine ⟨i + 1, j, ?_⟩
+        rw [spelled]
+        simp only [before, after, padding, List.replicate_succ', List.append_assoc]
+        rw [← List.replicate_succ', List.replicate_succ]
+        rfl
+    · rw [equal] at at_two
+      exact absurd (at_two.symm.trans three_here) (by decide)
+    · have before : track.before = some (digitGlyph 3) := by
+        refine padding_get _ i (padding track.before k).length _ ?_
+        rw [← three_here, spelled, List.append_assoc, List.getElem?_append_left less]
+      have after : track.after = some (digitGlyph 2) := by
+        refine padding_get _ l ((padding track.before i).length - (padding track.before k).length - 1) _ ?_
+        rw [← two_other, spelledOther, List.append_assoc, List.getElem?_append_right (Nat.le_of_lt less),
+          List.getElem?_append_right (by simp; omega)]
+        rfl
+      cases i with
+      | zero => simp [before, padding] at less
+      | succ i =>
+        refine ⟨i, j + 1, ?_⟩
+        rw [spelled]
+        simp only [before, after, padding, List.replicate_succ', List.append_assoc]
+        rw [← List.replicate_succ', List.replicate_succ]
+        rfl
+  exact absurd ((gives 1 1).2 3 [[decimal 3]] ⟨rfl, trivial⟩ confused) (by decide)
 
 /-- The presentation used by every addition plan: one notation, one layout. -/
 def presentation : Presentation InkDecimal.limits task content :=

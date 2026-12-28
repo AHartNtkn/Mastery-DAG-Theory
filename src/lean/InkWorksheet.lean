@@ -4,10 +4,10 @@ import TaskContract
 /-! How a mastery DAG writes the questions and answers of a task.
 
 A task says which values a question gives and which values an answer gives. Each DAG chooses
-how to write them and where on the board they go. An answer layout is not a function that reads
-answers. It places the glyphs of a written answer, and it cannot compute with the position of the
-learner's cursor. What a question layout adds to the written values, and what a notation puts
-into a writing, are left for the DAG's author to justify. -/
+how to write them and where on the board they go. An answer is read as written text: evenly spaced
+glyphs that start at the edge of the sheet or at the learner's cursor and end at the first blank.
+What a question layout adds to the written values, and what a notation puts into a writing, are
+left for the DAG's author to justify. -/
 
 set_option autoImplicit false
 
@@ -27,7 +27,7 @@ structure Notation (limits : Limits) (Value : Type) where
   writable : ∀ value, ∃ words, writes value words
   readable : ∀ {first second words}, writes first words → writes second words → first = second
 
-/-- One cell of a layout: a mark that belongs to the sheet, or a glyph of a written value, with
+/-- One cell of a question layout: a mark that belongs to the sheet, or a glyph of a written value, with
 what the cell holds when the word is too short to reach it. -/
 inductive Cell (limits : Limits) where
   | mark (content : Option (Glyph limits))
@@ -52,8 +52,8 @@ abbrev Sizes := List (List Nat)
 def sizes (written : List (Words limits)) : Sizes := written.map (List.map List.length)
 
 /-- A question layout knows the lengths of the words it has to place, and nothing else about
-them. Marks, and any use made of the lengths, are the sheet's own contribution. No condition here
-limits what they can give away. The author of the DAG has to show that they are help a learner
+them. Marks, repeated glyphs, and any use made of the lengths are the sheet's own contribution. No
+condition here limits what they can give away. The author of the DAG has to show that they are help a learner
 would really be given. -/
 structure QuestionLayout (limits : Limits) where
   cell : Sizes → Site → Cell limits
@@ -70,35 +70,123 @@ inductive Origin where
   | edge
   | cursor
 
-def Origin.measure (origin : Origin) (cursor coordinate : Int) : Int :=
+def Origin.start (origin : Origin) (cursor : Int) : Int :=
   match origin with
-  | .edge => coordinate
-  | .cursor => coordinate - cursor
+  | .edge => 0
+  | .cursor => cursor
 
-/-- On which side of the cursor a coordinate lies. -/
-def side (cursor coordinate : Int) : Ordering :=
-  if coordinate < cursor then .lt else if cursor < coordinate then .gt else .eq
+/-- How the words of one value are read off a sheet. The cells of a word are evenly spaced after
+the first one, which may stand apart, as a final carry does. Further words, if the track has room
+for them, are evenly spaced too. A word can be read from either end, and either end may be padded
+with a fixed glyph. Nobody tells the reader how many words there are, how long a word is, how much
+padding it has, or where the cursor stands. -/
+structure Track (limits : Limits) where
+  origin : Origin × Origin
+  first : Site
+  second : Site
+  step : Site
+  word : Option Site
+  backward : Bool
+  before : Option (Glyph limits)
+  after : Option (Glyph limits)
 
-/-- An answer layout says which cells hold the glyphs of an answer. On each axis it measures a
-cell from the sheet's edge or from the final cursor, and it sees on which side of the cursor the
-cell lies. A learner can therefore show where an answer starts or stops. The layout never sees the
-cursor's position itself, since a layout that did could work the answer out from it. It is told
-nothing about the answer either. A cell with no entry is ignored. -/
-abbrev AnswerLayout (limits : Limits) :=
-  Origin × Origin → Site → Ordering × Ordering → Option (Cell limits)
+/-- The cell at the given place of the given word. -/
+def Track.site (track : Track limits) (cursor : Site) (word place : Nat) : Site :=
+  let along : Site := match place with
+    | 0 => track.first
+    | place + 1 => (track.second.1 + place * track.step.1, track.second.2 + place * track.step.2)
+  let apart := track.word.getD (0, 0)
+  (track.origin.1.start cursor.1 + (word * apart.1 + along.1),
+    track.origin.2.start cursor.2 + (word * apart.2 + along.2))
 
-/-- The layout places this cell of the answer at this site, by one of its ways of measuring. -/
-def AnswerLayout.Places (layout : AnswerLayout limits) (cursor site : Site) (cell : Cell limits) : Prop :=
-  ∃ origins : Origin × Origin,
-    layout origins (origins.1.measure cursor.1 site.1, origins.2.measure cursor.2 site.2)
-      (side cursor.1 site.1, side cursor.2 site.2) = some cell
+/-- The text along a word's cells, up to the first blank. -/
+def Track.Text (track : Track limits) (board : Board limits) (word : Nat) (text : List (Glyph limits)) : Prop :=
+  ∀ place, place ≤ text.length → board.ink (track.site board.pos word place) = text[place]?
 
-/-- A board shows a written answer when every cell that the layout places agrees and every glyph
-of the answer has a cell. -/
+def padding : Option (Glyph limits) → Nat → List (Glyph limits)
+  | none, _ => []
+  | some filler, count => List.replicate count filler
+
+def Track.Padded (track : Track limits) (text glyphs : List (Glyph limits)) : Prop :=
+  ∃ before after, text = padding track.before before ++ glyphs ++ padding track.after after
+
+/-- The board shows these glyphs as the given word. -/
+def Track.Reads (track : Track limits) (board : Board limits) (word : Nat)
+    (glyphs : List (Glyph limits)) : Prop :=
+  ∃ text, track.Text board word text ∧
+    track.Padded (if track.backward then text.reverse else text) glyphs
+
+/-- The board shows this writing of a value: its words in turn, and then an empty word. A track
+without room for further words shows one. -/
+def Track.Shows (track : Track limits) (board : Board limits) (words : Words limits) : Prop :=
+  match track.word with
+  | none => ∃ glyphs, words = [glyphs] ∧ track.Reads board 0 glyphs
+  | some _ => ∀ word, word ≤ words.length → track.Reads board word (words.getD word [])
+
+theorem Track.shows_single {track : Track limits} {board : Board limits} {glyphs : List (Glyph limits)} :
+    track.Shows board [glyphs] ↔
+      track.Reads board 0 glyphs ∧ (track.word ≠ none → track.Reads board 1 []) := by
+  unfold Track.Shows
+  cases track.word with
+  | none => exact ⟨fun ⟨_, same, read⟩ => ⟨(List.cons.inj same).1 ▸ read, fun other => absurd rfl other⟩,
+      fun read => ⟨_, rfl, read.1⟩⟩
+  | some _ =>
+    refine ⟨fun every => ⟨every 0 (Nat.zero_le _), fun _ => every 1 (Nat.le_refl _)⟩, fun read word within => ?_⟩
+    match word with
+    | 0 => exact read.1
+    | 1 => exact read.2 (by simp)
+    | _ + 2 => exact absurd within (by simp)
+
+theorem Track.Text.unique {track : Track limits} {board : Board limits} {word : Nat}
+    {first second : List (Glyph limits)} (one : track.Text board word first)
+    (other : track.Text board word second) : first = second := by
+  have least : ∀ {first second : List (Glyph limits)}, track.Text board word first →
+      track.Text board word second → first.length ≤ second.length := by
+    intro first second one other
+    refine Nat.le_of_not_lt fun less => ?_
+    have same := (one _ (Nat.le_of_lt less)).symm.trans (other _ (Nat.le_refl _))
+    rw [List.getElem?_eq_none (Nat.le_refl _), List.getElem?_eq_getElem less] at same
+    cases same
+  have length := Nat.le_antisymm (least one other) (least other one)
+  refine List.ext_getElem? fun place => ?_
+  by_cases inside : place ≤ first.length
+  · exact (one _ inside).symm.trans (other _ (length ▸ inside))
+  · rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by omega)]
+
+/-- An answer layout has a track for each value of an answer. -/
+abbrev AnswerLayout (limits : Limits) := Nat → Option (Track limits)
+
+/-- A board shows a written answer when each value can be read along its track. If there is a
+track for a further value, it shows nothing. -/
 def AnswerLayout.Shows (layout : AnswerLayout limits) (written : List (Words limits))
     (board : Board limits) : Prop :=
-  (∀ site cell, layout.Places board.pos site cell → board.ink site = cell.shown written) ∧
-  Displays (layout.Places board.pos) written
+  ∀ value, value ≤ written.length →
+    match layout value with
+    | none => value = written.length
+    | some track => track.Shows board (written.getD value [])
+
+/-- Where the learner stopped says nothing by itself. Two boards that look alike from the edge
+and from their cursors show the same answers. -/
+theorem AnswerLayout.shows_congr (layout : AnswerLayout limits) {written : List (Words limits)}
+    {board other : Board limits}
+    (alike : ∀ (origin : Origin × Origin) (x y : Int),
+      board.ink (origin.1.start board.pos.1 + x, origin.2.start board.pos.2 + y) =
+        other.ink (origin.1.start other.pos.1 + x, origin.2.start other.pos.2 + y))
+    (shows : layout.Shows written board) : layout.Shows written other := by
+  have reads : ∀ (track : Track limits) word glyphs, track.Reads board word glyphs →
+      track.Reads other word glyphs := by
+    rintro track word glyphs ⟨text, along, padded⟩
+    exact ⟨text, fun place inside => (alike track.origin _ _).symm.trans (along place inside), padded⟩
+  intro value inside
+  have here := shows value inside
+  revert here
+  cases layout value with
+  | none => exact id
+  | some track =>
+    dsimp only [Track.Shows]
+    cases track.word with
+    | none => exact fun ⟨glyphs, one, read⟩ => ⟨glyphs, one, reads _ _ _ read⟩
+    | some _ => exact fun every word within => reads _ _ _ (every word within)
 
 /-- The values that questions and answers are about. They come with the tasks and say nothing
 about how anything is written. The values of a question have to determine the question, and

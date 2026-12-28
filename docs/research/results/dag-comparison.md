@@ -4,7 +4,7 @@ DAGs are compared by the effort of learning them, in total and in the hardest sk
 
 ## What a judgment may depend on
 
-A judgment about a skill may depend only on that skill and on everything before it. A judgment about an edge from A to B may depend only on B and on everything before B. Later skills, unrelated skills and tasks make no difference to either. [Requirement in Lean](../../../src/lean/Judging.lean)
+The [charter](../charter.md) says what judgments about skills and edges depend on. In Lean this is a requirement that a judgment has to meet. [Requirement in Lean](../../../src/lean/Judging.lean)
 
 So a DAG can be cut down. Keep some of the skills of a DAG, and with each of them everything that comes before it. The result is a DAG, and every judgment about the skills and edges in it is the same as in the whole DAG. This is proved for every judgment that meets the requirement. If something before a skill is cut away, what is left is still a DAG and its skills can still be judged, but the verdicts may differ, because the learner has less to work with.
 

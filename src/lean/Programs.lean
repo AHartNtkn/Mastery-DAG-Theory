@@ -104,8 +104,11 @@ def Eases (first second : Skill) : Prop := ∃ tag, course.Beats (course.withAll
   ¬ (course.Solves (course.dag.before · second) tag ∧ ∀ problem most, course.Learning second tag problem most →
     course.Takes (course.dag.before · second) (course.dag.before · second) tag problem most)
 
-/-- What the author of a DAG proves to justify an edge. It is about learning the second skill, with the edge and without it. -/
-def Helps (first second : Skill) : Prop := course.dag.before first second ∧ (course.Needed first second ∨ course.Eases first second)
+/-- What the author of a DAG proves to justify an edge. The first skill can be mastered before the second one, so what it
+contributes is automatic by then. And learning the second one goes better with the edge than without it. -/
+def Helps (first second : Skill) : Prop :=
+  course.dag.before first second ∧ course.automatic (course.dag.before · second) (course.part first) ∧
+    (course.Needed first second ∨ course.Eases first second)
 
 /-- Every edge helps. An edge that follows from others isn't drawn, so it needs no reason of its own. -/
 def Justified : Prop := ∀ first second, Cover course.dag first second → course.Helps first second
@@ -164,7 +167,7 @@ theorem copy_not_helps {first copied second : Skill} (different : copied ≠ fir
     (nothing : ∀ part, course.automatic (· = first) part → course.automatic (course.without first second).1 part) :
     ¬ course.Helps first second := by
   have parts_same := without_parts different known same
-  rintro ⟨_, ⟨yes, no⟩ | ⟨tag, ⟨_, _, _, problem, most, less, not⟩, _⟩⟩
+  rintro ⟨_, _, ⟨yes, no⟩ | ⟨tag, ⟨_, _, _, problem, most, less, not⟩, _⟩⟩
   · exact no (parts_same ▸ yes)
   · refine not ?_
     unfold Takes at less ⊢
@@ -177,7 +180,7 @@ theorem copy_not_helps {first copied second : Skill} (different : copied ≠ fir
 
 /-- An edge from a copy of the skill being learned doesn't help. The copy already does everything. -/
 theorem copy_of_itself_not_helps {first second : Skill} (same : course.part first = course.part second) : ¬ course.Helps first second := by
-  rintro ⟨before, ⟨yes, no⟩ | ⟨tag, ⟨solves, _⟩, idle⟩⟩
+  rintro ⟨before, _, ⟨yes, no⟩ | ⟨tag, ⟨solves, _⟩, idle⟩⟩
   · have apart : second ≠ first := by rintro rfl; exact course.dag.irrefl _ before
     exact no (without_parts apart (.inl rfl) same ▸ yes)
   · have parts_same : course.parts (course.dag.before · second) = course.parts (course.program second) := by

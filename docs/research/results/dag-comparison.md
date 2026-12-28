@@ -27,12 +27,14 @@ These comparisons are proved and not computed. In general nothing decides whethe
 
 ## When an edge helps
 
-An edge from A to B is about learning B. Its author compares learning B with everything before it to learning B with A taken away, and proves one of two things.
+An edge from A to B says that A is mastered before B is learned. So its author first proves that this can happen: with the program of A, or of another skill before B, everything in A comes up. The rest is about learning B. The author compares learning B with everything before it to learning B with A taken away, and proves one of two things.
 
-- **B needs A.** Everything in B comes up while it is being learned, and without A some of it never does. Long division needs times tables in this sense, because without them the learner is stuck at the first product.
+- **B needs A.** Everything in B comes up while it is being learned, and without A some of it never does. Column addition needs digit sums in this sense, because without them no sum is ever written, and what to do with one never comes up.
 - **A makes B easier.** For some task that B's program solves with or without A, no problem takes more attention with A before B, and some problem takes less. B must add something too: the skills before it do not already do as well on their own. The digit-sum test is of this kind. It does not have to help on every problem, and it does nothing for questions about 7.
 
 The first way does not mention any task that B solves, so an edge between two early skills can be justified. The second needs a task that B solves, since less attention means nothing if the answer goes missing. An edge that follows from others needs no reason of its own.
+
+The first condition matters for skills that are only used inside another one. If division is the only task, times tables first come up in the middle of long division. Neither can be mastered before the other, and they are learned together. If multiplication is a task too, times tables come up by themselves and can be mastered first.
 
 An edge from a copy of B never helps, for any model. Neither does an edge from a copy of another skill before B, unless learning the copy makes something automatic that was not automatic already. [Edges](../../../src/lean/Programs.lean)
 
@@ -64,15 +66,17 @@ Here $n$ is the number of digits of the longer number in an addition, or of the 
 
 Learning the digit sums first is better than either of the next two, and its edge is justified. The other way round, what to do with a sum of 13 never comes up before the learner can write a 13, so nothing is saved, and the edge does not help. Adding both digits and the carry in one go is a tradeoff with learning the sums first. There is three times as much to learn, and the lead once it is mastered grows past any bound.
 
-**A digit-sum test for 3 before testing divisibility.** Times tables come before long division, and long division before testing divisibility. Marks on the page say what they are for, such as "2 left, dividing by 3", and such a mark counts as one thing to look at. [Lean](../../../examples/grade4-arithmetic/Divisibility.lean)
+The rest can be split again, into writing the carries and then writing the answer digits. The program for carries solves no task, and the edges on both sides of it are justified.
+
+**A digit-sum test for 3 before testing divisibility.** Long division comes before testing divisibility. The test keeps a running sum of the digits and leaves out threes, so the sum is always 0, 1 or 2. Marks on the page say what they are for, such as "2 left, dividing by 3", and such a mark counts as one thing to look at. [Lean](../../../examples/grade4-arithmetic/Divisibility.lean)
 
 | | Total content | Largest skill | Attention while learning the last skill | Attention once mastered |
 | --- | --- | --- | --- | --- |
-| Without it | 3396 | 3104 | $3n+4$ | $3n+2$ |
-| With it, divisor 3 | 3498 | 3104 | $2n+4$ | $2n+3$ |
-| With it, other divisors | 3498 | 3104 | $3n+4$ | $3n+2$ |
+| Without it | 3396 | 3264 | $3n+4$ | $3n+2$ |
+| With it, divisor 3 | 3498 | 3264 | $2n+4$ | $2n+3$ |
+| With it, other divisors | 3498 | 3264 | $3n+4$ | $3n+2$ |
 
-Every edge is justified, including the one from times tables to long division. As whole DAGs the two are a tradeoff, because the test is something more to learn. With one digit and everything mastered, both take 5. The learner is as likely to pick either way for 3, which is why the saving is about half of what the test alone would give. The most demanding skill to learn is long division itself, in both DAGs. A question about 471 takes 30 while it is being learned.
+Every edge is justified. As whole DAGs the two are a tradeoff, because the test is something more to learn. A justified edge says that A helps with learning B. It does not say that A is worth learning only for that. With one digit and everything mastered, both take 5. The learner is as likely to pick either way for 3, which is why the saving is about half of what the test alone would give. The most demanding skill to learn is long division itself, in both DAGs. A question about 471 takes 30 while it is being learned.
 
 **Tiny skills win.** Take each of the 178 steps of column addition as a skill of its own, in a chain that follows the order in which they come up. There is still 533 to learn, the largest skill has 3 instead of 300, and 47 + 58 takes at most 10 while learning instead of 19. That is accepted. It shows in the number of skills and the depth, which anyone may limit as a preference. The order matters. Without edges between them, 76 of the steps never come up before the last skill brings everything together, and they are still new there.
 

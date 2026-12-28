@@ -49,6 +49,13 @@ theorem lookupResult_append (recollection : Recollection limits) (rest : Term li
     cases empty : recollection.inputs.isEmpty <;>
     simp [lookupResult, result, empty, finishDeposit_append]
 
+theorem recallResult_append (field : Field limits) (board : Board limits)
+    (stack : List (Frame limits)) (selected : Consequence limits) :
+    recallResult memory field board (stack ++ suffix) selected =
+      ((recallResult memory field board stack selected).1.withSuspended suffix.length,
+       (recallResult memory field board stack selected).2.withSuffix suffix) := by
+  cases selected <;> simp [recallResult, finishDeposit_append]
+
 variable {state next : State limits} {interval : Interval}
 
 /-- A caller's suspended frames increase load without changing a callee's transitions. -/
@@ -79,6 +86,12 @@ theorem step_withSuffix (stepped : Step memory state interval next) :
   | resumeSweep board stack sensor body rest accepted =>
     rw [← physical_append]
     exact Step.resumeSweep (memory := memory) board (stack ++ suffix) sensor body rest accepted
+  | «recall» board stack field selected available =>
+    simpa [State.withSuffix, recallResult_append] using
+      Step.recall board (stack ++ suffix) field selected available
+  | recallMiss board stack field missing =>
+    simpa [State.withSuffix, recallResult_append] using
+      Step.recallMiss board (stack ++ suffix) field missing
 
 /-- Stack extension preserves the entire trace, including every interference profile. -/
 theorem run_withSuffix {trace : Trace} (ran : Run memory state trace next) :
@@ -167,7 +180,18 @@ theorem step_of_withSuffix {source : State limits} (stepped : Step memory source
       obtain ⟨rfl, rfl⟩ := frames
       refine ⟨_, _, Step.resumeSweep _ localStack sensor body rest accepted, ?_, rfl⟩
       exact physical_append suffix (_ :: localStack) 1 0 0
-
+  | «recall» board stack field selected available =>
+    simp only [State.withSuffix, State.mk.injEq] at aligned
+    obtain ⟨rfl, rfl, frames⟩ := aligned
+    subst stack
+    refine ⟨_, _, Step.recall _ localStack field selected available, ?_, ?_⟩ <;>
+      simp [State.withSuffix, recallResult_append]
+  | recallMiss board stack field missing =>
+    simp only [State.withSuffix, State.mk.injEq] at aligned
+    obtain ⟨rfl, rfl, frames⟩ := aligned
+    subst stack
+    refine ⟨_, _, Step.recallMiss _ localStack field missing, ?_, ?_⟩ <;>
+      simp [State.withSuffix, recallResult_append]
 /-- The callee's local execution admits no infinite path and every maximal path replies. -/
 def Returns (memory : Memory limits) (start : State limits)
     (passed : Trace → Board limits → Bool → Prop) : Prop :=

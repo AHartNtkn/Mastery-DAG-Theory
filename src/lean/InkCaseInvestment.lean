@@ -60,7 +60,7 @@ private theorem writes_cases {known : List (Term limits)} {new : List (NewStep l
     (∃ branch, .case branch cue ∈ new) ∨ ∃ prior ∈ known, cue ∈ branchCues prior := by
   unfold branchCues at *
   induction learns with
-  | stop | decline => simp [instructions, caseCues] at shown
+  | stop | decline | «recall» => simp [instructions, caseCues] at shown
   | move _ _ ih | occupied _ _ ih | recollect _ _ _ _ _ _ ih =>
     simp only [instructions, List.flatMap_cons, caseCues, List.nil_append] at shown
     exact ih shown

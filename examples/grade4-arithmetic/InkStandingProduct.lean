@@ -1,197 +1,247 @@
+import InkProductReuse
 import InkMultiplyLayout
 import InkCodeExecution
-import InkDAG
 import InkInvestmentBound
 
-/-! The adjacent worksheet's two-write product of any two digits, learned from two halves of the
-multiplication table. -/
+/-! Standing recall of the adjacent worksheet's two-write elementary product. -/
 
 set_option autoImplicit false
-set_option maxRecDepth 100000
+set_option maxRecDepth 10000
 set_option maxHeartbeats 16000000
 
 namespace Grade4.InkStandingProduct
 
-open Ink Ink.Control Ink.Control.Study InkDecimal SkillModel
+open Ink Ink.Control InkDecimal InkProductReuse SkillModel
 open InkMultiply hiding displayOperands
 
-private def half (upper : Bool) (recollection : Recollection limits) : Recollection limits :=
-  {recollection with
-    items := recollection.items.filter fun item =>
-      ((List.range 10).any fun digit => item.2.head? == some (digitGlyph (Fin.ofNat 10 digit)) && decide (5 ≤ digit)) == upper
-    cued := fun item member => recollection.cued item (List.mem_filter.mp member).1}
+private abbrev low := productLowFacts
+private abbrev high := productHighFacts
+private abbrev sevenFiveCue : List (Glyph limits) := [digitGlyph 7, digitGlyph 5]
 
-/-- The products whose first digit is at most 4, or at least 5. -/
-def halfTable (upper : Bool) : Code limits :=
-  .inferAt (half upper productLowFacts) (.inferAt (half upper productHighFacts) .stop)
+/-- The operands at their ordinary adjacent-column sites. -/
+def operands : Field limits :=
+  ⟨low.inputs, by decide, low.ordered⟩
 
-/-- One half of the table as a skill. -/
-abbrev part (upper : Bool) : Term limits := Term.ofCode (halfTable upper)
+private def remaining (table : Recollection limits) : Recollection limits :=
+  {table with
+    items := table.items.filter (fun row => row.2 != sevenFiveCue)
+    cued := fun row member => table.cued row (List.mem_filter.mp member).1}
 
-/-- The product of any two digits. -/
-abbrev product : Term limits := Term.ofCode (writeProduct .adjacent)
+private abbrev otherLow := remaining low
+private abbrev otherHigh := remaining high
 
-private abbrev places : List (NewStep limits) := written product
+/-- The two-write product procedure on the other 99 operand pairs. -/
+def otherProducts : Code limits :=
+  .inferAt otherLow (.inferAt otherHigh .stop)
 
-private theorem places_distinct : places.Nodup := by
-  show (written product).Nodup
-  simp [product, writeProduct, Term.ofCode, Term.splice]
+private abbrev entry : Term limits := .recall operands
+private abbrev specialTerm := Term.ofCode sevenFive
+private abbrev remainingTerm := Term.ofCode otherProducts
 
-private theorem memorized : (things product).Nodup ∧ (things product).length = 200 := by decide +kernel
+private def initialRowCount : Term limits → Nat
+  | .inferAt table _ => table.items.length
+  | _ => 0
 
-/-- From nothing, the product takes a step for each of its two writes and each of the 200 digits
-that they recall. -/
-theorem product_from_nothing {effort : Nat} (learns : LearnsAt [] product effort) : 202 ≤ effort := by
-  have least := learns.floor noShortcut_nil (things product) memorized.1
-    (fun _ held => ⟨recalls_iff.mpr held, by simp⟩) places places_distinct (List.Subset.refl _)
-  rwa [memorized.2] at least
+private theorem products_distinct : specialTerm ≠ remainingTerm := by
+  intro same
+  have lengths := congrArg initialRowCount same
+  change 1 = 99 at lengths
+  omega
 
-private abbrev uses (upper : Bool) : List (NewStep limits) :=
-  [.use (half upper productLowFacts), .use (half upper productHighFacts)]
-
-private theorem supplied (upper : Bool) (recollection : Recollection limits)
-    (which : recollection = productLowFacts ∨ recollection = productHighFacts) :
-    half upper recollection ∈ recollections (part upper) := by
-  rcases which with rfl | rfl <;> simp [recollections, halfTable, Term.ofCode, Term.splice, instructions]
-
-private theorem halves (upper : Bool) :
-    pairings (half upper productLowFacts) ⊆ pairings productLowFacts ∧
-    pairings (half upper productHighFacts) ⊆ pairings productHighFacts := by
-  cases upper <;> constructor <;> decide +kernel
-
-private theorem halves_cover (recollection : Recollection limits)
-    (which : recollection = productLowFacts ∨ recollection = productHighFacts) :
-    pairings recollection ⊆ pairings (half false recollection) ++ pairings (half true recollection) := by
-  rcases which with rfl | rfl <;> decide +kernel
-
-/-- With both halves mastered, the product takes six steps. For each of its two writes, one step says
-that it comes next and two say to use the halves. -/
-theorem product_after_halves {known : List (Term limits)} (mastered : ∀ upper, part upper ∈ known) :
-    LearnsAt known product 6 := by
-  refine ⟨places ++ uses false ++ uses true, ?_, rfl⟩
-  have write (recollection : Recollection limits) (rest : Term limits)
-      (which : recollection = productLowFacts ∨ recollection = productHighFacts)
-      (told : .next (.inferAt recollection rest) ∈ places)
-      (tail : Learns known (places ++ uses false ++ uses true) rest) :
-      Learns known (places ++ uses false ++ uses true) (.inferAt recollection rest) := by
-    refine .recollect (by simp [told]) [half false recollection, half true recollection] ?_ ?_ ?_ tail
-    · intro source listed
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at listed
-      rcases listed with rfl | rfl
-      · exact ⟨by rcases which with rfl | rfl <;> simp, _, mastered _, supplied _ _ which⟩
-      · exact ⟨by rcases which with rfl | rfl <;> simp, _, mastered _, supplied _ _ which⟩
-    · intro source listed
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at listed
-      rcases listed with rfl | rfl <;> rcases which with rfl | rfl <;>
-        first | exact (halves _).1 | exact (halves _).2
-    · intro pairing listed
-      rcases List.mem_append.mp (halves_cover _ which listed) with held | held
-      · exact .inr ⟨_, List.mem_cons_self, held⟩
-      · exact .inr ⟨_, List.mem_cons_of_mem _ List.mem_cons_self, held⟩
-  exact write _ _ (.inl rfl) List.mem_cons_self
-    (write _ _ (.inr rfl) (List.mem_cons_of_mem _ List.mem_cons_self) .stop)
-
-private theorem half_counts (upper : Bool) :
-    (things (part upper)).length = 100 ∧ ((things product).filter (· ∉ things (part upper))).length = 100 := by
-  cases upper <;> decide +kernel
-
-/-- Mastering either half alone saves 98 of the 202 steps, so each half is a beneficial prerequisite. -/
-theorem half_is_beneficial (upper : Bool) : DAG.Beneficial (part upper) product := by
-  let fresh := (things product).filter (· ∉ things (part upper))
-  refine ⟨[], 104, ⟨places ++ uses upper ++ fresh.map .recall, ?_, ?_⟩,
-    fun _ learns => Nat.lt_of_lt_of_le (by decide) (product_from_nothing learns)⟩
-  · have write (recollection : Recollection limits) (rest : Term limits)
-        (which : recollection = productLowFacts ∨ recollection = productHighFacts)
-        (told : .next (.inferAt recollection rest) ∈ places)
-        (tail : Learns [part upper] (places ++ uses upper ++ fresh.map .recall) rest) :
-        Learns [part upper] (places ++ uses upper ++ fresh.map .recall) (.inferAt recollection rest) := by
-      have split : pairings recollection ⊆ fresh ++ pairings (half upper recollection) := by
-        rcases which with rfl | rfl <;> cases upper <;> decide +kernel
-      refine .recollect (by simp [told]) [half upper recollection] ?_ ?_ ?_ tail
-      · intro source listed
-        obtain rfl := List.mem_singleton.mp listed
-        exact ⟨by rcases which with rfl | rfl <;> simp, _, List.mem_cons_self, supplied _ _ which⟩
-      · intro source listed
-        obtain rfl := List.mem_singleton.mp listed
-        rcases which with rfl | rfl
-        · exact (halves _).1
-        · exact (halves _).2
-      · intro pairing listed
-        refine (List.mem_append.mp (split listed)).imp (fun new => ?_) fun held => ⟨_, List.mem_cons_self, held⟩
-        exact List.mem_append_right _ (List.mem_map_of_mem new)
-    exact write _ _ (.inl rfl) List.mem_cons_self
-      (write _ _ (.inr rfl) (List.mem_cons_of_mem _ List.mem_cons_self) .stop)
-  · rw [List.length_append, List.length_map, (half_counts upper).2]
-    rfl
-
-private theorem halves_differ : part false ≠ part true ∧ ∀ upper, part upper ≠ product := by
-  have counted := memorized.2
-  refine ⟨fun same => ?_, fun upper same => ?_⟩
-  · have first : things (part false) ≠ things (part true) := by decide +kernel
-    exact first (congrArg things same)
-  · rw [← same, (half_counts upper).1] at counted
-    cases counted
-
-/-- The two halves are learned first, in either order, and then the product of any two digits. -/
+/-- The two product procedures and the recall instruction are studied independently.
+The acquired products supply the recall responses during execution. -/
 def organization : DAG.Organization limits where
-  vertices := [part false, part true, product]
-  nodup := by simp [halves_differ.1, halves_differ.2]
-  before first second := (∃ upper, first = part upper) ∧ second = product
-  ends := by
-    rintro _ _ ⟨⟨upper, rfl⟩, rfl⟩
-    cases upper <;> simp
-  irrefl := by
-    rintro _ ⟨⟨upper, rfl⟩, same⟩
-    exact halves_differ.2 upper same
-  trans := by
-    rintro _ _ _ ⟨_, rfl⟩ ⟨⟨upper, same⟩, _⟩
-    exact (halves_differ.2 upper same.symm).elim
+  vertices := [entry, specialTerm, remainingTerm]
+  nodup := by
+    have first : entry ≠ specialTerm := by intro same; cases same
+    have second : entry ≠ remainingTerm := by intro same; cases same
+    simp [first, second, products_distinct]
+  before := fun _ _ => False
+  ends := fun _ _ absent => absent.elim
+  irrefl := fun _ absent => absent
+  trans := fun _ _ _ absent _ => absent
 
-/-- Learning takes 210 steps in total and 102 for the hardest skill. -/
-theorem prepares : DAG.Prepares organization ⟨210, 102⟩ := by
+/-- Both product procedures are acquired, with the operand recall as standing entry. -/
+def memory : Memory limits := organization.memory entry
+
+/-- The three skills can be learned independently. -/
+theorem prepares : ∃ learning, DAG.Prepares organization learning := by
   classical
-  have half (upper : Bool) (known : List (Term limits)) : LearnsAt known (part upper) 102 := by
-    have learns := LearnsAt.ofCode known (halfTable upper) _ (List.Subset.refl _)
-    rw [(half_counts upper).1] at learns
-    exact learns
-  refine ⟨fun term => if term = product then 6 else 102, fun term member => ?_, ?_⟩
-  · change term ∈ [part false, part true, product] at member
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-    rcases member with rfl | rfl | rfl
-    · simpa only [halves_differ.2, ite_false] using half false _
-    · simpa only [halves_differ.2, ite_false] using half true _
-    · simpa only [ite_true] using product_after_halves fun upper =>
-        (organization.mem_ancestors _ _).mpr ⟨⟨upper, rfl⟩, rfl⟩
-  · simp [DAG.Organization.learning, organization, halves_differ.2]
+  have acquires (term : Term limits) (inDAG : term ∈ organization.vertices) :
+      ∃ effort, Study.LearnsAt (organization.ancestors term) term effort := by
+    change term ∈ [entry, specialTerm, remainingTerm] at inDAG
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at inDAG
+    rcases inDAG with rfl | rfl | rfl
+    · exact ⟨_, [.next entry], .recall (by simp) (by decide), rfl⟩
+    · exact ⟨_, Study.LearnsAt.ofCode _ _ _ (List.Subset.refl _)⟩
+    · exact ⟨_, Study.LearnsAt.ofCode _ _ _ (List.Subset.refl _)⟩
+  let effort (term : Term limits) : Nat :=
+    if member : term ∈ organization.vertices then (acquires term member).choose else 0
+  refine ⟨_, effort, ?_, rfl⟩
+  intro term member
+  simpa only [effort, dite_eq_left member] using (acquires term member).choose_spec
 
-/-- The operands at their adjacent sites, with a blank workspace. -/
-def displayOperands (first second : Digit) : Board limits :=
-  ⟨fun site => if site = multiplicandPort.val then some (digitGlyph first) else
-    if site = multiplierPort.val then some (digitGlyph second) else none, (0, 0)⟩
+private def tensTerm (first second : Digit) : Term limits :=
+  if first = 7 ∧ second = 5 then
+    match Term.ofCode sevenFive with
+    | .inferAt _ rest => rest
+    | term => term
+  else .inferAt otherHigh .stop
 
-/-- The input board with exactly the units and tens of the product written at their sites. -/
+private def unitsWrite (first second : Digit) : Consequence limits :=
+  .deposit low.target (digitGlyph (productLow first second)) (tensTerm first second)
+
+private def afterUnits (first second : Digit) : Board limits :=
+  write (displayOperands first second) low.target (digitGlyph (productLow first second))
+
+/-- The input board with exactly the product units and tens written at their normal sites. -/
 def writtenProduct (first second : Digit) : Board limits :=
-  write (write (displayOperands first second) productLowFacts.target (digitGlyph (productLow first second)))
-    productHighFacts.target (digitGlyph (productHigh first second))
+  write (afterUnits first second) high.target (digitGlyph (productHigh first second))
 
-private theorem evaluates : ∀ first second : Digit,
-    Ink.eval 3 (writeProduct .adjacent) (displayOperands first second) =
-      some ((writtenProduct first second, true), [Ink.lookup productLowFacts, Ink.lookup productHighFacts]) := by
+private def matchingResponses (memory : Memory limits) (field : Field limits) (board : Board limits) :
+    List (Consequence limits) :=
+  memory.procedures.flatMap fun term =>
+    ((casesAt term).filter (fun learned => Overlap.fullMatch learned.1 (field.observe board).facts)).map Prod.snd
+
+private theorem open_iff {field : Field limits} {board : Board limits} {response : Consequence limits} :
+    memory.OpenCases field board response ↔ response ∈ matchingResponses memory field board := by
+  simp only [Memory.OpenCases, matchingResponses, List.mem_flatMap, List.mem_map, List.mem_filter,
+    Overlap.fullMatch_iff]
+  constructor
+  · rintro ⟨term, belongs, cue, learned, agrees⟩
+    exact ⟨term, belongs, (cue, response), ⟨learned, agrees⟩, rfl⟩
+  · rintro ⟨term, belongs, ⟨cue, _⟩, ⟨learned, agrees⟩, rfl⟩
+    exact ⟨term, belongs, cue, learned, agrees⟩
+
+private theorem matching_unique : ∀ first second : Digit,
+    matchingResponses memory operands (displayOperands first second) = [unitsWrite first second] := by
   simp only [Fin.forall_fin_succ, Fin.forall_fin_zero, and_true]
   repeat' constructor
 
-/-- Whatever else is mastered, every execution writes the two digits of the product in eight steps. -/
-theorem performs (memory : Memory limits) (first second : Digit) :
-    Finishes memory (State.start product (displayOperands first second)) ∧
-    ∀ {trace output}, Run memory (State.start product (displayOperands first second)) trace
-      (State.returned output true) → output = writtenProduct first second ∧ carryingOut trace = 8 := by
-  obtain ⟨actual, path, physical⟩ := ofCode_execution (evaluates first second) memory []
-  refine ⟨path.finishes (.submit _), fun ran => ?_⟩
-  obtain ⟨rfl, rfl⟩ := path.only_return rfl ran
-  refine ⟨rfl, ?_⟩
-  have same := congrArg (fun charges => (charges.map Prod.fst).sum) physical
-  simp only [List.map_map] at same
-  exact Eq.trans same rfl
+/-- Both digit sites admit precisely one recall response on each of the 100 operand pairs. -/
+theorem recall_unique (first second : Digit) (response : Consequence limits) :
+    memory.OpenCases operands (displayOperands first second) response ↔
+      response = unitsWrite first second := by
+  rw [open_iff, matching_unique, List.mem_singleton]
+
+private def tensTable (first second : Digit) : Recollection limits :=
+  match tensTerm first second with
+  | .inferAt table _ => table
+  | _ => high
+
+private theorem identifies_tens (first second : Digit) :
+    tensTerm first second = .inferAt (tensTable first second) .stop := by
+  by_cases special : first = 7 ∧ second = 5 <;> simp [tensTerm, tensTable, special] <;> rfl
+
+private theorem deposits_units (first second : Digit) :
+    depositAt low.target (digitGlyph (productLow first second)) (displayOperands first second) =
+      some (afterUnits first second) := by
+  rfl
+
+private theorem resolves_tens : ∀ first second : Digit,
+    lookupResponse (tensTable first second) .stop (afterUnits first second) =
+      .deposit high.target (digitGlyph (productHigh first second)) .stop := by
+  simp only [Fin.forall_fin_succ, Fin.forall_fin_zero, and_true]
+  repeat' constructor
+
+private theorem deposits_tens (first second : Digit) :
+    depositAt high.target (digitGlyph (productHigh first second)) (afterUnits first second) =
+      some (writtenProduct first second) := by
+  rfl
+
+private theorem tens_shape (first second : Digit) :
+    (tensTable first second).inputs = low.inputs := by
+  by_cases special : first = 7 ∧ second = 5 <;> simp [tensTable, tensTerm, special] <;> rfl
+
+private noncomputable def recallInterval (first second : Digit) : Interval :=
+  readMoment memory (operands.observe (displayOperands first second)).facts
+    (unitsWrite first second) (physical ([] : List (Frame limits)) 4 3 1)
+
+private noncomputable def tensInterval (first second : Digit) : Interval :=
+  readMoment memory (operandFacts (tensTable first second) (afterUnits first second))
+    (.deposit high.target (digitGlyph (productHigh first second)) .stop)
+    (physical ([] : List (Frame limits)) 4 3 1)
+
+/-- The two paid reads carry the controller's rivalry profiles in the actual prepared memory. -/
+noncomputable def productTrace (first second : Digit) : Ink.Control.Trace :=
+  [recallInterval first second, tensInterval first second]
+
+private theorem path (first second : Digit) :
+    UniqueRun memory (State.start (.recall operands) (displayOperands first second))
+      (productTrace first second) (State.returned (writtenProduct first second) true) := by
+  let board := displayOperands first second
+  let units := afterUnits first second
+  let table := tensTable first second
+  let middle : State limits := ⟨units, .enter (.inferAt table .stop), []⟩
+  have allowed := (recall_unique first second (unitsWrite first second)).mpr rfl
+  have continuation : enter (tensTerm first second) = .enter (.inferAt table .stop) := by
+    rw [identifies_tens]
+    simp only [enter, tens_shape] <;> rfl
+  have firstStep : recallResult memory operands board [] (unitsWrite first second) =
+      (recallInterval first second, middle) := by
+    simp only [recallResult, unitsWrite, finishDeposit, board, deposits_units, continuation] <;> rfl
+  have lastStep : lookupResult memory table .stop units [] =
+      (tensInterval first second, State.returned (writtenProduct first second) true) := by
+    simp only [lookupResult, table, units, resolves_tens, finishDeposit, deposits_tens, tens_shape] <;> rfl
+  refine .step (next := middle) ?_ ?_ (.step ?_ ?_ (.refl _))
+  · have stepped := Step.recall board [] operands (unitsWrite first second) allowed
+    rw [firstStep] at stepped
+    exact stepped
+  · intro _ _ other
+    change Step memory ⟨board, .enter (.recall operands), []⟩ _ _ at other
+    cases other with
+    | «recall» _ _ _ selected available =>
+      obtain rfl := (recall_unique first second selected).mp available
+      rw [firstStep]
+      exact ⟨rfl, rfl⟩
+    | recallMiss _ _ _ missing => exact (missing _ allowed).elim
+  · have stepped := Step.lookup (memory := memory) units [] table .stop
+    rw [lastStep] at stepped
+    exact stepped
+  · intro _ _ other
+    change Step memory ⟨units, .enter (.inferAt table .stop), []⟩ _ _ at other
+    cases other
+    rw [lastStep]
+    exact ⟨rfl, rfl⟩
+
+/-- Every execution on a fresh adjacent operand display submits the same two marks
+after eight physical ticks. Both actual read profiles are retained in its trace. -/
+theorem serves (first second : Digit) (prices : Weights) (law : Overlap.Law) :
+    Guarantees prices law memory (displayOperands first second)
+      (fun output billed => output = writtenProduct first second ∧
+        billed = charge prices law (productTrace first second)) := by
+  refine ⟨⟨.recall operands, by simp [memory, DAG.Organization.memory, organization], rfl, (path first second).finishes (.submit _)⟩, ?_⟩
+  rintro trace output ⟨entry, _, started, ran⟩
+  have same : entry = .recall operands := by simpa [memory, DAG.Organization.memory, organization] using started.symm
+  subst entry
+  obtain ⟨rfl, rfl⟩ := (path first second).only_return rfl ran
+  exact ⟨rfl, rfl⟩
+
+theorem productTrace_physical (first second : Digit) :
+    (productTrace first second).map Interval.physicalCharges = [(4, 3, 1), (4, 3, 1)] :=
+  rfl
+
+/-- An occupied tens site still admits the 7 × 5 recall, but blocks its second write. -/
+theorem occupied_tens_fails :
+    let board := write (displayOperands 7 5) high.target (digitGlyph 0)
+    ¬ Finishes memory (State.start (.recall operands) board) := by
+  let board := write (displayOperands 7 5) high.target (digitGlyph 0)
+  let withUnits := write board low.target (digitGlyph 5)
+  let table := tensTable 7 5
+  change ¬ Finishes memory (State.start (.recall operands) board)
+  intro finishes
+  have available : memory.OpenCases operands board (unitsWrite 7 5) := by
+    rw [open_iff]
+    change unitsWrite 7 5 ∈ matchingResponses memory operands (displayOperands 7 5)
+    simp only [matching_unique, List.mem_singleton]
+  have recalled := finishes.after_step (Step.recall board [] operands _ available)
+  have continued : (recallResult memory operands board [] (unitsWrite 7 5)).2 =
+      ⟨withUnits, .enter (.inferAt table .stop), []⟩ := rfl
+  rw [continued] at recalled
+  have failed := recalled.after_step (Step.lookup withUnits [] table .stop)
+  have stuck : (lookupResult memory table .stop withUnits []).2 = ⟨withUnits, .stuck, []⟩ := rfl
+  rw [stuck] at failed
+  exact Finishes.not_stuck withUnits [] failed
 
 /-- The fixed 77 × 55 worksheet exercises the inline program in 468 ticks with
 96 deposits. -/

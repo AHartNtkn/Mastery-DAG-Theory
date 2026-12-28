@@ -290,6 +290,56 @@ private theorem lookup_association (recollection : Recollection limits) (rest : 
     apply List.mem_filterMap.mpr
     exact ⟨item, present, by simp [equal, answered, observations]⟩
 
+private theorem field_facts (field : Field limits) (board : Board limits) :
+    (field.observe board).facts = field.sites.map (fun offset => (offset, sample board offset)) := by
+  change field.sites.zip (field.sites.map (sample board)) = _
+  generalize field.sites = offsets
+  induction offsets with
+  | nil => rfl
+  | cons offset tail ih => simp [ih]
+
+private theorem zip_nodup {α β : Type} {left : List α} (right : List β)
+    (distinct : left.Nodup) : (left.zip right).Nodup := by
+  induction left generalizing right with
+  | nil => simp
+  | cons head tail ih =>
+    cases right with
+    | nil => simp
+    | cons next rest =>
+      obtain ⟨absent, tailDistinct⟩ := List.nodup_cons.mp distinct
+      exact List.nodup_cons.mpr ⟨fun present => absent (List.of_mem_zip present).1, ih rest tailDistinct⟩
+
+private theorem case_nodup {term : Term limits} {cue : Observation limits} {response : Consequence limits}
+    (belongs : (cue, response) ∈ casesAt term) : cue.Nodup := by
+  cases term with
+  | branch field cases arms =>
+    obtain ⟨entry, _, equal⟩ := List.mem_map.mp belongs
+    cases equal
+    exact zip_nodup _ (List.nodup_iff_pairwise_ne.mpr (field.ordered.imp (by
+      intro first second order equal
+      subst second
+      exact order.elim (Int.lt_irrefl _) (fun same => Int.lt_irrefl _ same.2))))
+  | occupied offset rest =>
+    obtain ⟨value, _, equal⟩ := List.mem_map.mp belongs
+    cases equal
+    simp
+  | sweep sensor body rest =>
+    obtain ⟨value, _, equal⟩ := List.mem_map.mp belongs
+    cases equal
+    simp [Sample.facts, singletonSample, sensorField]
+  | inferAt recollection rest =>
+    simp only [casesAt] at belongs
+    split at belongs
+    · simp at belongs
+    · obtain ⟨item, _, result⟩ := List.mem_filterMap.mp belongs
+      cases reply : answer recollection item.2 with
+      | none => simp [reply] at result
+      | some glyph =>
+        simp only [reply, Option.map_some, Option.some.injEq, Prod.mk.injEq] at result
+        obtain ⟨rfl, _⟩ := result
+        exact zip_nodup _ (List.nodup_cons.mp recollection.distinct).2
+  | _ => simp [casesAt] at belongs
+
 private theorem make_root_case {memory : Memory limits} {x : First} {y : Second}
     {cue : Observation limits} {term : Term limits} {response : Consequence limits}
     (learned : term ∈ memory.procedures) (belongs : (cue, response) ∈ casesAt term)
@@ -315,6 +365,37 @@ private theorem make_root_case {memory : Memory limits} {x : First} {y : Second}
     · exact secondFact ▸ secondMember
   exact ⟨by omega, firstFact ▸ firstMember, secondFact ▸ secondMember, term, learned, response, belongs⟩
 
+
+private theorem recall_case {memory : Memory limits} (solves : problem.AllSubmissionsCorrect memory)
+    {field : Field limits} {x : First} {y : Second} {rest : Term limits}
+    (learned : Term.recall field ∈ memory.procedures)
+    (standing : memory.entry = some (.recall field))
+    (stopped : enter rest = .reply true)
+    (available : memory.OpenCases field (problem.input x y)
+      (.deposit problem.target (problem.result x y) rest))
+    (arity : field.sites.length ≤ 2) :
+    ∃ cue, problem.RootCase memory x y cue := by
+  obtain ⟨term, mastered, cue, belongs, matching⟩ := available
+  have observed : cue ⊆ field.sites.map (fun offset => (offset, sample (problem.input x y) offset)) := by
+    simpa only [Overlap.FullyMatches, field_facts] using matching
+  have operands := problem.missing_operand solves (offsets := cue.map Prod.fst) (x := x) (y := y)
+    (fun x' y' agrees => problem.resubmit_write learned standing stopped x' y' _
+      field.sites.length field.sites.length (by
+        have opens : memory.OpenCases field (problem.input x' y')
+            (.deposit problem.target (problem.result x y) rest) := by
+          refine ⟨term, mastered, cue, belongs, ?_⟩
+          intro fact present
+          rw [field_facts]
+          obtain ⟨offset, sampled, rfl⟩ := List.mem_map.mp (observed present)
+          exact List.mem_map.mpr ⟨offset, sampled,
+            Prod.ext rfl ((agrees offset (List.mem_map_of_mem present)).symm)⟩
+        exact ⟨_, Step.recall _ [] field _ opens⟩))
+  have upper := (case_nodup belongs).length_le_of_subset observed
+  rw [List.length_map] at upper
+  refine ⟨cue, problem.make_root_case mastered belongs (by omega) operands ?_⟩
+  intro fact present
+  obtain ⟨site, _, rfl⟩ := List.mem_map.mp (observed present)
+  rfl
 
 private theorem lookup_case {memory : Memory limits} (solves : problem.AllSubmissionsCorrect memory)
     {recollection : Recollection limits} {x : First} {y : Second} {rest : Term limits}
@@ -359,9 +440,31 @@ private theorem enter_inferAt {term : Term limits} {recollection : Recollection 
     · simpa using active
   all_goals cases active
 
+private theorem enter_recall {term : Term limits} {field : Field limits}
+    (active : enter term = .enter (.recall field)) : term = .recall field := by
+  cases term <;> simp only [enter, Consequence.enter.injEq] at active
+  case inferAt recollection rest =>
+    split at active
+    · split at active <;> cases active
+    · cases active
+  all_goals cases active <;> rfl
+
 private theorem board_take (board : Board limits) (stack : List (Frame limits))
     (selected : Consequence limits) : (State.take board stack selected).board = board := by
   cases selected <;> rfl
+
+private theorem recall_returns_deposit {memory : Memory limits} {board output : Board limits}
+    {stack : List (Frame limits)} {field : Field limits} {selected : Consequence limits}
+    (finished : (recallResult memory field board stack selected).2 = State.returned output true)
+    (changed : output.ink ≠ board.ink) :
+    ∃ target glyph rest, selected = .deposit target glyph rest := by
+  cases selected <;> try exact ⟨_, _, _, rfl⟩
+  all_goals
+    exfalso
+    apply changed
+    have same := congrArg (fun state : State limits => state.board.ink) finished
+    simpa [recallResult, board_take, State.returned] using same.symm
+
 
 /-- A four-tick submission uses an acquired case identifying both operands. -/
 theorem fast_submission_root_case {memory : Memory limits} (solves : problem.AllSubmissionsCorrect memory)
@@ -419,6 +522,22 @@ theorem fast_submission_root_case {memory : Memory limits} (solves : problem.All
       split <;> simpa [readMoment] using finished.1
     exact problem.lookup_case solves learned standing finished.2.1 target
       (by simpa [value] using picked) nonempty (by omega)
+  | «recall» board stack field selected available =>
+    have sameBoard : problem.input x y = board := congrArg State.board sourceEq
+    have sameStack : [] = stack := congrArg State.stack sourceEq
+    subst board
+    subst stack
+    have root := enter_recall (show enter entry = .enter (.recall field) from congrArg State.current sourceEq)
+    subst entry
+    obtain ⟨target, glyph, rest, rfl⟩ := recall_returns_deposit returnEq.symm changed
+    have finished := check_deposit (by simpa [recallResult] using returnEq.symm)
+    obtain ⟨targetEqual, value⟩ := problem.deposit_target x y correct finished.2.2
+    subst target
+    subst glyph
+    have exactTicks : (recallResult memory field (problem.input x y) []
+        (.deposit problem.target (problem.result x y) rest)).1.ticks = field.sites.length + 2 := by
+      simpa [recallResult, readMoment] using finished.1
+    exact problem.recall_case solves learned standing finished.2.1 available (by omega)
   | deposit board stack target glyph rest =>
     have sameBoard : problem.input x y = board := congrArg State.board sourceEq
     have sameStack : [] = stack := congrArg State.stack sourceEq
@@ -441,7 +560,7 @@ theorem fast_submission_root_case {memory : Memory limits} (solves : problem.All
     have atStart := congrArg (fun state : State limits => state.board.ink) sourceEq
     have atEnd := congrArg (fun state : State limits => state.board.ink) returnEq
     simp only [State.start] at atStart
-    simp only [State.returned, board_take] at atEnd
+    simp only [State.returned, board_take, recallResult] at atEnd
     exact atEnd.trans atStart.symm
 
 

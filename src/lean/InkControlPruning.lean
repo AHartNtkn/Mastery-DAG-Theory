@@ -10,11 +10,13 @@ open SkillModel Contracts
 
 variable {limits : Limits} {smaller larger : Memory limits}
 
-/-- The paths reached from a start state have a learned target at each call. -/
+/-- The paths reached from a start state have a learned target at each call
+and at least one licensed choice at each open recall. -/
 def RetainsAccess (memory : Memory limits) (start : State limits) : Prop :=
   ∀ {trace state}, Run memory start trace state →
     match state.current with
     | .enter (.call target _ _) => target ∈ memory.procedures
+    | .enter (.recall field) => ∃ selected, memory.OpenCases field state.board selected
     | _ => True
 
 private theorem RetainsAccess.after_step {state next : State limits} {interval : Interval}
@@ -34,6 +36,13 @@ private theorem keyed_associations_subset (included : smaller.procedures ⊆ lar
   intro association present
   obtain ⟨raw, learned, equal⟩ := List.mem_map.mp present
   exact List.mem_map.mpr ⟨raw, associations_subset included learned, equal⟩
+
+/-- Each recall choice retained after pruning was already licensed. -/
+theorem Memory.OpenCases.mono (included : smaller.procedures ⊆ larger.procedures)
+    {field : Field limits} {board : Board limits} {selected : Consequence limits}
+    (available : smaller.OpenCases field board selected) : larger.OpenCases field board selected := by
+  obtain ⟨term, known, support⟩ := available
+  exact ⟨term, included known, support⟩
 
 private theorem readMoment_eq_of_permutation (same : smaller.procedures.Perm larger.procedures) :
     readMoment smaller = readMoment larger := by
@@ -55,6 +64,9 @@ theorem Step.of_procedure_permutation (same : smaller.procedures.Perm larger.pro
   have lookupSame : lookupResult smaller = lookupResult larger := by
     funext recollection rest board stack
     simp only [lookupResult, readSame]
+  have recallSame : recallResult smaller = recallResult larger := by
+    funext field board stack selected
+    simp only [recallResult, readSame]
   cases stepped with
   | move board stack step rest => exact .move board stack step rest
   | decline board stack => exact .decline board stack
@@ -70,6 +82,12 @@ theorem Step.of_procedure_permutation (same : smaller.procedures.Perm larger.pro
   | call board stack target yes no learned => exact .call board stack target yes no (same.mem_iff.mp learned)
   | resumeCall board stack yes no reply => exact .resumeCall board stack yes no reply
   | resumeSweep board stack sensor body rest reply => exact .resumeSweep board stack sensor body rest reply
+  | «recall» board stack field selected available =>
+    simpa only [recallSame] using Step.recall board stack field selected (available.mono same.subset)
+  | recallMiss board stack field missing =>
+    have missing' : ∀ selected, ¬ larger.OpenCases field board selected := fun selected available =>
+      missing selected (available.mono same.symm.subset)
+    simpa only [recallSame] using Step.recallMiss board stack field missing'
 
 private theorem Run.of_procedure_permutation (same : smaller.procedures.Perm larger.procedures)
     {start output : State limits} {trace : Trace} (ran : Run smaller start trace output) :
@@ -109,6 +127,26 @@ private theorem readMoment_charge
   simpa [charge, readMoment, responseProfile] using Nat.add_le_add_left
     (Overlap.price_monotone law (keyed_associations_subset included) facts selected.responseKey) (prices.tick * interval.ticks)
 
+private theorem recallResult_match
+    (included : smaller.procedures ⊆ larger.procedures)
+    (board : Board limits) (stack : List (Frame limits)) (field : Field limits)
+    (selected : Consequence limits) :
+    let first := recallResult smaller field board stack selected
+    let second := recallResult larger field board stack selected
+    first.2 = second.2 ∧
+    (∀ prices law, (charge prices law [first.1]).work ≤ (charge prices law [second.1]).work) ∧
+    first.1.slots = second.1.slots ∧ first.1.marks = second.1.marks := by
+  dsimp only
+  cases selected with
+  | deposit target glyph rest =>
+    cases result : finishDeposit board stack target glyph rest field.sites.length field.sites.length with
+    | mk interval next =>
+      simpa [recallResult, result] using
+        And.intro (Eq.refl next) (readMoment_charge included (field.observe board).facts
+          (.deposit target glyph rest) interval)
+  | _ =>
+    exact ⟨rfl, readMoment_charge included _ _ _⟩
+
 private theorem lookupResult_match
     (included : smaller.procedures ⊆ larger.procedures)
     (board : Board limits) (stack : List (Frame limits)) (recollection : Recollection limits) (rest : Term limits) :
@@ -138,10 +176,11 @@ private theorem lookupResult_match
     simp only [lookupResult, selected, true_and]
     exact matchCharge (physical stack recollection.inputs.length recollection.inputs.length 0) _
 
-private theorem Step.match_before_pruning
+private theorem Step.match_in_larger_memory
     (included : smaller.procedures ⊆ larger.procedures)
     {state next : State limits} {first : Interval}
-    (step : Step smaller state first next) :
+    (step : Step smaller state first next)
+    (noMiss : RetainsAccess smaller state ∨ next.current ≠ .stuck) :
     ∃ second, Step larger state second next ∧
       (∀ prices law, (charge prices law [first]).work ≤ (charge prices law [second]).work) ∧
       first.slots = second.slots ∧ first.marks = second.marks := by
@@ -165,6 +204,42 @@ private theorem Step.match_before_pruning
     exact ⟨_, .resumeCall board stack yes no reply, fun _ _ => Nat.le_refl _, rfl, rfl⟩
   | resumeSweep board stack sensor body rest reply =>
     exact ⟨_, .resumeSweep board stack sensor body rest reply, fun _ _ => Nat.le_refl _, rfl, rfl⟩
+  | «recall» board stack field selected available =>
+    obtain ⟨same, charges⟩ := recallResult_match included board stack field selected
+    exact ⟨_, same ▸ Step.recall board stack field selected (available.mono included), charges⟩
+  | recallMiss board stack field missing =>
+    rcases noMiss with access | continues
+    · obtain ⟨selected, available⟩ := access (.refl _)
+      exact (missing selected available).elim
+    · exact (continues rfl).elim
+
+private theorem Step.match_before_pruning
+    (included : smaller.procedures ⊆ larger.procedures)
+    {state next : State limits} {first : Interval}
+    (access : RetainsAccess smaller state) (step : Step smaller state first next) :
+    ∃ second, Step larger state second next ∧
+      (∀ prices law, (charge prices law [first]).work ≤ (charge prices law [second]).work) ∧
+      first.slots = second.slots ∧ first.marks = second.marks :=
+  step.match_in_larger_memory included (Or.inl access)
+
+private theorem Run.current_ne_stuck {start output : State limits} {trace : Trace}
+    (ran : Run smaller start trace output) (outputNotStuck : output.current ≠ .stuck) :
+    start.current ≠ .stuck := by
+  cases ran with
+  | refl => exact outputNotStuck
+  | step head _ => cases head <;> simp
+
+private theorem Run.match_nonstuck (included : smaller.procedures ⊆ larger.procedures)
+    {start output : State limits} {trace : Trace}
+    (ran : Run smaller start trace output) (outputNotStuck : output.current ≠ .stuck) :
+    ∃ matched, Run larger start matched output := by
+  induction ran with
+  | refl => exact ⟨[], .refl _⟩
+  | step head tail liftTail =>
+    obtain ⟨interval, lifted, _⟩ :=
+      head.match_in_larger_memory included (Or.inr (tail.current_ne_stuck outputNotStuck))
+    obtain ⟨matched, remaining⟩ := liftTail outputNotStuck
+    exact ⟨interval :: matched, .step lifted remaining⟩
 
 /-- Adding acquired procedures preserves each possible completed execution's
 board and reply. The larger memory can change the recognition charges. -/
@@ -172,15 +247,7 @@ theorem Runs.mono (included : smaller.procedures ⊆ larger.procedures)
     {term : Term limits} {input output : Board limits} {accepted : Bool}
     (ran : Runs smaller term input output accepted) : Runs larger term input output accepted := by
   obtain ⟨_, completed⟩ := ran
-  suffices ∀ {start state trace}, Run smaller start trace state → ∃ matched, Run larger start matched state from
-    this completed
-  intro start state trace ran
-  induction ran with
-  | refl => exact ⟨[], .refl _⟩
-  | step head _ later =>
-    obtain ⟨_, lifted, _⟩ := head.match_before_pruning included
-    obtain ⟨_, remaining⟩ := later
-    exact ⟨_, .step lifted remaining⟩
+  exact completed.match_nonstuck included (by simp [State.returned])
 
 private theorem Step.enabled_after_pruning
     {state next : State limits} {interval : Interval}
@@ -198,6 +265,9 @@ private theorem Step.enabled_after_pruning
   | resumeCall board stack yes no reply => exact ⟨_, _, .resumeCall board stack yes no reply⟩
   | resumeSweep board stack sensor body rest reply =>
     exact ⟨_, _, .resumeSweep board stack sensor body rest reply⟩
+  | «recall» board stack field _ _ | recallMiss board stack field _ =>
+    obtain ⟨selected, available⟩ := access (.refl _)
+    exact ⟨_, _, .recall board stack field selected available⟩
 
 /-- Every retained run has a matching endpoint before pruning. At any common
 prices and law it uses no more work and the same live load and marks. -/
@@ -214,7 +284,7 @@ theorem Run.match_before_pruning (prices : Weights) (law : Overlap.Law)
   | step step _ inductionHypothesis =>
     obtain ⟨matched, matchedRun, work, live, marks⟩ := inductionHypothesis (access.after_step step)
     obtain ⟨interval, matchedStep, intervalCharge, slots, intervalMarks⟩ :=
-      step.match_before_pruning included
+      step.match_before_pruning included access
     have intervalWork := intervalCharge prices law
     refine ⟨interval :: matched, .step matchedStep matchedRun, ?_, ?_, ?_⟩
     · simp only [charge, List.map_cons, List.sum_cons, List.map_nil, List.sum_nil, Nat.add_zero] at intervalWork
@@ -235,7 +305,7 @@ theorem Finishes.after_pruning (included : smaller.procedures ⊆ larger.procedu
     obtain ⟨_, _, step⟩ := enabled
     refine .advance (step.enabled_after_pruning access) ?_
     intro interval next smallerStep
-    obtain ⟨_, largerStep, _⟩ := smallerStep.match_before_pruning included
+    obtain ⟨_, largerStep, _⟩ := smallerStep.match_before_pruning included access
     exact inductionHypothesis largerStep (access.after_step smallerStep)
 
 /-- Every retained submission gives the identical output on the identical

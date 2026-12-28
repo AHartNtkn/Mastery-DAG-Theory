@@ -202,6 +202,45 @@ private theorem replay_lookup (memory : Memory limits) (recollection : Recollect
       recollection.inputs.length recollection.inputs.length targetAgreement
     simp [interval, related]
 
+private theorem replay_recall (memory : Memory limits) (field : Field limits) (board : Board limits)
+    (stack : List (Frame limits)) (selected : Consequence limits)
+    (live : (recallResult memory field board stack selected).2.current ≠ .stuck) :
+    ∃ sites, (∀ site ∈ sites, Near limits.radius board.pos site) ∧
+      sites.length + 1 ≤ (recallResult memory field board stack selected).1.ticks ∧
+      (∀ site, site ∉ sites → (recallResult memory field board stack selected).2.board.ink site = board.ink site) ∧
+      ∀ (delta : Site) (other : Board limits), other.pos = shift board.pos delta →
+      agrees delta board other sites →
+      field.observe board = field.observe other ∧
+      (recallResult memory field board stack selected).1 = (recallResult memory field other stack selected).1 ∧
+      replayedState delta board other
+        (recallResult memory field board stack selected).2 (recallResult memory field other stack selected).2 := by
+  classical
+  cases selected with
+  | deposit target glyph rest =>
+    have paid := deposit_support board stack target glyph rest field.sites.length field.sites.length
+      (by simpa [recallResult] using live)
+    refine ⟨locations board (field.sites ++ [target]), locations_near board _, ?_, ?_, ?_⟩
+    · simpa [locations, recallResult, readMoment] using (Nat.le_of_eq paid.1)
+    · intro site outside
+      apply paid.2 site
+      intro present
+      apply outside
+      simpa only [locations, List.map_append] using
+        List.mem_append_right (locations board field.sites) present
+    · intro delta other position agreement
+      simp only [locations, List.map_append] at agreement
+      have observed : field.observe board = field.observe other :=
+        agrees_observe position (fun site present => agreement site (List.mem_append_left _ present))
+      obtain ⟨interval, related⟩ := agrees_deposit position stack target glyph rest
+        field.sites.length field.sites.length (fun site present => agreement site (List.mem_append_right _ present))
+      exact ⟨observed, by simp only [recallResult, observed, interval], related⟩
+  | _ =>
+    exact ⟨locations board field.sites, locations_near board _, by simp [locations, recallResult, readMoment, physical],
+      fun _ _ => rfl, fun delta other position agreement => by
+        have observed := agrees_observe position agreement
+        exact ⟨observed, by simp only [recallResult, observed], replayedState.take position _ _⟩⟩
+
+
 private theorem Step.replay {memory : Memory limits} {state next : State limits} {interval : Interval}
     (stepped : Step memory state interval next) (live : next.current ≠ .stuck) :
     ∃ sites : List Site, (∀ site ∈ sites, Near limits.radius state.board.pos site) ∧
@@ -271,6 +310,14 @@ private theorem Step.replay {memory : Memory limits} {state next : State limits}
     refine ⟨State.take other stack (sweepResponse sensor body rest board), ?_, ?_⟩
     · simpa only [← observed, ← response] using Step.sweep (memory := memory) other stack sensor body rest
     · simpa only [← response] using replayedState.take position stack (sweepResponse sensor body rest board)
+  | «recall» board stack field selected available =>
+    obtain ⟨sites, near, budget, unchanged, supported⟩ := replay_recall memory field board stack selected live
+    refine ⟨sites, near, budget, unchanged, fun delta other position agreement => ?_⟩
+    obtain ⟨observed, interval, related⟩ := supported delta other position agreement
+    have stillAvailable : memory.OpenCases field other selected := by
+      simpa only [Memory.OpenCases, ← observed] using available
+    exact ⟨_, interval.symm ▸ Step.recall other stack field selected stillAvailable, related⟩
+  | recallMiss board stack field missing => exact (live rfl).elim
 
 private theorem Run.not_stuck {memory : Memory limits} {state output : State limits} {trace : Trace}
     (ran : Run memory state trace output) (live : output.current ≠ .stuck) :
@@ -293,6 +340,11 @@ private theorem lookupResult_pos (memory : Memory limits) (board : Board limits)
   unfold lookupResult
   cases lookupResponse recollection rest board <;> simp [take_board, finishDeposit_pos]
 
+private theorem recallResult_pos (memory : Memory limits) (board : Board limits)
+    (stack : List (Frame limits)) (field : Field limits) (selected : Consequence limits) :
+    (recallResult memory field board stack selected).2.board.pos = board.pos := by
+  cases selected <;> simp [recallResult, take_board, finishDeposit_pos]
+
 private theorem step_near {memory : Memory limits} {state next : State limits} {interval : Interval}
     (step : Step memory state interval next) :
     Near interval.ticks state.board.pos next.board.pos := by
@@ -303,7 +355,7 @@ private theorem step_near {memory : Memory limits} {state next : State limits} {
     obtain ⟨bottom, top⟩ := coordinate_near offset.val.2 1 (by omega)
     simp [Near, InSquare, displacement, shift, physical, walk] <;>
       exact ⟨by omega, by omega, by omega, by omega⟩
-  all_goals simp [Near, InSquare, displacement, lookupResult_pos, finishDeposit_pos, take_board]
+  all_goals simp [Near, InSquare, displacement, lookupResult_pos, recallResult_pos, finishDeposit_pos, take_board]
 
 /-- An actual path whose every cursor position lies within a square around
 a fixed origin. The transition rules are the ordinary Ink steps. -/

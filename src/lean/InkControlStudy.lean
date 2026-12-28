@@ -44,7 +44,10 @@ place, for calling it, or for running it here and carrying on from its successfu
 
 A mastered procedure helps by being used. Steps inside it that the new one happens to share, such as
 a common ending, are new again unless that part is a mastered skill of its own. Within one procedure a
-repeated ending is learned once, because the same things are left to do, and a repeated beginning is not. -/
+repeated ending is learned once, because the same things are left to do, and a repeated beginning is not.
+
+A `recall` instruction responds with any mastered procedure and names none, so nothing has to be
+mastered to learn it. No prerequisite of a skill that consists of it can be shown to help. -/
 inductive Learns (known : List (Term limits)) (new : List (NewStep limits)) : Term limits → Prop where
   | stop : Learns known new .stop
   | decline (told : .next .decline ∈ new) : Learns known new .decline
@@ -70,6 +73,8 @@ inductive Learns (known : List (Term limits)) (new : List (NewStep limits)) : Te
   | sweep {sensor body rest} (told : .next (.sweep sensor body rest) ∈ new)
       (child : Learns known new body) (tail : Learns known new rest) :
       Learns known new (.sweep sensor body rest)
+  | recall {field} (told : .next (.recall field) ∈ new) (allowed : field.sites.length ≤ limits.arity) :
+      Learns known new (.recall field)
   | call {target onSuccess onDecline} (told : .next (.call target onSuccess onDecline) ∈ new)
       (mastered : target ∈ known) (success : Learns known new onSuccess) (decline : Learns known new onDecline) :
       Learns known new (.call target onSuccess onDecline)
@@ -100,6 +105,7 @@ theorem Learns.mono {known more : List (Term limits)} {new larger : List (NewSte
   | branch allowed told cased _ arms =>
     exact .branch allowed (fun none => retained (told none)) (fun entry member => retained (cased entry member)) arms
   | sweep told _ _ child tail => exact .sweep (retained told) child tail
+  | «recall» told allowed => exact .recall (retained told) allowed
   | call told mastered _ _ success decline => exact .call (retained told) (included mastered) success decline
   | reuse told mastered _ tail => exact .reuse (retained told) (included mastered) tail
 

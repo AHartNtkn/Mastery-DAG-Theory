@@ -114,6 +114,7 @@ inductive Term (limits : Limits) where
       (arms : {sample // sample ∈ cases.samples} → Term limits)
   | sweep (sensor : Sensor limits) (body rest : Term limits)
   | call (target onSuccess onDecline : Term limits)
+  | recall (field : Field limits)
 
 /-- Occupancy has one continuation. A literal glyph test is a single written match. -/
 def Term.require : Sensor limits → Term limits → Term limits
@@ -250,5 +251,11 @@ structure Memory (limits : Limits) where
 /-- Interference includes all acquired cases, including those at internal locations. -/
 def Memory.associations (memory : Memory limits) : List (Observation limits × Consequence limits) :=
   memory.procedures.flatMap fun term => (instructions term).flatMap casesAt
+
+/-- The paid sample must verify every fact of a learned case. -/
+def Memory.OpenCases (memory : Memory limits) (field : Field limits) (board : Board limits)
+    (response : Consequence limits) : Prop :=
+  ∃ term ∈ memory.procedures, ∃ cue, (cue, response) ∈ casesAt term ∧
+    Overlap.FullyMatches cue (field.observe board).facts
 
 end Ink.Control

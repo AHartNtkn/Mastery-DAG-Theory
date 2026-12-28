@@ -207,6 +207,7 @@ def Term.responseKey : Term limits → Term limits
   | .branch field cases arms => .branch field cases fun entry => (arms entry).responseKey
   | .sweep sensor body rest => .sweep sensor body.responseKey rest.responseKey
   | .call target onSuccess onDecline => .call target.responseKey onSuccess.responseKey onDecline.responseKey
+  | .recall field => .recall field
 termination_by structural term => term
 
 /-- Relabel a consequence solely for comparison at a paid read. -/

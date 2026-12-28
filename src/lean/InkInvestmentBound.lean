@@ -22,7 +22,7 @@ theorem Learns.starts (learns : Learns known new term) (active : term ≠ .stop)
     · exact .inl (told none)
     · obtain ⟨sample, member⟩ := List.exists_mem_of_ne_nil _ none
       exact .inr ⟨_, cased sample member⟩
-  | decline told | move told | recollect told | occupied told | sweep told | call told
+  | decline told | move told | recollect told | occupied told | sweep told | «recall» told | call told
   | reuse told => exact .inl told
 
 /-- Learning any skill other than `stop` takes some effort. -/
@@ -63,7 +63,7 @@ theorem Learns.memorizes (learns : Learns known new term) {pairing : Pairing lim
     (recalled : Recalls term pairing) : .recall pairing ∈ new ∨ ∃ prior ∈ known, Recalls prior pairing := by
   unfold Recalls recollections at *
   induction learns with
-  | stop | decline => simp [instructions] at recalled
+  | stop | decline | «recall» => simp [instructions] at recalled
   | move _ _ ih | occupied _ _ ih =>
     simp only [instructions, List.filterMap_cons] at recalled
     exact ih recalled
@@ -187,7 +187,7 @@ theorem Learns.written_subset (learns : Learns known new term) (short : NoShortc
     written term ⊆ new := by
   induction learns with
   | stop => simp
-  | decline told =>
+  | decline told | «recall» told =>
     simpa [written, instructions, ownSteps] using told
   | move told _ ih | occupied told _ ih | recollect told _ _ _ _ _ ih => simpa using ⟨told, ih⟩
   | sweep told _ _ first second => simpa using ⟨told, first, second⟩

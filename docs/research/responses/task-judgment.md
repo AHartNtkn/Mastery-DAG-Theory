@@ -12,7 +12,7 @@ The draft covers total functions with a fixed input display and output interpret
 
 ## Try to win dishonestly
 
-**Hide work in the presentation.** For any correct method, display the original question alongside its answer. The display is lossless and reading the second field is provably correct. The draft proves this attack for arbitrary tasks with a supplied solution. A decoder can also do the work if a solver just echoes the question. Freeze the external question and response interface across candidates. Allow alternative internal representations, accounting for conversion in both directions. If an aid is given for free, report that as a different condition.
+**Hide work in the presentation.** For any correct method, display the original question alongside its answer. The display is lossless and reading the second field is provably correct. The draft proves this attack for arbitrary tasks with a supplied solution. A decoder can also do the work if a solver just echoes the question. This draft's remedy was to freeze the external question and response interface across candidates. That is too strict, because DAGs for the same task may use different notations. Allow alternative internal representations, accounting for conversion in both directions. If an aid is given for free, report that as a different condition.
 
 **Draw a line through a lesson.** Charge one unit per lesson plus squared load. Four units cost 17 together and 10 split evenly. The author can pocket seven units by adding a heading. Conversely, a linear sum plus a positive fee rewards hiding two lessons under one heading. [Decomposition.lean](../../../src/lean/Decomposition.lean) proves both failures.
 

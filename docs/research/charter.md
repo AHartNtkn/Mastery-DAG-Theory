@@ -1,6 +1,6 @@
 # Research charter
 
-A mastery DAG is a plan for learning, as in mastery learning. It says which skills to master, and which of them to master before which others. The project is to define skills, mastery and prerequisites precisely enough to prove formally that one supplied DAG, or a proposed edit to one, is strictly better than another, without letting anyone win by gaming the measurement.
+A mastery DAG is a plan for learning, as in mastery learning. It says which skills to master, and which of them to master before which others. The project is to define skills, mastery and prerequisites precisely enough to prove formally that one supplied DAG, or a proposed edit to one, is strictly better than another, without letting anyone win by gaming the measurement. The author of a DAG tries to teach a subject with as little effort for the learner as possible. A DAG that takes less effort than another should win, however little it takes. Gaming means lowering the measured effort without making learning any easier.
 
 A node is a skill. An edge from A to B means that A is mastered before B is learned. Mastery means that applying the skill has become automatic and no longer feels so effortful. A good DAG has only edges whose order is beneficial. An edge from A to B is beneficial when learning A first can reduce the cognitive effort of learning B. A learner may choose not to use A, so whether an edge has benefits may not be decidable. The DAG's creator must justify that A can reduce the effort. The prerequisite doesn't have to help on every problem.
 

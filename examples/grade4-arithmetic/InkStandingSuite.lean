@@ -56,17 +56,17 @@ private noncomputable abbrev capacity : Nat := (organization.memory (controller 
 theorem prepares (prices : Weights) : ∃ cost, DAG.Prepares prices capacity organization cost :=
   prepares_controller prices Joint.program
 
-/-- The controller performs every signed Grade 4 task, with no demand on performance. -/
-theorem teaches : DAG.Teaches representations (fun _ _ _ => True) organization := by
+/-- The controller performs every signed Grade 4 task. -/
+theorem teaches : DAG.Teaches representations organization := by
   refine fun tag => ⟨controller Joint.program, List.mem_singleton_self _, fun display => ?_⟩
   obtain ⟨⟨entry, _, standing, finishes⟩, correct⟩ :=
     solves ⟨1, 1, 1, 1, by decide⟩ Overlap.zeroLaw tag display
   obtain rfl := Option.some.inj standing
-  exact ⟨finishes, fun trace output submitted => ⟨correct trace output submitted, True.intro⟩⟩
+  exact ⟨finishes, fun trace output submitted => correct trace output submitted⟩
 
 /-- One prepared organization teaches every signed Grade 4 worksheet within a finite budget. -/
 theorem achieves (prices : Weights) :
-    ∃ budget, DAG.Achieves representations (fun _ _ _ => True) prices capacity organization budget := by
+    ∃ budget, DAG.Achieves representations prices capacity organization budget := by
   obtain ⟨cost, prepared⟩ := prepares prices
   exact ⟨cost, teaches, cost, prepared, SkillCost.orderedCost.le_refl cost⟩
 

@@ -110,58 +110,53 @@ variable {Tag : Type} {Input Output : Tag → Type}
   {tasks : ∀ tag, Task (Input tag) (Output tag)}
   (representations : ∀ tag, Representation (tasks tag) (Board limits) (Board limits))
 
-/-- The performance a task demands of a mastered skill, such as a limit on time. It comes
-with the tasks and applies alike to every organization meant to teach them. -/
-abbrev Standard (Input : Tag → Type) := ∀ tag, Input tag → Trace → Prop
-
 /-- An organization teaches the tasks when each is performed by one of its skills. The
 learner starts from that skill with the whole repertoire mastered. On every valid display
-the work must finish, and every submission must be correct and meet the standard. A tag
+the work must finish and every submission must be correct. A tag
 names a task the learner is told to do. Telling several kinds of problem apart is part of
 the skill only when they form one task. -/
-def Teaches (standard : Standard Input) (organization : Organization limits) : Prop :=
+def Teaches (organization : Organization limits) : Prop :=
   ∀ tag, ∃ entry ∈ organization.vertices, ∀ display : (representations tag).ValidDisplay,
     Finishes (organization.memory entry) (State.start entry display.val) ∧
     ∀ trace output, Submitted (organization.memory entry) display.val trace output →
-      (representations tag).concreteTask.accepts display ((representations tag).abstractOutput output) ∧
-      standard tag ((representations tag).abstractInput display) trace
+      (representations tag).concreteTask.accepts display ((representations tag).abstractOutput output)
 
 /-- The organization teaches the tasks within a budget for total effort and for the
 effort of any one skill. -/
-def Achieves (standard : Standard Input) (prices : Weights) (capacity : Nat)
+def Achieves (prices : Weights) (capacity : Nat)
     (organization : Organization limits) (budget : SkillCost) : Prop :=
-  Teaches representations standard organization ∧
+  Teaches representations organization ∧
   ∃ preparation, Prepares prices capacity organization preparation ∧ SkillCost.le preparation budget
 
-/-- The candidate achieves every budget that the baseline achieves for the same tasks and
-standard. The representations may differ. A baseline that achieves none makes this vacuous. -/
+/-- The candidate achieves every budget that the baseline achieves for the same tasks.
+The representations may differ. A baseline that achieves none makes this vacuous. -/
 def DominatesAt
     (baselineRepresentations : ∀ tag, Representation (tasks tag) (Board limits) (Board limits))
-    (standard : Standard Input) (prices : Weights) (capacity : Nat)
+    (prices : Weights) (capacity : Nat)
     (candidate baseline : Organization limits) : Prop :=
-  ∀ budget, Achieves baselineRepresentations standard prices capacity baseline budget →
-    Achieves representations standard prices capacity candidate budget
+  ∀ budget, Achieves baselineRepresentations prices capacity baseline budget →
+    Achieves representations prices capacity candidate budget
 
 /-- Some budget is achieved by the candidate alone, in addition to dominance. -/
 def StrictlyDominatesAt
     (baselineRepresentations : ∀ tag, Representation (tasks tag) (Board limits) (Board limits))
-    (standard : Standard Input) (prices : Weights) (capacity : Nat)
+    (prices : Weights) (capacity : Nat)
     (candidate baseline : Organization limits) : Prop :=
-  DominatesAt representations baselineRepresentations standard prices capacity candidate baseline ∧
-  ¬ DominatesAt baselineRepresentations representations standard prices capacity baseline candidate
+  DominatesAt representations baselineRepresentations prices capacity candidate baseline ∧
+  ¬ DominatesAt baselineRepresentations representations prices capacity baseline candidate
 
 /-- Robust dominance means dominance at every common price. -/
 def Dominates
     (baselineRepresentations : ∀ tag, Representation (tasks tag) (Board limits) (Board limits))
-    (standard : Standard Input) (capacity : Nat) (candidate baseline : Organization limits) : Prop :=
-  ∀ prices, DominatesAt representations baselineRepresentations standard prices capacity candidate baseline
+    (capacity : Nat) (candidate baseline : Organization limits) : Prop :=
+  ∀ prices, DominatesAt representations baselineRepresentations prices capacity candidate baseline
 
 /-- Robust strict dominance requires robust dominance with a gain at some common price. -/
 def StrictlyDominates
     (baselineRepresentations : ∀ tag, Representation (tasks tag) (Board limits) (Board limits))
-    (standard : Standard Input) (capacity : Nat) (candidate baseline : Organization limits) : Prop :=
-  Dominates representations baselineRepresentations standard capacity candidate baseline ∧
-  ∃ prices, StrictlyDominatesAt representations baselineRepresentations standard prices capacity
+    (capacity : Nat) (candidate baseline : Organization limits) : Prop :=
+  Dominates representations baselineRepresentations capacity candidate baseline ∧
+  ∃ prices, StrictlyDominatesAt representations baselineRepresentations prices capacity
     candidate baseline
 
 end Family
@@ -222,16 +217,16 @@ variable {Tag : Type} {Input Output : Tag → Type}
   {tasks : ∀ tag, Task (Input tag) (Output tag)}
   {representations baselineRepresentations :
     ∀ tag, Representation (tasks tag) (Board limits) (Board limits)}
-  {standard : Standard Input} {candidate baseline : Organization limits}
+  {candidate baseline : Organization limits}
   {candidateCost baselineCost : SkillCost}
 
 /-- Between organizations that teach the tasks, dominance compares the two least costs. -/
 theorem dominatesAt_iff_least
-    (candidateTeaches : Teaches representations standard candidate)
-    (baselineTeaches : Teaches baselineRepresentations standard baseline)
+    (candidateTeaches : Teaches representations candidate)
+    (baselineTeaches : Teaches baselineRepresentations baseline)
     (candidateLeast : Least prices capacity candidate candidateCost)
     (baselineLeast : Least prices capacity baseline baselineCost) :
-    DominatesAt representations baselineRepresentations standard prices capacity candidate baseline ↔
+    DominatesAt representations baselineRepresentations prices capacity candidate baseline ↔
       candidateCost.investment ≤ baselineCost.investment ∧ candidateCost.peak ≤ baselineCost.peak := by
   have unassessed {organization : Organization limits} {cost : SkillCost}
       (prepared : Prepares prices capacity organization cost) :
@@ -266,10 +261,10 @@ def TradesOff (prices : Weights) (capacity : Nat) (lighter gentler : Organizatio
 
 /-- A tradeoff leaves both directions of dominance false. -/
 theorem TradesOff.not_dominates (trade : TradesOff prices capacity candidate baseline)
-    (candidateTeaches : Teaches representations standard candidate)
-    (baselineTeaches : Teaches baselineRepresentations standard baseline) :
-    ¬ DominatesAt representations baselineRepresentations standard prices capacity candidate baseline ∧
-    ¬ DominatesAt baselineRepresentations representations standard prices capacity baseline candidate := by
+    (candidateTeaches : Teaches representations candidate)
+    (baselineTeaches : Teaches baselineRepresentations baseline) :
+    ¬ DominatesAt representations baselineRepresentations prices capacity candidate baseline ∧
+    ¬ DominatesAt baselineRepresentations representations prices capacity baseline candidate := by
   obtain ⟨_, _, candidateLeast, baselineLeast, total, greatest⟩ := trade
   constructor
   · intro dominates

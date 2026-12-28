@@ -90,11 +90,11 @@ section Comparison
 variable {Tag : Type} {Input Output : Tag → Type}
   {tasks : ∀ tag, Task (Input tag) (Output tag)}
   {representations : ∀ tag, Representation (tasks tag) (Board limits) (Board limits)}
-  {standard : Standard Input} {capacity : Nat}
+  {capacity : Nat}
 
 private theorem dominates_of_preserves (sameVertices : candidate.vertices = baseline.vertices)
     (preserves : PreservesPreparation candidate baseline) :
-    Dominates representations representations standard capacity candidate baseline := by
+    Dominates representations representations capacity candidate baseline := by
   rintro prices budget ⟨teaches, preparation, prepared, within⟩
   obtain ⟨replacement, replacementPrepared, replacementLe⟩ :=
     preserves prices capacity preparation prepared
@@ -102,10 +102,10 @@ private theorem dominates_of_preserves (sameVertices : candidate.vertices = base
     SkillCost.orderedCost.le_trans replacementLe within⟩
 
 /-- Either equivalent organization achieves every budget of the other under
-the same representations and standard, at all common prices. -/
+the same representations, at all common prices. -/
 theorem PreparationEquivalent.mutually_dominates (equivalent : PreparationEquivalent candidate baseline) :
-    Dominates representations representations standard capacity candidate baseline ∧
-    Dominates representations representations standard capacity baseline candidate :=
+    Dominates representations representations capacity candidate baseline ∧
+    Dominates representations representations capacity baseline candidate :=
   ⟨dominates_of_preserves equivalent.sameVertices equivalent.candidatePreserves,
     dominates_of_preserves equivalent.sameVertices.symm equivalent.baselinePreserves⟩
 

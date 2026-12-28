@@ -62,28 +62,26 @@ variable (inputs : ∀ tag, DataRepresentation (Input tag) (Board limits))
 
 /-- For any semantic family and supplied input representations, a choice of readouts retaining
 all input representations lets the stop organization teach the family at no effort, whenever one
-slot fits and the standard admits an empty execution. The same readouts robustly dominate every
+slot fits. The same readouts robustly dominate every
 organization under every representation of the same tasks. -/
-theorem answer_readouts_make_stop_least (standard : Standard Input)
-    (admits : ∀ tag input, standard tag input []) :
+theorem answer_readouts_make_stop_least :
     ∃ representations : ∀ tag, Representation (tasks tag) (Board limits) (Board limits),
       (∀ tag, (representations tag).toDataRepresentation = inputs tag) ∧
       ∀ capacity, 1 ≤ capacity →
-        (∀ prices, Achieves representations standard prices capacity (stopOrganization limits)
+        (∀ prices, Achieves representations prices capacity (stopOrganization limits)
           SkillCost.zero) ∧
         ∀ (baselineRepresentations : ∀ tag,
             Representation (tasks tag) (Board limits) (Board limits))
           (baseline : Organization limits),
-          Dominates representations baselineRepresentations standard capacity
+          Dominates representations baselineRepresentations capacity
             (stopOrganization limits) baseline := by
   refine ⟨fun tag => answerReadout (tasks tag) (inputs tag), fun _ => rfl, ?_⟩
   intro capacity fits
-  have teaches : Teaches (fun tag => answerReadout (tasks tag) (inputs tag)) standard
+  have teaches : Teaches (fun tag => answerReadout (tasks tag) (inputs tag))
       (stopOrganization limits) := by
     refine fun tag => ⟨.stop, List.mem_cons_self, fun display => ⟨.submit _, ?_⟩⟩
     intro trace output submitted
     obtain ⟨rfl, rfl⟩ := only_stop_submission submitted
-    refine ⟨?_, admits tag _⟩
     apply ((answerReadout (tasks tag) (inputs tag)).accepts_readout_iff display display.val).2
     refine ⟨(tasks tag |>.total ((inputs tag).abstractInput display)).choose, ?_,
       (tasks tag |>.total ((inputs tag).abstractInput display)).choose_spec⟩

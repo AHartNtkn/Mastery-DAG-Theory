@@ -140,12 +140,11 @@ theorem Prepares.of_stronger_order {preparation : SkillCost}
 variable {Tag : Type} {Input Output : Tag → Type}
   {tasks : ∀ tag, Task (Input tag) (Output tag)}
   {representations : ∀ tag, Representation (tasks tag) (Board limits) (Board limits)}
-  {standard : Standard Input}
 
 /-- What an organization teaches depends on its skills, whatever their order. -/
-theorem Teaches.of_same_vertices (teaches : Teaches representations standard baseline)
+theorem Teaches.of_same_vertices (teaches : Teaches representations baseline)
     (sameVertices : candidate.vertices = baseline.vertices) :
-    Teaches representations standard candidate := by
+    Teaches representations candidate := by
   intro tag
   obtain ⟨entry, known, performs⟩ := teaches tag
   have sameMemory : candidate.memory entry = baseline.memory entry :=
@@ -156,7 +155,7 @@ theorem Teaches.of_same_vertices (teaches : Teaches representations standard bas
 show that an added prerequisite is worth requiring, which is what `Justified` asks. -/
 theorem dominates_of_stronger_order (sameVertices : candidate.vertices = baseline.vertices)
     (strengthens : ∀ ⦃earlier later⦄, baseline.before earlier later → candidate.before earlier later) :
-    Dominates representations representations standard capacity candidate baseline := by
+    Dominates representations representations capacity candidate baseline := by
   rintro prices budget ⟨teaches, preparation, prepared, within⟩
   obtain ⟨replacement, replacementPrepared, below⟩ := prepared.of_stronger_order sameVertices strengthens
   exact ⟨teaches.of_same_vertices sameVertices, replacement, replacementPrepared,

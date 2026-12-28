@@ -8,6 +8,8 @@ The methods are Lean functions. They show that the tasks can be solved, and they
 
 ## DAGs
 
+[DAG.md](DAG.md) is a draft mastery DAG for all 22 tasks, for an author to revise. None of its edges is proved.
+
 [ColumnAddition.lean](ColumnAddition.lean) and [Divisibility.lean](Divisibility.lean) give small mastery DAGs and prove that each covers its task. They do not say which DAG is better.
 
 ## Worksheets

@@ -2,7 +2,7 @@
 
 # Which procedure earned this successful call?
 
-> **About an earlier comparison.** This analyzes Lean definitions that have since been removed or cut down. The present comparison is in [InkDAG.lean](../../../src/lean/InkDAG.lean). “Current” and “existing” below refer to the earlier definitions, so check a claim against the present ones before relying on it.
+> **Standing.** The reasoning here about meaning, observations and access is part of the main account of [who performs the computation](../results/ink-mastery-and-comparison.md#who-performs-the-computation). That account has not been integrated into the comparison or fully scrutinized. The Lean definitions discussed here have since been removed or cut down, so check a claim about them against [InkDAG.lean](../../../src/lean/InkDAG.lean) and [TaskContract.lean](../../../src/lean/TaskContract.lean).
 
 ## 1. Intended distinctions
 

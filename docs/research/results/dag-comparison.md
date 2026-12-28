@@ -1,6 +1,8 @@
-# Comparing supplied mastery DAGs
+# Skills, edges and better DAGs
 
-DAGs are compared by the effort of learning them, in total and in the hardest skill, as the [charter](../charter.md) says. Two DAGs can be compared when they cover the same tasks.
+An author works out skills and edges, and improves a DAG step by step. This page collects what is known about the definitions that guide this work: what a skill's effort and an edge's benefit may depend on, what a DAG says, when it covers its tasks, and how a learner's work is modeled.
+
+DAGs are compared by the effort of learning them, in total and in the hardest skill, as the [charter](../charter.md) says. Two DAGs can be compared when they cover the same tasks. They are often one DAG before and after a change.
 
 ## What a judgment may depend on
 

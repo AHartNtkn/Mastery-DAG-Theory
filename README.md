@@ -1,6 +1,6 @@
 # Mastery-DAG-Theory
 
-When does one supplied mastery DAG improve on another? The project develops a framework, formalized and checked in Lean, for proving that one mastery DAG is better than another. It works for any subject.
+How do you author a mastery DAG that makes a subject as easy to learn as possible? The project develops formal definitions, checked in Lean, to guide the people who author DAGs. The definitions should let an author find what makes a skill hard to learn, prove that a prerequisite helps, and prove that a change is an improvement. They should work for any subject.
 
 | Start here | What it holds |
 | --- | --- |

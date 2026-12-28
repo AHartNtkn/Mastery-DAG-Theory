@@ -1,5 +1,7 @@
 # Draft: Improvement by extension in Ink
 
+> **About an earlier comparison.** This analyzes Lean definitions that have since been removed or cut down. The present comparison is in [InkDAG.lean](../../../src/lean/InkDAG.lean). “Current” and “existing” below refer to the earlier definitions, so check a claim against the present ones before relying on it.
+
 Adding programs can preserve every passing test even when mastering those programs would make retrieval more expensive. In one fixed Ink task family, every finite curriculum admits a strict improvement of this kind, including curricula that already solve every task in the family.
 
 In graph-based repertoire comparison, Lean checks that inclusion preserves every baseline prescription by keeping the added programs unmastered. The movement separator below also applies there. Both long scripts have raw study witnesses, their one-visit charges are the same, and the assessment argument is independent of preparation charges. The ordered extension results and the study-block arguments use the earlier shared-port model. [Repertoire.lean](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/61445e4/src/lean/Repertoire.lean) · [InkPreparation.lean](../../../src/lean/InkPreparation.lean)

@@ -237,11 +237,11 @@ candidate spaces. [M2 §§2, 4][m2] · [M3 §§1–3][m3-full] · [Toolkit catal
 [charter]: ../charter.md
 [e1]: E1-mastery-systems-and-cognitive-grounding.md#1-math-academy
 [e1-memory]: E1-mastery-systems-and-cognitive-grounding.md#c-working-memory-paper-and-automaticity
-[m1]: M1-specification-and-effort-model.md
-[m2]: M2-skills-prerequisites-and-dag.md
-[m3]: M3-optimality-and-construction.md#5-diagnostic-audit-and-m4
-[m3-full]: M3-optimality-and-construction.md
-[m4]: ../open/M4-extensions-and-generalization.md
+[m1]: archive/construction/M1-specification-and-effort-model.md
+[m2]: archive/construction/M2-skills-prerequisites-and-dag.md
+[m3]: archive/construction/M3-optimality-and-construction.md#5-diagnostic-audit-and-m4
+[m3-full]: archive/construction/M3-optimality-and-construction.md
+[m4]: archive/briefs/M4-extensions-and-generalization.md
 [dm]: https://github.com/AHartNtkn/DiagramaticMaximaliism/
 [dm-readme]: https://github.com/AHartNtkn/DiagramaticMaximaliism/blob/main/README.md
 [dm-agents]: https://github.com/AHartNtkn/DiagramaticMaximaliism/blob/main/AGENTS.md

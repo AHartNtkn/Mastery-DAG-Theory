@@ -1,5 +1,7 @@
 # Finite counterexamples to uniform Ink replacement
 
+> **About an earlier comparison.** This analyzes Lean definitions that have since been removed or cut down. The present comparison is in [InkDAG.lean](../../../src/lean/InkDAG.lean). “Current” and “existing” below refer to the earlier definitions, so check a claim against the present ones before relying on it.
+
 *Lean checks the exact board bound in `Ink.Replacement.nonempty_iff_bounded_boards` and the full-mastery transport theorem. The other results below are draft paper proofs.*
 
 ## The exact board bound

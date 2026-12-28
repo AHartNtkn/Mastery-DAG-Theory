@@ -1,12 +1,14 @@
 # Ink table demand as a covering problem
 
+> **About an earlier comparison.** This analyzes Lean definitions that have since been removed or cut down. The present comparison is in [InkDAG.lean](../../../src/lean/InkDAG.lean). “Current” and “existing” below refer to the earlier definitions, so check a claim against the present ones before relying on it.
+
 *Draft. The table-cover and zero-demand characterizations are formalized in Lean. The decision procedure, certificates, and complexity classification below are pen-and-paper results.*
 
 ## Covering the target rows
 
 Fix Ink limits, a known-key predicate, and a well-formed target table with row set $T$ and $w$ input columns. Write $d$ for the demand of its lookup key. An admissible group is empty, a raw singleton, or the entire row set of a known lookup table of width $w$ after applying one input-column permutation uniformly to every row in that group. Each trained group can use its own permutation. Output glyphs stay in the output column, and the source ports may differ from the target ports. A table cover is a nonempty list of admissible groups with union $T$. Groups may overlap.
 
-`Ink.tableCover_minimum` identifies the minimum cover length with $\max(1,d)$, and `Ink.tableCover_iff_le` gives the corresponding budget test. In the forward construction, assembly leaves supply the groups. Joining adds their lengths, a swap acts on every group below it, and reordering and deduplication preserve row membership. Conversely, build and join the groups, then deduplicate to the target. `Ink.table_demand_zero_iff` establishes that $d=0$ exactly when a single known equal-width table has row set $T$ after a uniform input permutation. Lean represents permutations by sequences of adjacent swaps. Every permutation is a product of these swaps, and swaps past the end act as the identity. [Cover proofs](../../../src/lean/InkCover.lean) · [Zero-demand proof](../../../src/lean/InkTableReuse.lean)
+`Ink.tableCover_minimum` identifies the minimum cover length with $\max(1,d)$, and `Ink.tableCover_iff_le` gives the corresponding budget test. In the forward construction, assembly leaves supply the groups. Joining adds their lengths, a swap acts on every group below it, and reordering and deduplication preserve row membership. Conversely, build and join the groups, then deduplicate to the target. `Ink.table_demand_zero_iff` establishes that $d=0$ exactly when a single known equal-width table has row set $T$ after a uniform input permutation. Lean represents permutations by sequences of adjacent swaps. Every permutation is a product of these swaps, and swaps past the end act as the identity. [Cover proofs](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/a50f61d620a66cd3123935bc7714e02144943321/src/lean/InkCover.lean) · [Zero-demand proof](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/a50f61d620a66cd3123935bc7714e02144943321/src/lean/InkTableReuse.lean)
 
 ## Finite decision at explicit mastery
 

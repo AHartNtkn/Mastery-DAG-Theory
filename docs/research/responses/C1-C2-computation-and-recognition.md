@@ -2,11 +2,13 @@
 
 # What did the learner have to decide?
 
+> **About an earlier comparison.** This analyzes Lean definitions that have since been removed or cut down. The present comparison is in [InkDAG.lean](../../../src/lean/InkDAG.lean). “Current” and “existing” below refer to the earlier definitions, so check a claim against the present ones before relying on it.
+
 ## 1. Intended distinctions
 
 **C1.** Admit a method by exhibiting its execution under a common operational model. The evidence for output, effects and price must be the same run. **C2.** Specify which choice the prompt has already made. If the learner owes the choice, put it inside the procedure. **M1–M5.** Justify which operations can become routine, what was learned and what it cost to acquire. Correctness alone settles none of those prices ([modeling boundaries §2](../results/modeling-boundaries.md)).
 
-Recommendation for [the register](../dag-improvement-issues.md) under [the charter](../charter.md) — keep [J1](J1-cross-dag-comparison-outcome.md) and [T1–T3](T1-T3-task-contracts-and-interfaces.md) unchanged. Demand operational evidence for their parameters. The machines below are small examples of that evidence. No claim about measured human effort follows.
+Recommendation for [the register](archive/dag-improvement-issues.md) under [the charter](../charter.md) — keep [J1](J1-cross-dag-comparison-outcome.md) and [T1–T3](T1-T3-task-contracts-and-interfaces.md) unchanged. Demand operational evidence for their parameters. The machines below are small examples of that evidence. No claim about measured human effort follows.
 
 ## 2. Choices that change the answer
 

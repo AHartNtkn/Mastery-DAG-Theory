@@ -1,5 +1,7 @@
 # A1: theory-derived contracts, procedures, and the limits of finite coverage
 
+> **Archived.** This comes from the first investigations into deriving skills from bare theories. The parts that were settled are summarized in [modeling boundaries](../../results/modeling-boundaries.md) and [preservation and prerequisites](../../results/preservation-and-prerequisites.md). Do not resume the investigation from this file.
+
 ## Status
 
 **The attached brief is not fully resolved.** The results below close a larger finite case than the earlier inference-rule and input–output results: they cover every terminating causal procedure on specified finite input types, relative to an explicitly retained operational interface, and preserve its recorded recognition, choice, calculation, intermediate outputs, and resumption behavior. A second theorem covers one method uniformly on words of every finite length when its future behavior has a finite sufficient memory. The response also characterizes the choices, compares source accounts on identical inputs, and gives exact tests that A2 and A3 can use.

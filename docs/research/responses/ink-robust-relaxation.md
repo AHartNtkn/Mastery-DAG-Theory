@@ -1,5 +1,7 @@
 # Robust readiness for Ink order deletions
 
+> **About an earlier comparison.** This analyzes Lean definitions that have since been removed or cut down. The present comparison is in [InkDAG.lean](../../../src/lean/InkDAG.lean). “Current” and “existing” below refer to the earlier definitions, so check a claim against the present ones before relying on it.
+
 *Draft, pen-and-paper.*
 
 For a finite Ink curriculum, one baseline per vertex and one additional demand function per distinct lookup held by that vertex suffice to check the exact order-relaxation certificate uniformly when the positive partial discounts are unknown. The comparison keeps the programs, outlines, cue index, prices, cold-start demands, and zero-demand judgments fixed. The demand functions serve as counterfactuals for the check. The ordinary curriculum comparison uses the fixed demands specified by the [Ink machine](../../../src/lean/InkMachine.lean).
@@ -28,7 +30,7 @@ For each vertex `p`, check `L_m(N_p,p) ≤ C_m(p)`. For each distinct lookup key
 
 Every function in these checks belongs to the uncertainty class. For `m`, the zero status is preserved by growing `K`, and every positive value is at most `R`. Also `m ≤ D` pointwise for every admissible `D`. For `H`, the raised region is downward closed in `K`, and a key positive at `N_p` is positive throughout that region. Setting that region to the cold-start value preserves the zero status, the empty-set value, and antitonicity.
 
-There are finitely many checks and each uses only the key sets of the relevant predecessor states and the keys on finite outlines. Zero demand for requirement and sweep keys is membership in the known set. For lookup keys, [`Ink.table_demand_zero_iff`](../../../src/lean/InkTableReuse.lean) tests whether a known table of equal width supplies exactly the target rows after a uniform input-column permutation and row reordering. This is a finite test on these states. Raw table demand is the maximum of one and the row count. The raw singleton construction gives the upper bound, and `Ink.assembly_bound` with bound one and no known tables gives the matching lower bound for tables with at least two rows. An empty known set cannot yield a zero-cost assembly by the zero-demand characterization, which gives the lower bound for the remaining tables.
+There are finitely many checks and each uses only the key sets of the relevant predecessor states and the keys on finite outlines. Zero demand for requirement and sweep keys is membership in the known set. For lookup keys, [`Ink.table_demand_zero_iff`](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/a50f61d620a66cd3123935bc7714e02144943321/src/lean/InkTableReuse.lean) tests whether a known table of equal width supplies exactly the target rows after a uniform input-column permutation and row reordering. This is a finite test on these states. Raw table demand is the maximum of one and the row count. The raw singleton construction gives the upper bound, and `Ink.assembly_bound` with bound one and no known tables gives the matching lower bound for tables with at least two rows. An empty known set cannot yield a zero-cost assembly by the zero-demand characterization, which gives the lower bound for the remaining tables.
 
 ## Exactness
 

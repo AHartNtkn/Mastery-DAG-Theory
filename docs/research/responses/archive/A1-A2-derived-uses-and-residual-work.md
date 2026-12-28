@@ -1,5 +1,7 @@
 # A1–A2: derived uses, native preparation, and residual mathematical work
 
+> **Archived.** This comes from the first investigations into deriving skills from bare theories. The parts that were settled are summarized in [modeling boundaries](../../results/modeling-boundaries.md) and [preservation and prerequisites](../../results/preservation-and-prerequisites.md). Do not resume the investigation from this file.
+
 ## Status and source baseline
 
 This response establishes a complete range of **finite structural use contracts**, with all finite starting-information boundaries, and an exact account of **which work a stated preparation supplies** in a finite method model. It corrects the earlier inference from implementability to routine coordination. It does **not** establish a complete characterization of heuristics whose applications can become effortless. Consequently it does not mark the two research questions completely resolved.

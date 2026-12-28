@@ -1,5 +1,7 @@
 # A1 review of candidate uses derived from a theory
 
+> **Archived.** This comes from the first investigations into deriving skills from bare theories. The parts that were settled are summarized in [modeling boundaries](../../results/modeling-boundaries.md) and [preservation and prerequisites](../../results/preservation-and-prerequisites.md). Do not resume the investigation from this file.
+
 **A1 remains open in general.** The batch gives A2 and A3 several families of methods they can already investigate. It also shows how to determine what a method can do once its task, available information, and independently usable steps are specified. The outstanding inference is from the original theory to the kinds of uses for which that coverage is needed. A1 can pass several competing definitions to A2 and A3. Each still needs mathematical grounds for the uses it asks them to examine. [Issued A1](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/ec851e7/docs/research/open/A1-source-equivalence.md) · [Charter](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/ec851e7/docs/research/charter.md)
 
 ## What the four reports establish

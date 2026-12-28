@@ -1,5 +1,7 @@
 # A1: Independent grounding, presentation universality, and the exact obstruction
 
+> **Archived.** This comes from the first investigations into deriving skills from bare theories. The parts that were settled are summarized in [modeling boundaries](../../results/modeling-boundaries.md) and [preservation and prerequisites](../../results/preservation-and-prerequisites.md). Do not resume the investigation from this file.
+
 ## 0. Status and scope
 
 This is a corrective continuation of `A1-source-equivalence-response.md`, version 1. Its encoding theorem and its soundness and undecidability results are retained at their original scope. Its declaration of completion is withdrawn. In particular, a realization of an already specified method is not a derivation of the mathematical grounds for examining that method.

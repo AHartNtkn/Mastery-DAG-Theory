@@ -6,7 +6,7 @@ DAGs are compared by the effort of learning them, in total and in the hardest sk
 
 The [charter](../charter.md) says what judgments about skills and edges depend on. In Lean this is a requirement that a judgment has to meet. [Requirement in Lean](../../../src/lean/Judging.lean)
 
-So a DAG can be cut down. Keep some of the skills of a DAG, and with each of them everything that comes before it. The result is a DAG, and every judgment about the skills and edges in it is the same as in the whole DAG. This is proved for every judgment that meets the requirement. If something before a skill is cut away, what is left is still a DAG and its skills can still be judged, but the verdicts may differ, because the learner has less to work with.
+So a DAG can be cut down. Keep some of the skills of a DAG, and with each of them everything that comes before it. The result is a DAG, and every judgment about the skills and edges in it is the same as in the whole DAG. This is proved for every judgment that meets the requirement. If something before a skill is cut away, what is left is still a DAG and its skills can still be judged, but the answers may differ, because the learner has less to work with.
 
 The requirement comes before any definition of effort or of a helpful edge, and every such definition has to meet it. It holds whatever a skill is taken to consist of. A definition that uses problems picked from the tasks fails it, even if the list of tasks is fixed.
 
@@ -18,7 +18,7 @@ How to measure the effort of learning a skill, and how to prove that an edge hel
 
 - **What is mastered is automatic.** While B is being learned, everything before B is already automatic, and what B adds is still new.
 - **A skill's problems are the ones that it solves** together with everything before it. The author of a DAG does not choose them, and they do not come from the tasks. An author who could choose them would choose ones that flatter the DAG.
-- **Effort is compared problem by problem, by dominance.** No problem counts for more because it is easy, hard or typical, and no single problem stands in for the others. Dominance is not enough by itself, as the unrelated prerequisites below show.
+- **Effort is compared problem by problem, by dominance.** Less effort means no more on any problem and less on at least one. No problem counts for more because it is easy, hard or typical, and no single problem stands in for the others. Dominance is not enough by itself, as the unrelated prerequisites below show.
 - **The author proves that an edge helps.** It does not have to help on every problem, and nothing in general decides whether it does.
 - **More steps are more effort.** A slow method takes more effort than a fast one on the same problem. Learning an easy, slow method first can still be a good order.
 - **Getting stuck is infinite effort.** A learner who can get stuck before a right answer has not found an easy way.
@@ -64,7 +64,7 @@ These are decisions about how to model mastery DAGs. The project's goal does not
 - **A step does one thing.** It writes one mark or takes one into mind. Without this, a step could be split or joined and the attention would change with no change in the work.
 - **Averaging over choices (tentative).** The quickest way would assume a learner who always picks well, and the slowest one who never does. The average charges for both the number of ways and how long they take. Equal chances assume nothing about preferences.
 - **What counts as attention (tentative).** One for each thing attended to, with equal weights. The weights are the simplest choice.
-- **Cues.** Many alternatives at the same point cost attention. More specific cues leave fewer alternatives, but give more to learn. This is a tradeoff with a Pareto frontier, not a question with one best answer. A cue can include that work on a question has begun, or that a place is still blank.
+- **Cues.** Many alternatives at the same point cost attention. More specific cues leave fewer alternatives, but give more to learn. So there are many reasonable choices, each better in one way and worse in the other, and no single best one. A cue can include that work on a question has begun, or that a place is still blank.
 - **Choices that nothing distinguishes.** Remembering one of eight marks with no cue takes less attention as three arbitrary either-or choices, with more to learn. This is allowed, because mnemonics work that way.
 - **Chunks.** A chunk is a mark that stands for several others, such as one mark for the shared start of five phone numbers. Learning the shared start once leaves less to learn than learning it five times, and each use costs one more mark. A chunk pays only when its structure is reused. There is no separate kind of thing for it in the model.
 - **No limits.** The core has no limit on the size of a step, on what can be held in mind or on attention. Limits can be stated separately as preferences.

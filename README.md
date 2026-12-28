@@ -1,6 +1,6 @@
 # Mastery-DAG-Theory
 
-When does one supplied mastery DAG improve on another? The project develops a domain-agnostic framework, formalized and machine-checked in Lean, for comparing mastery DAGs and certifying genuine improvements.
+When does one supplied mastery DAG improve on another? The project develops a framework, formalized and checked in Lean, for proving that one mastery DAG is better than another. It works for any subject.
 
 | Start here | What it holds |
 | --- | --- |

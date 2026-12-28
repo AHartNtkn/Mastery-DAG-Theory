@@ -19,6 +19,19 @@ One organization dominates another when it is no worse at learning, in total and
 
 A method that is harder to learn can be better on all large enough problems. `Outpaces` says that both organizations teach the tasks, that there are infinitely many problems, and that for any lead the candidate saves at least that many steps on all but finitely many of them. However much a step of learning is worth beside a step of carrying out, the saving on any one of those problems then repays the extra learning. Winning by a constant margin does not qualify, because it need never repay. [Verdict](../../../src/lean/InkDAG.lean)
 
+## Modeling choices
+
+These are decisions about how to model mastery DAGs. The project's goal does not require them. The tentative ones may turn out to be wrong, and nothing should be rejected only for departing from them.
+
+- **When a DAG solves a task (tentative).** A DAG solves a task when the program of one of its skills solves it, where that program is made of what the skill and everything before it contribute. Skills that would solve the task only together do not count unless some skill comes after all of them. `Teaches` in Lean asks for less, because it lets the chosen skill draw on every skill in the DAG.
+- **What is mastered when a task is done.** The effort of doing a task is measured with every skill in the DAG mastered. Teaching several ways to do the same task can help, but many of them may interfere with each other.
+- **What a DAG must solve.** A valid DAG solves all of its tasks. A single skill may fail to produce an answer, or make only partial progress, and still be a valid skill and a valid prerequisite.
+- **How an edge's benefit is proved (tentative).** The author proves a dominance between learning the later skill with the edge and learning it without the edge. `Beneficial` in Lean instead asks whether the earlier skill can help some learner, whatever else that learner has mastered.
+- **The model of computation (tentative).** It works like a constraint solver or propagator system, with a state that mimics pen and paper together with a mental workspace. A skill is not, in general, a deterministic algorithm or a list of instructions carried out in a fixed order.
+- **Independence from that model.** What a DAG, a prerequisite and a better DAG are should mean the same for a model of computation that has no notion of steps. Effort is supplied by the model.
+- **Cues.** Many alternatives at the same point cost effort. More specific cues leave fewer alternatives, but may need more skills. This is a tradeoff with a Pareto frontier, not a question with one best answer.
+- **Recall.** There is no separate kind of thing called a fact. Lookup tables, and how a set of recalled things is organized, stay out of the core.
+
 ## Who chooses and stops?
 
 Give a learner one mastered step east. An author who specifies how often to repeat it can supply the answer to every displacement problem, even if every step is charged. So choosing, continuing and stopping belong to the skill, and any choice left open must be safe under every permitted resolution for a guarantee to hold. [Choice and composition](../responses/ink-choice-and-composition.md)

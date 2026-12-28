@@ -1,5 +1,5 @@
 import InkControlPruning
-import InkDAG
+import InkInvestmentBound
 
 /-! Red and blue controls for learned alternatives and directed entry. -/
 
@@ -308,28 +308,22 @@ private theorem enough_addresses : Fits capacity ambiguous := by
     _ = second.val := List.getElem_idxOf _
 
 private theorem require_outline {earlier resulting : Memory limits} {scope : Scope limits}
-    (site : Offset limits) (glyph : Glyph limits) {rest : Term limits} {work peak : Nat}
+    (site : Offset limits) (glyph : Glyph limits) {rest : Term limits}
+    {learned : List (Installation.Key limits)} {work peak : Nat}
     (arm : Derives prices earlier resulting .study
-      (ArmScope scope (glyphCases site glyph) (fun _ => rest) rest) rest work peak) :
-    Derives prices earlier resulting .study scope (.require (.isGlyph site glyph) rest)
-      (2 + work) (max 2 peak) := by
+      (ArmScope scope (glyphCases site glyph) (fun _ => rest) rest) rest learned work peak) :
+    ∃ decisions total load, Derives prices earlier resulting .study scope
+      (.require (.isGlyph site glyph) rest) decisions total load := by
   let sensor := Sensor.isGlyph site glyph
   have arms : distinctArms (glyphCases site glyph) (fun _ => rest) = [rest] := rfl
-  have outline := Derives.branch (prices := prices) (earlier := earlier)
-    (resulting := resulting) (mode := .study) (scope := scope)
-    (arms := fun _ : {observed // observed ∈ (glyphCases site glyph).samples} => rest)
-    (work := fun _ => work) (peak := fun _ => peak)
+  exact ⟨_, _, _, Derives.branch (arms := fun _ => rest)
+    (learned := fun _ => learned) (work := fun _ => work) (peak := fun _ => peak)
     ((Or.inr ⟨site, glyph, rest, rfl⟩) : BranchAllowed (sensorField sensor) (glyphCases site glyph) fun _ => rest)
     (by
       intro selected member
       rw [arms, List.mem_singleton] at member
       subst selected
-      exact arm)
-  change Derives prices earlier resulting .study scope (.require sensor rest) _ _ at outline
-  rw [arms] at outline
-  change Derives prices earlier resulting .study scope (.require sensor rest)
-    (2 + (work + 0)) (max 2 (max peak 0)) at outline
-  simpa using outline
+      exact arm)⟩
 
 private theorem succeeds_ne_blue : succeeds ≠ declinesOnBlue := by
   intro equal
@@ -368,23 +362,18 @@ private theorem unambiguous_nodup : unambiguous.procedures.Nodup := by
 private theorem ambiguous_nodup : ambiguous.procedures.Nodup :=
   List.nodup_cons.mpr ⟨red_rival_fresh, unambiguous_nodup⟩
 
-open Classical in
-private noncomputable def coldCharge (term : Term limits) : Effort :=
-  if term = openEntry ∨ term = succeeds then ⟨2, 2, 0⟩ else ⟨3, 2, 0⟩
-
-private theorem cold_outline (term : Term limits) (member : term ∈ ambiguous.procedures) :
-    Derives prices empty (install empty term) .study
-      (Completed (install empty term) term) term (coldCharge term).work (coldCharge term).live := by
+private theorem cold_learns (term : Term limits) (member : term ∈ ambiguous.procedures) :
+    ∃ effort, LearnsAt prices empty term effort := by
+  suffices outlined : ∃ learned work peak, Derives prices empty (install empty term) .study
+      (Completed (install empty term) term) term learned work peak by
+    obtain ⟨learned, work, peak, derives⟩ := outlined
+    exact ⟨_, learned, work, peak, derives, rfl⟩
   simp only [ambiguous, install, unambiguous, List.mem_cons, List.not_mem_nil, or_false] at member
   rcases member with rfl | rfl | rfl | rfl
-  · simp [coldCharge, Ne.symm recall_ne_rival, Ne.symm check_ne_rival]
-    exact require_outline origin red Derives.decline
-  · simp [coldCharge]
-    exact Derives.recall (show field.sites.length ≤ limits.arity by decide)
-  · simp [coldCharge]
-    exact require_outline origin red Derives.stop
-  · simp [coldCharge, Ne.symm recall_ne_blue, Ne.symm succeeds_ne_blue]
-    exact require_outline origin blue Derives.decline
+  · exact require_outline origin red Derives.decline
+  · exact ⟨_, _, _, Derives.recall (show field.sites.length ≤ limits.arity by decide)⟩
+  · exact require_outline origin red Derives.stop
+  · exact require_outline origin blue Derives.decline
 
 private def redTask (_ : Unit) : Task Unit (Board limits) :=
   ⟨⟨()⟩, fun _ board => board = redBoard, fun _ => ⟨redBoard, rfl⟩⟩
@@ -395,96 +384,92 @@ private noncomputable def redFamily (tag : Unit) : Representation (redTask tag) 
 private noncomputable def redDisplay : (redFamily ()).ValidDisplay :=
   ⟨redBoard, ⟨(), rfl⟩⟩
 
-private theorem solves_red {memory : Memory limits} {calibration : Overlap.Law} {effort : Effort}
-    (correct : Guarantees prices calibration memory redBoard
+private def edgeless (vertices : List (Term limits)) (unique : vertices.Nodup) : DAG.Organization limits :=
+  ⟨vertices, unique, fun _ _ => False, fun _ _ impossible => impossible.elim,
+    fun _ impossible => impossible, fun _ _ _ impossible _ => impossible⟩
+
+private def baselineDAG : DAG.Organization limits :=
+  edgeless unambiguous.procedures unambiguous_nodup
+
+private def rivalDAG : DAG.Organization limits :=
+  edgeless ambiguous.procedures ambiguous_nodup
+
+private theorem no_ancestors (vertices : List (Term limits)) (unique : vertices.Nodup) (term : Term limits) :
+    (edgeless vertices unique).ancestors term = empty := by
+  have noProcedures : ((edgeless vertices unique).ancestors term).procedures = [] :=
+    List.eq_nil_iff_forall_not_mem.mpr fun prior acquired =>
+      ((edgeless vertices unique).mem_ancestors prior term).mp acquired
+  exact congrArg (fun terms => (⟨terms, none⟩ : Memory limits)) noProcedures
+
+private theorem baseline_preparable : ∃ cost, DAG.Prepares prices capacity baselineDAG cost := by
+  classical
+  let effort (term : Term limits) : Nat :=
+    if member : term ∈ ambiguous.procedures then (cold_learns term member).choose else 0
+  refine ⟨_, enough_addresses.of_subset (fun _ member => List.mem_cons_of_mem _ member), effort, ?_, rfl⟩
+  intro term member
+  have known : term ∈ ambiguous.procedures := List.mem_cons_of_mem _ member
+  simpa only [baselineDAG, no_ancestors, effort, dite_eq_left known] using (cold_learns term known).choose_spec
+
+/-- The task sets no performance standard. -/
+private def anyPerformance : DAG.Standard fun _ : Unit => Unit := fun _ _ _ => True
+
+private theorem teaches_red (entry : Term limits) {organization : DAG.Organization limits}
+    {calibration : Overlap.Law} {effort : Effort} (known : entry ∈ organization.vertices)
+    (correct : Guarantees prices calibration (organization.memory entry) redBoard
       (fun output measured => output = redBoard ∧ measured = effort)) :
-    Solves redFamily prices calibration memory := by
-  intro tag display
+    DAG.Teaches redFamily anyPerformance organization := by
+  refine fun tag => ⟨entry, known, fun display => ?_⟩
   have same : display.val = redBoard := by
     obtain ⟨_, same⟩ := display.property
     exact same.symm
   rw [same]
-  exact ⟨correct.1, fun trace output submitted => ⟨output, rfl, (correct.2 trace output submitted).1⟩⟩
-
-private def edgeless (vertices : List (Term limits)) (unique : vertices.Nodup) (entry : Term limits) :
-    DAG.Organization limits where
-  dag := ⟨vertices, unique, fun _ _ => False, fun _ _ impossible => impossible.elim,
-    fun _ impossible => impossible, fun _ _ _ impossible _ => impossible⟩
-  entry := entry
-
-private def baselineDAG : DAG.Organization limits :=
-  edgeless unambiguous.procedures unambiguous_nodup openEntry
-
-private def rivalDAG : DAG.Organization limits :=
-  edgeless ambiguous.procedures ambiguous_nodup openEntry
-
-private def directedDAG : DAG.Organization limits :=
-  edgeless ambiguous.procedures ambiguous_nodup succeeds
-
-private theorem roots_prepare {vertices : List (Term limits)} {unique : vertices.Nodup}
-    {entry : Term limits} (known : entry ∈ vertices) (included : vertices ⊆ ambiguous.procedures) :
-    ∃ cost, DAG.Prepares prices capacity (edgeless vertices unique entry) cost := by
-  refine ⟨_, known, enough_addresses.of_subset included, coldCharge, ?_, rfl⟩
-  intro term member
-  have noAncestors : (edgeless vertices unique entry).ancestors term = empty := by
-    have noProcedures : ((edgeless vertices unique entry).ancestors term).procedures = [] := by
-      apply List.eq_nil_iff_forall_not_mem.mpr
-      intro prior acquired
-      exact ((edgeless vertices unique entry).mem_ancestors prior term).mp acquired
-    exact congrArg (fun terms => (⟨terms, none⟩ : Memory limits)) noProcedures
-  rw [noAncestors]
-  exact cold_outline term (included member)
-
-/-- Each vertex is legally acquirable at unit prices under the same address capacity,
-and both preparations pay for the same standing entry. -/
-theorem red_dags_preparable :
-    (∃ cost, DAG.Prepares prices capacity baselineDAG cost) ∧
-    (∃ cost, DAG.Prepares prices capacity rivalDAG cost) :=
-  ⟨roots_prepare List.mem_cons_self (fun _ member => List.mem_cons_of_mem _ member),
-    roots_prepare (List.mem_cons_of_mem _ List.mem_cons_self) (fun _ member => member)⟩
-
-/-- The rival DAG adds just the red decline. Both DAGs have the same entry and no prerequisites. -/
-theorem red_dag_adds_one_vertex :
-    (∀ term, term ∈ rivalDAG.dag.vertices ↔ term = declinesOnRed ∨ term ∈ baselineDAG.dag.vertices) ∧
-    declinesOnRed ∉ baselineDAG.dag.vertices ∧
-    rivalDAG.entry = baselineDAG.entry :=
-  ⟨fun _ => List.mem_cons, red_rival_fresh, rfl⟩
-
-/-- Every legal preparation of the rival DAG exposes a decline on the same red input. -/
-theorem rival_dag_infeasible (calibration : Overlap.Law) (footprint : Check (fun _ : Unit => Unit) → Prop) :
-    ¬ DAG.Feasible redFamily prices calibration capacity rivalDAG footprint := by
-  rintro ⟨_, _, solves, _⟩
-  obtain ⟨⟨entry, _, standing, finishes⟩, _⟩ := solves () redDisplay
-  change some openEntry = some entry at standing
+  obtain ⟨⟨selected, _, standing, finishes⟩, submissions⟩ := correct
   obtain rfl := Option.some.inj standing
-  exact rival_defeats_recall List.mem_cons_self finishes
+  exact ⟨finishes, fun trace output submitted =>
+    ⟨⟨output, rfl, (submissions trace output submitted).1⟩, True.intro⟩⟩
 
-/-- Adding the red decline strictly worsens the recall DAG at every recognition price,
-including a zero surcharge. The baseline preparation succeeds on the same input. -/
-theorem red_rival_strictly_worsens_dag (calibration : Overlap.Law) :
-    DAG.StrictlyDominatesAt redFamily redFamily prices calibration capacity baselineDAG rivalDAG := by
-  obtain ⟨cost, preparation⟩ := red_dags_preparable.1
-  have baselineFeasible : DAG.Feasible redFamily prices calibration capacity baselineDAG
-      (checks redFamily prices calibration unambiguous cost) :=
-    ⟨cost, preparation, solves_red (successful_recall calibration), rfl⟩
+/-- Learning a rival that declines on red makes open recall unsafe as a way of starting the task.
+The red check still performs it with the whole repertoire mastered. -/
+theorem rival_blocks_recall_only (calibration : Overlap.Law) :
+    ¬ Finishes (rivalDAG.memory openEntry) (State.start openEntry redBoard) ∧
+    Guarantees prices calibration (rivalDAG.memory succeeds) redBoard
+      (fun output effort => output = redBoard ∧ effort = ⟨2 + calibration.price ⟨[1], [1]⟩, 1, 0⟩) :=
+  ⟨rival_defeats_recall List.mem_cons_self, directed_entry_pays_for_red_rival calibration⟩
+
+/-- The two organizations teach the same task. The one with the extra skill is strictly worse,
+because learning that skill takes effort and no task calls for it. -/
+theorem red_rival_strictly_worsens_dag :
+    DAG.StrictlyDominatesAt redFamily redFamily anyPerformance prices capacity baselineDAG rivalDAG := by
+  have baselineTeaches : DAG.Teaches redFamily anyPerformance baselineDAG :=
+    teaches_red openEntry List.mem_cons_self (successful_recall law)
+  have rivalTeaches : DAG.Teaches redFamily anyPerformance rivalDAG :=
+    teaches_red succeeds (by simp [rivalDAG, edgeless, ambiguous, install, unambiguous])
+      (directed_entry_pays_for_red_rival law)
+  have lighter : ∀ cost, DAG.Prepares prices capacity rivalDAG cost →
+      ∃ less, DAG.Prepares prices capacity baselineDAG less ∧ SkillCost.le less cost ∧
+        less.investment < cost.investment := by
+    rintro _ ⟨fits, effort, learned, rfl⟩
+    have extra := (learned declinesOnRed List.mem_cons_self).tick_le (by intro same; cases same)
+    refine ⟨DAG.preparationCharge baselineDAG effort,
+      ⟨fits.of_subset fun _ member => List.mem_cons_of_mem _ member, effort, ?_, rfl⟩, ?_, ?_⟩
+    · intro term member
+      simpa only [baselineDAG, rivalDAG, no_ancestors] using learned term (List.mem_cons_of_mem _ member)
+    · exact ⟨Nat.le_add_left _ _, Nat.le_max_right _ _, Nat.le_add_left _ _,
+        Nat.le_max_right _ _, Nat.le_add_left _ _⟩
+    · change _ < effort declinesOnRed + _
+      have : 1 ≤ effort declinesOnRed := extra
+      exact Nat.lt_add_of_pos_left this
   constructor
-  · intro footprint feasible
-    exact (rival_dag_infeasible calibration footprint feasible).elim
+  · rintro budget ⟨_, cost, prepared, within⟩
+    obtain ⟨less, lessPrepared, below, _⟩ := lighter cost prepared
+    exact ⟨baselineTeaches, less, lessPrepared, SkillCost.orderedCost.le_trans below within⟩
   · intro reverse
-    obtain ⟨footprint, feasible, _⟩ := reverse _ baselineFeasible
-    exact rival_dag_infeasible calibration footprint feasible
-
-/-- Directing the entry to the red check restores feasibility at the shared capacity.
-Its sole execution read charges the red rival's profile. -/
-theorem directed_red_dag_feasible (calibration : Overlap.Law) :
-    (∃ footprint, DAG.Feasible redFamily prices calibration capacity directedDAG footprint) ∧
-    Guarantees prices calibration directedDAG.memory redBoard
-      (fun output effort => output = redBoard ∧ effort = ⟨2 + calibration.price ⟨[1], [1]⟩, 1, 0⟩) := by
-  have known : succeeds ∈ ambiguous.procedures := by
-    simp [ambiguous, install, unambiguous]
-  obtain ⟨cost, preparation⟩ := roots_prepare (unique := ambiguous_nodup) known (fun _ member => member)
-  have correct := directed_entry_pays_for_red_rival calibration
-  exact ⟨⟨_, cost, preparation, solves_red correct, rfl⟩, correct⟩
+    obtain ⟨_, preparable⟩ := baseline_preparable
+    obtain ⟨least, isLeast⟩ := preparable.exists_least
+    obtain ⟨_, cost, prepared, within⟩ := reverse least
+      ⟨baselineTeaches, least, isLeast.1, SkillCost.orderedCost.le_refl _⟩
+    obtain ⟨less, lessPrepared, _, strict⟩ := lighter cost prepared
+    exact Nat.not_le_of_lt strict (Nat.le_trans within.1 (isLeast.2 less lessPrepared).1)
 
 private def loopsOnRed : Term limits := .require redTest openEntry
 private def looping : Memory limits := ⟨[openEntry, succeeds, loopsOnRed], some openEntry⟩

@@ -567,22 +567,22 @@ theorem fast_submission_root_case {memory : Memory limits} (solves : problem.All
 /-- Every distinct operand pair with a fast submission pays for one binding.
 The finite list states the portion of the task family to be charged. -/
 theorem fast_pairs_investment {prices : SkillModel.Weights} {capacity : Nat}
-    {organization : DAG.Organization limits} {preparation : SkillModel.SkillCost}
+    {organization : DAG.Organization limits} {entry : Term limits} {preparation : SkillModel.SkillCost}
     (prepared : DAG.Prepares prices capacity organization preparation)
-    (solves : problem.AllSubmissionsCorrect organization.memory)
+    (solves : problem.AllSubmissionsCorrect (organization.memory entry))
     (pairs : List (First × Second)) (distinct : pairs.Nodup)
     (fast : ∀ pair ∈ pairs, ∃ trace output,
-      Submitted organization.memory (problem.input pair.1 pair.2) trace output ∧
+      Submitted (organization.memory entry) (problem.input pair.1 pair.2) trace output ∧
         (trace.map Interval.ticks).sum ≤ 4) :
-    prices.bind * pairs.length + (prices.tick + prices.bind) ≤ preparation.investment := by
+    prices.bind * pairs.length ≤ preparation.investment := by
   classical
   have covered : ∀ pair : { pair // pair ∈ pairs }, ∃ cue,
-      problem.RootCase organization.memory pair.val.1 pair.val.2 cue := by
+      problem.RootCase (organization.memory entry) pair.val.1 pair.val.2 cue := by
     intro pair
     obtain ⟨trace, output, submitted, paid⟩ := fast pair.val pair.property
     exact problem.fast_submission_root_case solves submitted paid
   let cue := fun pair : { pair // pair ∈ pairs } => Classical.choose (covered pair)
-  have witnesses : ∀ pair, problem.RootCase organization.memory pair.val.1 pair.val.2 (cue pair) :=
+  have witnesses : ∀ pair, problem.RootCase (organization.memory entry) pair.val.1 pair.val.2 (cue pair) :=
     fun pair => Classical.choose_spec (covered pair)
   have injective : Function.Injective cue := by
     intro first second same
@@ -611,8 +611,7 @@ theorem fast_pairs_investment {prices : SkillModel.Weights} {capacity : Nat}
       obtain ⟨pair, _, rfl⟩ := List.mem_map.mp member
       obtain ⟨term, mastered, reply, stored⟩ := (witnesses pair).2.2.2
       have atRoot : term ∈ instructions term := by cases term <;> simp [instructions]
-      exact ⟨reply, List.mem_flatMap.mpr ⟨term, mastered,
-        List.mem_flatMap.mpr ⟨term, atRoot, stored⟩⟩⟩)
+      exact ⟨term, mastered, term, atRoot, reply, stored⟩)
   simpa only [List.length_map, List.length_attach] using bound
 
 end BinaryTarget

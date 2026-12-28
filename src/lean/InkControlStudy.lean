@@ -30,6 +30,13 @@ def decisionFocus (prices : Weights) (mode : Mode) : Nat :=
   | .study => prices.focus
   | .physical => 0
 
+/-- The decision a new instruction asks the learner to learn. Physical practice of
+a mastered procedure asks for none. -/
+def decision (mode : Mode) (key : Installation.Key limits) : List (Installation.Key limits) :=
+  match mode with
+  | .study => [key]
+  | .physical => []
+
 open Classical in
 /-- The distinct continuations written in a branch. -/
 noncomputable def distinctArms {field : Field limits} (cases : Cases field)
@@ -63,198 +70,128 @@ def ArmScope (scope : Scope limits) {field : Field limits} (cases : Cases field)
 def Completed (memory : Memory limits) (term : Term limits) : Scope limits :=
   fun input => ∃ board reply, Runs memory term input board reply
 
-/-- A preparation derivation prices one term at its entry scope. Earlier mastery
-licenses calls and intact reuse. The resulting mastery determines the boards
-reached during the term's use. -/
+/-- A preparation derivation is one way of studying a term from its entry scope.
+It lists the decisions the learner still has to learn, the physical work of the
+outline and its peak momentary load. Earlier mastery licenses calls and intact
+reuse, whose decisions are not learned again. The resulting mastery determines
+the boards reached during the term's use. -/
 inductive Derives (prices : Weights) (earlier resulting : Memory limits) :
-    Mode → Scope limits → Term limits → Nat → Nat → Prop where
-  | stop {mode scope} : Derives prices earlier resulting mode scope .stop 0 0
+    Mode → Scope limits → Term limits → List (Installation.Key limits) → Nat → Nat → Prop where
+  | stop {mode scope} : Derives prices earlier resulting mode scope .stop [] 0 0
   | decline {mode scope} :
-      Derives prices earlier resulting mode scope .decline prices.tick 0
-  | move {mode scope step rest work peak}
+      Derives prices earlier resulting mode scope .decline [] prices.tick 0
+  | move {mode scope step rest learned work peak}
       (tail : Derives prices earlier resulting mode
         (fun board => ∃ input, scope input ∧ board = { input with pos := shift input.pos step.val })
-        rest work peak) :
-      Derives prices earlier resulting mode scope (.move step rest)
+        rest learned work peak) :
+      Derives prices earlier resulting mode scope (.move step rest) learned
         (prices.tick * (Ink.walk (limits := limits)).ticks + work) peak
-  | lookup {mode scope table rest work peak}
+  | lookup {mode scope table rest learned work peak}
       (tail : Derives prices earlier resulting mode
-        (fun board => ∃ input, scope input ∧ fill table input = some board) rest work peak) :
+        (fun board => ∃ input, scope input ∧ fill table input = some board) rest learned work peak) :
       Derives prices earlier resulting mode scope (.inferAt table rest)
+        (decision mode (.lookup table) ++ learned)
         (prices.tick * (Ink.lookup table).ticks + work)
         (max (prices.slot * (Ink.lookup table).shared + decisionFocus prices mode) peak)
-  | occupied {mode scope offset rest work peak}
+  | occupied {mode scope offset rest learned work peak}
       (tail : Derives prices earlier resulting mode
-        (fun board => scope board ∧ sees board (.occupied offset) = true) rest work peak) :
+        (fun board => scope board ∧ sees board (.occupied offset) = true) rest learned work peak) :
       Derives prices earlier resulting mode scope (.occupied offset rest)
+        (decision mode (.occupied offset rest) ++ learned)
         (prices.tick * 2 + work)
         (max (prices.slot + decisionFocus prices mode) peak)
   | branch {mode scope} {field : Field limits} {cases : Cases field}
       {arms : {observed // observed ∈ cases.samples} → Term limits}
-      {work peak : Term limits → Nat}
+      {learned : Term limits → List (Installation.Key limits)} {work peak : Term limits → Nat}
       (allowed : BranchAllowed field cases arms)
       (armPreparation : ∀ arm ∈ distinctArms cases arms, Derives prices earlier resulting mode
-        (ArmScope scope cases arms arm) arm (work arm) (peak arm)) :
+        (ArmScope scope cases arms arm) arm (learned arm) (work arm) (peak arm)) :
       Derives prices earlier resulting mode scope (.branch field cases arms)
+        (decision mode (.branch field cases arms) ++ (distinctArms cases arms).flatMap learned)
         (prices.tick * (field.sites.length + 1) +
           ((distinctArms cases arms).map work).sum)
         (max (prices.slot * field.sites.length +
           decisionFocus prices mode)
           ((distinctArms cases arms).foldr (fun arm load => max (peak arm) load) 0))
-  | sweep {mode scope sensor body rest bodyWork bodyPeak restWork restPeak}
+  | sweep {mode scope sensor body rest bodyLearned bodyWork bodyPeak restLearned restWork restPeak}
       (child : Derives prices earlier resulting mode
         (fun board => SweepHead resulting scope sensor body board ∧ sees board sensor = true)
-        body bodyWork bodyPeak)
+        body bodyLearned bodyWork bodyPeak)
       (tail : Derives prices earlier resulting mode
         (fun board => SweepHead resulting scope sensor body board ∧ sees board sensor = false)
-        rest restWork restPeak) :
+        rest restLearned restWork restPeak) :
       Derives prices earlier resulting mode scope (.sweep sensor body rest)
+        (decision mode (.sweep sensor body rest) ++ (bodyLearned ++ restLearned))
         (prices.tick * ((Ink.test sensor .stop).ticks + (Ink.resumeAt sensor .stop).ticks) +
           bodyWork + restWork)
         (max (prices.slot + decisionFocus prices mode + bodyPeak) restPeak)
   | recall {mode scope field}
       (allowed : field.sites.length ≤ limits.arity) :
-      Derives prices earlier resulting mode scope (.recall field)
+      Derives prices earlier resulting mode scope (.recall field) (decision mode (.recall field))
         (prices.tick * (field.sites.length + 1))
         (prices.slot * field.sites.length + decisionFocus prices mode)
-  | call {mode scope target onSuccess onDecline targetWork targetPeak successWork successPeak
-      declineWork declinePeak}
+  | call {mode scope target onSuccess onDecline targetWork targetPeak successLearned successWork
+      successPeak declineLearned declineWork declinePeak}
       (known : target ∈ earlier.procedures)
-      (callee : Derives prices earlier resulting .physical scope target targetWork targetPeak)
+      (callee : Derives prices earlier resulting .physical scope target [] targetWork targetPeak)
       (success : Derives prices earlier resulting mode (After resulting scope target true)
-        onSuccess successWork successPeak)
+        onSuccess successLearned successWork successPeak)
       (decline : Derives prices earlier resulting mode (After resulting scope target false)
-        onDecline declineWork declinePeak) :
+        onDecline declineLearned declineWork declinePeak) :
       Derives prices earlier resulting mode scope (.call target onSuccess onDecline)
+        (decision mode (.call target onSuccess onDecline) ++ (successLearned ++ declineLearned))
         (prices.tick * 2 + targetWork + successWork + declineWork)
         (max (prices.slot + decisionFocus prices mode + targetPeak) (max successPeak declinePeak))
-  | reuse {scope} {source : Ink.Code limits} {rest sourceWork sourcePeak work peak}
+  | reuse {scope} {source : Ink.Code limits} {rest sourceWork sourcePeak learned work peak}
       (invoked : ∃ board, scope board)
       (known : Term.ofCode source ∈ earlier.procedures)
-      (outline : Derives prices earlier resulting .physical scope (Term.ofCode source) sourceWork sourcePeak)
+      (outline : Derives prices earlier resulting .physical scope (Term.ofCode source)
+        [] sourceWork sourcePeak)
       (tail : Derives prices earlier resulting .study
-        (After resulting scope (Term.ofCode source) true) rest work peak) :
-      Derives prices earlier resulting .study scope (Term.splice source rest)
+        (After resulting scope (Term.ofCode source) true) rest learned work peak) :
+      Derives prices earlier resulting .study scope (Term.splice source rest) learned
         (sourceWork + work) (max sourcePeak peak)
-
-/-- Altering the alternatives of a local lookup cannot change its inscription
-peak when the number of read ports and the continuation peak agree. The two
-continuation derivations are required separately, since changing the lookup
-can change the boards that reach them. Installation is priced across the acquired repertoire. -/
-theorem Derives.lookup_peak_eq {prices : Weights} {earlier resulting : Memory limits}
-    {mode : Mode} {firstScope secondScope : Scope limits} {first second : Table limits}
-    {firstRest secondRest : Term limits} {firstWork secondWork peak : Nat}
-    (sameWidth : first.inputs.length = second.inputs.length)
-    (firstTail : Derives prices earlier resulting mode
-      (fun board => ∃ input, firstScope input ∧ fill first input = some board) firstRest firstWork peak)
-    (secondTail : Derives prices earlier resulting mode
-      (fun board => ∃ input, secondScope input ∧ fill second input = some board) secondRest secondWork peak) :
-    ∃ firstTotal secondTotal commonPeak,
-      Derives prices earlier resulting mode firstScope (.inferAt first firstRest) firstTotal commonPeak ∧
-        Derives prices earlier resulting mode secondScope (.inferAt second secondRest) secondTotal commonPeak := by
-  have sameLoad : (Ink.lookup first).shared = (Ink.lookup second).shared := by
-    simp only [Ink.lookup, sameWidth]
-  have firstOutline := Derives.lookup (table := first) firstTail
-  have secondOutline := Derives.lookup (table := second) secondTail
-  rw [← sameLoad] at secondOutline
-  exact ⟨_, _, _, firstOutline, secondOutline⟩
-
-/-- Study can acquire a fresh term or install a standing link to a known term. -/
-inductive StudyStep (limits : Limits) where
-  | acquire (term : Term limits)
-  | link (term : Term limits)
-
-/-- The memory before any study. -/
-def empty : Memory limits := ⟨[], none⟩
 
 /-- Installing an acquired term leaves existing procedures and the entry available. -/
 def install (memory : Memory limits) (term : Term limits) : Memory limits :=
   { memory with procedures := term :: memory.procedures }
 
-/-- Installing a standing link incurs a single binding at its physical work and peak. -/
-def linkCharge (prices : Weights) : SkillCost :=
-  SkillCost.studyCharge ⟨prices.tick + prices.bind, prices.slot + prices.focus, 0⟩
+/-- The memory before any study. -/
+def empty : Memory limits := ⟨[], none⟩
 
-/-- The investment for decisions added by an acquisition, including none for keys already installed. -/
-noncomputable def installationIncrement (prices : Weights) (before : Memory limits)
-    (term : Term limits) : Nat :=
-  prices.bind * (Installation.weight (install before term).procedures -
-    Installation.weight before.procedures)
+/-- The effort of learning one skill when `earlier` is mastered. The learner works
+through the physical outline and binds each distinct decision that is new to the
+skill and absent from every mastered procedure. Different ways of studying the
+skill can take different efforts, including those that make no use of mastery. -/
+def LearnsAt (prices : Weights) (earlier : Memory limits) (term : Term limits) (effort : Nat) : Prop :=
+  ∃ learned work peak,
+    Derives prices earlier (install earlier term) .study (Completed (install earlier term) term)
+      term learned work peak ∧
+    effort = work + prices.bind *
+      Installation.weight (Installation.unmastered earlier.procedures learned)
 
-/-- One permitted step changes only long-term memory and incurs its study charge. -/
-inductive Learns (prices : Weights) (capacity : Nat) (permits : Term limits → Prop) :
-    Memory limits → StudyStep limits → Memory limits → SkillCost → Prop where
-  | acquire {before term work peak}
-      (permitted : permits term)
-      (fresh : term ∉ before.procedures)
-      (fits : Fits capacity (install before term))
-      (study : Derives prices before (install before term) .study
-        (Completed (install before term) term) term work peak) :
-      Learns prices capacity permits before (.acquire term) (install before term)
-        (SkillCost.studyCharge ⟨work + installationIncrement prices before term, peak, 0⟩)
-  | link {before term}
-      (known : term ∈ before.procedures)
-      (changed : before.entry ≠ some term) :
-      Learns prices capacity permits before (.link term) { before with entry := some term }
-        (linkCharge prices)
-
-/-- A schedule is a fixed sequence of study steps, with cumulative work and peak load. -/
-inductive Schedule (prices : Weights) (capacity : Nat) (permits : Term limits → Prop) :
-    Memory limits → List (StudyStep limits) → Memory limits → SkillCost → Prop where
-  | done {memory} : Schedule prices capacity permits memory [] memory SkillCost.zero
-  | next {before step after charge remaining final total}
-      (change : Learns prices capacity permits before step after charge)
-      (rest : Schedule prices capacity permits after remaining final total) :
-      Schedule prices capacity permits before (step :: remaining) final (charge.add total)
-
-/-- Permitting a larger repertoire preserves a fixed study schedule and its charge. -/
-theorem Schedule.mono {prices : Weights} {capacity : Nat}
-    {permits permitsMore : Term limits → Prop} {before final : Memory limits}
-    {steps : List (StudyStep limits)} {charge : SkillCost}
-    (schedule : Schedule prices capacity permits before steps final charge)
-    (included : ∀ term, permits term → permitsMore term) :
-    Schedule prices capacity permitsMore before steps final charge := by
-  induction schedule with
-  | done => exact .done
-  | next step _ later =>
-    cases step with
-    | acquire permitted fresh fits study =>
-      exact .next (.acquire (included _ permitted) fresh fits study) later
-    | link known changed => exact .next (.link known changed) later
-
-/-- Study preserves membership of the standing entry in the acquired procedures. -/
-theorem Schedule.entry_known {prices : Weights} {capacity : Nat} {permits : Term limits → Prop}
-    {before final : Memory limits} {steps : List (StudyStep limits)} {total : SkillCost}
-    (schedule : Schedule prices capacity permits before steps final total)
-    (known : ∀ term, before.entry = some term → term ∈ before.procedures) :
-    ∀ term, final.entry = some term → term ∈ final.procedures := by
-  induction schedule with
-  | done => exact known
-  | next change _ later =>
-    apply later
-    intro term entered
-    cases change with
-    | acquire _ _ _ _ => exact List.mem_cons_of_mem _ (known term entered)
-    | link learned _ =>
-      have same : _ = term := Option.some.inj entered
-      simpa [← same] using learned
-
-/-- Reaching an installed entry from an absent entry incurs at least the
-link's work and peak charges. -/
-theorem Schedule.entry_paid {prices : Weights} {capacity : Nat} {permits : Term limits → Prop}
-    {before final : Memory limits} {steps : List (StudyStep limits)} {total : SkillCost}
-    (schedule : Schedule prices capacity permits before steps final total)
-    (absent : before.entry = none) (entered : final.entry.isSome) :
-    prices.tick + prices.bind ≤ total.investment ∧ prices.slot + prices.focus ≤ total.peak := by
-  induction schedule with
-  | done => simp [absent] at entered
-  | next change _ later =>
-    cases change with
-    | acquire _ _ _ _ =>
-      obtain ⟨work, peak⟩ := later absent entered
-      exact ⟨Nat.le_trans work (Nat.le_add_left _ _),
-        Nat.le_trans peak (Nat.le_max_right _ _)⟩
-    | link _ _ => exact ⟨Nat.le_add_right _ _, Nat.le_max_left _ _⟩
+/-- Altering the alternatives of a local lookup cannot change its inscription
+peak when the number of read ports and the continuation peak agree. The two
+continuation derivations are required separately, since changing the lookup
+can change the boards that reach them. The number of rows is paid for as learning effort. -/
+theorem Derives.lookup_peak_eq {prices : Weights} {earlier resulting : Memory limits}
+    {mode : Mode} {firstScope secondScope : Scope limits} {first second : Table limits}
+    {firstRest secondRest : Term limits}
+    {firstLearned secondLearned : List (Installation.Key limits)} {firstWork secondWork peak : Nat}
+    (sameWidth : first.inputs.length = second.inputs.length)
+    (firstTail : Derives prices earlier resulting mode
+      (fun board => ∃ input, firstScope input ∧ fill first input = some board) firstRest firstLearned firstWork peak)
+    (secondTail : Derives prices earlier resulting mode
+      (fun board => ∃ input, secondScope input ∧ fill second input = some board) secondRest secondLearned secondWork peak) :
+    ∃ firstDecisions secondDecisions firstTotal secondTotal commonPeak,
+      Derives prices earlier resulting mode firstScope (.inferAt first firstRest) firstDecisions firstTotal commonPeak ∧
+        Derives prices earlier resulting mode secondScope (.inferAt second secondRest) secondDecisions secondTotal commonPeak := by
+  have sameLoad : (Ink.lookup first).shared = (Ink.lookup second).shared := by
+    simp only [Ink.lookup, sameWidth]
+  have firstOutline := Derives.lookup (table := first) firstTail
+  have secondOutline := Derives.lookup (table := second) secondTail
+  rw [← sameLoad] at secondOutline
+  exact ⟨_, _, _, _, _, firstOutline, secondOutline⟩
 
 section Family
 
@@ -268,47 +205,6 @@ def Solves (prices : Weights) (law : Overlap.Law) (memory : Memory limits) : Pro
     Guarantees prices law memory display.val fun output _ =>
       (representations tag).concreteTask.accepts display
         ((representations tag).abstractOutput output)
-
-/-- Each charge check identifies the request by its tag and semantic input. -/
-abbrev Check (Input : Tag → Type) := Sigma Input × SkillCost
-
-/-- The checks in a solved family include the charge of every submission on
-every concrete display. A semantic input can admit several actual charges. -/
-def checks (prices : Weights) (law : Overlap.Law) (memory : Memory limits)
-    (preparation : SkillCost) : Check Input → Prop
-  | ⟨⟨tag, input⟩, actual⟩ =>
-      ∃ display : (representations tag).ValidDisplay, ∃ trace output,
-        (representations tag).abstractInput display = input ∧
-        Submitted memory display.val trace output ∧
-        let execution := charge prices law trace
-        actual = preparation.add ⟨0, 0, execution.work, execution.live, execution.marks⟩
-
-/-- A smaller charge is comparable at the same tag and semantic input. -/
-def CheckLe (smaller larger : Check Input) : Prop :=
-  smaller.1 = larger.1 ∧ SkillCost.le smaller.2 larger.2
-
-theorem CheckLe.refl (point : Check Input) : CheckLe point point :=
-  ⟨rfl, SkillCost.orderedCost.le_refl point.2⟩
-
-theorem CheckLe.trans {smaller middle larger : Check Input}
-    (first : CheckLe smaller middle) (second : CheckLe middle larger) : CheckLe smaller larger :=
-  ⟨first.1.trans second.1, SkillCost.orderedCost.le_trans first.2 second.2⟩
-
-namespace Catalog
-
-/-! A catalog is a menu of permitted terms. A schedule may acquire a subset
-of its terms and pick a standing entry. -/
-
-/-- A footprint comes from one fixed study sequence from empty mastery and a
-single attained standing entry for every request in the family. -/
-def Feasible (prices : Weights) (law : Overlap.Law) (capacity : Nat)
-    (repertoire : List (Term limits)) (footprint : Check Input → Prop) : Prop :=
-  ∃ steps memory preparation,
-    Schedule prices capacity (· ∈ repertoire) empty steps memory preparation ∧
-    Solves representations prices law memory ∧
-    footprint = checks representations prices law memory preparation
-
-end Catalog
 
 end Family
 

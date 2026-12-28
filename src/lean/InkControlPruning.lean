@@ -341,7 +341,6 @@ variable {Tag : Type} {Input Output : Tag → Type}
   {tasks : ∀ tag, Task (Input tag) (Output tag)}
   (representations : ∀ tag, Representation (tasks tag) (Board limits) (Board limits))
   {prices : Weights} {law : Overlap.Law}
-  {smallerPreparation largerPreparation : SkillCost}
 
 /-- Reordering acquired procedures preserves the family's assessment guarantee. -/
 theorem Solves.of_memory_permutation (same : smaller.procedures.Perm larger.procedures)
@@ -351,19 +350,6 @@ theorem Solves.of_memory_permutation (same : smaller.procedures.Perm larger.proc
   obtain ⟨⟨entry, known, standing, finished⟩, correct⟩ := solved tag display
   exact ⟨⟨entry, same.mem_iff.mp known, entrySame.symm.trans standing, finished.of_procedure_permutation same⟩,
     fun trace output submitted => correct trace output (submitted.of_memory_permutation same.symm entrySame.symm)⟩
-
-/-- The same preparation and standing entry have identical checks after reordering the acquired terms. -/
-theorem checks_eq_of_memory_permutation (same : smaller.procedures.Perm larger.procedures)
-    (entrySame : smaller.entry = larger.entry) (preparation : SkillCost) :
-    checks representations prices law smaller preparation = checks representations prices law larger preparation := by
-  funext point
-  obtain ⟨⟨tag, input⟩, actual⟩ := point
-  apply propext
-  constructor
-  · rintro ⟨display, trace, output, abstracted, submitted, charge⟩
-    exact ⟨display, trace, output, abstracted, submitted.of_memory_permutation same entrySame, charge⟩
-  · rintro ⟨display, trace, output, abstracted, submitted, charge⟩
-    exact ⟨display, trace, output, abstracted, submitted.of_memory_permutation same.symm entrySame.symm, charge⟩
 
 /-- Deleting acquired procedures preserves the family's universal guarantee
 when the standing entry and access along all retained paths are preserved. -/
@@ -383,107 +369,6 @@ theorem solves_of_pruning (included : smaller.procedures ⊆ larger.procedures)
   obtain ⟨matched, submittedBefore, _⟩ :=
     submitted.match_before_pruning prices law included entrySame (access tag display)
   exact correct matched output submittedBefore
-
-private theorem checks_in_hull (preparationLe : SkillCost.le smallerPreparation largerPreparation)
-    (matchExecution : ∀ tag (display : (representations tag).ValidDisplay) trace output,
-      Submitted smaller display.val trace output →
-        ∃ matched, Submitted larger display.val matched output ∧
-          (charge prices law trace).work ≤ (charge prices law matched).work ∧
-          (charge prices law trace).live = (charge prices law matched).live ∧
-          (charge prices law trace).marks = (charge prices law matched).marks) :
-    Order.Includes
-      (Order.Hull CheckLe (checks representations prices law larger largerPreparation))
-      (checks representations prices law smaller smallerPreparation) := by
-  rintro ⟨⟨tag, input⟩, actual⟩ ⟨display, trace, output, rfl, submitted, rfl⟩
-  obtain ⟨matched, submittedBefore, work, live, marks⟩ := matchExecution tag display trace output submitted
-  let execution := charge prices law matched
-  let upper : Check Input := ⟨⟨tag, (representations tag).abstractInput display⟩,
-    largerPreparation.add ⟨0, 0, execution.work, execution.live, execution.marks⟩⟩
-  refine ⟨upper, ⟨display, matched, output, rfl, submittedBefore, rfl⟩, rfl, ?_⟩
-  exact SkillCost.orderedCost.add_le_add preparationLe
-    ⟨Nat.le_refl _, Nat.le_refl _, work, Nat.le_of_eq live, Nat.le_of_eq marks⟩
-
-private theorem checks_reverse_hull_fails
-    (solves : Solves representations prices law larger)
-    (inhabited : Nonempty (Σ tag, (representations tag).ValidDisplay))
-    (investment : smallerPreparation.investment < largerPreparation.investment) :
-    ¬ Order.Includes
-      (Order.Hull CheckLe (checks representations prices law smaller smallerPreparation))
-      (checks representations prices law larger largerPreparation) := by
-  obtain ⟨⟨tag, display⟩⟩ := inhabited
-  obtain ⟨entry, known, standing, finished⟩ := (solves tag display).1
-  obtain ⟨trace, output, ran⟩ := finished.some_submission
-  let execution := charge prices law trace
-  let check : Check Input := ⟨⟨tag, (representations tag).abstractInput display⟩,
-    largerPreparation.add ⟨0, 0, execution.work, execution.live, execution.marks⟩⟩
-  have member : checks representations prices law larger largerPreparation check :=
-    ⟨display, trace, output, rfl, ⟨entry, known, standing, ran⟩, rfl⟩
-  intro covered
-  obtain ⟨⟨⟨otherTag, otherInput⟩, actual⟩, ⟨otherDisplay, otherTrace, otherOutput, _, _, rfl⟩, below⟩ :=
-    covered check member
-  have impossible := below.2.1
-  simp [check, SkillCost.add] at impossible
-  exact Nat.not_le_of_lt investment impossible
-
-/-- For a solved family with a valid display, strictly lower study investment
-gives strict footprint improvement if all other preparation coordinates fit. -/
-theorem strict_checks_of_lower_preparation {memory : Memory limits}
-    (solves : Solves representations prices law memory)
-    (inhabited : Nonempty (Σ tag, (representations tag).ValidDisplay))
-    (preparationLe : SkillCost.le smallerPreparation largerPreparation)
-    (investment : smallerPreparation.investment < largerPreparation.investment) :
-    Order.Includes (Order.Hull CheckLe (checks representations prices law memory largerPreparation))
-        (checks representations prices law memory smallerPreparation) ∧
-    ¬ Order.Includes (Order.Hull CheckLe (checks representations prices law memory smallerPreparation))
-        (checks representations prices law memory largerPreparation) :=
-  ⟨checks_in_hull representations preparationLe
-      (fun _ _ trace _ submitted => ⟨trace, submitted, Nat.le_refl _, rfl, rfl⟩),
-    checks_reverse_hull_fails representations solves inhabited investment⟩
-
-/-- Study steps contribute only investment and study peak to a schedule. -/
-theorem Schedule.assessment_zero {capacity : Nat} {permits : Term limits → Prop}
-    {before final : Memory limits} {steps : List (StudyStep limits)} {preparation : SkillCost}
-    (schedule : Schedule prices capacity permits before steps final preparation) :
-    preparation.time = 0 ∧ preparation.live = 0 ∧ preparation.marks = 0 := by
-  induction schedule with
-  | done => exact ⟨rfl, rfl, rfl⟩
-  | next change _ remaining =>
-    obtain ⟨time, live, marks⟩ := remaining
-    cases change <;> simp [SkillCost.add, SkillCost.studyCharge, linkCharge, time, live, marks]
-
-/-- Two acquisition schedules serving the same family have strictly ordered
-footprints when the smaller memory preserves access, requires less investment,
-and has no higher study peak. Strictness requires a valid display in the family. -/
-theorem strict_schedule_pruning {capacity : Nat} {repertoire : List (Term limits)}
-    {smallerSteps largerSteps : List (StudyStep limits)}
-    (smallerSchedule : Schedule prices capacity (· ∈ repertoire) empty smallerSteps smaller smallerPreparation)
-    (largerSchedule : Schedule prices capacity (· ∈ repertoire) empty largerSteps larger largerPreparation)
-    (included : smaller.procedures ⊆ larger.procedures) (entrySame : smaller.entry = larger.entry)
-    (access : ∀ tag (display : (representations tag).ValidDisplay) entry,
-      smaller.entry = some entry → RetainsAccess smaller (State.start entry display.val))
-    (solves : Solves representations prices law larger)
-    (inhabited : Nonempty (Σ tag, (representations tag).ValidDisplay))
-    (investment : smallerPreparation.investment < largerPreparation.investment)
-    (peak : smallerPreparation.peak ≤ largerPreparation.peak) :
-    Catalog.Feasible representations prices law capacity repertoire
-        (checks representations prices law smaller smallerPreparation) ∧
-    Catalog.Feasible representations prices law capacity repertoire
-        (checks representations prices law larger largerPreparation) ∧
-    Order.Includes (Order.Hull CheckLe (checks representations prices law larger largerPreparation))
-        (checks representations prices law smaller smallerPreparation) ∧
-    ¬ Order.Includes (Order.Hull CheckLe (checks representations prices law smaller smallerPreparation))
-        (checks representations prices law larger largerPreparation) := by
-  have entryKnown := smallerSchedule.entry_known (by simp [empty])
-  have solvesSmaller := solves_of_pruning representations included entrySame entryKnown access solves
-  obtain ⟨smallTime, smallLive, smallMarks⟩ := smallerSchedule.assessment_zero
-  obtain ⟨largeTime, largeLive, largeMarks⟩ := largerSchedule.assessment_zero
-  have preparationLe : SkillCost.le smallerPreparation largerPreparation :=
-    ⟨Nat.le_of_lt investment, peak, Nat.le_of_eq (smallTime.trans largeTime.symm),
-      Nat.le_of_eq (smallLive.trans largeLive.symm), Nat.le_of_eq (smallMarks.trans largeMarks.symm)⟩
-  exact ⟨⟨_, _, _, smallerSchedule, solvesSmaller, rfl⟩, ⟨_, _, _, largerSchedule, solves, rfl⟩,
-    checks_in_hull representations preparationLe (fun tag display _ _ submitted =>
-      submitted.match_before_pruning prices law included entrySame (access tag display)),
-    checks_reverse_hull_fails representations solves inhabited investment⟩
 
 end Study
 

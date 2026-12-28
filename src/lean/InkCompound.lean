@@ -54,8 +54,8 @@ private theorem splice_bounds (prices : Weights) (source : Code limits) (rest : 
 /-- A derivation pays at least the physical work and peak of the written
 straight-line prefix, regardless of what procedures have been learned. -/
 theorem Derives.prefix_floor {prices : Weights} {earlier resulting : Memory limits}
-    {mode scope term work peak}
-    (derived : Derives prices earlier resulting mode scope term work peak) :
+    {mode scope term learned work peak}
+    (derived : Derives prices earlier resulting mode scope term learned work peak) :
     prefixWork prices term ≤ work ∧ prefixPeak prices term ≤ peak := by
   induction derived with
   | move _ ih =>
@@ -66,7 +66,7 @@ theorem Derives.prefix_floor {prices : Weights} {earlier resulting : Memory limi
     simp only [prefixWork, prefixPeak]
     obtain ⟨firstWork, firstPeak⟩ := ih
     exact ⟨by omega, by omega⟩
-  | @reuse scope source rest sourceWork sourcePeak work peak invoked known outline tail sourceFloor tailFloor =>
+  | @reuse scope source rest sourceWork sourcePeak learned work peak invoked known outline tail sourceFloor tailFloor =>
     obtain ⟨workBound, peakBound⟩ := splice_bounds prices source rest
     obtain ⟨sourceWork, sourcePeak⟩ := sourceFloor
     obtain ⟨tailWork, tailPeak⟩ := tailFloor
@@ -76,7 +76,7 @@ theorem Derives.prefix_floor {prices : Weights} {earlier resulting : Memory limi
 /-- Straight-line physical preparation charges the original outline at any scope. -/
 theorem Straight.physical {source : Code limits} (straight : Straight source)
     (prices : Weights) (earlier resulting : Memory limits) (scope : Scope limits) :
-    Derives prices earlier resulting .physical scope (Term.ofCode source)
+    Derives prices earlier resulting .physical scope (Term.ofCode source) []
       (Preparation.physicalWork prices source) (Preparation.physicalPeak prices source) := by
   induction straight generalizing scope with
   | stop => exact .stop
@@ -116,14 +116,14 @@ inductive Traverses (resulting : Memory limits) :
       (rest : Traverses resulting remaining middle output) :
       Traverses resulting (source :: remaining) input output
 
-/-- Reusing the known blocks attains both coordinates of the physical floor.
+/-- Reusing the known blocks leaves no decision to learn and attains both coordinates of the physical floor.
 The path witnesses every invocation required by the study rule. -/
 theorem Traverses.study_at_floor {prices : Weights} {earlier resulting : Memory limits}
     {blocks : List (Code limits)} {input output : Board limits}
     (path : Traverses resulting blocks input output) :
     ∀ {scope : Scope limits}, scope input →
       (∀ source ∈ blocks, Term.ofCode source ∈ earlier.procedures) →
-      Derives prices earlier resulting .study scope (sequence blocks)
+      Derives prices earlier resulting .study scope (sequence blocks) []
         (prefixWork prices (sequence blocks)) (prefixPeak prices (sequence blocks)) := by
   induction path with
   | done =>
@@ -133,7 +133,7 @@ theorem Traverses.study_at_floor {prices : Weights} {earlier resulting : Memory 
     intro scope entered known
     have suffix := ih (scope := After resulting scope (Term.ofCode source) true)
       ⟨input, entered, ran⟩ (fun block present => known block (List.mem_cons_of_mem _ present))
-    change Derives prices earlier resulting .study scope (Term.splice source (sequence remaining))
+    change Derives prices earlier resulting .study scope (Term.splice source (sequence remaining)) []
       (prefixWork prices (Term.splice source (sequence remaining)))
       (prefixPeak prices (Term.splice source (sequence remaining)))
     rw [(straight.splice_cost prices (sequence remaining)).1,
@@ -157,24 +157,32 @@ def callPeak (prices : Weights) (blocks : List (Code limits)) : Nat :=
   blocks.foldr (fun source rest =>
     max (prices.slot + decisionFocus prices .study + Preparation.physicalPeak prices source) (max rest 0)) 0
 
+/-- The decisions of the written calls. Each call is new even when its target is mastered. -/
+def callDecisions (blocks : List (Code limits)) : List (Installation.Key limits) :=
+  match blocks with
+  | [] => []
+  | source :: rest => .call (Term.ofCode source) (calls rest) .decline :: callDecisions rest
+
 /-- The ordinary call rule charges the displayed fees and held slots. -/
 theorem Traverses.study_calls {prices : Weights} {earlier resulting : Memory limits}
     {blocks : List (Code limits)} {input output : Board limits}
     (path : Traverses resulting blocks input output) :
     ∀ {scope : Scope limits}, (∀ source ∈ blocks, Term.ofCode source ∈ earlier.procedures) →
       Derives prices earlier resulting .study scope (calls blocks)
-        (callWork prices blocks) (callPeak prices blocks) := by
+        (callDecisions blocks) (callWork prices blocks) (callPeak prices blocks) := by
   induction path with
   | done =>
     intro scope known
     exact .stop
   | @next source remaining input middle output straight ran rest ih =>
     intro scope known
-    exact .call (known source (by simp))
+    have outline := Derives.call (known source (by simp))
       (straight.physical prices earlier resulting scope)
       (ih (scope := After resulting scope (Term.ofCode source) true)
         (fun block present => known block (List.mem_cons_of_mem _ present)))
-      .decline
+      (.decline (prices := prices) (earlier := earlier) (resulting := resulting) (mode := .study))
+    rw [List.append_nil] at outline
+    exact outline
 
 /-- At any common prices, the study work of the written calls exceeds the
 attained floor by the per-block call and decline charges. -/

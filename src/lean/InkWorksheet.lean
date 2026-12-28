@@ -297,8 +297,9 @@ abbrev RewritingSheet {Value : Type} (inhabited : Nonempty Value)
 has exactly one writing. That writing can still leave work to whoever reads it, or carry work
 already done, as prime factors do. The effect is visible only in the tasks that read or write
 values of that kind. The DAG may use other notations as well and choose among them task by task,
-including loose ones. It then has to teach rewriting between each of them and the home notation,
-since nothing converts a value for the learner between tasks. -/
+including loose ones. Nothing converts a value for the learner, so it then has to teach rewriting
+from the home notation into one that its questions use, and back from one that its answers use.
+Each task can then be done from start to finish in the home notations. -/
 structure Presentation (limits : Limits) {Tag : Type} {Input Output : Tag → Type}
     (tasks : ∀ tag, Task (Input tag) (Output tag)) (content : Content Input Output) where
   Style : content.Kind → Type
@@ -311,9 +312,9 @@ structure Presentation (limits : Limits) {Tag : Type} {Input Output : Tag → Ty
   sheet : ∀ tag, Worksheet (tasks tag) (content.question tag) (content.answer tag)
     (fun kind => style kind (asked tag kind)) (fun kind => style kind (answered tag kind))
   inhabited : ∀ kind (other : Style kind), other ≠ home kind → Nonempty (content.Value kind)
-  fromHome : ∀ kind other different,
+  fromHome : ∀ kind other different, (∃ tag, asked tag kind = other) →
     RewritingSheet (inhabited kind other different) (style kind (home kind)) (style kind other)
-  toHome : ∀ kind other different,
+  toHome : ∀ kind other different, (∃ tag, answered tag kind = other) →
     RewritingSheet (inhabited kind other different) (style kind other) (style kind (home kind))
 
 /-- The boards on which a presentation sets a task, and how it reads the submissions. -/

@@ -43,7 +43,8 @@ mastered procedure supplies. Using a mastered procedure is one step: for all tha
 place, for calling it, or for running it here and carrying on from its successful end.
 
 A mastered procedure helps by being used. Steps inside it that the new one happens to share, such as
-a common ending, are new again unless that part is a mastered skill of its own. Within one procedure a
+a common ending, are new again unless that part is a mastered skill of its own. This is intended,
+because it rewards factoring out the subskills that skills share. Within one procedure a
 repeated ending is learned once, because the same things are left to do, and a repeated beginning is not.
 
 A `recall` instruction responds with any mastered procedure and names none, so nothing has to be

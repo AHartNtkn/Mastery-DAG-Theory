@@ -34,7 +34,7 @@ If the result must go straight back into the same operation under the same bijec
 
 ## What the learner must observe
 
-When several requests present the same board, whatever the learner does on it is done for all of them. If no answer is acceptable to all, no DAG can teach the family. The requests \(1/2+1/2\) and \(1/2-1/2\) are an instance when the sheets of fraction addition and subtraction look alike. [Single-port controls](../../../src/lean/Controls/TaskContractControls.lean) · [Distinctions required by use](../responses/ink-observable-distinction.md)
+A skill sees only the board. When it performs two tasks that can set the same board, some finished board has to be accepted for both, so if no answer is acceptable to both, no single skill performs both. The Grade 4 sheets for \(1/2+1/2\) and \(1/2-1/2\) are the same board, and a DAG has to teach adding and subtracting fractions there as separate skills. The comparison lets the DAG say which skill performs which task, so telling the two requests apart is not part of what it asks of the learner. [Shared boards](../../../src/lean/Controls/InkDAGReadout.lean) [Single-port controls](../../../src/lean/Controls/TaskContractControls.lean) · [Distinctions required by use](../responses/ink-observable-distinction.md)
 
 At a given observation, an advice alphabet of a given size suffices exactly when a set of at most that many choices hits all acceptable request sets. Requests with disjoint acceptable choices at the same observation require distinct symbols. [Advice](../../../src/lean/Advice.lean)
 

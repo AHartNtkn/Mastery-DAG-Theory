@@ -161,8 +161,7 @@ private def renderMethod (method : Method) (task : String := "—") : String :=
 private def render (methods : List Method) : String :=
   "# Grade 4 arithmetic method call DAG\n\n" ++
   "An edge from a method to another method means that the first method calls " ++
-  "the second. These edges record method composition. The Ink preparation experiment measures " ++
-  "changes in residual work under mastery and reports that measurement separately.\n\n" ++
+  "the second. These edges record method composition. They are not mastery prerequisites.\n\n" ++
   "| Task | Method | Operation | Direct calls | Recursive |\n" ++
   "|---|---|---|---|---|\n" ++
   String.intercalate "\n" (taskRoots.filterMap fun (task, _, name) =>

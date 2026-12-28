@@ -53,13 +53,16 @@ theorem CarriesOut.of_same_vertices {allowance : Allowance Input}
   have performs {Given Answer : Type} {task : Task Given Answer}
       {representation : Representation task (Board limits) (Board limits)} {entry : Skill}
       (done : Performs representation baseline entry) : Performs representation candidate entry :=
-    ⟨sameVertices ▸ done.1, done.2⟩
+    by
+    unfold Performs at done ⊢
+    rwa [sameVertices]
   have takes {Given Answer : Type} {task : Task Given Answer}
       {representation : Representation task (Board limits) (Board limits)} {entry : Skill}
       {input : Given} {output : Answer} {steps : Nat}
       (taken : Takes representation candidate entry input output steps) :
       Takes representation baseline entry input output steps := by
-    exact ⟨sameVertices ▸ taken.1, taken.2⟩
+    unfold Takes at taken ⊢
+    rwa [← sameVertices]
   have totals {Item : Type} {first second : Item → Nat → Prop}
       (each : ∀ item steps, first item steps → second item steps) :
       ∀ items total, Totals first items total → Totals second items total := by

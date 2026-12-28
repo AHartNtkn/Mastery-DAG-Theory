@@ -13,14 +13,16 @@ open SkillModel Contracts
 
 /-- What the comparison needs to know about skills. How hard a skill is to learn depends on which others are
 mastered, and mastering more never makes it harder. Working with a skill on a sheet may come to an end in
-several ways, or may not be sure to. -/
+several ways, or may not be sure to. What the learner can do on the sheet may depend on everything mastered. -/
 class Skills (Skill : Type) (limits : outParam Limits) where
   LearnsAt : List Skill → Skill → Nat → Prop
   mono : ∀ {fewer more skill effort}, LearnsAt fewer skill effort → fewer ⊆ more → LearnsAt more skill effort
-  /-- Whatever the learner chooses, the work on this sheet comes to an end. -/
-  Ends : Skill → Board limits → Prop
-  /-- The work on the first sheet can end after this many steps, leaving the second. -/
-  Finishes : Skill → Board limits → Nat → Board limits → Prop
+  /-- With these skills mastered, the work on this sheet comes to an end whatever the learner chooses. -/
+  Ends : List Skill → Skill → Board limits → Prop
+  /-- With these skills mastered, the work on the first sheet can end after this many steps, leaving the second. -/
+  Finishes : List Skill → Skill → Board limits → Nat → Board limits → Prop
+  /-- Work that is sure to come to an end leaves some sheet behind. -/
+  leaves : ∀ {mastered skill board}, Ends mastered skill board → ∃ steps after, Finishes mastered skill board steps after
 
 theorem Skills.LearnsAt.mono {limits : Limits} {Skill : Type} [Skills Skill limits] {fewer more : List Skill}
     {skill : Skill} {effort : Nat} (learns : Skills.LearnsAt fewer skill effort) (included : fewer ⊆ more) :
@@ -92,7 +94,7 @@ noncomputable def Organization.otherAncestors (organization : Organization Skill
 
 /-- For a learner who has mastered `others`, mastering `first` as well makes `second` take less
 effort than every way of learning it without `first`. It holds in particular when `second`
-cannot be learned at all without `first`, as when it calls it. -/
+cannot be learned at all without `first`. -/
 def Eases (others : List Skill) (first second : Skill) : Prop :=
   ∃ effort, Skills.LearnsAt (first :: others) second effort ∧ ∀ other, Skills.LearnsAt others second other → effort < other
 
@@ -117,14 +119,14 @@ variable {Input Output : Type} {task : Task Input Output}
 are left on the sheet. -/
 def Performs (entry : Skill) : Prop :=
   entry ∈ organization.vertices ∧ ∀ display : representation.ValidDisplay,
-    Skills.Ends entry display.val ∧
-    ∀ steps board, Skills.Finishes entry display.val steps board →
+    Skills.Ends organization.vertices entry display.val ∧
+    ∀ steps board, Skills.Finishes organization.vertices entry display.val steps board →
       representation.concreteTask.accepts display (representation.abstractOutput board)
 
 /-- Working with the skill, the problem can take this many steps and end in this answer. -/
 def Takes (entry : Skill) (input : Input) (output : Output) (steps : Nat) : Prop :=
   entry ∈ organization.vertices ∧ ∃ display : representation.ValidDisplay, representation.abstractInput display = input ∧
-    ∃ board, Skills.Finishes entry display.val steps board ∧ representation.abstractOutput board = some output
+    ∃ board, Skills.Finishes organization.vertices entry display.val steps board ∧ representation.abstractOutput board = some output
 
 end Task
 
@@ -284,8 +286,7 @@ worse at learning, in total or at its hardest skill, and no worse at carrying ou
 Each side has its own notations and layouts, so a verdict can favour a notation. It is
 only as good as the case for both presentations. If question layouts print
 the answers to every task, or notations write them into the questions, a DAG that teaches nothing
-dominates. Cutting skills into tiny pieces eases the hardest one and adds to the total unless pieces repeat, so
-against a plan with a lower total it can win a tradeoff but not dominance. A baseline that achieves none makes this vacuous. -/
+dominates. Against a plan with a lower total, cutting skills into tiny pieces can win a tradeoff but not dominance. A baseline that achieves none makes this vacuous. -/
 def Dominates (candidate baseline : Organization Skill) : Prop :=
   ∀ budget, Achieves baselinePresentation baseline budget → Achieves presentation candidate budget
 

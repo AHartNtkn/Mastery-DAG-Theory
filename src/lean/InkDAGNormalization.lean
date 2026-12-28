@@ -1,7 +1,7 @@
 import InkDAGOrder
 import Order
 
-/-! Preparation-preserving rearrangements of Ink prerequisite orders. -/
+/-! Preparation-preserving rearrangements of prerequisite orders. -/
 
 set_option autoImplicit false
 

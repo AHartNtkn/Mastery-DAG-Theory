@@ -246,101 +246,17 @@ def Gives (board : Board limits) (output : Output) : Prop :=
   ∀ other written, Spells answered (reply other) written → sheet.answer.Shows written board →
     other = output
 
-open Classical in
-/-- Every writing of every question is a legal sheet. A submission is read as the one answer that
-it gives, if there is one. -/
-noncomputable def representation : Representation task (Board limits) (Board limits) where
-  valid board := ∃ input, sheet.Sets input board
-  abstractInput board := board.property.choose
-  covers input := by
-    obtain ⟨written, spelled⟩ := spells_exists asked (ask input)
-    have valid : ∃ other, sheet.Sets other (sheet.question.render written) := ⟨input, written, spelled, rfl⟩
-    obtain ⟨other, otherSpelled, same⟩ := valid.choose_spec
-    exact ⟨⟨_, valid⟩, sheet.legible otherSpelled spelled same⟩
-  abstractOutput board := if given : ∃ output, sheet.Gives board output then some given.choose else none
-
-/-- A legal sheet stands for the question it sets. -/
-theorem abstractInput_eq (display : sheet.representation.ValidDisplay) {input : Input}
-    (sets : sheet.Sets input display.val) : sheet.representation.abstractInput display = input := by
-  obtain ⟨written, spelled, same⟩ := sets
-  obtain ⟨other, otherSpelled, otherSame⟩ := display.property.choose_spec
-  exact sheet.legible otherSpelled spelled (otherSame.trans same.symm)
-
-/-- A submission is read as the answer that it gives. -/
-theorem abstractOutput_eq {board : Board limits} {output : Output} (gives : sheet.Gives board output) :
-    sheet.representation.abstractOutput board = some output := by
-  have given : ∃ output, sheet.Gives board output := ⟨output, gives⟩
-  refine (dite_eq_left given).trans (congrArg some ?_)
-  obtain ⟨written, spelled, shown⟩ := given.choose_spec.1
-  exact gives.2 _ written spelled shown
-
-theorem gives_of_abstractOutput {board : Board limits} {output : Output}
-    (read : sheet.representation.abstractOutput board = some output) : sheet.Gives board output := by
-  classical
-  by_cases given : ∃ output, sheet.Gives board output
-  · exact Option.some.inj ((dite_eq_left given).symm.trans read) ▸ given.choose_spec
-  · cases (dite_eq_right given).symm.trans read
-
 end Worksheet
 
-/-- Rewrite a value without changing it. -/
-def rewriting {Value : Type} (inhabited : Nonempty Value) : Task Value Value :=
-  ⟨inhabited, fun given written => written = given, fun given => ⟨given, rfl⟩⟩
-
-/-- A sheet that gives a value in one notation and asks for it in another. -/
-abbrev RewritingSheet {Value : Type} (inhabited : Nonempty Value)
-    (source target : Notation limits Value) :=
-  Worksheet (Kind := Unit) (Value := fun _ => Value) (rewriting inhabited)
-    (fun value => [⟨(), value⟩]) (fun value => [⟨(), value⟩]) (fun _ => source) (fun _ => target)
-
-/-- How a DAG writes a family of tasks. Each kind of value has a home notation, in which a value
-has exactly one writing. That writing can still leave work to whoever reads it, or carry work
-already done, as prime factors do. The effect is visible only in the tasks that read or write
-values of that kind. The DAG may use other notations as well and choose among them task by task,
-including loose ones. Nothing converts a value for the learner, so it then has to teach rewriting
-from the home notation into one that its questions use, and back from one that its answers use.
-Each task can then be done from start to finish in the home notations. -/
+/-- How a DAG writes a family of tasks. Each kind of value has one notation, in which a value has exactly one writing. That
+writing can still leave work to whoever reads it, or carry work already done, as prime factors do. The effect is visible only
+in the tasks that read or write values of that kind. Every question is set in these notations and every answer is read in
+them. A DAG that works in some other notation has to teach rewriting into it and back, and the rewriting is part of the work on
+each problem. -/
 structure Presentation (limits : Limits) {Tag : Type} {Input Output : Tag → Type}
     (tasks : ∀ tag, Task (Input tag) (Output tag)) (content : Content Input Output) where
-  Style : content.Kind → Type
-  style : ∀ kind, Style kind → Notation limits (content.Value kind)
-  home : ∀ kind, Style kind
-  definite : ∀ kind {value first second}, (style kind (home kind)).writes value first →
-    (style kind (home kind)).writes value second → first = second
-  asked : Tag → ∀ kind, Style kind
-  answered : Tag → ∀ kind, Style kind
-  sheet : ∀ tag, Worksheet (tasks tag) (content.question tag) (content.answer tag)
-    (fun kind => style kind (asked tag kind)) (fun kind => style kind (answered tag kind))
-  inhabited : ∀ kind (other : Style kind), other ≠ home kind → Nonempty (content.Value kind)
-  fromHome : ∀ kind other different, (∃ tag, asked tag kind = other) →
-    RewritingSheet (inhabited kind other different) (style kind (home kind)) (style kind other)
-  toHome : ∀ kind other different, (∃ tag, answered tag kind = other) →
-    RewritingSheet (inhabited kind other different) (style kind other) (style kind (home kind))
-
-/-- The boards on which a presentation sets a task, and how it reads the submissions. -/
-noncomputable def Presentation.representations {Tag : Type} {Input Output : Tag → Type}
-    {tasks : ∀ tag, Task (Input tag) (Output tag)} {content : Content Input Output}
-    (presentation : Presentation limits tasks content) (tag : Tag) :
-    Representation (tasks tag) (Board limits) (Board limits) :=
-  (presentation.sheet tag).representation
-
-/-- A presentation with one notation for each kind of value has no rewriting to teach. -/
-def Presentation.single {Tag : Type} {Input Output : Tag → Type}
-    {tasks : ∀ tag, Task (Input tag) (Output tag)} {content : Content Input Output}
-    (notations : ∀ kind, Notation limits (content.Value kind))
-    (definite : ∀ kind {value first second}, (notations kind).writes value first →
-      (notations kind).writes value second → first = second)
-    (sheet : ∀ tag, Worksheet (tasks tag) (content.question tag) (content.answer tag) notations notations) :
-    Presentation limits tasks content where
-  Style _ := Unit
-  style kind _ := notations kind
-  home _ := ()
-  definite := definite
-  asked _ _ := ()
-  answered _ _ := ()
-  sheet := sheet
-  inhabited _ _ different := (different rfl).elim
-  fromHome _ _ different := (different rfl).elim
-  toHome _ _ different := (different rfl).elim
+  home : ∀ kind, Notation limits (content.Value kind)
+  definite : ∀ kind {value first second}, (home kind).writes value first → (home kind).writes value second → first = second
+  sheet : ∀ tag, Worksheet (tasks tag) (content.question tag) (content.answer tag) home home
 
 end Ink

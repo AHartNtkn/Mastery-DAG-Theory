@@ -1188,12 +1188,6 @@ theorem sums_alone : Drawing.Lists (sumsFirst.parts (sumsFirst.program .digitSum
 theorem columns_alone : Drawing.Lists (sumsLast.parts (sumsLast.program .columns)) columns :=
   lone (one := .columns) (different := by decide) (by intro skill; cases skill <;> simp [program, sumsLast, two])
 
-theorem without_sums : Drawing.Lists (sumsFirst.parts fun other => sumsFirst.program .columns other ∧ other ≠ .digitSums) columns :=
-  lone (one := .columns) (different := by decide) (by intro skill; cases skill <;> simp [program, sumsFirst, two])
-
-theorem without_columns : Drawing.Lists (sumsLast.parts fun other => sumsLast.program .digitSums other ∧ other ≠ .columns) digitSums :=
-  lone (one := .digitSums) (different := by decide) (by intro skill; cases skill <;> simp [program, sumsLast, two])
-
 theorem known_of {automatic : Step Mark → Prop} {start sums rest : Bool} (one : ∀ step ∈ digitSums, (automatic step ↔ sums = true))
     (two : automatic firstCarry ↔ start = true) (three : ∀ step ∈ columns, step ≠ firstCarry → (automatic step ↔ rest = true)) :
     Known start sums rest (Drawing.among automatic) := by
@@ -1351,129 +1345,7 @@ theorem sumsFirst_better_than_last : Better sumsFirst sumsLast := by
     have := Nat.lt_of_lt_of_le (width_pos 0) (Nat.le_max_left (width 0) (width 0))
     simp only [size, cost] at *; simp at *; omega
 
-/-! The edge from digit sums. Without them, most of column addition never comes up. The other way round, digit sums come up
-anyway, and the other steps don't help to learn them. -/
-
-theorem sumsFirst_justified : sumsFirst.Justified := by
-  rintro _ _ ⟨⟨rfl, rfl⟩, _⟩
-  have member : writeDigit 0 0 ∈ columns := by decide +kernel
-  refine helps_of_meets ⟨rfl, rfl⟩ (fun step member => (comesUp_iff (writing := onPaper) sums_alone).mpr (sums_meet step member)) member
-    ((comesUp_iff (writing := onPaper) (two_lists (.inr ⟨rfl, rfl⟩) (.inl rfl))).mpr (columns_meet (fun _ => sums_and_carries) _ member)) fun up => ?_
-  have := (columns_alone_meet member).mp ((comesUp_iff (writing := onPaper) without_sums).mp up)
-  exact absurd this (by decide)
-
-theorem shown_page : page (7, 8) = [((0, 0), plus), ((-1, 0), digit 7), ((-1, 1), digit 8)] := by
-  have one : size (7, 8) = 1 := by simp [size, width]
-  simp only [page, givenSites, finished, one]; decide +kernel
-
-theorem sumsLast_not_helps : ¬ sumsLast.Helps .columns .digitSums := by
-  have lists : Drawing.Lists ((sumsLast.giving .columns []).parts (sumsLast.program .digitSums)) digitSums := by
-    rw [parts_none]; exact without_columns
-  rintro ⟨_, ⟨step, member, _, no⟩ | ⟨⟨⟩, _, solves, _⟩⟩
-  · exact no ((comesUp_iff (writing := onPaper) lists).mpr (sums_meet step (by simpa [giving, sumsLast, two] using member)))
-  · have stops : let last := run digitSums 3 ⟨page (7, 8), []⟩; options digitSums last = [] ∧ last.page.at (site 0 3) = none := by
-      rw [shown_page]; decide +kernel
-    exact no_answer stops.2 ((right_iff (writing := onPaper) lists).mp (solves (7, 8)) _ (run_reaches _ _ _) stops.1)
-
-/-! Three skills in a row. The middle one, writing the carries, solves no task, and the edges on both sides of it help. -/
-
-inductive Part where
-  | digitSums
-  | carries
-  | answers
-deriving DecidableEq
-
-def partBefore : Part → Part → Bool
-  | .digitSums, .carries | .digitSums, .answers | .carries, .answers => true
-  | _, _ => false
-
-def inThree : Course model Part where
-  dag := {
-    vertices := [.digitSums, .carries, .answers]
-    nodup := by decide
-    before := fun first second => partBefore first second = true
-    ends := by intro first second; cases first <;> cases second <;> simp [partBefore]
-    irrefl := by intro skill; cases skill <;> simp [partBefore]
-    trans := by intro first middle second; cases first <;> cases middle <;> cases second <;> simp [partBefore] }
-  part := fun | .digitSums => digitSums | .carries => carries | .answers => writeAnswer
-  anchor _ := .answers
-  taught _ := by simp
-  writing := onPaper
-
-open Classical in
-noncomputable def stepsOf (skills : Part → Prop) : List (Step Mark) :=
-  (if skills .digitSums then digitSums else []) ++ (if skills .carries then carries else []) ++ if skills .answers then writeAnswer else []
-
-theorem mem_stepsOf {skills : Part → Prop} {step : Step Mark} : step ∈ stepsOf skills ↔
-    (skills .digitSums ∧ step ∈ digitSums) ∨ (skills .carries ∧ step ∈ carries) ∨ (skills .answers ∧ step ∈ writeAnswer) := by
-  simp only [stepsOf, List.mem_append]
-  by_cases one : skills .digitSums <;> by_cases two : skills .carries <;> by_cases three : skills .answers <;> simp [one, two, three, or_assoc]
-
-theorem three_lists {skills : Part → Prop} : Drawing.Lists (inThree.parts skills) (stepsOf skills) := by
-  intro step
-  rw [mem_stepsOf]
-  constructor
-  · rintro (⟨taken, member⟩ | ⟨taken, member⟩ | ⟨taken, member⟩)
-    · exact ⟨.digitSums, taken, member⟩
-    · exact ⟨.carries, taken, member⟩
-    · exact ⟨.answers, taken, member⟩
-  · rintro ⟨_ | _ | _, taken, member⟩
-    · exact .inl ⟨taken, member⟩
-    · exact .inr (.inl ⟨taken, member⟩)
-    · exact .inr (.inr ⟨taken, member⟩)
-
-/-- With digit sums and carries, everything in both comes up. -/
-theorem carries_meet {all : List (Step Mark)} (one : ∀ step ∈ digitSums, step ∈ all) (two : ∀ step ∈ carries, step ∈ all) :
-    ∀ step ∈ carries, drawing.Meets all step := fun step member =>
-  columns_meet (fun step inside => (List.mem_append.mp inside).elim (one step) (two step)) step ((columns_split step).mpr (.inl member))
-
-theorem three_justified : inThree.Justified := by
-  rintro first second ⟨here, between⟩
-  have here : partBefore first second = true := here
-  have sums : ∀ step ∈ digitSums, model.comesUp onPaper (inThree.parts (inThree.program .digitSums)) step := fun step member =>
-    (comesUp_iff (writing := onPaper) three_lists).mpr (sums_meet step member)
-  have carries_ : ∀ step ∈ carries, model.comesUp onPaper (inThree.parts (inThree.program .carries)) step := fun step member =>
-    (comesUp_iff (writing := onPaper) three_lists).mpr (carries_meet
-      (fun _ member => mem_stepsOf.mpr (.inl ⟨.inr rfl, member⟩)) (fun _ member => mem_stepsOf.mpr (.inr (.inl ⟨.inl rfl, member⟩))) step member)
-  cases first <;> cases second <;> first | cases here | skip
-  · have member : writeCarry 0 0 ∈ carries := by decide +kernel
-    refine helps_of_meets rfl sums member (carries_ _ member) fun up => ?_
-    refine never_meets (this := sum 0) (place := (0, 2)) (fun step member => ?_) (by simp) (by simp)
-      ((comesUp_iff (writing := onPaper) three_lists).mp up)
-    rcases mem_stepsOf.mp member with ⟨⟨_, no⟩, _⟩ | ⟨_, inside⟩ | ⟨⟨yes, _⟩, _⟩
-    · exact absurd rfl no
-    · exact columns_write ((columns_split step).mpr (.inl inside)) (by simp)
-    · rcases yes with yes | yes <;> cases yes
-  · exact absurd ⟨.carries, rfl, rfl⟩ between
-  · have member : writeDigit 0 0 ∈ writeAnswer := by decide +kernel
-    refine helps_of_meets rfl carries_ member ((comesUp_iff (writing := onPaper) three_lists).mpr
-      (columns_meet (fun step member => ?_) _ ((columns_split _).mpr (.inr member)))) fun up => ?_
-    · rcases List.mem_append.mp member with inside | inside
-      · exact mem_stepsOf.mpr (.inl ⟨.inr rfl, inside⟩)
-      · exact mem_stepsOf.mpr (.inr (.inl ⟨.inr rfl, inside⟩))
-    · refine never_meets (this := carry 0) (place := (0, -1)) (fun step member => ?_) (by simp) (by simp)
-        ((comesUp_iff (writing := onPaper) three_lists).mp up)
-      rcases mem_stepsOf.mp member with ⟨_, inside⟩ | ⟨⟨_, no⟩, _⟩ | ⟨_, inside⟩
-      · simp only [digitSums, List.mem_flatMap, List.mem_map, List.mem_range] at inside
-        obtain ⟨_, _, _, _, rfl⟩ := inside
-        exact ⟨_, _, _, _, _, rfl, by simp⟩
-      · exact absurd rfl no
-      · simp only [writeAnswer, List.mem_cons, List.mem_flatMap, List.mem_map, List.mem_range] at inside
-        rcases inside with rfl | ⟨_, _, _, _, rfl⟩ <;> exact ⟨_, _, _, _, _, rfl, by simp⟩
-
-/-- The middle skill can't add: its program never writes an answer. -/
-theorem carries_solve_nothing : ¬ inThree.Solves (inThree.program .carries) () := fun solves => by
-  have stops : let last := run (digitSums ++ carries) 5 ⟨page (7, 8), []⟩; options (digitSums ++ carries) last = [] ∧ last.page.at (site 0 3) = none := by
-    rw [shown_page]; decide +kernel
-  have steps : Drawing.Lists (inThree.parts (inThree.program .carries)) (digitSums ++ carries) := by
-    have same : stepsOf (inThree.program .carries) = digitSums ++ carries := by simp [stepsOf, program, inThree, partBefore]
-    exact same ▸ three_lists
-  exact no_answer stops.2 ((right_iff (writing := onPaper) steps).mp (solves (7, 8)) _ (run_reaches _ _ _) stops.1)
-
-#print axioms three_justified
-#print axioms carries_solve_nothing
 #print axioms sumsFirst_better_than_last
-#print axioms sumsLast_not_helps
 
 /-! Adding both digits and the carry in one go, without writing the sums, takes fewer marks, and there is far more to learn. -/
 
@@ -1801,7 +1673,6 @@ theorem withoutSums_outpaces : Outpaces withoutSums sumsFirst := by
     grind
 
 #print axioms sumsFirst_better
-#print axioms sumsFirst_justified
 #print axioms sums_tradeoff
 #print axioms withoutSums_outpaces
 end Ink.ColumnAddition

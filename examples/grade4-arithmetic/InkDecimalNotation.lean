@@ -51,6 +51,12 @@ theorem length_max (a b : Nat) :
       rw [width_large sa, width_small sb]; omega
     · rw [width_large sa, width_large sb]; omega
 
+theorem digitAt_add (digit : Nat) (small : digit < 10) (higher i : Nat) :
+    InkMultiply.digitAt (digit + 10 * higher) (i + 1) = InkMultiply.digitAt higher i := by
+  rw [InkMultiply.digitAt_succ]
+  congr 1
+  omega
+
 /-- Ordinary decimal digits, units first. -/
 def decimal (n : Nat) : List (Glyph InkDecimal.limits) :=
   (decimalColumns n 0).map (digitGlyph ∘ Prod.fst)
@@ -82,8 +88,106 @@ def numerals : Notation InkDecimal.limits Nat where
   writable _ := ⟨_, rfl⟩
   readable first second := decimal_injective (List.cons.inj (first.symm.trans second)).1
 
-/-- One digit of a numeral, or the zero with which the sheet pads a short one. -/
-def digitCell (width value place : Nat) : Cell InkDecimal.limits :=
-  if place < width then .glyph value 0 place else .mark (some (digitGlyph 0))
+theorem numerals_definite {n : Nat} {first second : Words InkDecimal.limits}
+    (one : numerals.writes n first) (other : numerals.writes n second) : first = second :=
+  Eq.trans one (Eq.symm other)
+
+/-- Two numbers in, one number out, in the shape that several tasks share. -/
+theorem spelled_pair {a b : Nat} {written : List (Words InkDecimal.limits)}
+    (spelled : Spells (Value := fun _ : Unit => Nat) (fun _ => numerals) [⟨(), a⟩, ⟨(), b⟩] written) :
+    written = [[decimal a], [decimal b]] := by
+  match written, spelled with
+  | [_, _], ⟨first, second, _⟩ => rw [show _ = _ from first, show _ = _ from second]
+
+theorem spelled_single {n : Nat} {written : List (Words InkDecimal.limits)}
+    (spelled : Spells (Value := fun _ : Unit => Nat) (fun _ => numerals) [⟨(), n⟩] written) :
+    written = [[decimal n]] := by
+  match written, spelled with
+  | [_], ⟨first, _⟩ => rw [show _ = _ from first]
+
+/-- One digit of a numeral, with a zero beyond its last digit. -/
+def digitCell (value place : Nat) : Cell InkDecimal.limits :=
+  .glyph value 0 place (some (digitGlyph 0))
+
+theorem shown_digit (written : List (Words InkDecimal.limits)) (value n i : Nat)
+    (spelled : written.getD value [] = [decimal n]) :
+    (digitCell value i).shown written = some (digitGlyph (InkMultiply.digitAt n i)) := by
+  simp only [digitCell, Cell.shown, glyphAt, spelled]
+  by_cases small : i < InkMultiply.width n
+  · change (decimal n)[i]?.or _ = _
+    rw [decimal_get n i small]
+    rfl
+  · change (decimal n)[i]?.or _ = _
+    rw [List.getElem?_eq_none (by rw [decimal_length]; omega), beyond n i (Nat.le_of_not_lt small)]
+    rfl
+
+/-- The only glyphs of a written pair of numbers are the digits of the two. -/
+theorem pair_glyphs {a b value word place : Nat}
+    (present : (glyphAt [[decimal a], [decimal b]] value word place).isSome) :
+    word = 0 ∧ (value = 0 ∧ place < InkMultiply.width a ∨ value = 1 ∧ place < InkMultiply.width b) := by
+  unfold glyphAt at present
+  match value, word with
+  | 0, 0 => exact ⟨rfl, .inl ⟨rfl, by simpa [decimal_length] using present⟩⟩
+  | 1, 0 => exact ⟨rfl, .inr ⟨rfl, by simpa [decimal_length] using present⟩⟩
+  | 0, _ + 1 => simp at present
+  | 1, _ + 1 => simp at present
+  | _ + 2, _ => simp at present
+
+theorem single_glyphs {n value word place : Nat}
+    (present : (glyphAt [[decimal n]] value word place).isSome) :
+    word = 0 ∧ value = 0 ∧ place < InkMultiply.width n := by
+  unfold glyphAt at present
+  match value, word with
+  | 0, 0 => exact ⟨rfl, rfl, by simpa [decimal_length] using present⟩
+  | 0, _ + 1 => simp at present
+  | _ + 1, _ => simp at present
+
+theorem width_le {n size : Nat} (positive : 0 < size) (small : n < 10 ^ size) :
+    InkMultiply.width n ≤ size := by
+  induction size generalizing n with
+  | zero => omega
+  | succ size ih =>
+    by_cases tiny : n < 10
+    · rw [width_small tiny]; omega
+    · rw [width_large tiny]
+      have positive : 0 < size := by
+        rcases size with _ | size
+        · simp at small; omega
+        · omega
+      have := ih (n := n / 10) positive (by rw [Nat.pow_succ] at small; omega)
+      omega
+
+/-- An answer layout that shows the first `size` digits of a number, and has a cell for no other
+glyph, gives exactly that number. -/
+theorem shows_iff (layout : AnswerLayout InkDecimal.limits) (board : Board InkDecimal.limits)
+    (total size : Nat) (positive : 0 < size) (bound : total < 10 ^ size)
+    (only : ∀ site cell, layout board.pos site = some cell → ∃ i < size, cell = digitCell 0 i ∧
+      board.ink site = some (digitGlyph (InkMultiply.digitAt total i)))
+    (every : ∀ i < size, ∃ site, layout board.pos site = some (digitCell 0 i))
+    (n : Nat) : layout.Shows [[decimal n]] board ↔ n = total := by
+  constructor
+  · rintro ⟨agrees, displays⟩
+    have small : n < 10 ^ size := by
+      refine Nat.lt_of_lt_of_le (InkMultiply.width_bound n) (Nat.pow_le_pow_right (by decide) ?_)
+      have positive := InkMultiply.width_pos n
+      obtain ⟨site, filler, chosen⟩ := displays 0 0 (InkMultiply.width n - 1) (by
+        simp [glyphAt, decimal_length]; omega)
+      obtain ⟨i, less, same, _⟩ := only _ _ chosen
+      cases same
+      omega
+    refine InkDisplayDigits.eq_of_digits small bound fun i less => ?_
+    obtain ⟨site, chosen⟩ := every i less
+    obtain ⟨j, _, same, ink⟩ := only _ _ chosen
+    cases same
+    have agreed := (agrees _ _ chosen).symm.trans ink
+    rw [shown_digit _ 0 n i rfl] at agreed
+    exact Fin.ext (congrArg Fin.val (Option.some.inj agreed) : _)
+  · rintro rfl
+    refine ⟨fun site cell chosen => ?_, fun value word place present => ?_⟩
+    · obtain ⟨i, _, rfl, ink⟩ := only _ _ chosen
+      exact ink.trans (shown_digit _ 0 n i rfl).symm
+    · obtain ⟨rfl, rfl, small⟩ := single_glyphs present
+      obtain ⟨site, chosen⟩ := every place (Nat.lt_of_lt_of_le small (width_le positive bound))
+      exact ⟨site, _, chosen⟩
 
 end Grade4.InkDecimalNotation

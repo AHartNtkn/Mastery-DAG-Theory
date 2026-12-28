@@ -32,11 +32,8 @@ def firstSize (measured : Sizes) : Nat := (measured.getD 0 []).getD 0 0
 def secondSize (measured : Sizes) : Nat := (measured.getD 1 []).getD 0 0
 
 /-- The answer is the run of marks that starts at the left edge of the given row. -/
-def alongRow (row : Int) : AnswerLayout limits := fun measured _ site =>
-  if site.2 = row ∧ 0 ≤ site.1 then
-    if site.1.toNat < firstSize measured then some (.glyph 0 0 site.1.toNat)
-    else if site.1.toNat = firstSize measured then some (.mark none) else none
-  else none
+def alongRow (row : Int) : AnswerLayout limits := fun _ site =>
+  if site.2 = row ∧ 0 ≤ site.1 then some (.glyph 0 0 site.1.toNat none) else none
 
 theorem spelled_pair {input : Nat × Nat} {written : List (Words limits)}
     (spelled : Spells (fun _ => tallies mark) (content.question () input) written) :
@@ -54,49 +51,39 @@ theorem spelled_one {output : Nat} {written : List (Words limits)}
 theorem alongRow_shows (row : Int) (board : Board limits) (n m : Nat)
     (holds : ∀ x : Nat, board.ink ((x : Int), row) = if x < n then some mark else none) :
     (alongRow row).Shows [[List.replicate m mark]] board ↔ m = n := by
+  have row_cell (x : Nat) : board.ink ((x : Int), row) =
+      (Cell.glyph 0 0 x none : Cell limits).shown [[List.replicate m mark]] ↔ (x < n ↔ x < m) := by
+    rw [holds]
+    by_cases first : x < n <;> by_cases second : x < m <;>
+      simp [Cell.shown, glyphAt, first, second]
   constructor
   · rintro ⟨agrees, _⟩
-    have ends := agrees ((m : Int), row) (.mark none) (by simp [alongRow, firstSize, sizes])
-    rw [holds] at ends
-    have notLess : n ≤ m := by
-      by_cases less : m < n
-      · simp [less, Cell.shown] at ends
-      · omega
-    by_cases more : n < m
-    · have extra := agrees ((n : Int), row) (.glyph 0 0 n) (by simp [alongRow, firstSize, sizes, more])
-      rw [holds] at extra
-      simp [Cell.shown, glyphAt, more] at extra
-    · omega
+    have same (x : Nat) := (row_cell x).mp (agrees ((x : Int), row) _ (by simp [alongRow]))
+    have := same n
+    have := same m
+    omega
   · rintro rfl
     constructor
     · rintro ⟨x, y⟩ cell chosen
-      simp only [alongRow, firstSize, sizes, List.map_cons, List.map_nil, List.length_replicate,
-        List.getD_cons_zero] at chosen
+      simp only [alongRow] at chosen
       split at chosen
       · next inRow =>
+        cases chosen
         obtain ⟨rfl, positive⟩ := inRow
-        have at' : ((x, y) : Site) = ((x.toNat : Int), y) := by simp; omega
-        rw [at', holds]
-        split at chosen
-        · next less => cases chosen; simp [Cell.shown, glyphAt, less]
-        · next notLess =>
-          split at chosen
-          · cases chosen; simp [Cell.shown, notLess]
-          · cases chosen
+        have place : ((x, y) : Site) = ((x.toNat : Int), y) := by simp; omega
+        exact (congrArg board.ink place).trans ((row_cell x.toNat).mpr Iff.rfl)
       · cases chosen
     · intro value word place present
       match value, word with
-      | 0, 0 =>
-        have less : place < m := by simpa [glyphAt] using present
-        exact ⟨((place : Int), row), by simp [alongRow, firstSize, sizes, less]⟩
+      | 0, 0 => exact ⟨((place : Int), row), none, by simp [alongRow]⟩
       | 0, _ + 1 => simp [glyphAt] at present
       | _ + 1, _ => simp [glyphAt] at present
 
 /-- What a sheet gives when its answer runs along such a row. -/
 theorem gives_row {solution : Nat → Nat → Nat} {row : Int} {board : Board limits} {n : Nat}
-    {question : QuestionLayout limits} {legible}
+    {question : QuestionLayout limits} {displays legible}
     (holds : ∀ x : Nat, board.ink ((x : Int), row) = if x < n then some mark else none) :
-    (⟨question, alongRow row, legible⟩ : Worksheet (compute solution ()) (content.question ())
+    (⟨question, alongRow row, displays, legible⟩ : Worksheet (compute solution ()) (content.question ())
       (content.answer ()) (fun _ => tallies mark) (fun _ => tallies mark)).Gives board n := by
   refine ⟨⟨[[List.replicate n mark]], ⟨rfl, trivial⟩, (alongRow_shows mark row board n n holds).mpr rfl⟩, ?_⟩
   intro other written spelled shows
@@ -120,8 +107,8 @@ private theorem end_to_end_row (a b x : Nat) (place : x < a ∨ ¬ x < a) :
 /-- The two numbers laid end to end, with the learner's hand where they meet. -/
 def endToEndLayout : QuestionLayout limits :=
   ⟨fun measured site => if site.2 = 0 ∧ 0 ≤ site.1 then
-      if site.1.toNat < firstSize measured then .glyph 0 0 site.1.toNat
-      else .glyph 1 0 (site.1.toNat - firstSize measured) else .mark none,
+      if site.1.toNat < firstSize measured then .glyph 0 0 site.1.toNat none
+      else .glyph 1 0 (site.1.toNat - firstSize measured) none else .mark none,
     fun measured => ((firstSize measured : Int), 0)⟩
 
 private theorem end_to_end_ink (input : Nat × Nat) (x : Nat) :
@@ -136,6 +123,23 @@ def endToEnd : Worksheet (compute (· + ·) ()) (content.question ()) (content.a
     (fun _ => tallies mark) (fun _ => tallies mark) where
   question := endToEndLayout
   answer := alongRow 0
+  displays {input _} spelled := by
+    cases spelled_pair mark spelled
+    intro value word place present
+    match value, word with
+    | 0, 0 =>
+      have less : place < input.1 := by simpa [glyphAt] using present
+      exact ⟨((place : Int), 0), none, by simp [endToEndLayout, firstSize, sizes, less]⟩
+    | 1, 0 =>
+      have past : ¬ input.1 + place < input.1 := by omega
+      have back : input.1 + place - input.1 = place := by omega
+      refine ⟨(((input.1 + place : Nat) : Int), 0), none, ?_⟩
+      simp only [endToEndLayout, firstSize, sizes, List.map_cons, List.map_nil, List.getD_cons_zero,
+        List.length_replicate, Int.toNat_natCast, past, back, Int.natCast_nonneg, and_self,
+        ite_true, ite_false]
+    | 0, _ + 1 => simp [glyphAt] at present
+    | 1, _ + 1 => simp [glyphAt] at present
+    | _ + 2, _ => simp [glyphAt] at present
   legible {first second _ _} firstSpelled secondSpelled same := by
     cases spelled_pair mark firstSpelled
     cases spelled_pair mark secondSpelled
@@ -157,8 +161,8 @@ theorem tallies_add_themselves (input : Nat × Nat) (board : Board limits)
 /-- The two numbers in separate rows, and a third row that the sheet fills in by itself. -/
 def filledInLayout (solution : Nat → Nat → Nat) : QuestionLayout limits :=
   ⟨fun measured site => if 0 ≤ site.1 then
-      if site.2 = 0 then .glyph 0 0 site.1.toNat else
-      if site.2 = 1 then .glyph 1 0 site.1.toNat else
+      if site.2 = 0 then .glyph 0 0 site.1.toNat none else
+      if site.2 = 1 then .glyph 1 0 site.1.toNat none else
       if site.2 = 2 ∧ site.1.toNat < solution (firstSize measured) (secondSize measured)
         then .mark (some mark) else .mark none else .mark none,
     fun _ => (0, 0)⟩
@@ -180,6 +184,15 @@ def filledIn (solution : Nat → Nat → Nat) :
       (fun _ => tallies mark) (fun _ => tallies mark) where
   question := filledInLayout mark solution
   answer := alongRow 2
+  displays spelled := by
+    cases spelled_pair mark spelled
+    intro value word place present
+    match value, word with
+    | 0, 0 => exact ⟨((place : Int), 0), none, by simp [filledInLayout]⟩
+    | 1, 0 => exact ⟨((place : Int), 1), none, by simp [filledInLayout]⟩
+    | 0, _ + 1 => simp [glyphAt] at present
+    | 1, _ + 1 => simp [glyphAt] at present
+    | _ + 2, _ => simp [glyphAt] at present
   legible {first second _ _} firstSpelled secondSpelled same := by
     cases spelled_pair mark firstSpelled
     cases spelled_pair mark secondSpelled

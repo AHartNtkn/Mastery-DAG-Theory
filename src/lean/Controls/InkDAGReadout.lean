@@ -1,7 +1,7 @@
 import InkDAG
 
-/-! Why a verdict asks for worksheets and accepts no reader. A freely chosen reader lets a
-repertoire of `stop` alone teach any tasks at no effort. -/
+/-! Why a verdict accepts no reader of answers. A freely chosen reader lets a repertoire of `stop`
+alone teach any tasks at no effort. On a worksheet it teaches only what the sheet gives away. -/
 
 set_option autoImplicit false
 

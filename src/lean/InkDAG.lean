@@ -148,10 +148,12 @@ def TeachesIn (standard : Standard Input) (organization : Organization limits) :
 
 /-- With one notation for each kind of value, teaching the tasks is enough. -/
 theorem teachesIn_single {notations : ∀ kind, Notation limits (content.Value kind)}
+    {definite : ∀ kind {value first second}, (notations kind).writes value first →
+      (notations kind).writes value second → first = second}
     {sheet : ∀ tag, Worksheet (tasks tag) (content.question tag) (content.answer tag) notations notations}
     {standard : Standard Input} {organization : Organization limits}
     (teaches : Teaches (fun tag => (sheet tag).representation) standard organization) :
-    TeachesIn (Presentation.single notations sheet) standard organization :=
+    TeachesIn (Presentation.single notations definite sheet) standard organization :=
   ⟨teaches, fun _ _ different => (different rfl).elim⟩
 
 /-- The organization teaches the tasks within a budget for total effort and for the
@@ -164,8 +166,9 @@ def Achieves (standard : Standard Input) (prices : Weights) (capacity : Nat)
 variable (baselinePresentation : Presentation limits tasks content)
 
 /-- The candidate achieves every budget that the baseline achieves for the same tasks and
-standard. Each side has its own notations and layouts, so a verdict can favour a notation. A
-baseline that achieves none makes this vacuous. -/
+standard. Each side has its own notations and layouts, so a verdict can favour a notation. It is
+only as good as the case for the two question layouts, since a sheet that prints the answers
+would let a DAG that teaches nothing dominate. A baseline that achieves none makes this vacuous. -/
 def DominatesAt (standard : Standard Input) (prices : Weights) (capacity : Nat)
     (candidate baseline : Organization limits) : Prop :=
   ∀ budget, Achieves baselinePresentation standard prices capacity baseline budget →

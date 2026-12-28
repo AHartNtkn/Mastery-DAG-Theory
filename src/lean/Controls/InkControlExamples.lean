@@ -385,7 +385,11 @@ private def redSheet (tag : Unit) : Worksheet (redTask tag) (noContent.question 
     (noContent.answer tag) (fun kind : Empty => nomatch kind)
     (fun kind : Empty => nomatch kind) (limits := limits) where
   question := ⟨fun _ site => .mark (redBoard.ink site), fun _ => redBoard.pos⟩
-  answer := fun _ _ site => some (.mark (redBoard.ink site))
+  answer := fun _ site => some (.mark (redBoard.ink site))
+  displays {_ written} spelled := by
+    cases written with
+    | nil => intro _ _ _ found; simp [glyphAt] at found
+    | cons => exact spelled.elim
   legible _ _ _ := rfl
 
 private theorem red_given : (redSheet ()).Gives redBoard () :=
@@ -393,7 +397,7 @@ private theorem red_given : (redSheet ()).Gives redBoard () :=
     fun _ _ _ _ => rfl⟩
 
 private def redPresentation : Presentation limits redTask noContent :=
-  .single (fun kind : Empty => nomatch kind) redSheet
+  .single (fun kind : Empty => nomatch kind) (fun kind : Empty => nomatch kind) redSheet
 
 private def edgeless (vertices : List (Term limits)) (unique : vertices.Nodup) : DAG.Organization limits :=
   ⟨vertices, unique, fun _ _ => False, fun _ _ impossible => impossible.elim,

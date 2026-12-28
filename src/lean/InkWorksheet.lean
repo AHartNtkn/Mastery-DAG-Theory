@@ -4,10 +4,8 @@ import TaskContract
 /-! How a mastery DAG writes the questions and answers of a task.
 
 A task says which values a question gives and which values an answer gives. Each DAG chooses
-how to write them. A question sheet may show every writing of its values that the chosen
-notation allows, and an answer is read by the same kind of notation, so neither the question
-nor the grader can hold work that the learner was meant to do. What a layout adds to the
-written values stays visible as part of the DAG's presentation. -/
+how to write them and where on the board they go. Nobody supplies a reader of answers. What a
+question layout adds to the written values is left for the DAG's author to justify. -/
 
 set_option autoImplicit false
 
@@ -27,15 +25,11 @@ structure Notation (limits : Limits) (Value : Type) where
   writable : ∀ value, ∃ words, writes value words
   readable : ∀ {first second words}, writes first words → writes second words → first = second
 
-/-- One cell of a layout: a mark that belongs to the sheet, or a glyph of a written value. -/
+/-- One cell of a layout: a mark that belongs to the sheet, or a glyph of a written value, with
+what the cell holds when the word is too short to reach it. -/
 inductive Cell (limits : Limits) where
   | mark (content : Option (Glyph limits))
-  | glyph (value word place : Nat)
-
-/-- The length of every word of every written value. -/
-abbrev Sizes := List (List Nat)
-
-def sizes (written : List (Words limits)) : Sizes := written.map (List.map List.length)
+  | glyph (value word place : Nat) (filler : Option (Glyph limits))
 
 def glyphAt (written : List (Words limits)) (value word place : Nat) : Option (Glyph limits) :=
   ((written.getD value []).getD word [])[place]?
@@ -43,11 +37,22 @@ def glyphAt (written : List (Words limits)) (value word place : Nat) : Option (G
 /-- What a cell holds once the values are written in. -/
 def Cell.shown (written : List (Words limits)) : Cell limits → Option (Glyph limits)
   | .mark content => content
-  | .glyph value word place => glyphAt written value word place
+  | .glyph value word place filler => (glyphAt written value word place).or filler
+
+/-- Every glyph of the written values has a cell. -/
+def Displays (cell : Site → Option (Cell limits)) (written : List (Words limits)) : Prop :=
+  ∀ value word place, (glyphAt written value word place).isSome →
+    ∃ site filler, cell site = some (.glyph value word place filler)
+
+/-- The length of every word of every written value. -/
+abbrev Sizes := List (List Nat)
+
+def sizes (written : List (Words limits)) : Sizes := written.map (List.map List.length)
 
 /-- A question layout knows the lengths of the words it has to place, and nothing else about
-them. Marks and any use made of the lengths are the sheet's own contribution. The author of
-the DAG has to justify them as help that a learner would really be given. -/
+them. Marks, and any use made of the lengths, are the sheet's own contribution. No condition here
+limits what they can give away. The author of the DAG has to show that they are help a learner
+would really be given. -/
 structure QuestionLayout (limits : Limits) where
   cell : Sizes → Site → Cell limits
   cursor : Sizes → Site
@@ -57,20 +62,20 @@ def QuestionLayout.render (layout : QuestionLayout limits) (written : List (Word
   ink := fun site => (layout.cell (sizes written) site).shown written
   pos := layout.cursor (sizes written)
 
-/-- An answer layout says where to look for an answer with words of given lengths, starting from
-the learner's final cursor. A cell with no entry is ignored. -/
-abbrev AnswerLayout (limits : Limits) := Sizes → Site → Site → Option (Cell limits)
+/-- An answer layout says where to look for an answer, starting from the learner's final cursor.
+It knows nothing about the answer that it is looking for. A cell with no entry is ignored. -/
+abbrev AnswerLayout (limits : Limits) := Site → Site → Option (Cell limits)
 
 /-- A board shows a written answer when every cell the layout mentions agrees and every glyph of
-the answer appears. -/
+the answer has a cell. -/
 def AnswerLayout.Shows (layout : AnswerLayout limits) (written : List (Words limits))
     (board : Board limits) : Prop :=
-  (∀ site cell, layout (sizes written) board.pos site = some cell → board.ink site = cell.shown written) ∧
-  ∀ value word place, (glyphAt written value word place).isSome →
-    ∃ site, layout (sizes written) board.pos site = some (.glyph value word place)
+  (∀ site cell, layout board.pos site = some cell → board.ink site = cell.shown written) ∧
+  Displays (layout board.pos) written
 
 /-- The values that questions and answers are about. They come with the tasks and say nothing
-about how anything is written. -/
+about how anything is written. The values of a question have to determine the question, and
+those of an answer the answer, or no sheet can present them. -/
 structure Content {Tag : Type} (Input Output : Tag → Type) where
   Kind : Type
   Value : Kind → Type
@@ -101,6 +106,8 @@ structure Worksheet {Kind : Type} {Value : Kind → Type} {Input Output : Type}
     (asked answered : ∀ kind, Notation limits (Value kind)) where
   question : QuestionLayout limits
   answer : AnswerLayout limits
+  displays : ∀ {input written}, Spells asked (ask input) written →
+    Displays (fun site => some (question.cell (sizes written) site)) written
   legible : ∀ {first second firstWritten secondWritten},
     Spells asked (ask first) firstWritten → Spells asked (ask second) secondWritten →
       question.render firstWritten = question.render secondWritten → first = second
@@ -123,8 +130,8 @@ def Gives (board : Board limits) (output : Output) : Prop :=
     other = output
 
 open Classical in
-/-- Every writing of every question is a legal sheet. The notation alone decides which answer a
-submission gives, so nobody supplies a reader. -/
+/-- Every writing of every question is a legal sheet. Which answer a submission gives follows
+from the notation and the answer layout. -/
 noncomputable def representation : Representation task (Board limits) (Board limits) where
   valid board := ∃ input, sheet.Sets input board
   abstractInput board := board.property.choose
@@ -169,14 +176,18 @@ abbrev RewritingSheet {Value : Type} (inhabited : Nonempty Value)
   Worksheet (Kind := Unit) (Value := fun _ => Value) (rewriting inhabited)
     (fun value => [⟨(), value⟩]) (fun value => [⟨(), value⟩]) (fun _ => source) (fun _ => target)
 
-/-- How a DAG writes a family of tasks. It may use several notations for one kind of value and
-choose among them task by task. Each further notation then has to be taught, by rewriting values
-to and from the home notation. Nothing converts a value for the learner between tasks. -/
+/-- How a DAG writes a family of tasks. Each kind of value has a home notation, in which a value
+is written in one way, so that telling which value was given takes no further work. The DAG may
+use other notations as well and choose among them task by task, including loose ones that leave
+work undone. It then has to teach rewriting between each of them and the home notation, since
+nothing converts a value for the learner between tasks. -/
 structure Presentation (limits : Limits) {Tag : Type} {Input Output : Tag → Type}
     (tasks : ∀ tag, Task (Input tag) (Output tag)) (content : Content Input Output) where
   Style : content.Kind → Type
   style : ∀ kind, Style kind → Notation limits (content.Value kind)
   home : ∀ kind, Style kind
+  definite : ∀ kind {value first second}, (style kind (home kind)).writes value first →
+    (style kind (home kind)).writes value second → first = second
   asked : Tag → ∀ kind, Style kind
   answered : Tag → ∀ kind, Style kind
   sheet : ∀ tag, Worksheet (tasks tag) (content.question tag) (content.answer tag)
@@ -198,11 +209,14 @@ noncomputable def Presentation.representations {Tag : Type} {Input Output : Tag 
 def Presentation.single {Tag : Type} {Input Output : Tag → Type}
     {tasks : ∀ tag, Task (Input tag) (Output tag)} {content : Content Input Output}
     (notations : ∀ kind, Notation limits (content.Value kind))
+    (definite : ∀ kind {value first second}, (notations kind).writes value first →
+      (notations kind).writes value second → first = second)
     (sheet : ∀ tag, Worksheet (tasks tag) (content.question tag) (content.answer tag) notations notations) :
     Presentation limits tasks content where
   Style _ := Unit
   style kind _ := notations kind
   home _ := ()
+  definite := definite
   asked _ _ := ()
   answered _ _ := ()
   sheet := sheet

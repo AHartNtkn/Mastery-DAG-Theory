@@ -65,7 +65,7 @@ theorem teaches : DAG.Teaches representations (fun _ _ _ => True) organization :
   exact ⟨finishes, fun trace output submitted => ⟨correct trace output submitted, True.intro⟩⟩
 
 /-- One organization teaches every signed Grade 4 worksheet and can be prepared in full. A
-verdict on it would also need each worksheet set out as a `Worksheet`. -/
+verdict on it would also need a presentation, which these worksheets do not all have yet. -/
 theorem teaches_and_prepares (prices : Weights) :
     DAG.Teaches representations (fun _ _ _ => True) organization ∧
       ∃ cost, DAG.Prepares prices capacity organization cost :=

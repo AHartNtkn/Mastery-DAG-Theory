@@ -60,13 +60,17 @@ theorem cut_alike {whole : SkillDAG Content Skill} {kept : Skill → Prop} (clos
 end SkillDAG
 
 /-- A judgment about a skill depends only on the skill and what comes before it. The tasks are there so that a judgment that
-uses them can be tested too. It passes only if they make no difference. -/
+uses them can be tested too. It passes only if they make no difference. Everything in a judgment that varies with the tasks has
+to be supplied through them, such as the problems of a model and what comes up on them. Fixing the tasks beforehand and then
+calling the judgment local would hide what it depends on. -/
 def Local (judge : Tasks → SkillDAG Content Skill → Skill → Verdict) : Prop :=
   ∀ tasks others one other skill, SkillDAG.AlikeUpTo skill one other → judge tasks one skill = judge others other skill
 
-/-- A judgment about an edge depends only on the skill that it leads to and what comes before that. -/
+/-- A judgment about an edge depends only on the skill that it leads to and what comes before that. The skill that it comes from
+is one of those. -/
 def LocalEdge (judge : Tasks → SkillDAG Content Skill → Skill → Skill → Verdict) : Prop :=
-  ∀ first, Local fun tasks course second => judge tasks course first second
+  ∀ tasks others one other first second, one.dag.before first second → SkillDAG.AlikeUpTo second one other →
+    judge tasks one first second = judge others other first second
 
 /-- Cutting a DAG down changes no judgment about a skill that is kept with everything before it. -/
 theorem Local.cut {judge : Tasks → SkillDAG Content Skill → Skill → Verdict} (local_ : Local judge) (tasks : Tasks)
@@ -76,12 +80,20 @@ theorem Local.cut {judge : Tasks → SkillDAG Content Skill → Skill → Verdic
 
 /-- Nor about an edge into such a skill. -/
 theorem LocalEdge.cut {judge : Tasks → SkillDAG Content Skill → Skill → Skill → Verdict} (local_ : LocalEdge judge) (tasks : Tasks)
-    {whole : SkillDAG Content Skill} {kept : Skill → Prop} (closed : Ideal whole.dag kept) (first : Skill) {second : Skill} (stays : kept second) :
-    judge tasks (whole.cut kept) first second = judge tasks whole first second := (local_ first).cut tasks closed stays
+    {whole : SkillDAG Content Skill} {kept : Skill → Prop} (closed : Ideal whole.dag kept) {first second : Skill}
+    (edge : whole.dag.before first second) (stays : kept second) :
+    judge tasks (whole.cut kept) first second = judge tasks whole first second :=
+  (local_ tasks tasks _ _ first second edge (SkillDAG.cut_alike closed stays)).symm
 
 /-- What a skill consists of is local, however it is measured. -/
 theorem content_local (size : Content → Verdict) : Local fun (_ : Tasks) (course : SkillDAG Content Skill) skill => size (course.part skill) :=
   fun _ _ _ _ skill alike => congrArg size (alike.part skill (.inl rfl))
+
+/-- Comparing what the two skills of an edge consist of is local too. -/
+theorem contents_local (compare : Content → Content → Verdict) :
+    LocalEdge fun (_ : Tasks) (course : SkillDAG Content Skill) first second => compare (course.part first) (course.part second) := by
+  intro _ _ one other first second edge alike
+  exact congr (congrArg compare (alike.part first (.inr edge))) (alike.part second (.inl rfl))
 
 #print axioms Local.cut
 #print axioms LocalEdge.cut

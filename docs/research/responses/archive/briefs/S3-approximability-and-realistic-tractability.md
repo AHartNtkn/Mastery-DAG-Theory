@@ -1,6 +1,6 @@
 # S3. Approximability and realistic-instance tractability
 
-> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written.
+> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written.
 
 **Gated investigation.** Deferred until [R0](R0-non-cheating-theory-input.md) through [R3](R3-backend-audit-and-reintegration.md) close and the theory-derived [S1](S1-scale-and-realism-grade4.md) and [S2](S2-adversarial-domain-boundaries.md) testbeds pass.
 

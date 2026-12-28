@@ -1,6 +1,6 @@
 # C5. Mode-aware mastery DAG construction and scalable optimization
 
-> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written.
+> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written.
 
 **Tentative baseline · Truth-vs-Cognition Track, Step 5.** Working [tentative C5 baseline](../construction/C5-mode-aware-mastery-dag-and-scaling.md) (Revision 1, audited by orchestrator) is in place. Gated on [C2](C2-bounded-cognitive-machine-and-skills.md) and [C3](C3-finite-slice-skill-discovery.md) (extended to symbolic domains via [C4](C4-symbolic-factorization-and-schedules.md)).
 

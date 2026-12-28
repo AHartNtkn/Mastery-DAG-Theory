@@ -2,7 +2,7 @@
 
 # I1b. What a visible alignment buys
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 **Recommendation.** Stage C as an optional extension of [I1](I1-external-paper-focus-and-cognitive-semantics.md). Keep its exact line operations. Add one kind of inscription, a bounded field of visibly registered slots, and one internal focus sort. Use [H1](H1-weak-constraint-relational-language.md) constructors for visible composition. Learn the path through the field. Never supply that path as part of registration.
 

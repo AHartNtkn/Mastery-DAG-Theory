@@ -1,6 +1,6 @@
 # G1 Rev 2. Learning bounded programs from public graphs
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 **Draft for review** · [Brief](../briefs/G1-universal-non-template-synthesis.md) · [C1](C1-semantic-relational-input.md) · [C2](C2-bounded-cognitive-machine-and-skills.md) · [A1](A1-apex-unified-mastery-dag.md) · [A3](A3-scalable-apex-cpsat-encoding.md)
 

@@ -1,7 +1,5 @@
 # Ink recall by operand field
 
-> **Do not extend the Ink machine.** It departs from the approved model of a skill. [This model is being replaced](../results/ink-cognitive-control.md#this-model-is-being-replaced).
-
 A standing recall reads one fixed field of distinct relative sites. Its samples give an observation of the current board. The acquired root cases matching that observation determine the eligible consequences. A recall can choose any eligible consequence and is stuck if there is none. A correctness guarantee must cover every eligible choice. An explicitly directed branch chooses according to its own written cases. [Recall cases](../../../src/lean/InkControl.lean) · [Execution](../../../src/lean/InkExecution.lean)
 
 A lookup supplies a root case for each supported operand tuple with a unanimous glyph result. Its consequence is the resolved deposit and the actual learned continuation. A direct lookup and a recall of a deposit both pay for sampling their operands, checking the target, and writing the glyph on a fresh target. A recalled deposit uses the existing sample. The target contributes no operand fact, and an occupied target makes the selected deposit stuck after the paid check. [Deposits and paid recall](../../../src/lean/InkExecution.lean)

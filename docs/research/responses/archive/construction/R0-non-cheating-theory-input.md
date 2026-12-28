@@ -1,6 +1,6 @@
 # R0. Non-cheating theory input
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 **Tentative solution (unapproved working baseline for R1; audited by orchestrator and Sol)** · Baseline [`9888b93`](https://github.com/AHartNtkn/Mastery-DAG-Theory/tree/9888b93)
 

@@ -1,6 +1,6 @@
 # R2b. Mastery-dependent search
 
-> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written.
+> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written.
 
 **Tentative baseline · Layer 1, Step 2.** Working [R2b solution](../construction/R2b-mastery-dependent-search.md) is in place (unapproved; audited by orchestrator, ready for R3 integration).
 

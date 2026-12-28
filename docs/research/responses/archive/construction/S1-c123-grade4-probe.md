@@ -1,4 +1,4 @@
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 **S1 Stress-Test on Unified C1-C5 Stack (C3a-C3e + C4 + C5) · Baseline 48fb204**
 

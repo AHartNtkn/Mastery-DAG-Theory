@@ -2,7 +2,7 @@
 
 # I4b. Learn shared equations from partially observed executions (Revision 6)
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 **Recommendation.** Search for small systems of typed I1 equations. Unfold a proposed equation on active training constraints, sharing its syntax and finite relations across all uses while keeping intermediate values unknown. Let the boundaries of unfinished computations become callable interfaces, including recursive ones. Fit routing and sharing in the same search. Spend the scarce combinatorial budget on where to cut, what to connect and which equations to identify. Solve the resulting value constraints together.
 

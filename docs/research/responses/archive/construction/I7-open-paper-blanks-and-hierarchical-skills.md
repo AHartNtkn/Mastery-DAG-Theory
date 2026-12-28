@@ -1,6 +1,6 @@
 # I7 Rev 4 · Open paper, explicit questions and callable skills
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 **Draft for decision.** Search jointly for programs, tables and a teaching order. A call shares code. Teaching shares demonstrated work. Credit recurring instructions by testing one bypass at a time on the original question.
 

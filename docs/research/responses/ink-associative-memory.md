@@ -1,8 +1,6 @@
 # Associative memory and credible comparisons in Ink
 
-> **Do not extend the Ink machine.** It departs from the approved model of a skill. [This model is being replaced](../results/ink-cognitive-control.md#this-model-is-being-replaced).
-
-> **About an earlier study rule.** The learning efforts, prices, binding keys and address capacity discussed here belong to a study rule that has since been replaced. The present one counts steps to learn and steps to carry out, as described in the [settled results](../results/ink-cognitive-control.md). Links to files that no longer exist show their last version.
+> **About an earlier study rule.** The learning efforts, prices, binding keys and address capacity discussed here belong to a study rule that has since been replaced. Links to files that no longer exist show their last version.
 
 **Draft research synthesis.** Choices about retrieval, acquisition work and capacity can change which prerequisites look valuable in DAG comparisons on task requirements specified independently of the candidate DAGs. [Research charter](../charter.md) · [Mastery and comparison](../results/ink-mastery-and-comparison.md)
 
@@ -32,7 +30,7 @@ The first display has a unique eligible deposit and the rival profiles from the 
 
 Four cold lookups take 24 ticks, the branch and its recall arms take 20, and the link takes one. Installation bills four lookup rows, two branch cases and two recalls. The link adds one binding. Investment is $45t+9b$. The recall on all twelve sites sets the peak at $12s+f$. Here $t,b,s,f$ price a tick, binding, slot and decision focus. [Study](../../../src/lean/InkControlStudy.lean) · [Installation](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/b30a24c/src/lean/InkInstallation.lean)
 
-The bill above and the verdicts below belong to an earlier comparison, which charged for a standing link and scored speed. The present one uses neither prices nor speed scores. It counts steps to learn and steps to carry out. Under a flat compatible price of one, A costs $8t+2$ on the first display and B costs $8t+3$. Under the unit-plus-cubic support curve, A costs $8t+30$ and B costs $8t+20$. Both ignore individual counts. In each case the remaining footprint coordinates agree, and a time limit on the first display proves strict dominance in the corresponding direction. These are paper calculations for the two specified preparations. Occupancy of b and d already separates the four displays. [Recognition profile](../../../src/lean/InkOverlap.lean) · [DAG comparison](../../../src/lean/InkDAG.lean)
+The bill above and the verdicts below belong to an earlier comparison, which charged for a standing link and scored speed. Under a flat compatible price of one, A costs $8t+2$ on the first display and B costs $8t+3$. Under the unit-plus-cubic support curve, A costs $8t+30$ and B costs $8t+20$. Both ignore individual counts. In each case the remaining footprint coordinates agree, and a time limit on the first display proves strict dominance in the corresponding direction. These are paper calculations for the two specified preparations. Occupancy of b and d already separates the four displays. [Recognition profile](../../../src/lean/InkOverlap.lean) · [DAG comparison](../../../src/lean/InkDAG.lean)
 
 ## What study can reuse
 

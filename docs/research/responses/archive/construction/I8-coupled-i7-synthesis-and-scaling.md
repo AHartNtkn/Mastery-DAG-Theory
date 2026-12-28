@@ -1,6 +1,6 @@
 # I8 Rev 2 · Coupled I7 synthesis and scaling
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 **Draft for decision.** Search jointly for programs, relations and a teaching order under [I7 Rev 4](I7-open-paper-blanks-and-hierarchical-skills.md).
 Use observable regularities to find an early feasible curriculum. Keep a complete search running to bound what a better curriculum could save.

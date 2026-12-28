@@ -1,6 +1,6 @@
 # C2. Bounded-resource cognitive machine (A, P, T, L) and admissible relational skills
 
-> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written.
+> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written.
 
 **Tentative baseline · Truth-vs-Cognition Track, Step 2.** Working [tentative C2 baseline](../construction/C2-bounded-cognitive-machine-and-skills.md) (Revision 2, audited by orchestrator) is in place to build [C3](C3-finite-slice-skill-discovery.md)–[C5](C5-mode-aware-mastery-dag-and-scaling.md) on. Gated on [C1](C1-semantic-relational-input.md).
 

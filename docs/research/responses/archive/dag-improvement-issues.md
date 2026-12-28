@@ -1,6 +1,6 @@
 # Judging mastery DAG improvements · Historical draft issue register
 
-> **Archived.** The rows marked settled describe `Comparison.lean` and `Computation.lean`, which have been removed, and a larger version of `TaskContract.lean`. The present comparison is in [InkDAG.lean](../../../../src/lean/InkDAG.lean). An open row here is not a task.
+> **Archived.** The rows marked settled describe `Comparison.lean` and `Computation.lean`, which have been removed, and a larger version of `TaskContract.lean`. An open row here is not a task.
 
 Keep unresolved objections visible while investigating how to judge improvements to a supplied mastery DAG. Before committing to a definition in Lean, check what it means, what choices it locks in, and how it handles the known counterexamples. Explore alternatives and do original research wherever the definition is uncertain. Once the definitions are sound enough to use, develop the proofs directly in Lean.
 

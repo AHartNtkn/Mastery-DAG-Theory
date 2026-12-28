@@ -2,7 +2,7 @@
 
 # H2. Uniform library learning over bounded relational networks
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 The search unit is a typed box occurrence in [H1](H1-weak-constraint-relational-language.md). Learning alternates between covering another task and compressing the joint solution. A first successful wiring can settle a task. The optimum reported below is over visited, verified packages only.
 

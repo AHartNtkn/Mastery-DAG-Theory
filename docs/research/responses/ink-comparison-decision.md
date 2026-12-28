@@ -1,8 +1,6 @@
 # Undecidability of ordered open Ink strict dominance (draft)
 
-> **Do not extend the Ink machine.** It departs from the approved model of a skill. [This model is being replaced](../results/ink-cognitive-control.md#this-model-is-being-replaced).
-
-> **About an earlier comparison.** This analyzes Lean definitions that have since been removed or cut down. The present comparison is in [InkDAG.lean](../../../src/lean/InkDAG.lean). “Current” and “existing” below refer to the earlier definitions, so check a claim against the present ones before relying on it.
+> **About an earlier comparison.** This analyzes Lean definitions that have since been removed or cut down. “Current” and “existing” below refer to those definitions.
 
 This draft concerns `Ink.OrderedStrictlyDominates` with supplied prerequisite orders and optional readiness caps. Transfer of these results to `Ink.Repertoire.StrictlyDominates` remains open. Strict dominance of supplied finite Ink DAGs in the ordered comparison is neither recursively enumerable nor co-recursively enumerable, even when both DAGs solve every task at full mastery. This holds with fixed Ink limits, task ports and prices, one entrant, and a total prerequisite order on each side. The reduction works for any fixed continuation type, including `Empty`. This is a pen-and-paper argument about [InkMachine.lean](../../../src/lean/InkMachine.lean), [SkillModel.lean](../../../src/lean/SkillModel.lean), [SharedRetrieval.lean](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/61445e4/src/lean/SharedRetrieval.lean), and [Comparison.lean](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/61445e4/src/lean/Comparison.lean).
 

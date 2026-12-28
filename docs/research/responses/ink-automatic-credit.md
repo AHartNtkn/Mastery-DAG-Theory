@@ -1,8 +1,6 @@
 # Whole-outline automaticity in Ink
 
-> **Do not extend the Ink machine.** It departs from the approved model of a skill. [This model is being replaced](../results/ink-cognitive-control.md#this-model-is-being-replaced).
-
-> **About an earlier study rule.** The whole-outline rule analyzed here is not the one the present comparison uses. The present one counts steps to learn and steps to carry out, as described in the [settled results](../results/ink-cognitive-control.md). The rule remains in Lean because some grade 4 proofs still use it. Some theorems named below have since been removed.
+> **About an earlier study rule.** The whole-outline rule analyzed here is not the rule for comparing DAGs. Some theorems named below have since been removed.
 
 *Draft. The separation examples and the program reconstruction theorem are pen-and-paper arguments. The lookup support and least-reuse theorems below are stated and proved in Lean.*
 

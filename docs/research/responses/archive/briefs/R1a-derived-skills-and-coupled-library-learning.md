@@ -1,6 +1,6 @@
 # R1a. Derived skills and coupled library learning
 
-> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written.
+> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written.
 
 **Tentative baseline · Layer 0, Step 2a.** Working [tentative R1a solution](../construction/R1a-derived-skills-and-coupled-library-learning.md) and [verification audit](../construction/R1a-verification-audit.md) are in place to build [R1b](R1b-cold-start-discovery.md) on (subject to revision if R1b–R3 expose defects).
 

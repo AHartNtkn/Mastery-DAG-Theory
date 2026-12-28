@@ -1,7 +1,5 @@
 # Division without copying failed trials
 
-> **Do not add Ink programs or proofs here.** Ink departs from the approved model of a skill. [This model is being replaced](../../docs/research/results/ink-cognitive-control.md#this-model-is-being-replaced).
-
 Draft diagnostic. This alternative lowers the cost of the current long-division worksheet by leaving the remainder, divisor, unread dividend, and quotient in place when a subtraction fails. It still computes each trial subtraction and copies all tracks on bring-down and success. The public division display and readout are shared with the original program.
 
 The Lean study proves cold preparation of 495 units at peak load 109. The original outline has a cold preparation charge of 593 units at the same peak. Both pairs give achievable preparation bounds. Minimum preparation and assessment after mastery are outside this diagnostic. All 300 frozen training cases and 130 frozen test cases returned the expected quotient and remainder in both runs. Each case used fewer marks, ticks, cursor steps, and raw-row work. Raw-row work charges physical ticks plus the direct binding cost of assembling unfamiliar tables from their rows, plus one unit for each guard or probe. The measured raw-row live load stayed at 109.

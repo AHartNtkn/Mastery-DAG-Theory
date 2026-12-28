@@ -1,6 +1,6 @@
 # R0. Non-cheating theory input
 
-> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written.
+> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written.
 
 **Tentative baseline · Layer 0, Step 1.** Working [tentative R0 solution](../construction/R0-non-cheating-theory-input.md) and [multi-domain verification audit](../construction/R0-domain-stress-test.md) are in place to build [R1](R1-deriving-skills-from-theory.md) on (subject to revision if R1-R3 expose defects).
 

@@ -1,6 +1,6 @@
 # S1 Grade 4 scale and realism audit
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 Baseline `4b6b49b`. E3 catalogs 140 Math Academy topics in seven units. The Grade 4 specification compares against **101 symbolic topics**, defers 25 visual topics to F1, and excludes 14 verbal topics, including number names and story interpretation. The specification declares mathematical requests, representations, guarded routes and replay profiles. It derives the certification scopes and prerequisite covers. [E3 syllabus](../../E3-grade4-math-academy-syllabus.md), [Grade 4 specification](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/61445e4e259e61e1f628b701e826f179c541b26d/scripts/reference_grade4/grade4_full.py), [F1](../briefs/F1-automatic-visual-representation-generation.md).
 

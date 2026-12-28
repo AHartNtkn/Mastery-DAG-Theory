@@ -1,6 +1,6 @@
 # G4. Domain-Agnostic Designs for Skill Reuse, Inlining, and Shared Identity
 
-> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written.
+> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written.
 
 **Status when written:** Open (Milestone G4 — Problem 1 from the `G3` full Grade 4 DAG audit).
 

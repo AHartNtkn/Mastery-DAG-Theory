@@ -1,6 +1,6 @@
 # C3b. Compositional and iterative skill discovery on finite slices
 
-> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written.
+> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written.
 
 **Tentative baseline · Truth-vs-Cognition Track, Step 3b.** Working [tentative C3b baseline](../construction/C3b-compositional-skill-discovery.md) (Revision 1, audited by orchestrator; pending Sol production verification) is in place. Extends [C3a](../construction/C3-finite-slice-skill-discovery.md) (direct relational quotient discovery) to non-regular, multi-level skills over [C1](C1-semantic-relational-input.md) and [C2](C2-bounded-cognitive-machine-and-skills.md).
 

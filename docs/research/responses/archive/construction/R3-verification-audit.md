@@ -1,6 +1,6 @@
 # R3 Stage 2 verification audit
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 The cold constructor starts with R0 declarations and raw prompts. Each training item runs Wake with an empty library. Production R1a Sleep receives only checked slices and breaks equal-price lift ties by fewer unfolded calls, then outer abstraction first. R3 assigns canonical graph IDs to the frozen dictionary and prices every repertoire and preparation background. The ZX, guarded algebra and worked Euclid plans enter through the conditional checked-plan interface.
 

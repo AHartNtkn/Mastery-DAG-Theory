@@ -2,7 +2,7 @@
 
 # I6 · Scaling coupled I5 synthesis · Revision 2
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 **Recommendation.** Search for the cheapest repair of a specific failure in a joint design. Keep one partial I5 program per public signature, with unresolved writes, shared row constraints and proposed prerequisites in the same state. Give the first feasible design priority over closing a bound. Then spend search on the most expensive remaining exercises. The input supplies tasks, physical and syntax limits, eligible lengths and prices. It supplies no skills, scratch labels, groupings or edges.
 

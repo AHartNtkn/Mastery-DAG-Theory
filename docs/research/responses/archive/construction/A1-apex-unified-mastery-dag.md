@@ -1,6 +1,6 @@
 # A1. A mastery DAG from executable relational factors
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 **Tentative (Rev 2)** · [Brief](../briefs/A1-apex-unified-mastery-dag.md) · [S1 evidence](S1-c123-grade4-probe.md)
 

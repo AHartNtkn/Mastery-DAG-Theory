@@ -1,7 +1,5 @@
 # Associative retrieval under partial observation in Ink
 
-> **Do not extend the Ink machine.** It departs from the approved model of a skill. [This model is being replaced](../results/ink-cognitive-control.md#this-model-is-being-replaced).
-
 **Draft literature note.** Ink needs to recover an executable learned consequence from an observation it actually paid to make. A key consists of relative site–value facts, including observed blanks. Its value is an actual continuation or resolved deposit. Eligibility requires containment of the learned key in the observation. For the current guarantee, every eligible consequence must work, and an empty set leaves recall stuck. Competition is evaluated separately and may involve internal cases that recall itself cannot enter. These distinctions determine which parts of associative-memory theory transfer. [Current Ink account](../results/ink-cognitive-control.md) · [Recall by operand field](ink-indexed-recall.md)
 
 ## Primary results and their scope

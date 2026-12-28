@@ -1,8 +1,6 @@
 # What Ink charges for learning Grade 4 arithmetic
 
-> **Do not add Ink programs or proofs here.** Ink departs from the approved model of a skill. [This model is being replaced](../../docs/research/results/ink-cognitive-control.md#this-model-is-being-replaced).
-
-> **About an earlier study rule.** Except for the addition plans, the efforts on this page were calculated under a study rule that has since been replaced. It priced ticks and bindings and charged practice of the whole written procedure. The present rule counts steps to learn and steps to carry out, as described in the [settled results](../../docs/research/results/ink-cognitive-control.md).
+> **About an earlier study rule.** Except for the addition plans, the efforts on this page were calculated under a study rule that has since been replaced. It priced ticks and bindings and charged practice of the whole written procedure.
 
 *Lean verifies the stated controller results. The partition, signed-worksheet and multiplication calculations have the separate scopes stated below.*
 

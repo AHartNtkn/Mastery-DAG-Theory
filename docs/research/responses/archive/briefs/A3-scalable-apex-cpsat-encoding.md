@@ -1,6 +1,6 @@
 # A3. Scalable Exact CP-SAT Encoding for the Apex Mastery DAG Constructor
 
-> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written.
+> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written.
 
 **Status when written:** Open (Milestone A3 — directly unblocks full 8-regime 31-family validation and scaling to ~102 symbolic Grade 4 topics).
 

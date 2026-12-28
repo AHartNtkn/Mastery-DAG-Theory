@@ -1,6 +1,6 @@
 # R1a Revision 5 production verification audit
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 **Draft verification at specification commit `c9993d7`.** Production Sleep matched all three worked examples at hash seeds 42 and 17. Before bucketing, Sleep checks that every external handle port traces through follows to a prompt field root, including handles used only in terms or imported literals. A handle produced inside the site's primitive expansion, including inside a child call, is internal. [R1a Revision 5, §§1–2.2 and §5](R1a-derived-skills-and-coupled-library-learning.md)
 

@@ -2,7 +2,7 @@
 
 # R2c. Propositions, tasks, and skills
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 Two constructions below answer the **same midpoint request**. One proves equality of the half angles.
 The other intersects two open segments and proves no angle equality at all.

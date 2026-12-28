@@ -1,6 +1,6 @@
 # C1. Non-cheating semantic relational input and size-bounded tasks
 
-> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written.
+> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written.
 
 **Tentative baseline · Truth-vs-Cognition Track, Step 1.** Working [tentative C1 baseline](../construction/C1-semantic-relational-input.md) (Revision 2, audited by orchestrator) is in place to build [C2](C2-bounded-cognitive-machine-and-skills.md) on. Builds on the [relational cognition reconnaissance](../construction/R0-relational-cognition-recon.md) and supersedes the positive-logic framing of [R0](R0-non-cheating-theory-input.md).
 

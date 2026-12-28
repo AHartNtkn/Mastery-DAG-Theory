@@ -1,6 +1,6 @@
 # I11 · General sparse and compositional synthesis for frozen I9 Rev 4
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 **Astra · Research draft.** This is a proposal algorithm and a reproducible experiment. The [I9 machine](I9-generalizing-rules-and-compositional-paper-skills.md), prices, demonstrations, withdrawals and verifier are fixed. The [I10 search](I10-sparse-and-compositional-i9-synthesis.md) supplies finite function constraints, scoped traversals, exact order optimization and the exhaustive tail. Only guidance changes in memory.
 

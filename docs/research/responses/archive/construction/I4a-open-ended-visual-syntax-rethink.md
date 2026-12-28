@@ -2,7 +2,7 @@
 
 # I4a. Revision 3 — What can a glance establish?
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 **Recommendation.** Give the reader a persistent two-dimensional sheet, a few movable points of attention and a small, exact vocabulary of observations. Let a glance establish **local spatial evidence**. Let a learned relation establish **what the evidence belongs to**. The dividing test is whether two inscriptions can agree throughout the view and require different answers. If so, the reader must acquire more evidence or rely on a separately proved restriction of the presentation.
 

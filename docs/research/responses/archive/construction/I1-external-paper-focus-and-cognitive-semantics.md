@@ -2,7 +2,7 @@
 
 # I1. External paper, spatial focus and cognitive cost
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 **Decision.** A written line is a finite word with two equally accessible ends. An end equation relates a whole word, one symbol and the remaining interval. A focus is a position in a particular immutable word. The only way to write a nonempty word is to extend an interval by one symbol. The machine pays for every movement and every tested table row. The learner pays for perceptual work, deliberate actions and the supported facts used by a retrieval.
 

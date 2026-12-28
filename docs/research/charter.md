@@ -22,7 +22,7 @@ A heuristic can become automatic while its use remains a choice. Several heurist
 
 Task correctness, the computational and effort model of skills, the structure of mastery and prerequisites, and the cross-DAG improvement judgment are separate research questions.
 
-The project must justify its criterion for judging curriculum improvements. To do that, we must identify which external distinctions a comparison must preserve (such as full-domain task correctness, joint preparation versus separate success, and invariance under cosmetic relabeling or regrouping), distinguish parameter-free dominance from principled incomparability and explicitly parameterized trade-offs, and prove that strict verdicts cannot be won solely by gaming the measurement.
+Proving that one DAG is better only means something if effort is measured sensibly. So the project must explain why its measure of effort is a reasonable account of how hard a skill is to learn. If which DAG is better depends on a choice made in the model, such as how much each step counts, the result must say so.
 
 Our primary goal is a general, domain-agnostic framework—formalized and machine-checked in Lean—for comparing supplied mastery DAGs and certifying genuine improvements, with explicit mathematical statements of scope, assumptions, and impossibility limits. Automation tools built on top of this certified judge—such as mechanically checking proposed edits, certifying local improvements, surfacing bottlenecks or counterexamples, and assisting with targeted local refinements—are part of the long-term goals.
 

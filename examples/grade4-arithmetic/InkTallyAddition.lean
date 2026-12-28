@@ -122,6 +122,6 @@ def worksheet (tag : Unit) : Worksheet (task tag) (content.question tag) (conten
 
 /-- Tally marks throughout. -/
 def presentation : Presentation limits task content :=
-  .single (fun _ => marks) (fun _ {_ _ _} one other => Eq.trans one (Eq.symm other)) worksheet
+  ⟨fun _ => marks, fun _ {_ _ _} one other => Eq.trans one (Eq.symm other), worksheet⟩
 
 end Grade4.InkTallyAddition

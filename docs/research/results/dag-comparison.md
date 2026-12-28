@@ -15,7 +15,7 @@ Each task has an anchor, which is the skill that the task is about. A DAG is val
 - **Content.** How much there is to learn in what a skill contributes. The two axes are the total over all skills and the skill with the most.
 - **Attention.** How much attention one problem takes with one program. It depends on what is automatic.
 
-A skill becomes automatic by being used. While a skill is being learned, what an earlier skill contributes is automatic if all of it has come up on some problems of the tasks, with the program of some skill that has already been learned. Something that has never come up has not been practised, so it is still new when it is first needed. When a task is done, everything in the DAG is mastered and automatic.
+What a skill contributes is made of entries, the smallest things that the model lets a learner learn. An entry becomes automatic by being used. While a skill is being learned, an entry of an earlier skill is automatic if it has come up on some problem of the tasks, with the program of some skill that has already been learned. An entry that has never come up has not been practised, so it is still new when it is first needed. The other entries of the same skill are not held back by it. A learner who never meets 12 × 12 still has the rest of the times tables. When a task is done, everything in the DAG is mastered and automatic.
 
 Attention is compared problem by problem, for each task. While the skills are being learned, it is the attention at the most demanding skill on the way to the anchor, each with its own program. After that, it is the attention with everything mastered. Neither measure replaces the other. Memorizing the sum of every two numbers below 100 makes each addition easy and leaves 10,000 things to learn. Counting on by ones is the opposite.
 
@@ -27,16 +27,19 @@ These comparisons are proved and not computed. In general nothing decides whethe
 
 ## When an edge helps
 
-An edge from A to B says that A is mastered before B is learned. So its author first proves that this can happen: with the program of A, or of another skill before B, everything in A comes up. The rest is about learning B. The author compares learning B with everything before it to learning B with A taken away, and proves one of two things.
+An edge from A to B says that A is mastered before B is learned. Its author justifies it by comparing two versions of the DAG that differ only in what A contributes. In one, A contributes the entries that come up with its own program, which are the ones that the learner has practised. In the other, A contributes nothing. The author proves that learning B goes better in the first version, in one of two ways.
 
-- **B needs A.** Everything in B comes up while it is being learned, and without A some of it never does. Column addition needs digit sums in this sense, because without them no sum is ever written, and what to do with one never comes up.
-- **A makes B easier.** For some task that B's program solves with or without A, no problem takes more attention with A before B, and some problem takes less. B must add something too: the skills before it do not already do as well on their own. The digit-sum test is of this kind. It does not have to help on every problem, and it does nothing for questions about 7.
+- **B needs A.** Something in B comes up while B is being learned, and does not come up if A contributes nothing. Column addition needs digit sums in this sense, because without them no sum is ever written, and what to do with one never comes up.
+- **A makes B easier.** For some task that B's program solves in both versions, no problem takes more attention with what A contributes, and some problem takes less. B must add something too: if B contributed nothing, that task would not go as well. The digit-sum test is of this kind. It does not have to help on every problem, and it does nothing for questions about 7.
 
-The first way does not mention any task that B solves, so an edge between two early skills can be justified. The second needs a task that B solves, since less attention means nothing if the answer goes missing. An edge that follows from others needs no reason of its own.
+An edge that follows from others needs no reason of its own.
 
-The first condition matters for skills that are only used inside another one. If division is the only task, times tables first come up in the middle of long division. Neither can be mastered before the other, and they are learned together. If multiplication is a task too, times tables come up by themselves and can be mastered first.
+A skill that contributes nothing never justifies an edge, because the two versions are then the same. Neither does an exact copy of a skill that comes before it. An edge from a copy of B to B does not help either, once everything in the copy has been practised. These hold for any model. [Edges](../../../src/lean/Programs.lean)
 
-An edge from a copy of B never helps, for any model. Neither does an edge from a copy of another skill before B, unless learning the copy makes something automatic that was not automatic already. [Edges](../../../src/lean/Programs.lean)
+**Practice comes only from the tasks.** So some ordinary prerequisites can be justified only if the DAG lists them as tasks. There are two cases.
+
+- **A is used only inside B.** If division is the only task, times tables first come up in the middle of long division. Nothing in them has been practised before that, so an edge from times tables to long division has no justification. If multiplication is a task too, times tables come up by themselves, and the edge can be justified.
+- **A makes B easier, but B solves no task.** Less attention means nothing if B's program does not lead to an answer. If everything in B comes up without A, the edge can be justified only once what B does is a task.
 
 An extra prerequisite can also make a DAG worse, because it enters the program of every later skill. It can even give wrong answers, if its cues come up where it does not belong.
 
@@ -60,11 +63,11 @@ Here $n$ is the number of digits of the longer number in an addition, or of the 
 | | Total content | Largest skill | Attention while learning | Attention once mastered |
 | --- | --- | --- | --- | --- |
 | Digit sums first | 533 | 300 | $7n+2+3c$ | $3n+1+c$ |
-| Digit sums last | 533 | 300 | $9n+2+3c$ | $3n+1+c$ |
+| Digit sums last | 533 | 300 | $9n+1+3c$ | $3n+1+c$ |
 | One skill | 533 | 533 | $9n+2+3c$ | $3n+1+c$ |
 | Both digits and the carry in one go | 1605 | 1605 | $8n+2+3c$ | $2n+1+c$ |
 
-Learning the digit sums first is better than either of the next two, and its edge is justified. The other way round, what to do with a sum of 13 never comes up before the learner can write a 13, so nothing is saved, and the edge does not help. Adding both digits and the carry in one go is a tradeoff with learning the sums first. There is three times as much to learn, and the lead once it is mastered grows past any bound.
+Learning the digit sums first is better than either of the next two, and its edge is justified. The other way round, what to do with a sum of 13 never comes up before the learner can write a 13. Only writing the first carry has been practised, which saves one, and the edge does not help. Adding both digits and the carry in one go is a tradeoff with learning the sums first. There is three times as much to learn, and the lead once it is mastered grows past any bound.
 
 The rest can be split again, into writing the carries and then writing the answer digits. The program for carries solves no task, and the edges on both sides of it are justified.
 
@@ -85,14 +88,14 @@ Every edge is justified. As whole DAGs the two are a tradeoff, because the test 
 These are decisions about how to model mastery DAGs. The project's goal does not require them. The tentative ones may turn out to be wrong, and nothing should be rejected only for departing from them.
 
 - **What a skill is learned on (tentative).** The problems of the tasks, and nothing else. The author of a DAG cannot supply separate practice for a skill, such as half-finished pages, because two DAGs with different practice could not be compared problem by problem. A drill that is worth doing for itself can be listed as a task, and then every DAG for those tasks has to solve it. This can change the order. If filling in half-finished additions is a task, learning that before the digit sums can pay.
-- **All or nothing (tentative).** What a skill contributes becomes automatic only when all of it has come up. A skill with a part that never comes up stays new until a task is done.
+- **What practice reaches (tentative).** One problem on which an entry comes up is enough for it to become automatic. Counting how often it comes up would model how a learner learns.
 - **An anchor for each task (tentative).** Skills that would solve a task only together do not count unless some skill comes after all of them. Whether a set of unconnected skills that add up to a whole is really worse is an open question. Practising parts long before they are seen to belong together may be good teaching. Such skills are allowed here, but what has not come up on any problem is still new to the skill that brings them together.
 - **What is mastered when a task is done.** Every skill in the DAG. Teaching several ways to do the same task can help, but many of them may interfere with each other.
 - **What a DAG must solve.** A valid DAG solves all of its tasks. A single skill may fail to produce an answer, or make only partial progress, and still be a valid skill and a valid prerequisite.
-- **How an edge's benefit is proved (tentative).** By comparing the learning of the later skill with the edge and without it, everything else being the same. This is weak on purpose. If two prerequisites do the same work, neither edge helps while the other is there, so one of them has to go.
+- **How an edge's benefit is proved (tentative).** By comparing the learning of the later skill with what the earlier one contributes and without it, everything else being the same. This is weak on purpose. If two prerequisites do the same work, neither edge helps while the other is there, so one of them has to go. An empty skill justifies no edge, but it can still give a place to practise what comes before it, and that can lower a DAG's attention while learning.
 - **Total attention is not an axis (tentative).** Adding up the attention over skills would need a number of practice problems for each, which would model how a learner learns. The totals come from the content, which does not depend on practice.
 - **The model of computation (tentative).** It works like a constraint solver or propagator system, with a state that mimics pen and paper together with a mental workspace. A skill is not, in general, a deterministic algorithm or a list of instructions carried out in a fixed order.
-- **Independence from that model.** What a DAG, a prerequisite and a better DAG are means the same for a model of computation that has no notion of steps. The model supplies content, attention and what comes up.
+- **Independence from that model.** What a DAG, a prerequisite and a better DAG are means the same for a model of computation that has no notion of steps. The model supplies the entries, their content, the attention and what comes up.
 - **A step does one thing.** It writes one mark or takes one into mind. Without this, a step could be split or joined and the attention would change with no change in the work.
 - **Averaging over choices (tentative).** The quickest way would assume a learner who always picks well, and the slowest one who never does. The average charges for both the number of ways and how long they take. Equal chances assume nothing about preferences.
 - **What counts as attention (tentative).** One for each thing attended to, with equal weights. The weights are the simplest choice, and other weights would move the numbers in the tables.

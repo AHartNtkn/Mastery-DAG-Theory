@@ -2,11 +2,11 @@ import SkillModel
 
 /-! What a mastery DAG says, and when one is better than another, whatever the model of what a learner does.
 
-Each skill contributes something to a program. Learning a skill changes the program that the learner runs: it consists of what
-the skill contributes and what everything before it in the DAG contributes. A model says what a contribution is, how much there
-is to learn in it, when it comes up, and how much attention a problem takes with a program. The attention depends on what is
-automatic. A contribution becomes automatic by being used: everything in it has to come up on the problems, with a program that
-the learner has learned. When a task is done, everything in the DAG is automatic.
+Each skill contributes some entries to a program. An entry is whatever can be learned by itself in the model at hand. Learning a
+skill changes the program that the learner runs: it consists of what the skill contributes and what everything before it in the
+DAG contributes. A model says what an entry is, how much there is to learn in it, when it comes up, and how much attention a
+problem takes with a program. The attention depends on what is automatic. An entry becomes automatic by being used: it has to
+come up on some problem, with a program that the learner has learned. When a task is done, everything in the DAG is automatic.
 
 Nothing here says how a program works. -/
 
@@ -18,29 +18,29 @@ open SkillModel
 
 universe u
 
-/-- What a model supplies. A program is a set of contributions, so their order doesn't matter, and nothing counts twice. Two DAGs
+/-- What a model supplies. A program is a set of entries, so their order doesn't matter, and nothing counts twice. Two DAGs
 are compared within one model, so that both count in the same way. They may still write the same problems differently. -/
-structure Model {Tag : Type} (Problem : Tag → Type) (Part : Type) where
+structure Model {Tag : Type} (Problem : Tag → Type) (Entry : Type) where
   /-- The ways of writing the problems and their answers. -/
   Writing : Type u
-  /-- How much there is to learn in what a skill contributes. -/
-  content : Part → Nat
-  /-- With this program, everything in this contribution comes up on some problem of the tasks. -/
-  comesUp : Writing → (Part → Prop) → Part → Prop
+  /-- How much there is to learn in an entry. -/
+  content : Entry → Nat
+  /-- With this program, the entry comes up on some problem of the tasks. -/
+  comesUp : Writing → (Entry → Prop) → Entry → Prop
   /-- With this program, whatever comes out for the problem is a right answer. -/
-  right : Writing → (Part → Prop) → ∀ tag, Problem tag → Prop
-  /-- When these contributions are automatic, working on the problem with this program takes at most this much attention. -/
-  attention : Writing → (Part → Prop) → (Part → Prop) → ∀ tag, Problem tag → Rat → Prop
+  right : Writing → (Entry → Prop) → ∀ tag, Problem tag → Prop
+  /-- When these entries are automatic, working on the problem with this program takes at most this much attention. -/
+  attention : Writing → (Entry → Prop) → (Entry → Prop) → ∀ tag, Problem tag → Rat → Prop
   /-- Being automatic never makes anything take more attention. -/
-  easier : ∀ {writing fewer more program tag problem most}, (∀ part, fewer part → more part) →
+  easier : ∀ {writing fewer more program tag problem most}, (∀ entry, fewer entry → more entry) →
     attention writing fewer program tag problem most → attention writing more program tag problem most
 
-variable {Tag Part : Type} {Problem : Tag → Type}
+variable {Tag Entry : Type} {Problem : Tag → Type}
 
 /-- A mastery DAG for some tasks, with what each skill contributes and how the problems are written. -/
-structure Course (model : Model.{u} Problem Part) (Skill : Type) where
+structure Course (model : Model.{u} Problem Entry) (Skill : Type) where
   dag : MasteryDAG Skill
-  part : Skill → Part
+  part : Skill → List Entry
   /-- The skill that each task is about. -/
   anchor : Tag → Skill
   taught : ∀ tag, anchor tag ∈ dag.vertices
@@ -48,7 +48,7 @@ structure Course (model : Model.{u} Problem Part) (Skill : Type) where
 
 namespace Course
 
-variable {model : Model.{u} Problem Part} {Skill Skill' Skill'' : Type}
+variable {model : Model.{u} Problem Entry} {Skill Skill' Skill'' : Type}
 
 section One
 
@@ -61,11 +61,11 @@ def program (skill : Skill) : Skill → Prop := fun other => other = skill ∨ c
 def all : Skill → Prop := (· ∈ course.dag.vertices)
 
 /-- What these skills contribute. -/
-def parts (skills : Skill → Prop) : Part → Prop := fun part => ∃ skill, skills skill ∧ course.part skill = part
+def parts (skills : Skill → Prop) : Entry → Prop := fun entry => ∃ skill, skills skill ∧ entry ∈ course.part skill
 
-/-- What is automatic for a learner who has learned these skills: whatever has come up in full with the program of one of them. -/
-def automatic (learned : Skill → Prop) : Part → Prop := fun part =>
-  ∃ skill, learned skill ∧ course.parts (course.program skill) part ∧ model.comesUp course.writing (course.parts (course.program skill)) part
+/-- What is automatic for a learner who has learned these skills: whatever has come up with the program of one of them. -/
+def automatic (learned : Skill → Prop) : Entry → Prop := fun entry =>
+  ∃ skill, learned skill ∧ course.parts (course.program skill) entry ∧ model.comesUp course.writing (course.parts (course.program skill)) entry
 
 /-- The attention that a problem takes with this program, for a learner who has learned these skills before. -/
 def Takes (learned program : Skill → Prop) (tag : Tag) (problem : Problem tag) (most : Rat) : Prop :=
@@ -80,35 +80,38 @@ def Learning (skill : Skill) (tag : Tag) (problem : Problem tag) (most : Rat) : 
 /-- The program always gives right answers in this task. -/
 def Solves (program : Skill → Prop) (tag : Tag) : Prop := ∀ problem, model.right course.writing (course.parts program) tag problem
 
-/-- One situation of the learner is better than another for a task: with what was learned before and the program at hand, the
-task is solved if it was, no problem takes more attention, and some problem takes less. -/
-def Beats (one other : (Skill → Prop) × (Skill → Prop)) (tag : Tag) : Prop :=
-  course.Solves one.2 tag ∧ course.Solves other.2 tag ∧
-    (∀ problem most, course.Takes other.1 other.2 tag problem most → course.Takes one.1 one.2 tag problem most) ∧
-    ∃ problem most, course.Takes one.1 one.2 tag problem most ∧ ¬ course.Takes other.1 other.2 tag problem most
+open Classical in
+/-- The same DAG, with one skill contributing only this. -/
+noncomputable def giving (skill : Skill) (entries : List Entry) : Course model Skill :=
+  { course with part := fun other => if other = skill then entries else course.part other }
 
-/-- What the learner of `second` has before learning it, and with it, if the edge from `first` is taken away. -/
-def without (first second : Skill) : (Skill → Prop) × (Skill → Prop) :=
-  (fun other => course.dag.before other second ∧ other ≠ first, fun other => course.program second other ∧ other ≠ first)
+open Classical in
+/-- What the learner of a skill gets to use: the entries of it that come up with its program. -/
+noncomputable def practised (skill : Skill) : List Entry :=
+  (course.part skill).filter fun entry => decide (model.comesUp course.writing (course.parts (course.program skill)) entry)
 
-def withAll (second : Skill) : (Skill → Prop) × (Skill → Prop) := (fun other => course.dag.before other second, course.program second)
+/-- In this DAG, learning the skill goes at least as well for a task as in another one: the task is solved, and no problem takes
+more attention. -/
+def AsGood (one other : Course model Skill) (skill : Skill) (tag : Tag) : Prop :=
+  one.Solves (one.program skill) tag ∧ ∀ problem most, other.Learning skill tag problem most → one.Learning skill tag problem most
 
-/-- Some of the second skill never comes up while it is being learned, unless the first one is there. -/
-def Needed (first second : Skill) : Prop :=
-  model.comesUp course.writing (course.parts (course.program second)) (course.part second) ∧
-    ¬ model.comesUp course.writing (course.parts (course.without first second).2) (course.part second)
+/-- Something in the skill comes up while it is being learned in this DAG, and doesn't in another one. -/
+def MeetsMore (one other : Course model Skill) (skill : Skill) : Prop := ∃ entry ∈ one.part skill,
+  model.comesUp one.writing (one.parts (one.program skill)) entry ∧ ¬ model.comesUp other.writing (other.parts (other.program skill)) entry
 
-/-- The second skill solves a task, and learning it takes less attention with the first one before it. What the second skill adds
-has to matter for that task: what comes before it doesn't already do as well. -/
-def Eases (first second : Skill) : Prop := ∃ tag, course.Beats (course.withAll second) (course.without first second) tag ∧
-  ¬ (course.Solves (course.dag.before · second) tag ∧ ∀ problem most, course.Learning second tag problem most →
-    course.Takes (course.dag.before · second) (course.dag.before · second) tag problem most)
+/-- Both DAGs solve some task with the skill, and learning it takes less attention in this one than in another. What the skill
+contributes has to matter for that task: if it contributed nothing, things wouldn't go as well. -/
+def Eases (one other : Course model Skill) (skill : Skill) : Prop := ∃ tag,
+  one.AsGood other skill tag ∧ other.Solves (other.program skill) tag ∧ ¬ other.AsGood one skill tag ∧ ¬ (one.giving skill []).AsGood one skill tag
 
-/-- What the author of a DAG proves to justify an edge. The first skill can be mastered before the second one, so what it
-contributes is automatic by then. And learning the second one goes better with the edge than without it. -/
+/-- What the author of a DAG proves to justify an edge. Learning the second skill goes better if the first one contributes what
+its learner has practised than if it contributes nothing. Nothing else about the DAG changes, so the edge gets credit only for
+what the first skill teaches, and only for what is automatic by the time the second one is learned. -/
 def Helps (first second : Skill) : Prop :=
-  course.dag.before first second ∧ course.automatic (course.dag.before · second) (course.part first) ∧
-    (course.Needed first second ∨ course.Eases first second)
+  course.dag.before first second ∧
+    let one := course.giving first (course.practised first)
+    let other := course.giving first []
+    one.MeetsMore other second ∨ one.Eases other second
 
 /-- Every edge helps. An edge that follows from others isn't drawn, so it needs no reason of its own. -/
 def Justified : Prop := ∀ first second, Cover course.dag first second → course.Helps first second
@@ -124,10 +127,10 @@ def Valid : Prop := ∀ tag, course.Solves (course.program (course.anchor tag)) 
   ∀ problem, (∃ most, course.Learning (course.anchor tag) tag problem most) ∧ ∃ most, course.WhenMastered tag problem most
 
 /-- How much there is to learn, in all the skills together. -/
-def total : Nat := (course.dag.vertices.map fun skill => model.content (course.part skill)).sum
+def total : Nat := (course.dag.vertices.map fun skill => ((course.part skill).map model.content).sum).sum
 
 /-- How much there is to learn in the skill that has the most. -/
-def hardest : Nat := course.dag.vertices.foldr (fun skill most => max (model.content (course.part skill)) most) 0
+def hardest : Nat := course.dag.vertices.foldr (fun skill most => max ((course.part skill).map model.content).sum most) 0
 
 /-- At every skill on the way to the one that the task is about, the problem takes at most this much attention while that skill is
 being learned. -/
@@ -147,51 +150,123 @@ def HasDepth (depth : Nat) : Prop :=
 variable {course}
 
 /-- What is automatic doesn't get lost when more is learned. -/
-theorem automatic_mono {fewer more : Skill → Prop} (grows : ∀ skill, fewer skill → more skill) (part : Part) :
-    course.automatic fewer part → course.automatic more part := fun ⟨skill, learned, rest⟩ => ⟨skill, grows skill learned, rest⟩
+theorem automatic_mono {fewer more : Skill → Prop} (grows : ∀ skill, fewer skill → more skill) (entry : Entry) :
+    course.automatic fewer entry → course.automatic more entry := fun ⟨skill, learned, rest⟩ => ⟨skill, grows skill learned, rest⟩
 
-theorem automatic_none : course.automatic (fun _ => False) = fun _ => False := by funext part; simp [automatic]
+theorem automatic_none : course.automatic (fun _ => False) = fun _ => False := by funext entry; simp [automatic]
 
-theorem without_parts {first second copied : Skill} (different : copied ≠ first) (known : course.program second copied)
-    (same : course.part first = course.part copied) :
-    course.parts (course.without first second).2 = course.parts (course.program second) := by
-  funext part
-  refine propext ⟨fun ⟨skill, taken, is⟩ => ⟨skill, taken.1, is⟩, fun ⟨skill, taken, is⟩ => ?_⟩
-  by_cases it : skill = first
-  · subst it; exact ⟨copied, ⟨known, different⟩, same.symm.trans is⟩
-  · exact ⟨skill, ⟨taken, it⟩, is⟩
+theorem mem_giving {skill other : Skill} {entries : List Entry} {entry : Entry} :
+    entry ∈ (course.giving skill entries).part other ↔ (other = skill ∧ entry ∈ entries) ∨ (other ≠ skill ∧ entry ∈ course.part other) := by
+  by_cases same : other = skill <;> simp [giving, same]
 
-/-- An edge from a copy of another skill doesn't help, if learning the copy makes nothing automatic that wasn't already. -/
-theorem copy_not_helps {first copied second : Skill} (different : copied ≠ first) (known : course.program second copied)
-    (same : course.part first = course.part copied)
-    (nothing : ∀ part, course.automatic (· = first) part → course.automatic (course.without first second).1 part) :
-    ¬ course.Helps first second := by
-  have parts_same := without_parts different known same
-  rintro ⟨_, _, ⟨yes, no⟩ | ⟨tag, ⟨_, _, _, problem, most, less, not⟩, _⟩⟩
-  · exact no (parts_same ▸ yes)
-  · refine not ?_
-    unfold Takes at less ⊢
-    rw [parts_same]
-    refine model.easier ?_ less
-    rintro part ⟨skill, before, rest⟩
-    by_cases it : skill = first
-    · exact nothing part ⟨skill, it, rest⟩
-    · exact ⟨skill, ⟨before, it⟩, rest⟩
+open Classical in
+/-- If everything in the skill comes up with its program, its learner has practised all of it. -/
+theorem practised_all {skill : Skill} (all : ∀ entry ∈ course.part skill, model.comesUp course.writing (course.parts (course.program skill)) entry) :
+    course.giving skill (course.practised skill) = course := by
+  have same : course.practised skill = course.part skill := List.filter_eq_self.mpr fun entry member => decide_eq_true (all entry member)
+  have parts_ : (fun other => if other = skill then course.part skill else course.part other) = course.part := by
+    funext other; split
+    · rename_i it; rw [it]
+    · rfl
+  unfold giving
+  rw [same, parts_]
 
-/-- An edge from a copy of the skill being learned doesn't help. The copy already does everything. -/
-theorem copy_of_itself_not_helps {first second : Skill} (same : course.part first = course.part second) : ¬ course.Helps first second := by
-  rintro ⟨before, _, ⟨yes, no⟩ | ⟨tag, ⟨solves, _⟩, idle⟩⟩
-  · have apart : second ≠ first := by rintro rfl; exact course.dag.irrefl _ before
-    exact no (without_parts apart (.inl rfl) same ▸ yes)
-  · have parts_same : course.parts (course.dag.before · second) = course.parts (course.program second) := by
-      funext part
-      refine propext ⟨fun ⟨skill, taken, is⟩ => ⟨skill, .inr taken, is⟩, ?_⟩
-      rintro ⟨skill, rfl | taken, is⟩
-      · exact ⟨first, before, same.trans is⟩
-      · exact ⟨skill, taken, is⟩
+/-- A skill that contributes nothing might as well not be there. -/
+theorem parts_none (skill : Skill) (skills : Skill → Prop) :
+    (course.giving skill []).parts skills = course.parts (fun other => skills other ∧ other ≠ skill) := by
+  funext entry
+  refine propext ⟨fun ⟨other, taken, member⟩ => ?_, fun ⟨other, taken, member⟩ => ⟨other, taken.1, mem_giving.mpr (.inr ⟨taken.2, member⟩)⟩⟩
+  rcases mem_giving.mp member with ⟨_, never⟩ | ⟨apart, member⟩
+  · cases never
+  · exact ⟨other, ⟨taken, apart⟩, member⟩
+
+/-- One way to justify an edge: everything in the first skill is practised, and something in the second one comes up only with
+the first. -/
+theorem helps_of_meets {first second : Skill} (before : course.dag.before first second)
+    (all : ∀ entry ∈ course.part first, model.comesUp course.writing (course.parts (course.program first)) entry)
+    {entry : Entry} (member : entry ∈ course.part second) (yes : model.comesUp course.writing (course.parts (course.program second)) entry)
+    (no : ¬ model.comesUp course.writing (course.parts fun other => course.program second other ∧ other ≠ first) entry) : course.Helps first second := by
+  refine ⟨before, .inl ?_⟩
+  rw [practised_all all]
+  refine ⟨entry, member, yes, fun up => no ?_⟩
+  exact parts_none first (course.program second) ▸ up
+
+/-- Two versions of a DAG with the same programs before a skill and at it have the same learning there. -/
+theorem learning_same {one other : Course model Skill} {skill : Skill} (dag : one.dag = other.dag) (writing : one.writing = other.writing)
+    (same : ∀ earlier, one.program skill earlier → one.parts (one.program earlier) = other.parts (other.program earlier)) :
+    one.Learning skill = other.Learning skill := by
+  have known : one.automatic (one.dag.before · skill) = other.automatic (other.dag.before · skill) := by
+    funext entry
+    refine propext (exists_congr fun earlier => ?_)
+    rw [← dag, ← writing]
+    exact and_congr_right fun before => by rw [same earlier (.inr before)]
+  funext tag problem most
+  unfold Learning Takes
+  rw [known, same skill (.inl rfl), writing]
+
+/-- An edge from a skill doesn't help if the skills before it already contribute everything that it does. This includes an
+exact copy of an earlier skill, and a skill that contributes nothing. -/
+theorem nothing_new_not_helps {first second : Skill}
+    (old : ∀ entry ∈ course.part first, ∃ skill, course.dag.before skill first ∧ entry ∈ course.part skill) : ¬ course.Helps first second := by
+  have same : ∀ skill, (course.giving first (course.practised first)).parts (course.program skill) =
+      (course.giving first []).parts (course.program skill) := by
+    intro skill
+    funext entry
+    refine propext ⟨fun ⟨other, taken, member⟩ => ?_, fun ⟨other, taken, member⟩ => ?_⟩
+    · rcases mem_giving.mp member with ⟨rfl, inside⟩ | ⟨apart, inside⟩
+      · obtain ⟨earlier, before, here⟩ := old entry (List.mem_filter.mp inside).1
+        refine ⟨earlier, ?_, mem_giving.mpr (.inr ⟨by rintro rfl; exact course.dag.irrefl _ before, here⟩)⟩
+        rcases taken with rfl | taken
+        · exact .inr before
+        · exact .inr (course.dag.trans _ _ _ before taken)
+      · exact ⟨other, taken, mem_giving.mpr (.inr ⟨apart, inside⟩)⟩
+    · rcases mem_giving.mp member with ⟨_, never⟩ | inside
+      · cases never
+      · exact ⟨other, taken, mem_giving.mpr (.inr inside)⟩
+  rintro ⟨_, ⟨entry, _, yes, no⟩ | ⟨tag, ⟨_, _⟩, solves, not, _⟩⟩
+  · exact no (same second ▸ yes)
+  · refine not ⟨solves, fun problem most takes => ?_⟩
+    rw [← learning_same (one := course.giving first (course.practised first)) (other := course.giving first []) rfl rfl fun skill _ => same skill]
+    exact takes
+
+/-- An edge from a copy of the skill being learned doesn't help either, once the copy is practised. The copy already does
+everything. -/
+theorem copy_of_itself_not_helps {first second : Skill} (same : course.part first = course.part second)
+    (all : ∀ entry ∈ course.part first, model.comesUp course.writing (course.parts (course.program first)) entry) : ¬ course.Helps first second := by
+  rintro ⟨before, rest⟩
+  have apart : second ≠ first := by rintro rfl; exact course.dag.irrefl _ before
+  simp only [practised_all all] at rest
+  rcases rest with ⟨entry, _, yes, no⟩ | ⟨tag, ⟨solves, _⟩, _, _, idle⟩
+  · refine no ?_
+    have : (course.giving first []).parts (course.program second) = course.parts (course.program second) := by
+      rw [parts_none]
+      funext entry
+      refine propext ⟨fun ⟨skill, taken, member⟩ => ⟨skill, taken.1, member⟩, fun ⟨skill, taken, member⟩ => ?_⟩
+      by_cases it : skill = first
+      · subst it; exact ⟨second, ⟨.inl rfl, apart⟩, same ▸ member⟩
+      · exact ⟨skill, ⟨taken, it⟩, member⟩
+    exact this.symm ▸ yes
+  · have parts_same : ∀ earlier, course.program second earlier →
+        (course.giving second []).parts (course.program earlier) = course.parts (course.program earlier) := by
+      intro earlier taken
+      rw [parts_none]
+      funext entry
+      refine propext ⟨fun ⟨skill, taken, member⟩ => ⟨skill, taken.1, member⟩, fun ⟨skill, inside, member⟩ => ?_⟩
+      by_cases it : skill = second
+      · subst it
+        have here : earlier = skill := by
+          rcases taken with rfl | taken
+          · rfl
+          · rcases inside with rfl | inside
+            · rfl
+            · exact absurd (course.dag.trans _ _ _ inside taken) (course.dag.irrefl _)
+        subst here
+        exact ⟨first, ⟨.inr before, apart.symm⟩, same.symm ▸ member⟩
+      · exact ⟨skill, ⟨inside, it⟩, member⟩
     refine idle ⟨fun problem => ?_, fun problem most takes => ?_⟩
-    · rw [parts_same]; exact solves problem
-    · unfold Takes; rw [parts_same]; exact takes
+    · have := parts_same second (.inl rfl)
+      exact (show model.right course.writing ((course.giving second []).parts (course.program second)) tag problem from this.symm ▸ solves problem)
+    · rw [learning_same (one := course.giving second []) (other := course) rfl rfl parts_same]; exact takes
 
 /-- Without edges, each task has to be solved by what one skill contributes. -/
 theorem Valid.alone (valid : course.Valid) (none_ : ∀ first second, ¬ course.dag.before first second) (tag : Tag) :
@@ -254,7 +329,7 @@ theorem Outpaces.repays (outpaces : Outpaces one other) (extra : Rat) :
 end Two
 end Course
 
-#print axioms Course.copy_not_helps
+#print axioms Course.nothing_new_not_helps
 #print axioms Course.copy_of_itself_not_helps
 #print axioms Course.Better.asymm
 end Mastery

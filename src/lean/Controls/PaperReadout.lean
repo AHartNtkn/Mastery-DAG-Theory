@@ -41,7 +41,7 @@ theorem idle_solves_only (idle : ∀ skill, course.part skill = []) (valid : cou
     (input : Input tag) : course.writing.drawing.Answers tag input (course.writing.drawing.page tag input) := by
   obtain ⟨all, last, lists, reaches, _, answers⟩ := leaves valid tag input
   have none_ : all = [] := List.eq_nil_iff_forall_not_mem.mpr fun step member => by
-    obtain ⟨_, ⟨skill, _, rfl⟩, inside⟩ := (lists step).mp member
+    obtain ⟨skill, _, inside⟩ := (lists step).mp member
     simp [idle skill] at inside
   subst none_
   cases reaches with

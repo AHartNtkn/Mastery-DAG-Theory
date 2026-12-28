@@ -29,11 +29,11 @@ namespace Drawing
 variable {presentation : Presentation limits tasks content} {Mark : Type} [DecidableEq Mark] (drawing : Drawing presentation Mark)
 
 /-- These are the steps that the program is made of. -/
-def Lists (program : List (Step Mark) → Prop) (all : List (Step Mark)) : Prop := ∀ step, step ∈ all ↔ ∃ part, program part ∧ step ∈ part
+def Lists (program : Step Mark → Prop) (all : List (Step Mark)) : Prop := ∀ step, step ∈ all ↔ program step
 
 open Classical in
-/-- The steps of these contributions. -/
-noncomputable def among (parts : List (Step Mark) → Prop) (step : Step Mark) : Bool := decide (∃ part, parts part ∧ step ∈ part)
+/-- Whether a step is one of these, as a test. -/
+noncomputable def among (steps : Step Mark → Prop) (step : Step Mark) : Bool := decide (steps step)
 
 /-- The page that is left gives a right answer, read the way that the sheet says. -/
 def Answers (tag : Tag) (input : Input tag) (page : Page Mark) : Prop :=
@@ -42,7 +42,7 @@ def Answers (tag : Tag) (input : Input tag) (page : Page Mark) : Prop :=
     ∃ output, (presentation.sheet tag).Gives board output ∧ (tasks tag).accepts input output
 
 omit [DecidableEq Mark] in
-theorem lists_same {program : List (Step Mark) → Prop} {one other : List (Step Mark)} (first : Lists program one)
+theorem lists_same {program : Step Mark → Prop} {one other : List (Step Mark)} (first : Lists program one)
     (second : Lists program other) (step : Step Mark) : step ∈ one ↔ step ∈ other := (first step).trans (second step).symm
 
 /-- The work reaches a point where this step can be taken. -/
@@ -65,12 +65,12 @@ structure Writing (tasks : ∀ tag, Task (Input tag) (Output tag)) (Mark : Type)
 
 open Drawing
 
-/-- Skills that contribute steps on paper and in mind. A step is met when it can be taken at some point of the work on some
+/-- Skills that contribute steps on paper and in mind. A step comes up when it can be taken at some point of the work on some
 problem. -/
-noncomputable def paper (tasks : ∀ tag, Task (Input tag) (Output tag)) (Mark : Type) [DecidableEq Mark] : Model Input (List (Step Mark)) where
+noncomputable def paper (tasks : ∀ tag, Task (Input tag) (Output tag)) (Mark : Type) [DecidableEq Mark] : Model Input (Step Mark) where
   Writing := Writing tasks Mark
-  content part := (part.map (·.size)).sum
-  comesUp writing program part := ∃ all, Lists program all ∧ ∀ step ∈ part, writing.drawing.Meets all step
+  content := Step.size
+  comesUp writing program step := ∃ all, Lists program all ∧ writing.drawing.Meets all step
   right writing program tag input := ∃ all, Lists program all ∧ ∀ last, Reaches all ⟨writing.drawing.page tag input, []⟩ last →
     options all last = [] → writing.drawing.Answers tag input last.page
   attention writing automatic program tag input most := ∃ all, Lists program all ∧
@@ -78,12 +78,12 @@ noncomputable def paper (tasks : ∀ tag, Task (Input tag) (Output tag)) (Mark :
   easier grows := fun ⟨all, lists, takes⟩ => ⟨all, lists, fun count =>
     Rat.le_trans (average_mono (fun step => by
       simp only [among, decide_eq_true_eq]
-      exact fun ⟨part, known, member⟩ => ⟨part, grows part known, member⟩) count _) (takes count)⟩
+      exact grows step) count _) (takes count)⟩
 
 section Paper
 
 variable {Mark : Type} [DecidableEq Mark] {writing : Writing tasks Mark}
-  {program automatic : List (Step Mark) → Prop} {tag : Tag} {input : Input tag} {all : List (Step Mark)}
+  {program automatic : Step Mark → Prop} {tag : Tag} {input : Input tag} {all : List (Step Mark)}
 
 theorem right_iff (lists : Lists program all) : (paper tasks Mark).right writing program tag input ↔
     ∀ last, Reaches all ⟨writing.drawing.page tag input, []⟩ last → options all last = [] → writing.drawing.Answers tag input last.page := by
@@ -97,9 +97,9 @@ theorem attention_iff (lists : Lists program all) (most : Rat) : (paper tasks Ma
   rw [average_congr (lists_same lists lists') (fun _ _ => rfl)]
   exact takes count
 
-theorem comesUp_iff (lists : Lists program all) {part : List (Step Mark)} : (paper tasks Mark).comesUp writing program part ↔
-    ∀ step ∈ part, writing.drawing.Meets all step :=
-  ⟨fun ⟨_, lists', meets⟩ step member => (meets step member).congr _ (lists_same lists' lists), fun meets => ⟨all, lists, meets⟩⟩
+theorem comesUp_iff (lists : Lists program all) {step : Step Mark} : (paper tasks Mark).comesUp writing program step ↔
+    writing.drawing.Meets all step :=
+  ⟨fun ⟨_, lists', meets⟩ => meets.congr _ (lists_same lists' lists), fun meets => ⟨all, lists, meets⟩⟩
 
 end Paper
 

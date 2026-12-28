@@ -1170,9 +1170,6 @@ theorem trick_meets {all : List (Step Mark)} (has : ∀ step ∈ trick, step ∈
   · obtain ⟨inside, _, _, leads⟩ := sums sum (List.mem_range.mpr less)
     exact leadsTo_meets (by decide) (by omega) (fun step member => has step (inside step member)) (leads next (List.mem_range.mpr less'))
 
-theorem alone_lists (part : List (Step Mark)) : Drawing.Lists (· = part) part :=
-  fun _ => ⟨fun member => ⟨_, rfl, member⟩, fun ⟨_, same, member⟩ => same ▸ member⟩
-
 /-- A mark that isn't shown at the start and that no step writes never appears, so a step that looks for it never comes up. -/
 theorem never_meets {all : List (Step Mark)} {this first mark : Mark} {place far target : Site} {rest : List (Site × Option Mark)}
     (writes : ∀ step ∈ all, ∃ far first rest target mark, step = see ((far, some first) :: rest) target mark ∧ mark ≠ this)
@@ -1246,10 +1243,10 @@ theorem lists {withTrick : Bool} {skills : Skill → Prop} : Drawing.Lists ((cou
   rw [mem_stepsOf]
   constructor
   · rintro (⟨taken, member⟩ | ⟨taken, member⟩ | ⟨taken, member⟩)
-    · exact ⟨_, ⟨.division, taken, rfl⟩, member⟩
-    · exact ⟨_, ⟨.test, taken, rfl⟩, member⟩
-    · exact ⟨_, ⟨.trick, taken, rfl⟩, member⟩
-  · rintro ⟨_, ⟨_ | _ | _, taken, rfl⟩, member⟩
+    · exact ⟨.division, taken, member⟩
+    · exact ⟨.test, taken, member⟩
+    · exact ⟨.trick, taken, member⟩
+  · rintro ⟨_ | _ | _, taken, member⟩
     · exact .inl ⟨taken, member⟩
     · exact .inr (.inr ⟨taken, member⟩)
     · exact .inr (.inl ⟨taken, member⟩)
@@ -1266,27 +1263,20 @@ theorem has_division {skills : Skill → Prop} (one : skills .division) : ∀ st
   fun _ member => mem_stepsOf.mpr (.inl ⟨one, member⟩)
 
 /-- Which steps are automatic, when long division and the digit-sum test are. -/
-theorem which {skills : Skill → Prop} {automatic : List (Step Mark) → Prop} {known : Bool} (one : automatic division)
-    (two : skills .trick → automatic trick) (rest : automatic test ↔ known = true)
-    (only : ∀ this, automatic this → this = division ∨ this = trick ∨ this = test) :
+theorem which {skills : Skill → Prop} {automatic : Step Mark → Prop} {known : Bool} (one : ∀ step ∈ division, automatic step)
+    (two : skills .trick → ∀ step ∈ trick, automatic step) (rest : ∀ step ∈ test, (automatic step ↔ known = true)) :
     Known (stepsOf skills) known (Drawing.among automatic) := by
   intro step member
   constructor
   · intro reads
-    have : (∃ this, automatic this ∧ step ∈ this) ↔ known = true := by
-      refine Iff.trans ⟨?_, fun holds => ⟨_, holds, reads⟩⟩ rest
-      rintro ⟨this, holds, inside⟩
-      rcases only this holds with rfl | rfl | rfl
-      · exact absurd inside (apart_test _ reads).1
-      · exact absurd inside (apart_test _ reads).2
-      · exact holds
+    have := rest step reads
     cases known <;> simp_all [Drawing.among]
   · intro other
     simp only [Drawing.among, decide_eq_true_eq]
     rcases mem_stepsOf.mp member with ⟨_, inside⟩ | ⟨_, inside⟩ | ⟨taken, inside⟩
-    · exact ⟨_, one, inside⟩
+    · exact one step inside
     · exact absurd inside other
-    · exact ⟨_, two taken, inside⟩
+    · exact two taken step inside
 
 end Lists
 
@@ -1324,7 +1314,7 @@ theorem solves : (course withTrick).Solves skills () := fun problem => by
       (closed three mixed) reaches over
 
 /-- And this is the attention that it takes. -/
-theorem works {automatic : List (Step Mark) → Prop} {known : Bool} (which : Known (stepsOf skills) known (Drawing.among automatic))
+theorem works {automatic : Step Mark → Prop} {known : Bool} (which : Known (stepsOf skills) known (Drawing.among automatic))
     (problem : Problem) (most : Rat) : model.attention onPaper automatic ((course withTrick).parts skills) () problem most ↔
       (cost trickThere known problem : Rat) ≤ most := by
   refine (attention_iff (writing := onPaper) lists most).trans ?_
@@ -1345,59 +1335,49 @@ theorem program_skills (withTrick : Bool) : (course withTrick).program .test .di
     (course withTrick).program .test .test ∧ ((course withTrick).program .test .trick ↔ withTrick = true) := by
   cases withTrick <;> simp [Course.program, course, before]
 
-theorem after_division (withTrick : Bool) {learned : Skill → Prop} (has : learned .division) : (course withTrick).automatic learned division :=
-  ⟨.division, has, ⟨.division, .inl rfl, rfl⟩, (comesUp_iff (writing := onPaper) lists).mpr (division_meets (has_division (.inl rfl)))⟩
+theorem division_up {withTrick : Bool} {skills : Skill → Prop} (has : skills .division) {step : Step Mark} (member : step ∈ division) :
+    model.comesUp onPaper ((course withTrick).parts skills) step :=
+  (comesUp_iff (writing := onPaper) lists).mpr (division_meets (has_division has) step member)
 
-theorem after_trick {learned : Skill → Prop} (has : learned .trick) : (course true).automatic learned trick := by
-  have only : (course true).program .trick .trick := .inl rfl
-  exact ⟨.trick, has, ⟨.trick, only, rfl⟩, (comesUp_iff (writing := onPaper) lists).mpr fun step member =>
-    trick_meets (fun step member => mem_stepsOf.mpr (.inr (.inr ⟨only, member⟩))) step member⟩
+theorem trick_up {withTrick : Bool} {skills : Skill → Prop} (has : skills .trick) {step : Step Mark} (member : step ∈ trick) :
+    model.comesUp onPaper ((course withTrick).parts skills) step :=
+  (comesUp_iff (writing := onPaper) lists).mpr (trick_meets (fun _ member => mem_stepsOf.mpr (.inr (.inr ⟨has, member⟩))) step member)
 
-/-- Before testing divisibility is learned, everything before it is automatic, and reading off the remainder isn't. -/
-theorem test_new (withTrick : Bool) {learned : Skill → Prop} (within : ∀ skill, learned skill → before withTrick skill .test = true) :
-    ¬ (course withTrick).automatic learned test := by
-  rintro ⟨skill, taken, ⟨other, inside, same⟩, _⟩
-  have apart : ∀ skill, skill ≠ .test → part skill ≠ test := by
-    intro skill different; cases skill <;> first | exact absurd rfl different | decide +kernel
-  have : other = .test := Classical.byContradiction fun different => apart other different same
-  subst this
-  have := within skill taken
-  rcases inside with rfl | inside
-  · cases withTrick <;> cases this
-  · have inside : before withTrick .test skill = true := inside
-    cases withTrick <;> cases skill <;> cases inside
+/-- Before testing divisibility is learned, reading off the remainder isn't automatic. -/
+theorem test_new (withTrick : Bool) {step : Step Mark} (member : step ∈ test) :
+    ¬ (course withTrick).automatic ((course withTrick).dag.before · .test) step := by
+  rintro ⟨skill, taken, ⟨other, inside, belongs⟩, _⟩
+  cases other
+  · exact (apart_test _ member).1 belongs
+  · exact (apart_test _ member).2 belongs
+  · rcases inside with rfl | inside
+    · exact (course withTrick).dag.irrefl _ taken
+    · exact (course withTrick).dag.irrefl _ ((course withTrick).dag.trans _ _ _ inside taken)
 
 /-- What a learner of testing divisibility already does automatically. -/
-theorem ready (withTrick : Bool) {learned : Skill → Prop} (within : ∀ skill, learned skill → before withTrick skill .test = true)
-    (one : learned .division) {skills : Skill → Prop} (two : skills .trick → learned .trick ∧ withTrick = true) :
-    Known (stepsOf skills) false (Drawing.among ((course withTrick).automatic learned)) := by
-  refine which (after_division withTrick one) (fun taken => ?_) (iff_of_false (test_new withTrick within) (by simp)) ?_
-  · obtain ⟨known, rfl⟩ := two taken; exact after_trick known
-  · rintro _ ⟨_, _, ⟨skill, _, rfl⟩, _⟩
-    cases skill
-    · exact .inl rfl
-    · exact .inr (.inl rfl)
-    · exact .inr (.inr rfl)
+theorem ready (withTrick : Bool) : Known (stepsOf ((course withTrick).program .test)) false
+    (Drawing.among ((course withTrick).automatic ((course withTrick).dag.before · .test))) := by
+  have here : (course withTrick).dag.before .division .test := by cases withTrick <;> rfl
+  refine which (fun step member => ⟨.division, here, ⟨.division, .inl rfl, member⟩, division_up (.inl rfl) member⟩)
+    (fun taken step member => ⟨.trick, ?_, ⟨.trick, .inl rfl, member⟩, trick_up (.inl rfl) member⟩)
+    fun step member => iff_of_false (test_new withTrick member) (by simp)
+  rcases taken with taken | taken
+  · cases taken
+  · exact taken
 
 /-- While testing divisibility is being learned with everything before it, a problem takes this much. -/
 theorem learning_test (withTrick : Bool) (problem : Problem) (most : Rat) :
     (course withTrick).Learning .test () problem most ↔ (cost withTrick false problem : Rat) ≤ most := by
   obtain ⟨one, two, three⟩ := program_skills withTrick
-  refine works one two three (ready withTrick (fun _ => id) (by cases withTrick <;> rfl) fun taken => ?_) problem most
-  obtain rfl := three.mp taken
-  exact ⟨rfl, rfl⟩
+  exact works one two three (ready withTrick) problem most
 
 /-- Once everything is mastered, a problem takes three marks for each digit and two more, or two for each digit and three more
 if the divisor is 3 and the digit-sum test is taught. -/
 theorem mastered (withTrick : Bool) (problem : Problem) (most : Rat) :
     (course withTrick).WhenMastered () problem most ↔ (cost withTrick true problem : Rat) ≤ most := by
   obtain ⟨one, two, three⟩ := all_skills withTrick
-  refine works one two three (which ⟨_, one, rfl⟩ (fun taken => ⟨_, taken, rfl⟩) (iff_of_true ⟨_, two, rfl⟩ rfl) ?_) problem most
-  rintro _ ⟨skill, _, rfl⟩
-  cases skill
-  · exact .inl rfl
-  · exact .inr (.inl rfl)
-  · exact .inr (.inr rfl)
+  exact works one two three (which (fun _ member => ⟨.division, one, member⟩) (fun taken _ member => ⟨.trick, taken, member⟩)
+    fun _ member => iff_of_true ⟨.test, two, member⟩ rfl) problem most
 
 theorem valid (withTrick : Bool) : (course withTrick).Valid := by
   obtain ⟨one, two, three⟩ := program_skills withTrick
@@ -1430,11 +1410,13 @@ theorem writes_of {all : List (Step Mark)} {this : Mark} (any : ∀ step ∈ all
 theorem division_help (withTrick : Bool) : (course withTrick).Helps .division .test := by
   obtain ⟨one, two, _⟩ := program_skills withTrick
   have here : (course withTrick).dag.before .division .test := by cases withTrick <;> rfl
-  refine ⟨here, after_division withTrick here, .inl ⟨(comesUp_iff (writing := onPaper) lists).mpr (test_meets (has_division one)), fun up => ?_⟩⟩
+  have member : readOff 2 0 ∈ test := by decide +kernel
+  refine helps_of_meets here (fun _ => division_up (.inl rfl)) member
+    ((comesUp_iff (writing := onPaper) lists).mpr (test_meets (has_division one) _ member)) fun up => ?_
   have never : (∀ step ∈ test, step.does ≠ .write (0, 3) (.mark (rem 2 0)) ∧ step.does ≠ .write (1, 1) (.mark (rem 2 0))) ∧
       ∀ step ∈ trick, step.does ≠ .write (0, 3) (.mark (rem 2 0)) ∧ step.does ≠ .write (1, 1) (.mark (rem 2 0)) := by decide +kernel
   refine never_meets (this := rem 2 0) (place := (0, 1)) (writes_of stepsOf_any (fun step member => ?_) (by simp)) (by simp) (by simp)
-    ((comesUp_iff (writing := onPaper) lists).mp up (readOff 2 0) (by change _ ∈ test; decide +kernel))
+    ((comesUp_iff (writing := onPaper) lists).mp up)
   rcases mem_stepsOf.mp member with ⟨⟨_, no⟩, _⟩ | ⟨_, inside⟩ | ⟨_, inside⟩
   · exact absurd rfl no
   · exact never.1 _ inside
@@ -1452,27 +1434,50 @@ def three : Problem := (⟨3, by decide⟩, 1)
 3. The test can be put before it without changing any other skill. -/
 theorem trick_helps : (course true).Helps .trick .test := by
   obtain ⟨one, two, yes⟩ := program_skills true
-  have none_ : ((course true).without .trick .test).2 .trick ↔ false = true := by simp [without]
-  have old : ∀ problem most, (course true).Takes ((course true).without .trick .test).1 ((course true).without .trick .test).2 () problem most ↔
-      (cost false false problem : Rat) ≤ most :=
-    works (trickThere := false) ⟨one, by simp⟩ ⟨two, by simp⟩ none_
-      (ready true (fun _ taken => taken.1) ⟨rfl, by simp⟩ fun taken => absurd rfl taken.2)
+  have none_ : ((course true).program .test .trick ∧ Skill.trick ≠ .trick) ↔ false = true := by simp
+  have first : ((course true).program .test .division ∧ Skill.division ≠ .trick) := ⟨one, by simp⟩
+  have second : ((course true).program .test .test ∧ Skill.test ≠ .trick) := ⟨two, by simp⟩
+  have old_known : Known (stepsOf fun skill => (course true).program .test skill ∧ skill ≠ .trick) false
+      (Drawing.among (((course true).giving .trick []).automatic ((course true).dag.before · .test))) := by
+    refine which (fun step member => ⟨.division, rfl, ⟨.division, .inl rfl, mem_giving.mpr (.inr ⟨by simp, member⟩)⟩, ?_⟩) (fun taken => absurd rfl taken.2) fun step member => iff_of_false ?_ (by simp)
+    · rw [show ((course true).giving .trick []).program .division = (course true).program .division from rfl, parts_none]
+      exact division_up ⟨.inl rfl, by simp⟩ member
+    · rintro ⟨skill, taken, ⟨other, inside, belongs⟩, _⟩
+      refine test_new true member ⟨skill, taken, ⟨other, inside, ?_⟩, ?_⟩
+      all_goals rcases mem_giving.mp belongs with ⟨_, never⟩ | ⟨apart, belongs⟩
+      · cases never
+      · exact belongs
+      · cases never
+      · cases other
+        · exact absurd belongs (apart_test _ member).1
+        · exact absurd rfl apart
+        · rcases inside with rfl | inside
+          · exact absurd taken ((course true).dag.irrefl _)
+          · exact absurd ((course true).dag.trans _ _ _ inside taken) ((course true).dag.irrefl _)
+  have old : ∀ problem most, ((course true).giving .trick []).Learning .test () problem most ↔ (cost false false problem : Rat) ≤ most := by
+    intro problem most
+    refine Iff.trans ?_ (works (withTrick := true) (trickThere := false) first second none_ old_known problem most)
+    rw [← parts_none]; exact Iff.rfl
   have pos : ∀ problem : Problem, 1 ≤ size problem := fun problem => width_pos _
-  refine ⟨rfl, after_trick rfl, .inr ⟨(), ⟨solves one two yes, solves (trickThere := false) ⟨one, by simp⟩ ⟨two, by simp⟩ none_,
-    fun problem most enough => (learning_test true problem most).mpr ?_, three, _, (learning_test true three _).mpr Rat.le_refl, fun less => ?_⟩, ?_⟩⟩
+  refine ⟨rfl, .inr ?_⟩
+  rw [practised_all fun _ => trick_up (.inl rfl)]
+  refine ⟨(), ⟨solves one two yes, fun problem most enough => (learning_test true problem most).mpr ?_⟩, fun problem => ?_, fun back => ?_, ?_⟩
   · refine Rat.le_trans ?_ ((old problem most).mp enough)
     have := pos problem
     exact_mod_cast (by simp only [cost]; split <;> simp <;> omega : cost true false problem ≤ cost false false problem)
-  · have := (old three _).mp less
+  · have := solves (withTrick := true) (trickThere := false) (skills := fun skill => (course true).program .test skill ∧ skill ≠ .trick) first second none_ problem
+    rw [← parts_none] at this; exact this
+  · have := (old three _).mp (back.2 three _ ((learning_test true three _).mpr Rat.le_refl))
     have : cost false false three ≤ cost true false three := by exact_mod_cast this
     have := pos three
     simp [cost, three] at *; omega
   · rintro ⟨solves, _⟩
     have stops : let last := Ink.run (division ++ trick) 5 ⟨page seven, []⟩; options (division ++ trick) last = [] ∧ last.page.at (0, 2) = none := by
       rw [shown_page]; decide +kernel
-    have steps : Drawing.Lists ((course true).parts ((course true).dag.before · .test)) (division ++ trick) := by
-      have same : stepsOf ((course true).dag.before · .test) = division ++ trick := by simp [stepsOf, course, before]
-      exact same ▸ lists
+    have steps : Drawing.Lists (((course true).giving .test []).parts ((course true).program .test)) (division ++ trick) := by
+      have same : stepsOf (fun skill => (course true).program .test skill ∧ skill ≠ .test) = division ++ trick := by
+        simp [stepsOf, Course.program, course, before]
+      rw [parts_none]; exact same ▸ lists
     exact no_answer stops.2 ((right_iff (writing := onPaper) steps).mp (solves seven) _ (run_reaches _ _ _) stops.1)
 
 theorem justified (withTrick : Bool) : (course withTrick).Justified := by

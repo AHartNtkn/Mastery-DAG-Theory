@@ -723,17 +723,18 @@ theorem no_answer {problem : Problem} {last : Page Mark} (blank : last.at (site 
 
 /-! What column addition takes. -/
 
-/-- Whether digit sums are automatic, and whether the other steps are. -/
-def Known (sums rest : Bool) (automatic : Step Mark → Bool) : Prop :=
-  ∀ step, (step ∈ digitSums → automatic step = sums) ∧ (step ∈ columns → automatic step = rest)
+/-- Whether writing the first carry is automatic, whether digit sums are, and whether the other steps are. -/
+def Known (start sums rest : Bool) (automatic : Step Mark → Bool) : Prop :=
+  ∀ step, (step ∈ digitSums → automatic step = sums) ∧ (step = firstCarry → automatic step = start) ∧
+    (step ∈ columns → step ≠ firstCarry → automatic step = rest)
 
 /-- What recognizing the step that fills each place costs. -/
-def price (sums rest : Bool) (place : Site) : Nat :=
-  if place.2 = 2 then (if sums then 0 else 2) else if place = site 0 (-1) then (if rest then 0 else 1) else (if rest then 0 else 2)
+def price (start sums rest : Bool) (place : Site) : Nat :=
+  if place.2 = 2 then (if sums then 0 else 2) else if place = site 0 (-1) then (if start then 0 else 1) else (if rest then 0 else 2)
 
-theorem priced {all : List (Step Mark)} (same : ∀ step, step ∈ all ↔ step ∈ addition) (problem : Problem) {sums rest : Bool}
-    {automatic : Step Mark → Bool} (known : Known sums rest automatic) :
-    Completes.Priced all automatic (page problem) (finished problem) (price sums rest) := by
+theorem priced {all : List (Step Mark)} (same : ∀ step, step ∈ all ↔ step ∈ addition) (problem : Problem) {start sums rest : Bool}
+    {automatic : Step Mark → Bool} (known : Known start sums rest automatic) :
+    Completes.Priced all automatic (page problem) (finished problem) (price start sums rest) := by
   intro now midway target this can
   refine recognizing_eq can fun step member offers => ?_
   have member := (same step).mp member
@@ -751,19 +752,19 @@ theorem priced {all : List (Step Mark)} (same : ∀ step, step ∈ all ↔ step 
     rw [(known _).1 (by simp only [digitSums, List.mem_flatMap, List.mem_map, List.mem_range]; exact ⟨first, by assumption, second, by assumption, rfl⟩)]
     simp [price, shift, Step.cue, see]
   · obtain ⟨rfl, rfl⟩ := of_plus (becomes _ _ seen)
-    rw [(known _).2 (by simp [columns])]
+    rw [(known _).2.1 rfl]
     simp [price, shift, Step.cue, see, firstCarry, site]
   · obtain ⟨left, row, _⟩ := of_carry (becomes _ _ seen.1)
     obtain rfl : y = 0 := by omega
-    rw [(known _).2 (by simp [columns])]
+    rw [(known _).2.2 (by simp [columns]) (by decide)]
     simp [price, shift, Step.cue, see, lastCarry, site]
   · obtain ⟨left, row, _⟩ := of_sum (becomes _ _ seen.1)
     obtain rfl : y = 0 := by omega
-    rw [(known _).2 (by simp only [columns, List.mem_append, List.mem_flatMap, List.mem_range]; exact .inr ⟨value, by assumption, carried, by assumption, by simp⟩)]
+    rw [(known _).2.2 (by simp only [columns, List.mem_append, List.mem_flatMap, List.mem_range]; exact .inr ⟨value, by assumption, carried, by assumption, by simp⟩) (by simp [writeDigit, writeCarry, firstCarry, see])]
     simp [price, shift, Step.cue, see, writeDigit, site]
   · obtain ⟨left, row, _⟩ := of_sum (becomes _ _ seen.1)
     obtain rfl : y = 0 := by omega
-    rw [(known _).2 (by simp only [columns, List.mem_append, List.mem_flatMap, List.mem_range]; exact .inr ⟨value, by assumption, carried, by assumption, by simp⟩)]
+    rw [(known _).2.2 (by simp only [columns, List.mem_append, List.mem_flatMap, List.mem_range]; exact .inr ⟨value, by assumption, carried, by assumption, by simp⟩) (by simp [writeDigit, writeCarry, firstCarry, see])]
     have : ¬ (x + -1 = -1) := by omega
     simp [price, shift, Step.cue, see, writeCarry, site, this]
 
@@ -777,35 +778,35 @@ theorem sum_const {Item : Type} (value : Item → Nat) (same : Nat) : ∀ items 
 def carried (problem : Problem) : Nat := carryInto problem.1 problem.2 (size problem)
 
 /-- The attention that a problem takes, by what is automatic. -/
-def cost (sums rest : Bool) (problem : Problem) : Nat :=
-  size problem * (if sums then 1 else 3) + (if rest then 1 else 2) + (2 * size problem + carried problem) * (if rest then 1 else 3)
+def cost (start sums rest : Bool) (problem : Problem) : Nat :=
+  size problem * (if sums then 1 else 3) + (if start then 1 else 2) + (2 * size problem + carried problem) * (if rest then 1 else 3)
 
-theorem sum_price (sums rest : Bool) (problem : Problem) :
-    ((blanks problem).map fun place => 1 + price sums rest place).sum = cost sums rest problem := by
+theorem sum_price (start sums rest : Bool) (problem : Problem) :
+    ((blanks problem).map fun place => 1 + price start sums rest place).sum = cost start sums rest problem := by
   have few := carry_le problem.1 problem.2 (size problem)
-  have row2 : (((List.range (size problem)).map (site · 2)).map fun place => 1 + price sums rest place).sum = size problem * (if sums then 1 else 3) := by
+  have row2 : (((List.range (size problem)).map (site · 2)).map fun place => 1 + price start sums rest place).sum = size problem * (if sums then 1 else 3) := by
     rw [sum_const _ (if sums then 1 else 3)]
     · simp
     · intro place member; obtain ⟨_, _, rfl⟩ := List.mem_map.mp member; cases sums <;> simp [price, site]
-  have row3 : (((List.range (size problem)).map (site · 3)).map fun place => 1 + price sums rest place).sum = size problem * (if rest then 1 else 3) := by
+  have row3 : (((List.range (size problem)).map (site · 3)).map fun place => 1 + price start sums rest place).sum = size problem * (if rest then 1 else 3) := by
     rw [sum_const _ (if rest then 1 else 3)]
     · simp
     · intro place member; obtain ⟨_, _, rfl⟩ := List.mem_map.mp member; cases rest <;> simp [price, site]
-  have row1 : (((List.range (size problem + 1)).map (site · (-1))).map fun place => 1 + price sums rest place).sum =
-      (if rest then 1 else 2) + size problem * (if rest then 1 else 3) := by
+  have row1 : (((List.range (size problem + 1)).map (site · (-1))).map fun place => 1 + price start sums rest place).sum =
+      (if start then 1 else 2) + size problem * (if rest then 1 else 3) := by
     rw [List.range_succ_eq_map, List.map_cons, List.map_cons, List.sum_cons, List.map_map, List.map_map, sum_const _ (if rest then 1 else 3)]
-    · cases rest <;> simp [price, site]
+    · cases start <;> simp [price, site]
     · intro place _
       have : ¬ (-1 - ((place : Int) + 1) = -1) := by omega
       cases rest <;> simp [price, site, this]
   simp only [blanks, List.map_append, List.sum_append_nat, row1, row2, row3, cost, carried]
-  have : ((if carryInto problem.1 problem.2 (size problem) = 1 then [site (size problem) 3] else []).map fun place => 1 + price sums rest place).sum =
+  have : ((if carryInto problem.1 problem.2 (size problem) = 1 then [site (size problem) 3] else []).map fun place => 1 + price start sums rest place).sum =
       carryInto problem.1 problem.2 (size problem) * (if rest then 1 else 3) := by
     split
     · rename_i one; rw [one]; cases rest <;> simp [price, site]
     · rename_i none_; rw [show carryInto problem.1 problem.2 (size problem) = 0 by omega]; simp
   rw [this]
-  cases sums <;> cases rest <;> simp <;> omega
+  cases start <;> cases sums <;> cases rest <;> simp <;> omega
 
 /-- Paper and mind, for addition. -/
 noncomputable abbrev model := paper tasks Mark
@@ -813,7 +814,7 @@ def onPaper : model.Writing := ⟨drawing⟩
 
 section Programs
 
-variable {program automatic : List (Step Mark) → Prop} {all : List (Step Mark)}
+variable {program automatic : Step Mark → Prop} {all : List (Step Mark)}
 
 theorem right_all (lists : Drawing.Lists program all) (same : ∀ step, step ∈ all ↔ step ∈ addition) (problem : Problem) :
     model.right onPaper program () problem := by
@@ -822,9 +823,9 @@ theorem right_all (lists : Drawing.Lists program all) (same : ∀ step, step ∈
   obtain ⟨digits, row, total, some_, small⟩ := row problem
   exact answers (fun place this here => finished_drawn (by rwa [ends] at here)) (ends ▸ row) total some_ small
 
-theorem attention_all (lists : Drawing.Lists program all) (same : ∀ step, step ∈ all ↔ step ∈ addition) {sums rest : Bool}
-    (known : Known sums rest (Drawing.among automatic)) (problem : Problem) (most : Rat) :
-    model.attention onPaper automatic program () problem most ↔ (cost sums rest problem : Rat) ≤ most := by
+theorem attention_all (lists : Drawing.Lists program all) (same : ∀ step, step ∈ all ↔ step ∈ addition) {start sums rest : Bool}
+    (known : Known start sums rest (Drawing.among automatic)) (problem : Problem) (most : Rat) :
+    model.attention onPaper automatic program () problem most ↔ (cost start sums rest problem : Rat) ≤ most := by
   refine (attention_iff (writing := onPaper) lists most).trans ?_
   exact ((fills same problem).takes (priced same problem known) most).trans (by rw [sum_price])
 
@@ -903,7 +904,7 @@ theorem sums_fill (problem : Problem) :
       · rw [given 1 (.inr rfl), at_second (by omega) (by omega), back]
 
 /-- Learning the digit sums, a problem takes three for each column. -/
-theorem attention_sums {program automatic : List (Step Mark) → Prop} (lists : Drawing.Lists program digitSums)
+theorem attention_sums {program automatic : Step Mark → Prop} (lists : Drawing.Lists program digitSums)
     (new : ∀ step ∈ digitSums, Drawing.among automatic step = false) (problem : Problem) (most : Rat) :
     model.attention onPaper automatic program () problem most ↔ ((3 * size problem : Nat) : Rat) ≤ most := by
   refine (attention_iff (writing := onPaper) lists most).trans ?_
@@ -994,6 +995,22 @@ theorem columns_split (step : Step Mark) : step ∈ columns ↔ step ∈ carries
 theorem sums_and_carries {step : Step Mark} (member : step ∈ digitSums ++ carries) : step ∈ addition :=
   (List.mem_append.mp member).elim (fun one => List.mem_append_left _ one) fun one => List.mem_append_right _ ((columns_split step).mpr (.inl one))
 
+theorem first_meets {all : List (Step Mark)} : drawing.Meets all firstCarry := by
+  refine ⟨(), (0, 0), _, .refl, ?_⟩
+  change firstCarry.acts ⟨page (0, 0), []⟩ ≠ []
+  rw [show page (0, 0) = [((0, 0), plus), ((-1, 0), digit 0), ((-1, 1), digit 0)] by
+    have one : size (0, 0) = 1 := by simp [size, width]
+    simp only [page, givenSites, finished, one]; decide +kernel]
+  decide +kernel
+
+theorem reaches_more {all more : List (Step Mark)} (within : ∀ step ∈ all, step ∈ more) {start last : Work Mark} (reaches : Reaches all start last) :
+    Reaches more start last := by
+  induction reaches with
+  | refl => exact .refl
+  | step can _ ih =>
+    obtain ⟨step, member, offers⟩ := mem_options.mp can
+    exact .step (mem_options.mpr ⟨step, within step member, offers⟩) ih
+
 theorem columns_meet {all : List (Step Mark)} (has : ∀ step ∈ digitSums ++ carries, step ∈ all) : ∀ step ∈ columns, drawing.Meets all step := by
   have path : ∀ value < 19, ∀ carried < 2,
       let steps := [see [((0, 0), some (digit (9 * carried))), ((0, 1), some (digit (9 * carried)))] (0, 2) (sum (9 * carried + 9 * carried)), firstCarry,
@@ -1014,12 +1031,7 @@ theorem columns_meet {all : List (Step Mark)} (has : ∀ step ∈ digitSums ++ c
   intro step member
   simp only [columns, List.mem_append, List.mem_cons, List.not_mem_nil, or_false, List.mem_flatMap, List.mem_range] at member
   rcases member with (rfl | rfl) | ⟨value, one, carried, two, which⟩
-  · refine ⟨(), (0, 0), _, .refl, ?_⟩
-    change firstCarry.acts ⟨page (0, 0), []⟩ ≠ []
-    rw [show page (0, 0) = [((0, 0), plus), ((-1, 0), digit 0), ((-1, 1), digit 0)] by
-      have one : size (0, 0) = 1 := by simp [size, width]
-      simp only [page, givenSites, finished, one]; decide +kernel]
-    decide +kernel
+  · exact first_meets
   · have : ∃ last, follow [see [((0, 0), some (digit 9)), ((0, 1), some (digit 9))] (0, 2) (sum 18), firstCarry, writeCarry 18 0]
         ⟨[((0, 0), plus), ((-1, 0), digit 9), ((-1, 1), digit 9)], []⟩ = some last ∧ lastCarry.acts last ≠ [] := ⟨_, rfl, by decide +kernel⟩
     obtain ⟨last, here, some_⟩ := this
@@ -1069,12 +1081,48 @@ theorem columns_write {step : Step Mark} (member : step ∈ columns) {this : Mar
   · exact ⟨_, _, _, _, _, rfl, (not.1 _ ·.symm)⟩
   · exact ⟨_, _, _, _, _, rfl, (not.2 _ ·.symm)⟩
 
-/-- Without digit sums, no sum is ever written, so what to do with one never comes up. -/
-theorem columns_stuck : ¬ model.comesUp onPaper (· = columns) columns := by
-  intro up
-  have lists : Drawing.Lists (· = columns) columns := fun step => ⟨fun member => ⟨_, rfl, member⟩, fun ⟨_, same, member⟩ => same ▸ member⟩
-  exact never_meets (this := sum 0) (place := (0, 2)) (fun step member => columns_write member (by simp)) (by simp) (by simp)
-    ((comesUp_iff lists).mp up (writeDigit 0 0) (by decide +kernel))
+/-- Steps that never come up make no difference to the work. -/
+theorem reaches_only {all some_ : List (Step Mark)} {start last : Work Mark} (reaches : Reaches all start last)
+    (never : ∀ work, Reaches some_ start work → ∀ step ∈ all, step.acts work ≠ [] → step ∈ some_) : Reaches some_ start last := by
+  induction reaches with
+  | refl => exact .refl
+  | @step work act last can _ ih =>
+    obtain ⟨step, member, offers⟩ := mem_options.mp can
+    have can := mem_options.mpr ⟨step, never work .refl step member (List.ne_nil_of_mem offers), offers⟩
+    exact .step can (ih fun later reaches => never later (.step can reaches))
+
+/-- Without digit sums, no sum is ever written, so only the first carry comes up. -/
+theorem columns_alone_meet {step : Step Mark} (member : step ∈ columns) : drawing.Meets columns step ↔ step = firstCarry := by
+  have no_sum : ∀ value carried, ¬ drawing.Meets columns (writeDigit value carried) ∧ ¬ drawing.Meets columns (writeCarry value carried) :=
+    fun value carried => ⟨never_meets (this := sum value) (place := (0, 2)) (fun step member => columns_write member (by simp)) (by simp) (by simp),
+      never_meets (this := sum value) (place := (0, 2)) (fun step member => columns_write member (by simp)) (by simp) (by simp)⟩
+  constructor
+  · intro up
+    have cases_ : ∀ {step}, step ∈ columns → step = firstCarry ∨ step = lastCarry ∨ ∃ value carried, step = writeDigit value carried ∨ step = writeCarry value carried := by
+      intro step member
+      simp only [columns, List.mem_append, List.mem_cons, List.not_mem_nil, or_false, List.mem_flatMap, List.mem_range] at member
+      rcases member with (rfl | rfl) | ⟨value, _, carried, _, which⟩
+      · exact .inl rfl
+      · exact .inr (.inl rfl)
+      · exact .inr (.inr ⟨value, carried, which⟩)
+    rcases cases_ member with rfl | rfl | ⟨value, carried, rfl | rfl⟩
+    · rfl
+    · refine absurd ?_ (never_meets (all := [firstCarry, lastCarry]) (this := carry 1) (place := (0, -1)) (far := (0, -1)) (first := carry 1)
+        (rest := [((0, 0), none)]) (target := (0, 3)) (mark := digit 1) (fun step member => ?_) (by simp) (by simp))
+      · obtain ⟨⟨⟩, problem, work, reaches, some_⟩ := up
+        have within : ∀ step ∈ [firstCarry, lastCarry], step ∈ columns := by simp [columns]
+        refine ⟨(), problem, work, reaches_only reaches fun work reaches step member acts => ?_, some_⟩
+        have reaches := reaches_more within reaches
+        rcases cases_ member with rfl | rfl | ⟨value, carried, rfl | rfl⟩
+        · simp
+        · simp
+        · exact absurd ⟨(), problem, work, reaches, acts⟩ (no_sum value carried).1
+        · exact absurd ⟨(), problem, work, reaches, acts⟩ (no_sum value carried).2
+      · simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+        rcases member with rfl | rfl <;> exact ⟨_, _, _, _, _, rfl, by simp⟩
+    · exact absurd up (no_sum value carried).1
+    · exact absurd up (no_sum value carried).2
+  · rintro rfl; exact first_meets
 
 /-! Two DAGs for addition. -/
 
@@ -1116,98 +1164,98 @@ def sumsFirst : Course model Skill := two .digitSums .columns (by decide)
 /-- The wrong way round. -/
 def sumsLast : Course model Skill := two .columns .digitSums (by decide)
 
-theorem one_lists {skills : Unit → Prop} (some_ : skills ()) : Drawing.Lists (oneSkill.parts skills) addition := fun step =>
-  ⟨fun member => ⟨_, ⟨(), some_, rfl⟩, member⟩, fun ⟨_, ⟨_, _, same⟩, member⟩ => by subst same; exact member⟩
+theorem one_lists {skills : Unit → Prop} (some_ : skills ()) : Drawing.Lists (oneSkill.parts skills) addition :=
+  fun _ => ⟨fun member => ⟨(), some_, member⟩, fun ⟨_, _, member⟩ => member⟩
 
 theorem two_lists {first last : Skill} {different : first ≠ last} {skills : Skill → Prop} (one : skills .digitSums) (other : skills .columns) :
     Drawing.Lists ((two first last different).parts skills) addition := fun step => by
   simp only [addition, List.mem_append]
   constructor
   · rintro (member | member)
-    · exact ⟨_, ⟨_, one, rfl⟩, member⟩
-    · exact ⟨_, ⟨_, other, rfl⟩, member⟩
-  · rintro ⟨_, ⟨_ | _, _, rfl⟩, member⟩
+    · exact ⟨_, one, member⟩
+    · exact ⟨_, other, member⟩
+  · rintro ⟨_ | _, _, member⟩
     · exact .inl member
     · exact .inr member
 
 theorem lone {first last : Skill} {different : first ≠ last} {skills : Skill → Prop} {one : Skill} (only : ∀ skill, skills skill ↔ skill = one) :
-    (two first last different).parts skills = (· = (two first last different).part one) := by
-  funext part
-  refine propext ⟨?_, ?_⟩
-  · rintro ⟨skill, taken, rfl⟩; rw [(only skill).mp taken]
-  · rintro rfl; exact ⟨one, (only one).mpr rfl, rfl⟩
+    Drawing.Lists ((two first last different).parts skills) ((two first last different).part one) :=
+  fun _ => ⟨fun member => ⟨one, (only one).mpr rfl, member⟩, fun ⟨skill, taken, member⟩ => (only skill).mp taken ▸ member⟩
 
-theorem sums_alone : sumsFirst.parts (sumsFirst.program .digitSums) = (· = digitSums) :=
+theorem sums_alone : Drawing.Lists (sumsFirst.parts (sumsFirst.program .digitSums)) digitSums :=
   lone (one := .digitSums) (different := by decide) (by intro skill; cases skill <;> simp [program, sumsFirst, two])
 
-theorem columns_alone : sumsLast.parts (sumsLast.program .columns) = (· = columns) :=
+theorem columns_alone : Drawing.Lists (sumsLast.parts (sumsLast.program .columns)) columns :=
   lone (one := .columns) (different := by decide) (by intro skill; cases skill <;> simp [program, sumsLast, two])
 
-theorem without_sums : sumsFirst.parts (sumsFirst.without .digitSums .columns).2 = (· = columns) :=
-  lone (one := .columns) (different := by decide) (by intro skill; cases skill <;> simp [without, program, sumsFirst, two])
+theorem without_sums : Drawing.Lists (sumsFirst.parts fun other => sumsFirst.program .columns other ∧ other ≠ .digitSums) columns :=
+  lone (one := .columns) (different := by decide) (by intro skill; cases skill <;> simp [program, sumsFirst, two])
 
-theorem without_columns : sumsLast.parts (sumsLast.without .columns .digitSums).2 = (· = digitSums) :=
-  lone (one := .digitSums) (different := by decide) (by intro skill; cases skill <;> simp [without, program, sumsLast, two])
+theorem without_columns : Drawing.Lists (sumsLast.parts fun other => sumsLast.program .digitSums other ∧ other ≠ .columns) digitSums :=
+  lone (one := .digitSums) (different := by decide) (by intro skill; cases skill <;> simp [program, sumsLast, two])
 
-theorem alone_lists (part : List (Step Mark)) : Drawing.Lists (· = part) part :=
-  fun _ => ⟨fun member => ⟨_, rfl, member⟩, fun ⟨_, same, member⟩ => same ▸ member⟩
-
-theorem known_of {automatic : List (Step Mark) → Prop} {sums rest : Bool}
-    (one : ∀ step ∈ digitSums, ((∃ part, automatic part ∧ step ∈ part) ↔ sums = true))
-    (two : ∀ step ∈ columns, ((∃ part, automatic part ∧ step ∈ part) ↔ rest = true)) : Known sums rest (Drawing.among automatic) := by
+theorem known_of {automatic : Step Mark → Prop} {start sums rest : Bool} (one : ∀ step ∈ digitSums, (automatic step ↔ sums = true))
+    (two : automatic firstCarry ↔ start = true) (three : ∀ step ∈ columns, step ≠ firstCarry → (automatic step ↔ rest = true)) :
+    Known start sums rest (Drawing.among automatic) := by
   intro step
-  constructor
-  · intro member; have := one step member; cases sums <;> simp_all [Drawing.among]
-  · intro member; have := two step member; cases rest <;> simp_all [Drawing.among]
+  refine ⟨fun member => ?_, ?_, fun member apart => ?_⟩
+  · have := one step member; cases sums <;> simp_all [Drawing.among]
+  · rintro rfl; cases start <;> simp_all [Drawing.among]
+  · have := three step member apart; cases rest <;> simp_all [Drawing.among]
 
-theorem all_two {first last : Skill} {different : first ≠ last} : Known true true (Drawing.among ((two first last different).parts (two first last different).all)) := by
+theorem first_in : firstCarry ∈ columns := by simp [columns]
+
+theorem all_two {first last : Skill} {different : first ≠ last} : Known true true true (Drawing.among ((two first last different).parts (two first last different).all)) := by
   have both : ∀ skill, (two first last different).all skill := by
     intro skill; cases first <;> cases last <;> cases skill <;> first | exact absurd rfl different | simp [Course.all, two]
-  exact known_of (fun _ member => iff_of_true ⟨_, ⟨.digitSums, both _, rfl⟩, member⟩ rfl)
-    fun _ member => iff_of_true ⟨_, ⟨.columns, both _, rfl⟩, member⟩ rfl
+  exact known_of (fun _ member => iff_of_true ⟨.digitSums, both _, member⟩ rfl) (iff_of_true ⟨.columns, both _, first_in⟩ rfl)
+    fun _ member _ => iff_of_true ⟨.columns, both _, member⟩ rfl
 
-theorem all_one : Known true true (Drawing.among (oneSkill.parts oneSkill.all)) := by
+theorem all_one : Known true true true (Drawing.among (oneSkill.parts oneSkill.all)) := by
   have here : oneSkill.all () := by simp [Course.all, oneSkill, alone]
-  exact known_of (fun _ member => iff_of_true ⟨_, ⟨(), here, rfl⟩, List.mem_append_left _ member⟩ rfl)
-    fun _ member => iff_of_true ⟨_, ⟨(), here, rfl⟩, List.mem_append_right _ member⟩ rfl
+  exact known_of (fun _ member => iff_of_true ⟨(), here, List.mem_append_left _ member⟩ rfl)
+    (iff_of_true ⟨(), here, List.mem_append_right _ first_in⟩ rfl) fun _ member _ => iff_of_true ⟨(), here, List.mem_append_right _ member⟩ rfl
 
-theorem none_known {automatic : List (Step Mark) → Prop} (none_ : ∀ part, ¬ automatic part) : Known false false (Drawing.among automatic) :=
-  known_of (fun _ _ => iff_of_false (by rintro ⟨_, holds, _⟩; exact none_ _ holds) (by simp))
-    fun _ _ => iff_of_false (by rintro ⟨_, holds, _⟩; exact none_ _ holds) (by simp)
+theorem none_known {automatic : Step Mark → Prop} (none_ : ∀ step, ¬ automatic step) : Known false false false (Drawing.among automatic) :=
+  known_of (fun _ _ => iff_of_false (none_ _) (by simp)) (iff_of_false (none_ _) (by simp)) fun _ _ _ => iff_of_false (none_ _) (by simp)
 
 /-- After digit sums have been learned, they are automatic. -/
-theorem after_sums (part : List (Step Mark)) : sumsFirst.automatic (sumsFirst.dag.before · .columns) part ↔ part = digitSums := by
+theorem after_sums (step : Step Mark) : sumsFirst.automatic (sumsFirst.dag.before · .columns) step ↔ step ∈ digitSums := by
   constructor
   · rintro ⟨_, ⟨rfl, _⟩, here, _⟩
-    rw [sums_alone] at here; exact here
-  · rintro rfl
-    refine ⟨.digitSums, ⟨rfl, rfl⟩, ?_⟩
-    rw [sums_alone]
-    exact ⟨rfl, (comesUp_iff (alone_lists _)).mpr sums_meet⟩
+    exact (sums_alone step).mpr here
+  · intro member
+    exact ⟨.digitSums, ⟨rfl, rfl⟩, (sums_alone step).mp member, (comesUp_iff (writing := onPaper) sums_alone).mpr (sums_meet step member)⟩
 
-/-- After the other steps have been studied without digit sums, nothing is automatic, because most of them never came up. -/
-theorem after_columns (part : List (Step Mark)) : ¬ sumsLast.automatic (sumsLast.dag.before · .digitSums) part := by
-  rintro ⟨_, ⟨rfl, _⟩, here⟩
-  rw [columns_alone] at here
-  obtain ⟨rfl, up⟩ := here
-  exact columns_stuck up
+/-- After the other steps have been studied without digit sums, only the first carry is automatic, because the others never came up. -/
+theorem after_columns (step : Step Mark) : sumsLast.automatic (sumsLast.dag.before · .digitSums) step ↔ step = firstCarry := by
+  constructor
+  · rintro ⟨_, ⟨rfl, _⟩, here, up⟩
+    exact (columns_alone_meet ((columns_alone step).mpr here)).mp ((comesUp_iff (writing := onPaper) columns_alone).mp up)
+  · rintro rfl
+    exact ⟨.columns, ⟨rfl, rfl⟩, (columns_alone _).mp first_in, (comesUp_iff (writing := onPaper) columns_alone).mpr first_meets⟩
 
 /-- While the rest of column addition is being learned, digit sums are automatic. -/
-theorem sums_known : Known true false (Drawing.among (sumsFirst.automatic (sumsFirst.dag.before · .columns))) :=
-  known_of (fun _ member => iff_of_true ⟨_, (after_sums _).mpr rfl, member⟩ rfl) fun step member => iff_of_false (by
-    rintro ⟨_, holds, inside⟩
-    exact disjoint ((after_sums _).mp holds ▸ inside) member) (by simp)
+theorem sums_known : Known false true false (Drawing.among (sumsFirst.automatic (sumsFirst.dag.before · .columns))) :=
+  known_of (fun _ member => iff_of_true ((after_sums _).mpr member) rfl)
+    (iff_of_false (fun holds => disjoint ((after_sums _).mp holds) first_in) (by simp))
+    fun _ member _ => iff_of_false (fun holds => disjoint ((after_sums _).mp holds) member) (by simp)
+
+/-- The wrong way round, only the first carry is. -/
+theorem first_known : Known true false false (Drawing.among (sumsLast.automatic (sumsLast.dag.before · .digitSums))) :=
+  known_of (fun _ member => iff_of_false (fun holds => disjoint member ((after_columns _).mp holds ▸ first_in)) (by simp))
+    (iff_of_true ((after_columns _).mpr rfl) rfl) fun _ _ apart => iff_of_false (fun holds => apart ((after_columns _).mp holds)) (by simp)
 
 theorem oneSkill_mastered (problem : Problem) (most : Rat) : oneSkill.WhenMastered () problem most ↔
     ((3 * size problem + 1 + carried problem : Nat) : Rat) ≤ most := by
-  rw [show 3 * size problem + 1 + carried problem = cost true true problem by simp [cost]; omega]
+  rw [show 3 * size problem + 1 + carried problem = cost true true true problem by simp [cost]; omega]
   exact attention_all (one_lists (by simp [Course.all, oneSkill, alone])) (fun _ => Iff.rfl) all_one problem most
 
 /-- Once everything is mastered, all of these take one for each mark: three in each column, the first carry, and the last carry if
 there is one. -/
 theorem two_mastered {first last : Skill} {different : first ≠ last} (problem : Problem) (most : Rat) :
     (two first last different).WhenMastered () problem most ↔ ((3 * size problem + 1 + carried problem : Nat) : Rat) ≤ most := by
-  rw [show 3 * size problem + 1 + carried problem = cost true true problem by simp [cost]; omega]
+  rw [show 3 * size problem + 1 + carried problem = cost true true true problem by simp [cost]; omega]
   have both : ∀ skill, (two first last different).all skill := by
     intro skill; cases first <;> cases last <;> cases skill <;> first | exact absurd rfl different | simp [Course.all, two]
   exact attention_all (two_lists (both _) (both _)) (fun _ => Iff.rfl) all_two problem most
@@ -1218,33 +1266,33 @@ theorem sumsFirst_mastered (problem : Problem) (most : Rat) : sumsFirst.WhenMast
 /-- While it is being learned as one skill, a problem takes nine for each column. -/
 theorem oneSkill_learning (problem : Problem) (most : Rat) : oneSkill.WhileLearning () problem most ↔
     ((9 * size problem + 2 + 3 * carried problem : Nat) : Rat) ≤ most := by
-  rw [show 9 * size problem + 2 + 3 * carried problem = cost false false problem by simp [cost]; omega]
+  rw [show 9 * size problem + 2 + 3 * carried problem = cost false false false problem by simp [cost]; omega]
   have one := attention_all (one_lists (skills := oneSkill.program ()) (.inl rfl)) (fun _ => Iff.rfl)
     (none_known (automatic := oneSkill.automatic (oneSkill.dag.before · ())) (by rintro _ ⟨_, never, _⟩; exact never)) problem most
   exact ⟨fun each => one.mp (each () (.inl rfl)), fun enough _ _ => one.mpr enough⟩
 
 /-- While the rest is being learned, after digit sums. -/
-theorem columns_learning (problem : Problem) (most : Rat) : sumsFirst.Learning .columns () problem most ↔ (cost true false problem : Rat) ≤ most :=
+theorem columns_learning (problem : Problem) (most : Rat) : sumsFirst.Learning .columns () problem most ↔ (cost false true false problem : Rat) ≤ most :=
   attention_all (two_lists (.inr ⟨rfl, rfl⟩) (.inl rfl)) (fun _ => Iff.rfl) sums_known problem most
 
 /-- With digit sums learned first, it takes at most seven. -/
 theorem sumsFirst_learning (problem : Problem) (most : Rat) : sumsFirst.WhileLearning () problem most ↔
     ((7 * size problem + 2 + 3 * carried problem : Nat) : Rat) ≤ most := by
-  rw [show 7 * size problem + 2 + 3 * carried problem = cost true false problem by simp [cost]; omega]
+  rw [show 7 * size problem + 2 + 3 * carried problem = cost false true false problem by simp [cost]; omega]
   refine ⟨fun each => (columns_learning _ _).mp (each .columns (.inl rfl)), fun enough skill _ => ?_⟩
   cases skill with
   | columns => exact (columns_learning _ _).mpr enough
   | digitSums =>
-    refine (attention_sums (sums_alone ▸ alone_lists _) ?_ problem most).mpr ?_
+    refine (attention_sums sums_alone ?_ problem most).mpr ?_
     · intro step _
       simp only [Drawing.among, decide_eq_false_iff_not]
-      rintro ⟨_, ⟨_, ⟨_, same⟩, _⟩, _⟩; cases same
+      rintro ⟨_, ⟨_, same⟩, _⟩; cases same
     · refine Rat.le_trans ?_ enough
-      exact_mod_cast (by simp [cost]; omega : 3 * size problem ≤ cost true false problem)
+      exact_mod_cast (by simp [cost]; omega : 3 * size problem ≤ cost false true false problem)
 
-/-- The wrong way round, everything is still new when digit sums are learned. -/
-theorem sumsLast_learning (problem : Problem) (most : Rat) : sumsLast.Learning .digitSums () problem most ↔ (cost false false problem : Rat) ≤ most :=
-  attention_all (two_lists (.inl rfl) (.inr ⟨rfl, rfl⟩)) (fun _ => Iff.rfl) (none_known after_columns) problem most
+/-- The wrong way round, only the first carry isn't new when digit sums are learned. -/
+theorem sumsLast_learning (problem : Problem) (most : Rat) : sumsLast.Learning .digitSums () problem most ↔ (cost true false false problem : Rat) ≤ most :=
+  attention_all (two_lists (.inl rfl) (.inr ⟨rfl, rfl⟩)) (fun _ => Iff.rfl) first_known problem most
 
 theorem two_right {skills : Skill → Prop} {first last : Skill} {different : first ≠ last} (one : skills .digitSums) (other : skills .columns) :
     (two first last different).Solves skills () := fun problem => right_all (two_lists one other) (fun _ => Iff.rfl) problem
@@ -1290,15 +1338,16 @@ theorem sumsFirst_better : Better sumsFirst oneSkill := by
 /-- It is also better than learning the digit sums last. -/
 theorem sumsFirst_better_than_last : Better sumsFirst sumsLast := by
   obtain ⟨_, _, one, two_, three, four⟩ := contents
-  have last : ∀ problem most, sumsLast.WhileLearning () problem most → (cost false false problem : Rat) ≤ most :=
+  have last : ∀ problem most, sumsLast.WhileLearning () problem most → (cost true false false problem : Rat) ≤ most :=
     fun problem most each => (sumsLast_learning problem most).mp (each .digitSums (.inl rfl))
   refine ⟨sumsFirst_valid, sumsLast_valid, ⟨by omega, by omega, ?_, ?_⟩, fun back => ?_⟩
   · intro _ problem most each
     refine (sumsFirst_learning problem most).mpr (Rat.le_trans ?_ (last problem most each))
-    exact_mod_cast (by simp [cost]; omega : 7 * size problem + 2 + 3 * carried problem ≤ cost false false problem)
+    have := Nat.lt_of_lt_of_le (width_pos problem.1) (Nat.le_max_left (width problem.1) (width problem.2))
+    exact_mod_cast (by simp [cost, size] at *; omega : 7 * size problem + 2 + 3 * carried problem ≤ cost true false false problem)
   · exact fun _ problem most enough => (two_mastered problem most).mpr ((two_mastered problem most).mp enough)
   · have := last (0, 0) _ (back.learning () (0, 0) _ ((sumsFirst_learning (0, 0) _).mpr Rat.le_refl))
-    have : cost false false (0, 0) ≤ 7 * size (0, 0) + 2 + 3 * carried (0, 0) := by exact_mod_cast this
+    have : cost true false false (0, 0) ≤ 7 * size (0, 0) + 2 + 3 * carried (0, 0) := by exact_mod_cast this
     have := Nat.lt_of_lt_of_le (width_pos 0) (Nat.le_max_left (width 0) (width 0))
     simp only [size, cost] at *; simp at *; omega
 
@@ -1307,21 +1356,24 @@ anyway, and the other steps don't help to learn them. -/
 
 theorem sumsFirst_justified : sumsFirst.Justified := by
   rintro _ _ ⟨⟨rfl, rfl⟩, _⟩
-  refine ⟨⟨rfl, rfl⟩, (after_sums _).mpr rfl, .inl ⟨?_, ?_⟩⟩
-  · exact (comesUp_iff (two_lists (.inr ⟨rfl, rfl⟩) (.inl rfl))).mpr (columns_meet fun _ => sums_and_carries)
-  · rw [without_sums]; exact columns_stuck
+  have member : writeDigit 0 0 ∈ columns := by decide +kernel
+  refine helps_of_meets ⟨rfl, rfl⟩ (fun step member => (comesUp_iff (writing := onPaper) sums_alone).mpr (sums_meet step member)) member
+    ((comesUp_iff (writing := onPaper) (two_lists (.inr ⟨rfl, rfl⟩) (.inl rfl))).mpr (columns_meet (fun _ => sums_and_carries) _ member)) fun up => ?_
+  have := (columns_alone_meet member).mp ((comesUp_iff (writing := onPaper) without_sums).mp up)
+  exact absurd this (by decide)
 
 theorem shown_page : page (7, 8) = [((0, 0), plus), ((-1, 0), digit 7), ((-1, 1), digit 8)] := by
   have one : size (7, 8) = 1 := by simp [size, width]
   simp only [page, givenSites, finished, one]; decide +kernel
 
 theorem sumsLast_not_helps : ¬ sumsLast.Helps .columns .digitSums := by
-  have lists : Drawing.Lists (sumsLast.parts (sumsLast.without .columns .digitSums).2) digitSums := without_columns ▸ alone_lists _
-  rintro ⟨_, _, ⟨_, no⟩ | ⟨⟨⟩, ⟨_, solves, _⟩, _⟩⟩
-  · exact no ((comesUp_iff lists).mpr sums_meet)
+  have lists : Drawing.Lists ((sumsLast.giving .columns []).parts (sumsLast.program .digitSums)) digitSums := by
+    rw [parts_none]; exact without_columns
+  rintro ⟨_, ⟨step, member, _, no⟩ | ⟨⟨⟩, _, solves, _⟩⟩
+  · exact no ((comesUp_iff (writing := onPaper) lists).mpr (sums_meet step (by simpa [giving, sumsLast, two] using member)))
   · have stops : let last := run digitSums 3 ⟨page (7, 8), []⟩; options digitSums last = [] ∧ last.page.at (site 0 3) = none := by
       rw [shown_page]; decide +kernel
-    exact no_answer stops.2 ((right_iff lists).mp (solves (7, 8)) _ (run_reaches _ _ _) stops.1)
+    exact no_answer stops.2 ((right_iff (writing := onPaper) lists).mp (solves (7, 8)) _ (run_reaches _ _ _) stops.1)
 
 /-! Three skills in a row. The middle one, writing the carries, solves no task, and the edges on both sides of it help. -/
 
@@ -1362,10 +1414,10 @@ theorem three_lists {skills : Part → Prop} : Drawing.Lists (inThree.parts skil
   rw [mem_stepsOf]
   constructor
   · rintro (⟨taken, member⟩ | ⟨taken, member⟩ | ⟨taken, member⟩)
-    · exact ⟨_, ⟨.digitSums, taken, rfl⟩, member⟩
-    · exact ⟨_, ⟨.carries, taken, rfl⟩, member⟩
-    · exact ⟨_, ⟨.answers, taken, rfl⟩, member⟩
-  · rintro ⟨_, ⟨_ | _ | _, taken, rfl⟩, member⟩
+    · exact ⟨.digitSums, taken, member⟩
+    · exact ⟨.carries, taken, member⟩
+    · exact ⟨.answers, taken, member⟩
+  · rintro ⟨_ | _ | _, taken, member⟩
     · exact .inl ⟨taken, member⟩
     · exact .inr (.inl ⟨taken, member⟩)
     · exact .inr (.inr ⟨taken, member⟩)
@@ -1375,32 +1427,32 @@ theorem carries_meet {all : List (Step Mark)} (one : ∀ step ∈ digitSums, ste
     ∀ step ∈ carries, drawing.Meets all step := fun step member =>
   columns_meet (fun step inside => (List.mem_append.mp inside).elim (one step) (two step)) step ((columns_split step).mpr (.inl member))
 
-theorem carries_automatic : inThree.automatic (inThree.dag.before · .answers) carries :=
-  ⟨.carries, rfl, ⟨.carries, .inl rfl, rfl⟩, (comesUp_iff (writing := onPaper) three_lists).mpr
-    (carries_meet (fun _ member => mem_stepsOf.mpr (.inl ⟨.inr rfl, member⟩)) fun _ member => mem_stepsOf.mpr (.inr (.inl ⟨.inl rfl, member⟩)))⟩
-
 theorem three_justified : inThree.Justified := by
   rintro first second ⟨here, between⟩
   have here : partBefore first second = true := here
-  have sums : ∀ {learned : Part → Prop}, learned .digitSums → inThree.automatic learned digitSums := fun has =>
-    ⟨.digitSums, has, ⟨.digitSums, .inl rfl, rfl⟩, (comesUp_iff (writing := onPaper) three_lists).mpr sums_meet⟩
+  have sums : ∀ step ∈ digitSums, model.comesUp onPaper (inThree.parts (inThree.program .digitSums)) step := fun step member =>
+    (comesUp_iff (writing := onPaper) three_lists).mpr (sums_meet step member)
+  have carries_ : ∀ step ∈ carries, model.comesUp onPaper (inThree.parts (inThree.program .carries)) step := fun step member =>
+    (comesUp_iff (writing := onPaper) three_lists).mpr (carries_meet
+      (fun _ member => mem_stepsOf.mpr (.inl ⟨.inr rfl, member⟩)) (fun _ member => mem_stepsOf.mpr (.inr (.inl ⟨.inl rfl, member⟩))) step member)
   cases first <;> cases second <;> first | cases here | skip
-  · refine ⟨rfl, sums rfl, .inl ⟨(comesUp_iff (writing := onPaper) three_lists).mpr (carries_meet
-      (fun _ member => mem_stepsOf.mpr (.inl ⟨.inr rfl, member⟩)) fun _ member => mem_stepsOf.mpr (.inr (.inl ⟨.inl rfl, member⟩))), fun up => ?_⟩⟩
+  · have member : writeCarry 0 0 ∈ carries := by decide +kernel
+    refine helps_of_meets rfl sums member (carries_ _ member) fun up => ?_
     refine never_meets (this := sum 0) (place := (0, 2)) (fun step member => ?_) (by simp) (by simp)
-      ((comesUp_iff (writing := onPaper) three_lists).mp up (writeCarry 0 0) (by change _ ∈ carries; decide +kernel))
+      ((comesUp_iff (writing := onPaper) three_lists).mp up)
     rcases mem_stepsOf.mp member with ⟨⟨_, no⟩, _⟩ | ⟨_, inside⟩ | ⟨⟨yes, _⟩, _⟩
     · exact absurd rfl no
     · exact columns_write ((columns_split step).mpr (.inl inside)) (by simp)
     · rcases yes with yes | yes <;> cases yes
   · exact absurd ⟨.carries, rfl, rfl⟩ between
-  · refine ⟨rfl, carries_automatic, .inl ⟨(comesUp_iff (writing := onPaper) three_lists).mpr fun step member =>
-      columns_meet (fun step member => ?_) step ((columns_split step).mpr (.inr member)), fun up => ?_⟩⟩
+  · have member : writeDigit 0 0 ∈ writeAnswer := by decide +kernel
+    refine helps_of_meets rfl carries_ member ((comesUp_iff (writing := onPaper) three_lists).mpr
+      (columns_meet (fun step member => ?_) _ ((columns_split _).mpr (.inr member)))) fun up => ?_
     · rcases List.mem_append.mp member with inside | inside
       · exact mem_stepsOf.mpr (.inl ⟨.inr rfl, inside⟩)
       · exact mem_stepsOf.mpr (.inr (.inl ⟨.inr rfl, inside⟩))
     · refine never_meets (this := carry 0) (place := (0, -1)) (fun step member => ?_) (by simp) (by simp)
-        ((comesUp_iff (writing := onPaper) three_lists).mp up (writeDigit 0 0) (by change _ ∈ writeAnswer; decide +kernel))
+        ((comesUp_iff (writing := onPaper) three_lists).mp up)
       rcases mem_stepsOf.mp member with ⟨_, inside⟩ | ⟨⟨_, no⟩, _⟩ | ⟨_, inside⟩
       · simp only [digitSums, List.mem_flatMap, List.mem_map, List.mem_range] at inside
         obtain ⟨_, _, _, _, rfl⟩ := inside
@@ -1591,8 +1643,8 @@ theorem direct_fills (problem : Problem) : Completes inOneGo (page problem) (dir
 /-- All of column addition as one skill, without writing the digit sums. -/
 def withoutSums : Course model Unit := { oneSkill with part := fun _ => inOneGo }
 
-theorem direct_lists {skills : Unit → Prop} (some_ : skills ()) : Drawing.Lists (withoutSums.parts skills) inOneGo := fun step =>
-  ⟨fun member => ⟨_, ⟨(), some_, rfl⟩, member⟩, fun ⟨_, ⟨_, _, same⟩, member⟩ => by subst same; exact member⟩
+theorem direct_lists {skills : Unit → Prop} (some_ : skills ()) : Drawing.Lists (withoutSums.parts skills) inOneGo := fun _ =>
+  ⟨fun member => ⟨(), some_, member⟩, fun ⟨_, _, member⟩ => member⟩
 
 /-- It adds numbers of any length. -/
 theorem direct_right {skills : Unit → Prop} (some_ : skills ()) (problem : Problem) :
@@ -1692,7 +1744,7 @@ theorem withoutSums_learning (problem : Problem) (most : Rat) : withoutSums.Whil
       (((direct_fills problem).takes (direct_priced problem ?_) most).trans (by rw [direct_sum]))
     intro step _
     simp only [Drawing.among, decide_eq_false_iff_not]
-    rintro ⟨_, ⟨_, never, _⟩, _⟩; exact never
+    rintro ⟨_, never, _⟩; exact never
   exact ⟨fun each => one.mp (each () (.inl rfl)), fun enough _ _ => one.mpr enough⟩
 
 theorem withoutSums_valid : withoutSums.Valid := by

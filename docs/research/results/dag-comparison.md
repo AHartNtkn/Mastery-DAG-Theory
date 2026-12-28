@@ -1,36 +1,89 @@
 # Comparing supplied mastery DAGs
 
-A supplied organization is a finite strict prerequisite order on distinct skills. The comparison assumes little about what a skill is. How hard a skill is to learn depends on which other skills are mastered, and mastering more never makes it harder. Working with a skill on a sheet may come to an end in several ways, or may not be sure to end. The number of steps to learn a skill and to work with it on a sheet come from the model of skills. [Skills and DAG comparison](../../../src/lean/InkDAG.lean)
+One DAG is better than another when there is no more to learn, no problem takes more attention, and it is better at something. Two different things are measured. What a skill consists of is fixed by the skill. The attention that a problem takes depends on what the learner already does automatically. [DAG comparison](../../../src/lean/Programs.lean)
 
-A model of skills should count these steps by one rule. Everything a learner does is a step of the form "in this situation, do this", and the effort of a skill has two parts.
+## What a DAG says
 
-- **Steps to learn.** Each skill is learned with exactly its declared strict ancestors mastered. Each new step counts once, and using a mastered skill counts as one new step. The total over the skills and the most demanding single skill are the two learning axes. A skill is charged only for what the order promises, so two unordered skills that need the same thing each pay for it. If one would help with the other, an edge says so and earns the saving.
-- **Steps to carry out.** Every raw step of the work on a problem counts, mastered or not. A long calculation in a mastered method is still long. If a DAG uses several notations for the same kind of value, the steps of rewriting between them count on each problem that needs it.
+A DAG says what each skill contributes and which skills come before which. Each skill has a program, made of what it and everything before it in the DAG contribute, and nothing else. Learning a skill therefore changes the program that the learner runs. Skills never refer to, call or contain each other, so a skill can be added without changing any other.
 
-Under this rule, steps that a new skill happens to share with a mastered one are new again, unless the shared part is a mastered skill of its own. This is intended. It rewards a DAG for factoring out the subskills that its skills share, which is what a good DAG should do.
+For example, long division comes before testing whether one number divides another. A digit-sum test for 3 can be added as a third skill, with an edge to testing divisibility. Neither of the other two skills changes, but the program of testing divisibility now contains the digit-sum test as well, and questions about 3 take less attention. [Divisibility](../../../examples/grade4-arithmetic/Divisibility.lean)
 
-An edge from A to B is beneficial when some learner who has also mastered A can learn B with less effort than by any way without A. This relates the two skills alone and mentions no organization. The author of a DAG proves it, and a learner may still ignore A, so the definition asks only that A can help. Two prerequisites that teach the same thing are both beneficial. Whether an organization needs both is a separate question. An edge can be dropped without cost when it adds nothing to the other ancestors of its target, and dropping it raises the total effort when it adds something. An edge that is not beneficial can always be dropped. [Benefit](../../../src/lean/InkDAG.lean) · [Dropping an edge](../../../src/lean/InkDAGPercolation.lean)
+Each task has an anchor, which is the skill that the task is about. A DAG is valid when the program of each task's anchor solves the task, and the task is still solved with every skill in the DAG mastered. Solving it means that every problem gets a right answer, whatever the learner chooses along the way. The skills before the anchor do not have to solve anything. They may be heuristics that sometimes fail or get only part of the way.
 
-Mastering more never forces more effort, so adding prerequisites over the same skills preserves every way of learning them. The comparison therefore never penalizes a pointless edge. Requiring each edge to be justified is what exposes it. [Stronger prerequisites](../../../src/lean/InkDAGOrder.lean)
+## What is measured
 
-An organization teaches a task family when each task is performed by one of its skills, with the whole repertoire mastered. On every valid display the work must come to an end, and only correct answers may be left on the sheet. A task says only what counts as a correct answer and cannot demand a speed.
+- **Content.** How much there is to learn in what a skill contributes. The two axes are the total over all skills and the skill with the most.
+- **Attention.** How much attention one problem takes with one program. It depends on what is automatic. While a skill is being learned, everything before it is automatic and the skill itself is not. When a task is done, everything in the DAG is mastered.
 
-One organization dominates another when it is no worse at learning, in total and at its hardest skill, and can carry out every problem in no more steps. If each is better at something, the result is reported as a tradeoff and nothing weighs the two against each other. The two sides may use different notations for the same tasks. A baseline that cannot teach or be learned makes dominance vacuous. The number of skills and the longest chain of prerequisites are shown beside the verdict and decide nothing. Cutting a DAG into tiny skills shows up there. Under the rule above it also eases the hardest skill and raises the total unless pieces repeat. Against a plan with a lower total, the most it can earn is a tradeoff. [DAG comparison](../../../src/lean/InkDAG.lean)
+Attention is compared problem by problem, for each task. While the skills are being learned, it is the attention at the most demanding skill on the way to the anchor, each with its own program. After that, it is the attention with everything mastered. Neither measure replaces the other. Memorizing the sum of every two numbers below 100 makes each addition easy and leaves 10,000 things to learn. Counting on by ones is the opposite.
 
-A method that is harder to learn can be better on all large enough problems. `Outpaces` says that both organizations teach the tasks, that there are infinitely many problems, and that for any lead the candidate saves at least that many steps on all but finitely many of them. However much a step of learning is worth beside a step of carrying out, the saving on any one of those problems then repays the extra learning. Winning by a constant margin does not qualify, because it need never repay. [Verdict](../../../src/lean/InkDAG.lean)
+One DAG is better than another when both are valid, it is no worse in total content, in its largest skill and in attention on every problem, and the reverse does not hold. If each is better at something, that is a tradeoff, and nothing weighs the two against each other. The number of skills and the length of the longest chain show how finely a DAG is cut up, and decide nothing. The two DAGs may use different notations and even different models of computation.
+
+A DAG with more to learn can still pay off on large problems. `Outpaces` says that for any lead, all but finitely many problems take at least that much less attention once everything is mastered. However much a unit of learning is worth beside a unit of attention, the saving on any one of those problems then repays the extra learning.
+
+These comparisons are proved and not computed. In general nothing decides whether a program solves a task or whether one DAG is better, because there are infinitely many problems. For one problem on which the work is sure to end, the attention can be calculated.
+
+## When an edge helps
+
+The author of a DAG justifies an edge from A to B by proving that both skills earn their place in the program of B. A skill earns its place for a task when every way of solving the task without it is beaten by some way of solving it. To beat a way is to take no more attention on any problem and less on at least one. If no way without the skill solves the task, the skill is needed. The ways compared are the program of B with some of its skills ignored, while B is being learned. The prerequisite does not have to help on every problem, and an edge that follows from others needs no reason of its own.
+
+Three kinds of pointless edge fail this for any model of computation. They are edges from a skill that never makes a difference, edges from a copy of another skill in the program, and edges from a copy of B itself. [Edges](../../../src/lean/Programs.lean)
+
+An extra prerequisite can also make a DAG worse, because it enters the program of every later skill. It can even give wrong answers, if its cues come up where it does not belong.
+
+## Paper and mind
+
+The model of computation is supplied to the DAG layer, which does not say how a program works. The one used here is a page and a mental workspace. [Paper and mind](../../../src/lean/Machine.lean) · [Connection to DAGs](../../../src/lean/Paper.lean)
+
+A skill contributes steps of the form "in this situation, do this". The situation is the step's cue: marks and blanks at places on the page, and marks held in mind. A step writes one mark or takes one mark into mind. Marks are never erased, so the page only fills up, as in a constraint solver or a propagator network. No step says what comes next. The learner may take any step whose cue is there, and the work is over when no step fits.
+
+- **Content** of a step is one for what it does and one for each thing that it goes by.
+- **Attention** for taking a step is one for what it does, one for each mark held in mind, and one for each other option that it rules out. A step that is not yet automatic also costs one for each place that its cue looks at. The attention of a problem is the sum over the work, averaged over the learner's choices as if every option were equally likely.
+
+Options that stay open cost nothing, because the learner loses nothing by taking one of them first. An option that is ruled out had to be weighed. When twenty skills can each start on the same question and rule each other out, the first step costs nineteen more than with one of them. Cues that tell them apart remove that cost and are themselves something to learn. [Small examples](../../../src/lean/Controls/AttentionExamples.lean)
+
+## What it says about two examples
+
+Here $n$ is the number of digits of the longer number in an addition, or of the number to be divided, and $c$ is 1 if the addition has a last carry and 0 otherwise. Both examples are proved for numbers of any length.
+
+**Digit sums before column addition.** [Lean](../../../examples/grade4-arithmetic/ColumnAddition.lean)
+
+| | Total content | Largest skill | Attention while learning | Attention once mastered |
+| --- | --- | --- | --- | --- |
+| One skill | 533 | 533 | $9n+2+3c$ | $3n+1+c$ |
+| Digit sums first | 533 | 300 | $7n+2+3c$ | $3n+1+c$ |
+| Both digits and the carry in one go | 1605 | 1605 | | $2n+1+c$ |
+
+Learning the digit sums first is better, and its edge is justified. Adding both digits and the carry in one go is a tradeoff with it. There is three times as much to learn, and the lead once it is mastered grows past any bound.
+
+**A digit-sum test for 3 before testing divisibility.** [Lean](../../../examples/grade4-arithmetic/Divisibility.lean)
+
+| | Total content | Attention while learning to test | Attention once mastered |
+| --- | --- | --- | --- |
+| Without it | 3396 | $3n+4$ | $3n+2$ |
+| With it, divisor 3 | 3498 | $2n+4$ | $2n+3$ |
+| With it, other divisors | 3498 | $3n+4$ | $3n+2$ |
+
+The edge from the digit-sum test is justified. As whole DAGs the two are a tradeoff, because the test is something more to learn. With one digit and everything mastered, both take 5. The learner is as likely to pick either way for 3, which is why the saving is about half of what the test alone would give.
 
 ## Modeling choices
 
 These are decisions about how to model mastery DAGs. The project's goal does not require them. The tentative ones may turn out to be wrong, and nothing should be rejected only for departing from them.
 
-- **What each skill's program is.** Each skill has its own program, made of what it and everything before it in the DAG contribute, and nothing else. Skills never refer to, call or contain each other.
-- **When a DAG solves a task (tentative).** A DAG solves a task when the program of one of its skills solves it. Skills that would solve the task only together do not count unless some skill comes after all of them. `Teaches` in Lean asks for less, because it lets the chosen skill draw on every skill in the DAG.
-- **What is mastered when a task is done.** The effort of doing a task is measured with every skill in the DAG mastered. Teaching several ways to do the same task can help, but many of them may interfere with each other.
+- **An anchor for each task (tentative).** Skills that would solve a task only together do not count unless some skill comes after all of them. Whether a set of unconnected skills that add up to a whole is really worse is an open question. Practising parts long before they are seen to belong together may be good teaching. The anchor gives the DAG something to be organized around, and does not claim that such skills are bad.
+- **Skills that do not come up (tentative).** Nothing requires that a skill's cue ever comes up in the problems of a task. Such a skill shows only in the content.
+- **What is mastered when a task is done.** Every skill in the DAG. Teaching several ways to do the same task can help, but many of them may interfere with each other.
 - **What a DAG must solve.** A valid DAG solves all of its tasks. A single skill may fail to produce an answer, or make only partial progress, and still be a valid skill and a valid prerequisite.
-- **How an edge's benefit is proved (tentative).** The author proves a dominance between learning the later skill with the edge and learning it without the edge. `Beneficial` in Lean instead asks whether the earlier skill can help some learner, whatever else that learner has mastered.
+- **How an edge's benefit is proved (tentative).** By a dominance within the program of the later skill, for one task. This keeps the benefit a relationship between two skills, and it is weak on purpose. It asks for one problem on which the earlier skill helps and none on which that way is worse.
+- **Total attention is not an axis (tentative).** Adding up the attention over skills would need a number of practice problems for each, which would model how a learner learns. The totals come from the content, which does not depend on practice.
 - **The model of computation (tentative).** It works like a constraint solver or propagator system, with a state that mimics pen and paper together with a mental workspace. A skill is not, in general, a deterministic algorithm or a list of instructions carried out in a fixed order.
-- **Independence from that model.** What a DAG, a prerequisite and a better DAG are should mean the same for a model of computation that has no notion of steps. Effort is supplied by the model.
-- **Cues.** Many alternatives at the same point cost effort. More specific cues leave fewer alternatives, but may need more skills. This is a tradeoff with a Pareto frontier, not a question with one best answer.
+- **Independence from that model.** What a DAG, a prerequisite and a better DAG are means the same for a model of computation that has no notion of steps. Content and attention are supplied by the model.
+- **A step does one thing.** It writes one mark or takes one into mind. Without this, a step could be split or joined and the attention would change with no change in the work.
+- **Averaging over choices (tentative).** The quickest way would assume a learner who always picks well, and the slowest one who never does. The average charges for both the number of ways and how long they take. Equal chances assume nothing about preferences.
+- **What counts as attention (tentative).** One for each thing attended to, with equal weights. The weights are the simplest choice, and other weights would move the numbers in the tables.
+- **Cues.** Many alternatives at the same point cost attention. More specific cues leave fewer alternatives, but give more to learn. This is a tradeoff with a Pareto frontier, not a question with one best answer. A cue can include that work on a question has begun, or that a place is still blank.
+- **Choices that nothing distinguishes.** Remembering one of eight marks with no cue takes less attention as three arbitrary either-or choices, with more to learn. This is allowed, because mnemonics work that way.
+- **No limits.** The core has no limit on the size of a step, on what can be held in mind or on attention. Limits can be stated separately as preferences.
 - **Tiny skills.** Cutting a DAG into tiny skills is a deliberate tradeoff, and it is fine if tiny skills win on the main axes. The preference against them can be purely aesthetic. It is enough that the number of skills and the depth measure the tradeoff formally.
 - **Recall.** There is no separate kind of thing called a fact. Lookup tables, and how a set of recalled things is organized, stay out of the core.
 
@@ -39,17 +92,3 @@ These are decisions about how to model mastery DAGs. The project's goal does not
 Give a learner one mastered step east. An author who specifies how often to repeat it can supply the answer to every displacement problem, even if every step is charged. So choosing, continuing and stopping belong to the skill, and any choice left open must be safe under every permitted resolution for a guarantee to hold. [Choice and composition](../responses/ink-choice-and-composition.md)
 
 In a paper example, a routine takes $n ≥ 1$ steps in a fixed order. Even the ability to run the whole routine automatically leaves all $2^{n-1}$ patterns of restarting it from the middle possible. Two transfer laws can agree on the work of an unlearned routine and on the automatic execution of a mastered one, yet predict opposite savings from sharing its beginning or its end. [Decomposition and transfer](../responses/ink-compound-mastery.md)
-
-## Stronger prerequisite orders
-
-[Strengthening the order](../../../src/lean/InkDAGOrder.lean) over the same skills never makes a DAG worse, because every previously available ancestor remains available. This measures what earlier mastery does for later learning. It gives no reason to add an edge, since an edge needs its own benefit.
-
-The [comparison](../../../src/lean/InkDAG.lean) asks whether the tasks can be performed once all the skills are mastered. What a learner can do partway through is outside its scope.
-
-## Normalizing prerequisite orders
-
-Two organizations are preparation-equivalent when they have the same skills and match each other's ways of learning. A match takes no more total effort and no more effort at the most demanding skill. If the original organization cannot be learned, the guarantee is vacuous. Equivalent organizations teach the same tasks, and each dominates the other. [Preparation equivalence](../../../src/lean/InkDAGNormalization.lean)
-
-A removal keeps a strict suborder of the original ancestry relation. Since the original order can already match every preparation of the weaker order, the proof obligation is to match all original preparations in the weaker one. For example, if a chain requires A before B before C, a justified removal can let A and B be studied independently while keeping both as prerequisites for C. Here A becomes a direct prerequisite of C because A is no longer an ancestor of B. The same equivalence criterion applies to reordering that adds or redirects prerequisites. [Order weakening](../../../src/lean/InkDAGNormalization.lean)
-
-Every sequence of strict justified removals reduces a finite set of ancestry pairs. Lean proves that such removals can reach an inclusion-minimal equivalent weakening. Whenever a strict equivalent weakening exists, one of the cover pairs it omits can be removed on its own while preserving preparation equivalence and keeping every prerequisite in the target weakening. A cover pair has no intervening skill, so deleting it leaves every other strict prerequisite intact. An order is inclusion-minimal exactly when no cover pair can be safely removed. The result gives neither uniqueness nor a decision procedure for justifying each removal. The certificate compares all ways of learning. [Termination of removal](../../../src/lean/InkDAGNormalization.lean) · [Single cover removal](../../../src/lean/InkDAGPercolation.lean)

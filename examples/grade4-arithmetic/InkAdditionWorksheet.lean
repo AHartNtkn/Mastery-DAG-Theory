@@ -244,6 +244,6 @@ theorem idle_cannot_add {tag : Unit}
 
 /-- The presentation used by every addition plan: one notation, one layout. -/
 def presentation : Presentation InkDecimal.limits task content :=
-  .single (fun _ => numerals) (fun _ => numerals_definite) worksheet
+  ⟨fun _ => numerals, fun _ => numerals_definite, worksheet⟩
 
 end Grade4.InkAdditionWorksheet

@@ -60,6 +60,6 @@ theorem sets_iff (tag : Tag) (input : Input tag) (board : Board limits) :
 
 /-- The worksheets of every task except listing all factors, in one notation for each kind of value. -/
 def presentation : Presentation limits tasks content :=
-  .single home (fun _ {_ _ _} one other => Eq.trans one (Eq.symm other)) sheet
+  ⟨home, fun _ {_ _ _} one other => Eq.trans one (Eq.symm other), sheet⟩
 
 end Grade4.InkSuite

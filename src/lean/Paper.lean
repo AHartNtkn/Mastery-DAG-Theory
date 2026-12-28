@@ -73,25 +73,4 @@ theorem attention_iff (lists : Lists program all) (most : Rat) : drawing.model.a
 
 end Drawing
 
-/-! The steps that a DAG's skills contribute. -/
-
-section Steps
-
-variable {Mark Skill : Type} [DecidableEq Mark]
-
-open Classical in
-/-- The steps of these skills, listed. -/
-noncomputable def steps (course : Course Tag (List (Step Mark)) Skill) (skills : Skill → Prop) : List (Step Mark) :=
-  (course.dag.vertices.filter fun skill => skills skill).flatMap course.part
-
-omit [DecidableEq Mark] in
-theorem steps_list (course : Course Tag (List (Step Mark)) Skill) {skills : Skill → Prop}
-    (within : ∀ skill, skills skill → skill ∈ course.dag.vertices) : Drawing.Lists (course.parts skills) (steps course skills) := by
-  intro step
-  simp only [steps, List.mem_flatMap, List.mem_filter, decide_eq_true_eq, Course.parts]
-  constructor
-  · rintro ⟨skill, ⟨_, taken⟩, member⟩; exact ⟨_, ⟨skill, taken, rfl⟩, member⟩
-  · rintro ⟨_, ⟨skill, taken, rfl⟩, member⟩; exact ⟨skill, ⟨within skill taken, taken⟩, member⟩
-
-end Steps
 end Ink

@@ -1,5 +1,7 @@
 # Ink task representations and comparison
 
+> **Do not extend the Ink machine.** It departs from the approved model of a skill. [This model is being replaced](ink-cognitive-control.md#this-model-is-being-replaced). What this page says about tasks and notation does not depend on how skills work, but the Lean statements about worksheets, runs and verdicts are written for Ink.
+
 A semantic task specifies acceptable answers independently of the assessed organization. It also says which values a question gives and which values an answer gives, but not how to write them. Each DAG chooses its notations and lays the written values out on worksheets. The skill that performs a task must submit on every valid input board, and every submission must show a written answer that is accepted. [Task contracts](../../../src/lean/TaskContract.lean) · [Worksheets](../../../src/lean/InkWorksheet.lean) · [Assessment](../../../src/lean/InkDAG.lean)
 
 The current comparison judges supplied prerequisite DAGs for a common task family. It compares the total effort of learning, the effort of learning the hardest single skill, and the steps of carrying out each problem. Each side brings its own notations and layouts, so a verdict can favour a notation. Dominance means that the candidate is no worse at any of these, for every problem. [DAG comparison](../../../src/lean/InkDAG.lean) · [Effort and its results](ink-cognitive-control.md)

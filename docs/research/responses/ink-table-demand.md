@@ -1,5 +1,7 @@
 # Ink table demand as a covering problem
 
+> **Do not extend the Ink machine.** It departs from the approved model of a skill. [This model is being replaced](../results/ink-cognitive-control.md#this-model-is-being-replaced).
+
 > **About an earlier comparison.** This analyzes Lean definitions that have since been removed or cut down. The present comparison is in [InkDAG.lean](../../../src/lean/InkDAG.lean). “Current” and “existing” below refer to the earlier definitions, so check a claim against the present ones before relying on it.
 
 *Draft. The table-cover and zero-demand characterizations are formalized in Lean. The decision procedure, certificates, and complexity classification below are pen-and-paper results.*

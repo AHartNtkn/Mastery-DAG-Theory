@@ -9,7 +9,7 @@ Start with the [research charter](docs/research/charter.md), [completion standar
 5. **Compare rivals only at consequential forks.** Compare competing definitions or optimality criteria when they materially change the constructed mastery DAG, its guarantees, or its computational tractability. Avoid exhaustive rival matrices on sub-questions that do not affect the output.
 6. **Keep briefs short and decision-oriented.** Each open brief in `docs/research/open/` should fit in 1–2 pages and state: what it takes as input, what concrete mathematical and/or executable deliverable closes it, and what the next milestone consumes.
 7. **State scope and limits honestly.** Every theorem must state the exact class of inputs, modeling parameters, and hypotheses it covers. Prove impossibility or computational-hardness limits separately when claiming them.
-8. **Keep one current account of settled results.** Record settled definitions, boundaries, constructions, and theorems concisely under `docs/research/results/` and link to them from active milestones. Collect detailed work in `docs/research/responses/` and code in `src/` or `scripts/`. Use Git for superseded drafts.
+8. **Keep one current account of settled results.** Record settled definitions, boundaries, constructions, and theorems concisely under `docs/research/results/` and link to them from active milestones. Collect detailed work in `docs/research/responses/` and code in `src/` or `scripts/`. Use Git for superseded drafts. The README, `AGENTS.md` and the charter should be timeless.
 
 ## Orchestration
 

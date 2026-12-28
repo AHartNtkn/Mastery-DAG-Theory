@@ -1,6 +1,6 @@
 # M4b. Diagrammatic reasoning and cross-representation preparation
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 **Draft mathematical response** · baseline [`82cf747`](https://github.com/AHartNtkn/Mastery-DAG-Theory/tree/82cf747) · [E2 §§2–3](../../E2-progressive-difficulty-and-diagrammatic-context.md#2-diagramaticmaximaliism-repository-findings) · [settled M1–M3](results/representational-move-slice.md).
 

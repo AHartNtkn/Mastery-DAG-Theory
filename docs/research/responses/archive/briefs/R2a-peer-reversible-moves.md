@@ -1,6 +1,6 @@
 # R2a. Peer-level reversible moves
 
-> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written.
+> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written.
 
 **Tentative baseline · Layer 1, Step 1.** Working [R2a solution](../construction/R2a-peer-reversible-moves.md) is in place (unapproved; audited by orchestrator, ready for R3 integration).
 

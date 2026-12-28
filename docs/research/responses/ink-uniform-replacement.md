@@ -1,8 +1,6 @@
 # Finite counterexamples to uniform Ink replacement
 
-> **Do not extend the Ink machine.** It departs from the approved model of a skill. [This model is being replaced](../results/ink-cognitive-control.md#this-model-is-being-replaced).
-
-> **About an earlier comparison.** This analyzes Lean definitions that have since been removed or cut down. The present comparison is in [InkDAG.lean](../../../src/lean/InkDAG.lean). “Current” and “existing” below refer to the earlier definitions, so check a claim against the present ones before relying on it.
+> **About an earlier comparison.** This analyzes Lean definitions that have since been removed or cut down. “Current” and “existing” below refer to those definitions.
 
 *Lean checks the exact board bound in `Ink.Replacement.nonempty_iff_bounded_boards` and the full-mastery transport theorem. The other results below are draft paper proofs.*
 

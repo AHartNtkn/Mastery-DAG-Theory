@@ -1,6 +1,6 @@
 # I3. H3 Coupled Solver Acceleration and Cognitive Load / Progressive Cut Calibration
 
-> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written.
+> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written.
 
 **Status when written:** Open research brief (strictly domain-agnostic; builds on settled [H3](../construction/H3-coupled-mastery-dag-over-h1-h2.md) and `src/mastery_dag/h3/`).
 

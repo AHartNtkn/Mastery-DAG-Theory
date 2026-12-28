@@ -1,6 +1,6 @@
 # G2. Exact End-to-End Scaling Without Lies
 
-> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written.
+> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written.
 
 **Status when written:** Open (Milestone G2 — exact, sound optimization of G1 replay/checking, rival pruning, and high-fanin A3 solving with zero approximations, zero instance-specific cuts, and zero weakened verification).
 

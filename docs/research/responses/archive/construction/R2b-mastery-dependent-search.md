@@ -2,7 +2,7 @@
 
 # R2b. Mastery-dependent search
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 The [R2b question](../briefs/R2b-mastery-dependent-search.md)
 turns on the [charter's distinction](../../../charter.md) between automatic execution and choice.

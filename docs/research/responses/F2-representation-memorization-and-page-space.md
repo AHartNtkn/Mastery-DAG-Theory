@@ -1,6 +1,6 @@
 # F2 — Representation, table skills and written ink
 
-> **About an earlier comparison.** This analyzes Lean definitions that have since been removed or cut down. The present comparison is in [InkDAG.lean](../../../src/lean/InkDAG.lean). “Current” and “existing” below refer to the earlier definitions, so check a claim against the present ones before relying on it.
+> **About an earlier comparison.** This analyzes Lean definitions that have since been removed or cut down. “Current” and “existing” below refer to those definitions.
 
 **Draft · revision 2**
 

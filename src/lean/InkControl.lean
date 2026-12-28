@@ -1,10 +1,7 @@
 import InkMachine
 import InkOverlap
 
-/-! Acquired control terms and the recognition cases they expose.
-
-Do not extend this machine. It departs from the approved model of a skill and is being replaced. See
-`docs/research/results/ink-cognitive-control.md`. -/
+/-! Acquired control terms and the recognition cases they expose. -/
 
 set_option autoImplicit false
 

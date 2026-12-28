@@ -2,7 +2,7 @@
 
 # I3. Closing the pool gap and calibrating lesson load
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 [Brief](../briefs/I3-h3-solver-scaling-and-load-calibration.md) · [H3 revision 3](H3-coupled-mastery-dag-over-h1-h2.md)
 

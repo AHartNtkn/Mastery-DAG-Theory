@@ -1,6 +1,6 @@
 # G4. When does a shared implementation earn a prerequisite?
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 **Draft for decision.** Keep physical execution costs and verified whole-skill credit. Use structural agreement to find starting curricula, then allow specialization when it pays. A mandatory match can exclude valid clients. G3 already contained a verified, cheaper way to connect Exact divide. For the three inline winners, argument packing is only a small part of the deployment difference. Seven of the nine isolates have no compositional choice to price.
 

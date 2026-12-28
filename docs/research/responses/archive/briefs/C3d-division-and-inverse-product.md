@@ -1,6 +1,6 @@
 # C3d. Quotient-remainder and inverse-product skill discovery
 
-> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written.
+> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written.
 
 **Tentative baseline · Truth-vs-Cognition Track, Step 3d.** Working [tentative C3d baseline](../construction/C3d-division-and-inverse-product.md) (Revision 1, audited by orchestrator) is in place. Addresses Gap #2 identified in the [S1 Grade 4 probe](../construction/S1-c123-grade4-probe.md): Unit 5 division (`exact division`, `division with remainder`), Unit 1 `multiplicative comparison`, and Unit 6 `improper → mixed`.
 

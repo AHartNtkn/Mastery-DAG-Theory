@@ -1,6 +1,6 @@
 # R1b. Cold-start derivation discovery and wake–sleep bootstrapping
 
-> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written.
+> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written.
 
 **Tentative baseline · Layer 0, Step 2b.** Working [tentative R1b solution](../construction/R1b-cold-start-discovery.md), [production prototype](https://github.com/AHartNtkn/Mastery-DAG-Theory/tree/1067559a290dbde0dbaf79bdb3423b97c7774261/src/mastery_dag/r01), and [empirical report](../construction/R1b-empirical-report.md) are in place (unapproved; subject to revision if downstream gates expose defects).
 

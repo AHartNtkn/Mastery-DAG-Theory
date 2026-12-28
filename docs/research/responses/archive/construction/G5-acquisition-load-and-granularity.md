@@ -1,6 +1,6 @@
 # G5 · What makes a skill too large for one lesson?
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 **Draft comparative evidence for [Problem 2](../briefs/G5-acquisition-load-and-granularity.md). No unified design selected.** The lowest feasible Grade 4 ceiling was **300.2** when every visit counted (L0) and **195** for each alternative. On the letter tasks the longest scan alone needs at least **5,533** under L0. All three alternatives fit the whole course at 60.
 

@@ -1,6 +1,6 @@
 # S1 revisions to DAG structure and progressive certification
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 **Draft mathematical response** · [baseline `5c04b00`](https://github.com/AHartNtkn/Mastery-DAG-Theory/tree/5c04b00) · [M5 §§2–3](results/unified-completion-theorem.md) · [M4a §1](results/progressive-and-cross-representation-extensions.md) · [M4a-auto](M4a-auto-difficulty-discovery.md)
 

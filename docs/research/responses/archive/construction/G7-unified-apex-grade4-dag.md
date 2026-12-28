@@ -1,6 +1,6 @@
 # G7 · Unified Apex Grade 4 mastery DAG
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 The single end-to-end run at engine commit `30be4ec` verified **74 of 93 symbolic families** and produced a curriculum with **133 stages**, **147 immediate prerequisites** and a peak modeled lesson load of **236.95078125** at a ceiling of **250**. The joint optimization gap was **10.165477%**. With the selected methods fixed, the conditional gap was **0.050521%**. The full run took **1059.441 s** and peaked at **2270.2 MiB RSS**.
 

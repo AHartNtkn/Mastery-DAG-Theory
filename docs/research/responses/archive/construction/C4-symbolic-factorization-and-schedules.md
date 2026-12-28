@@ -2,7 +2,7 @@
 
 # C4. Symbolic factorization and mode schedules
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 [C3](C3-finite-slice-skill-discovery.md) compares finite sets of continuations at a cut.
 Here we compare **open expressions**. Leave unread words, point assignments or exterior wires free.

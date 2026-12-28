@@ -1,6 +1,6 @@
 # M4a-transfer. Parameterized procedures and coordination
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 **Draft mathematical response** · [baseline `613234e`](https://github.com/AHartNtkn/Mastery-DAG-Theory/tree/613234e) · [E4](../../E4-procedural-transfer-loop-generalization-and-length-effects.md) · [S1 revisions §§1–5](S1-revisions-dag-structure-and-scoping.md)
 

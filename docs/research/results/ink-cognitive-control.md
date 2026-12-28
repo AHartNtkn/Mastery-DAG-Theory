@@ -1,20 +1,5 @@
 # Ink cognitive control
 
-## This model is being replaced
-
-**Do not extend the Ink machine or treat it as settled.** It describes a skill as a program that moves a cursor and follows instructions in order. That departs from the computational model the project lead approved, and the core is being redesigned to return to it.
-
-In the approved model, a skill is a reusable rule that narrows what is possible on paper and in a small mental workspace, much as a constraint solver or propagator does. A rule can apply wherever it fits, in no fixed order. A skill may fail to produce an answer, or make only partial progress, and still be a valid skill and a valid prerequisite. Ink does not allow this, because every run of the skill assigned to a task must submit an accepted answer.
-
-These archived notes hold the approved idea. They were written for an earlier goal, generating DAGs automatically, so read them for the model of a skill and not for that goal. They are sources for the redesign, not a finished specification.
-
-- The [H1 brief](../responses/archive/briefs/H1-weak-constraint-relational-language.md) states the approach and rules out "imperative instruction soup". It also records an earlier drift into a register machine.
-- The [H1 response](../responses/archive/construction/H1-weak-constraint-relational-language.md) works it out as a network of local relations that can stall.
-- [M1](../responses/archive/construction/M1-specification-and-effort-model.md) lets a learner choose among several heuristics at each point, and lets an attempt miss.
-- [R0](../responses/archive/construction/R0-relational-cognition-recon.md) covers narrowing and its limits.
-
-The rest of this page describes the Ink model as it stands in Lean. Its theorems hold for that model only. Tasks, free notation, the prerequisite order and the effort rule are expected to carry over, but that has not been shown.
-
 The Lean model lets a learner start each task from one acquired procedure, the entry. The learner starts each problem with a board, cursor and empty return stack. Directed reads follow the current instruction. Open recall can take any fully matched consequence from the first instruction of an acquired term. The machine uses its observations and stored control to select local continuations, resume on either call reply and retest sweeps. [Controller](../../../src/lean/InkControl.lean) · [Execution](../../../src/lean/InkExecution.lean)
 
 Each read records the strongest compatible support for each competing response and the number of distinct competitors suggested by each observed fact. A compatible cue shares an observed fact and agrees with the read at every shared site. A response's support is the largest intersection with the read among its compatible cues. A common recognition law charges natural numbers, gives zero at the zero profile and is monotone in the counts at every positive threshold of both kinds. Adding associations at a fixed read can only raise the counts. For fixed traces, the summed threshold counts characterize comparison under all additive laws with nondecreasing curves for the two kinds of count. A constant positive compatible curve recovers the flat compatible price. These results compare prices conditional on a recognition law. Whether a retrieval mechanism explains the law itself remains open. The [associative memory comparison](../responses/ink-associative-models.md) distinguishes predictions about activation from predictions about action and time. [Overlap](../../../src/lean/InkOverlap.lean) · [Controls](../../../src/lean/Controls/InkOverlapExamples.lean) · [Cue overlap](../responses/ink-cue-overlap.md)

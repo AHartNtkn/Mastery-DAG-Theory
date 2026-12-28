@@ -2,7 +2,7 @@
 
 # C1. Semantic relational input
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 A prompt fixes some ports of a mathematical relation. The question determines what must be established about the remaining tuples.
 The learner receives a public inscription. Truth is evaluated on its meanings across all compatible realizations.

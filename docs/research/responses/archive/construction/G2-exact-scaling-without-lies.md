@@ -1,6 +1,6 @@
 # G2. Exact end-to-end scaling without lies
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 **Draft for review.** [Brief](../briefs/G2-exact-scaling-without-lies.md) · [G1](G1-universal-non-template-synthesis.md) · [A3](A3-scalable-apex-cpsat-encoding.md). The optimization domain is the finite checked catalogue emitted by the working tree. G1's bounded synthesis, including its expression and dependency budgets, gives no completeness guarantee over all programs.
 

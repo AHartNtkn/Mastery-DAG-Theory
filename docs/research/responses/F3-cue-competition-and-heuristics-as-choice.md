@@ -1,6 +1,6 @@
 # F3 · Cue competition and heuristics as choice
 
-> **About an earlier comparison.** This analyzes Lean definitions that have since been removed or cut down. The present comparison is in [InkDAG.lean](../../../src/lean/InkDAG.lean). “Current” and “existing” below refer to the earlier definitions, so check a claim against the present ones before relying on it.
+> **About an earlier comparison.** This analyzes Lean definitions that have since been removed or cut down. “Current” and “existing” below refer to those definitions.
 
 **Draft for review.** A learner can know how to perform a procedure and still have to select it. The Lean model charges for visits to independently retrievable procedures. Tests, moves, and inferences inside a running procedure pay their own machine costs.
 

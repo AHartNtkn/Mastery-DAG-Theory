@@ -2,7 +2,7 @@
 
 # C5. Mode-aware mastery DAGs from charged schedules
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 Forward sums can make multiplication fit a library even when a different index makes it faster.
 A compulsory order can secure a saving or restrict a choice the learner already had.

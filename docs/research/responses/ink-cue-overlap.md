@@ -1,7 +1,5 @@
 # Competition from overlapping Ink cues
 
-> **Do not extend the Ink machine.** It departs from the approved model of a skill. [This model is being replaced](../results/ink-cognitive-control.md#this-model-is-being-replaced).
-
 **Draft research note.** At a read or recall, count compatible competitors at each positive support threshold. A response's support is the greatest number of sampled facts shared with any one of its compatible cues. Also count the distinct competitors suggested by each sampled fact. A partial match contributes to the price while exact eligibility still governs recall. An intention can settle the chosen response while leaving competition in the read.
 
 This is an approximation for a fixed memorized repertoire. [Experimental evidence](ink-retrieval-evidence.md) supports testing interference from a recurring stimulus despite a different task or a conflicting instruction. It does not establish the units of interference, equal strengths for memorized associations, or a lasting association to every incidental detail. [Earlier Ink assessment](../results/ink-mastery-and-comparison.md) uses one open cue and charges per visited program. The [Lean control model](../results/ink-cognitive-control.md) measures overlap at each directed read and recall.

@@ -2,7 +2,7 @@
 
 # R1a. Learning a library by factoring checked derivations
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 Fix an admissible $I=(T,R,Q)$ under [tentative R0](R0-non-cheating-theory-input.md) and a finite multiset $\mathcal C$ of successful §2 derivations with their answer roots.
 The corpus is an intermediate of the constructor. Success is a hypothesis about these particular runs. The constructor needs neither a success test nor annotations saying which steps belong together.

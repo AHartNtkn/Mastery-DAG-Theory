@@ -1,6 +1,6 @@
 # M4c. Combining interacting theories and multi-view visual augmentation bridges
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 **Draft mathematical response** · baseline [`b18c288`](https://github.com/AHartNtkn/Mastery-DAG-Theory/tree/b18c288) · [M4 brief](../briefs/M4-extensions-and-generalization.md).
 

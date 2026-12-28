@@ -1,6 +1,6 @@
 # I1b. Visual-Spatial and Projective-Incidence Model of Written Syntax
 
-> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written.
+> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written.
 
 **Status when written:** Open research brief (strictly domain-agnostic; extends [I1](../construction/I1-external-paper-focus-and-cognitive-semantics.md) and [H1](../construction/H1-weak-constraint-relational-language.md)).
 

@@ -1,6 +1,6 @@
 # Settled results for progressive difficulty and cross-representation preparation
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 A scoped certification grades successful entries of one schema. Cross-representation preparation connects certifications through checked views and offers. Both use the finite effective input class, supported covers, full culmination and charged effort of the [Unified Completion Theorem](unified-completion-theorem.md).
 

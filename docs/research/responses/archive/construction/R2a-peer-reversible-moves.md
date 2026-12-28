@@ -2,7 +2,7 @@
 
 # R2a. Reversible moves on a working equation
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 A skill can prove an equality once per invocation. Its client can use that equality at an occurrence on either side of a working equation.
 Unfusing a spider and fusing the resulting pair can be successive calls, each returning to the same client.

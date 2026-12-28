@@ -1,6 +1,6 @@
 # M4. Combining theories and generalizing beyond the first slice
 
-> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written.
+> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written.
 
 **Milestone goal:** *Deferred until [M1](M1-specification-and-effort-model.md)–[M3](M3-optimality-and-construction.md) establish a provably optimal general construction on the representational-rewrite class (validated against concrete probes).* Once that first general theorem is in hand, extend the theory in two directions: **combining multiple theories** and **broadening the mathematical scope** toward the project's general completion standard.
 

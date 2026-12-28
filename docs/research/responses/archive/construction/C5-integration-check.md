@@ -2,7 +2,7 @@
 
 # C3b and C5 production verification
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 The arithmetic path starts with the frozen C3a `001` layout, discovers the
 C3b controllers, and prices the C5 schedules by running canonical C2 binaries.

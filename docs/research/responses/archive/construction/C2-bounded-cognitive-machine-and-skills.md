@@ -2,7 +2,7 @@
 
 # C2. Bounded cognitive execution and relational skills
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 [C1](C1-semantic-relational-input.md) fixes the question, medium and truth conditions. Calibrate the learner separately.
 A skill is a repeatable **guarded program with a proved effect**. Its use remains a choice.

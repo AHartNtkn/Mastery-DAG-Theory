@@ -1,6 +1,6 @@
 # G1. Universal Non-Template Skill Synthesis and High-Fanin A3 Scaling
 
-> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written.
+> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written.
 
 **Status when written:** Open (Milestone G1 — clean-slate replacement for per-task discovery templates + compiler-coupled factor matchers + A3 70-block scaling gap).
 

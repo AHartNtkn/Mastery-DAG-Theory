@@ -1,6 +1,6 @@
 # M4a-domain. Structural domain coverage and sample stability
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 **Draft mathematical response** · [baseline `77bce88`](https://github.com/AHartNtkn/Mastery-DAG-Theory/tree/77bce88) · [M5](results/unified-completion-theorem.md) · [S1 revisions](S1-revisions-dag-structure-and-scoping.md) · [transfer](M4a-transfer-parameterized-and-coordination.md) · [load](M4a-load-novelty-and-convex-overload.md)
 

@@ -1,6 +1,6 @@
 # M2. Skills, prerequisites, and faithful mastery DAGs
 
-> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written.
+> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written.
 
 **Milestone goal:** Using the general specification class $\mathcal{S}$, candidate heuristic family $\mathcal{H}(\mathcal{S})$, and residual-effort model $E_\theta(m \mid M)$ from [M1](M1-specification-and-effort-model.md), formulate the general definitions of **skills**, **skill equality**, **prerequisites**, and **admissible (faithful) mastery DAGs** for the whole class so that [M3](M3-optimality-and-construction.md) can prove an optimality and construction theorem. Concrete instances (such as the Grade 4 arithmetic probe) are used *only* to expose ambiguities and test the general definitions, never as an end in themselves.
 

@@ -1,6 +1,6 @@
 # M2. Skills, prerequisites and faithful mastery DAGs
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 **Draft mathematical specification** · baseline [`c88002b`](https://github.com/AHartNtkn/Mastery-DAG-Theory/tree/c88002b) · [M1](M1-specification-and-effort-model.md) §§1–6 · [E1](../../E1-mastery-systems-and-cognitive-grounding.md) §§1–3.
 

@@ -28,7 +28,7 @@ private def discard : Code limits := .sweep below clear .stop
 /-- Write zeros for discarded places, then round the retained columns by addition. -/
 def roundProgram : Code limits := append discard (.inferAt thresholdTable program)
 
-private def roundColumns (cols : Columns) : Board limits :=
+def roundColumns (cols : Columns) : Board limits :=
   ⟨fun (x,y) => if x < 0 then none else
     if y = 0 then cols[x.toNat]?.map (digitGlyph ∘ Prod.fst) else
     if y = 1 then cols[x.toNat]?.map (fun _ => digitGlyph 0) else

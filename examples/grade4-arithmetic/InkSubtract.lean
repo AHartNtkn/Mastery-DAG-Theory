@@ -31,7 +31,7 @@ def sweep : Code limits := .sweep hasColumn complementColumn .stop
 
 def program : Code limits := .inferAt initialCarryTable sweep
 
-private def displayRows (cols : Columns) : Board limits :=
+def displayRows (cols : Columns) : Board limits :=
   let addition := InkDecimal.displayRows cols
   { addition with ink := fun (x,y) =>
       if y = -2 then InkDecimal.read addition x 1 else

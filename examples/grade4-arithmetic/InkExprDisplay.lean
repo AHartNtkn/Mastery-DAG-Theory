@@ -28,7 +28,7 @@ private theorem parse_postorder (expr : Expr) (tail : List Token) (stack : List 
   | multiply left right ihLeft ihRight | divide left right ihLeft ihRight =>
     simp [postorder, List.append_assoc, ihLeft, ihRight, parse]
 
-private theorem postorder_injective : Function.Injective postorder := by
+theorem postorder_injective : Function.Injective postorder := by
   intro a b equal
   have parsed := congrArg (fun tokens => parse (tokens ++ []) []) equal
   simpa only [parse_postorder, parse, Option.some.injEq, List.cons.injEq, and_true] using parsed
@@ -70,21 +70,22 @@ private theorem end_distinct (token : Token) : tokenGlyph token ≠ terminator :
   | literal => change (10 : Glyph limits) ≠ terminator; decide
   | operator kind => cases kind <;> decide
 
+theorem literal_width_le {tokenList : List Token} {n : Nat} (member : Token.literal n ∈ tokenList) :
+    width n ≤ literalWidths tokenList := by
+  induction tokenList with
+  | nil => simp at member
+  | cons head tail ih =>
+    simp only [List.mem_cons] at member
+    rcases member with rfl | rest
+    · simp [literalWidths]
+    · have smaller := ih rest
+      unfold literalWidths at *
+      simp only [List.map_cons, List.sum_cons]
+      omega
+
 private theorem literal_fits {tokenList : List Token} {i n : Nat}
     (literal : tokenList[i]? = some (.literal n)) : n < 10 ^ (1 + literalWidths tokenList) := by
-  have member : Token.literal n ∈ tokenList := List.mem_of_getElem? literal
-  have widthLe : width n ≤ literalWidths tokenList := by
-    clear literal
-    induction tokenList with
-    | nil => simp at member
-    | cons head tail ih =>
-      simp only [List.mem_cons] at member
-      rcases member with rfl | rest
-      · simp [literalWidths]
-      · have smaller := ih rest
-        unfold literalWidths at *
-        simp only [List.map_cons, List.sum_cons]
-        omega
+  have widthLe := literal_width_le (List.mem_of_getElem? literal)
   exact Nat.lt_of_lt_of_le (width_bound n) (Nat.pow_le_pow_right (by decide) (by omega))
 
 theorem display_injective : Function.Injective display := by

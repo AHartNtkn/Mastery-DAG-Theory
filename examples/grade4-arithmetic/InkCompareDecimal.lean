@@ -8,23 +8,23 @@ set_option autoImplicit false
 namespace Grade4.InkCompareDecimal
 open Ink Ink.Procedure Ink.Preparation Grade4.InkDecimal Grade4.InkBand
 
-private abbrev Printed := Fin 11
-private abbrev PrintedColumns := List (Printed × Printed)
-private def printDigit (d : Digit) : Printed := ⟨d.val, by omega⟩
+abbrev Printed := Fin 11
+abbrev PrintedColumns := List (Printed × Printed)
+def printDigit (d : Digit) : Printed := ⟨d.val, by omega⟩
 private def align (d : Printed) : Digit := if h : d.val < 10 then ⟨d.val,h⟩ else 0
-private abbrev inkDigit (d : Printed) : Glyph limits := glyph (by decide) d
+abbrev inkDigit (d : Printed) : Glyph limits := glyph (by decide) d
 
-private def hundredths (d : DecimalForm) : Printed :=
+def hundredths (d : DecimalForm) : Printed :=
   match d.scale with
   | .tenths => 10
   | .hundredths => printDigit (units d.fractional.val)
 
-private def tenths (d : DecimalForm) : Printed :=
+def tenths (d : DecimalForm) : Printed :=
   printDigit (units (match d.scale with
     | .tenths => d.fractional.val
     | .hundredths => d.fractional.val / 10))
 
-private def printed (input : DecimalForm × DecimalForm) : PrintedColumns :=
+def printed (input : DecimalForm × DecimalForm) : PrintedColumns :=
   (hundredths input.1, hundredths input.2) :: (tenths input.1, tenths input.2) ::
     (decimalColumns input.1.whole input.2.whole).map (fun p => (printDigit p.1, printDigit p.2))
 
@@ -51,7 +51,7 @@ private def prepareRows : Code limits :=
 def program : Code limits := append prepareRows InkCompare.program
 def readout := InkCompare.readout
 
-private def canvas (cols : PrintedColumns) (written : Nat) (cursor : Site) : Board limits :=
+def canvas (cols : PrintedColumns) (written : Nat) (cursor : Site) : Board limits :=
   ⟨fun (x,y) => if x < 0 then none else
     if y = -5 then cols[x.toNat]?.map (inkDigit ∘ Prod.fst) else
     if y = -6 then cols[x.toNat]?.map (inkDigit ∘ Prod.snd) else

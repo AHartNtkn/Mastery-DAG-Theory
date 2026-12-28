@@ -1129,6 +1129,220 @@ def inOneGo : List (Step Mark Unit) := [firstCarry, lastCarry] ++ (List.range 10
     [see seen (0, 3) (digit ((first + second + carried) % 10)), see seen (-1, -1) (carry ((first + second + carried) / 10))]
 
 theorem size_inOneGo : (inOneGo.map (·.size)).sum = 1605 := by decide +kernel
+
+/-- The page when it is finished: the same as before, without the digit sums. -/
+def direct (problem : Problem) (place : Site) : Option Mark := if place.2 = 2 then none else finished problem place
+
+theorem direct_eq {problem : Problem} {x y : Int} (row : y ≠ 2) : direct problem (x, y) = finished problem (x, y) := by
+  simp [direct, row]
+
+def directBlanks (problem : Problem) : List Site := (blanks problem).filter (·.2 ≠ 2)
+
+theorem directBlanks_length (problem : Problem) :
+    (directBlanks problem).length = 2 * size problem + 1 + carryInto problem.1 problem.2 (size problem) := by
+  have row : ∀ count (y : Int), y ≠ 2 → ((List.range count).map (site · y)).filter (·.2 ≠ 2) = (List.range count).map (site · y) :=
+    fun count y other => List.filter_eq_self.mpr fun place member => by
+      obtain ⟨_, _, rfl⟩ := List.mem_map.mp member; simp [site, other]
+  have sums : ((List.range (size problem)).map (site · 2)).filter (·.2 ≠ 2) = [] :=
+    List.filter_eq_nil_iff.mpr fun place member => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp member; simp [site]
+  have := carry_le problem.1 problem.2 (size problem)
+  simp only [directBlanks, blanks, List.filter_append, row _ (-1) (by decide), row _ 3 (by decide), sums, List.length_append,
+    List.length_map, List.length_range, List.length_nil]
+  split <;> simp [site] <;> omega
+
+theorem mem_inOneGo {step : Step Mark Unit} : step ∈ inOneGo ↔ step = firstCarry ∨ step = lastCarry ∨
+    ∃ first < 10, ∃ second < 10, ∃ carried < 2,
+      step = see [((0, 0), some (digit first)), ((0, 1), some (digit second)), ((0, -1), some (carry carried))] (0, 3)
+        (digit ((first + second + carried) % 10)) ∨
+      step = see [((0, 0), some (digit first)), ((0, 1), some (digit second)), ((0, -1), some (carry carried))] (-1, -1)
+        (carry ((first + second + carried) / 10)) := by
+  simp only [inOneGo, List.mem_append, List.mem_cons, List.not_mem_nil, or_false, List.mem_flatMap, List.mem_range, or_assoc]
+
+theorem inOneGo_shape {step : Step Mark Unit} (member : step ∈ inOneGo) : ∃ sees target mark, step = see sees target mark := by
+  rcases mem_inOneGo.mp member with rfl | rfl | ⟨_, _, _, _, _, _, rfl | rfl⟩ <;> exact ⟨_, _, _, rfl⟩
+
+/-- All of column addition as one skill, without writing the digit sums. -/
+noncomputable def withoutSums : Course tasks Mark Unit := { allAtOnce with
+  skills := fun _ => inOneGo
+  within := fun _ _ _ _ _ _ => List.mem_singleton.mpr rfl }
+
+theorem direct_routes {route : Route Mark Unit} : route ∈ withoutSums.steps () ↔ ∃ step ∈ inOneGo, route = [((), step)] := by
+  change route ∈ routes (fun _ : Unit => inOneGo) 1 () ↔ _
+  rw [mem_routes]
+  refine exists_congr fun step => and_congr_right fun member => ?_
+  obtain ⟨_, _, _, rfl⟩ := inOneGo_shape member
+  simp [see]
+
+theorem direct_fills (problem : Problem) : Completes (withoutSums.steps ()) (page problem) (direct problem) (directBlanks problem) := by
+  have right : ∀ sees target mark, see sees target mark ∈ inOneGo → ∀ now, Midway (page problem) now (direct problem) → ∀ place,
+      (∀ look ∈ sees, now.at (shift place look.1) = look.2) →
+      direct problem (shift place target) = some mark ∧
+      ∀ far, (far, none) ∈ sees → direct problem (shift place far) = none := by
+    rintro sees target mark member now ⟨becomes, kept⟩ ⟨x, y⟩ seen
+    have becomes : ∀ site mark, now.at site = some mark → finished problem site = some mark := fun site mark here => by
+      have := becomes _ _ here
+      unfold direct at this; split at this <;> simp_all
+    rcases mem_inOneGo.mp member with same | same | ⟨first, _, second, _, carried, _, same | same⟩ <;>
+      (simp only [firstCarry, lastCarry, see, Step.mk.injEq, Doing.write.injEq, Sign.mark.injEq] at same
+       obtain ⟨same, -, -, -, rfl, rfl⟩ := same
+       obtain rfl := (List.map_inj_right (by rintro ⟨_, _ | _⟩ ⟨_, _ | _⟩ <;> simp)).mp same
+       simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, shift, Int.add_zero] at seen)
+    · obtain ⟨rfl, rfl⟩ := of_plus (becomes _ _ seen)
+      exact ⟨(direct_eq (by decide)).trans (at_carry (x := -1) (by omega) (by simp)), by simp⟩
+    · obtain ⟨one, two⟩ := seen
+      obtain ⟨left, row, small, carried⟩ := of_carry (becomes _ _ one)
+      obtain rfl : y = 0 := by omega
+      have last : (-1 - x).toNat = size problem := by
+        refine Nat.le_antisymm small (Nat.le_of_not_lt fun small => ?_)
+        have shown : (page problem).at (x, 0) = _ := (given_at x 0).trans (ite_eq_left (.inr ⟨left, small, .inl rfl⟩))
+        rw [at_first left small] at shown
+        simp [kept _ _ shown] at two
+      constructor
+      · simp only [shift, Int.add_zero, Int.zero_add]
+        rw [direct_eq (by decide), at_last left last, ite_eq_left (by rw [← last]; exact carried.symm)]
+      · intro far member
+        simp at member; subst member
+        simp only [shift, Int.add_zero]
+        rw [direct_eq (by decide)]
+        exact (at_top last).resolve_right (by omega)
+    all_goals
+      obtain ⟨one, two, three⟩ := seen
+      have one := of_digit (becomes _ _ one)
+      have two := of_digit (becomes _ _ two)
+      obtain ⟨left, row, small, carried⟩ := of_carry (becomes _ _ three)
+      obtain rfl : y = 0 := by omega
+      have small : (-1 - x).toNat < size problem := by omega
+      obtain rfl : first = digitOf problem.1 (-1 - x).toNat := by omega
+      obtain rfl : second = digitOf problem.2 (-1 - x).toNat := by omega
+      subst carried
+      refine ⟨?_, by simp⟩
+      simp only [shift, Int.add_zero, Int.zero_add]
+      rw [direct_eq (by decide)]
+    · exact at_answer left small
+    · rw [at_carry (by omega) (by omega)]
+      have next : (-1 - (x + -1)).toNat = (-1 - x).toNat + 1 := by omega
+      rw [next, carryInto]
+  refine ⟨⟨?_, ?_, ?_⟩, (blanks_nodup problem).filter _, ?_, ?_⟩
+  · intro route member part inside
+    obtain ⟨step, belongs, rfl⟩ := direct_routes.mp member
+    obtain ⟨_, _, _, rfl⟩ := inOneGo_shape belongs
+    exact Amounts.plain .step part inside
+  · intro route member now midway place act here
+    obtain ⟨step, belongs, rfl⟩ := direct_routes.mp member
+    obtain ⟨sees, target, mark, rfl⟩ := inOneGo_shape belongs
+    obtain ⟨seen, _, rfl⟩ := (Amounts.here .step).mp here
+    have right := right _ _ _ belongs now midway place seen
+    refine ⟨⟨_, _, rfl, right.1⟩, fun part inside far none_ => right.2 far ?_⟩
+    obtain rfl := List.mem_singleton.mp inside
+    simpa [see] using none_
+  · rintro ⟨x, y⟩ mark here
+    rw [given_at] at here
+    split at here
+    · rwa [direct_eq (by omega)]
+    · simp at here
+  · rintro ⟨x, y⟩
+    simp only [directBlanks, List.mem_filter, ((fills whole_together problem).listed (x, y)), direct]
+    by_cases row : y = 2 <;> simp [row]
+  · intro now ⟨becomes, kept⟩ ⟨⟨x, y⟩, member, empty⟩
+    have fits : ∀ {far target first mark rest}, see ((far, some first) :: rest) target mark ∈ inOneGo → ∀ place,
+        (∀ look ∈ (far, some first) :: rest, now.at (shift place look.1) = look.2) → now.at (shift place target) = none →
+        fitting (withoutSums.steps ()) ⟨now, []⟩ ≠ [] := fun member place seen blank =>
+      Amounts.opens (.step (name := ())) (direct_routes.mpr ⟨_, member, rfl⟩) place seen blank
+    have back : ∀ column : Nat, (-1 - (-1 - (column : Int))).toNat = column := by omega
+    have digits : ∀ number place, digitOf number place < 10 := fun _ _ => Nat.mod_lt _ (by decide)
+    have first : ∀ column : Nat, column < size problem → now.at (-1 - column, 0) = some (digit (digitOf problem.1 column)) :=
+      fun column small => kept _ _ (((given_at _ _).trans (ite_eq_left (.inr ⟨by omega, by omega, .inl rfl⟩))).trans
+        ((at_first (by omega) (by omega)).trans (by rw [back])))
+    have second : ∀ column : Nat, column < size problem → now.at (-1 - column, 1) = some (digit (digitOf problem.2 column)) :=
+      fun column small => kept _ _ (((given_at _ _).trans (ite_eq_left (.inr ⟨by omega, by omega, .inr rfl⟩))).trans
+        ((at_second (by omega) (by omega)).trans (by rw [back])))
+    have start : now.at (0, 0) = some plus := kept _ _ ((given_at 0 0).trans (ite_eq_left (.inl ⟨rfl, rfl⟩)))
+    have full : ∀ column : Nat, column ≤ size problem → now.at (-1 - column, -1) ≠ none →
+        now.at (-1 - column, -1) = some (carry (carryInto problem.1 problem.2 column)) := by
+      intro column small there
+      cases here : now.at (-1 - (column : Int), -1) with
+      | none => exact absurd here there
+      | some mark =>
+        have := becomes _ _ here
+        rw [direct_eq (by decide), at_carry (by omega) (by omega), back] at this
+        exact this.symm
+    have column_ : ∀ column : Nat, column < size problem → now.at (-1 - column, -1) ≠ none →
+        ∀ look ∈ [((0, 0), some (digit (digitOf problem.1 column))), ((0, 1), some (digit (digitOf problem.2 column))),
+          ((0, -1), some (carry (carryInto problem.1 problem.2 column)))], now.at (shift (-1 - column, 0) look.1) = look.2 := by
+      intro column small there
+      simpa [shift] using ⟨first column small, second column small, full column (by omega) there⟩
+    have few : ∀ column, carryInto problem.1 problem.2 column < 2 := fun column => by
+      have := carry_le problem.1 problem.2 column; omega
+    /- If a carry is missing, the first missing one can be written. -/
+    by_cases carries : ∀ column : Nat, column ≤ size problem → now.at (-1 - column, -1) ≠ none
+    · obtain ⟨member, row⟩ := List.mem_filter.mp member
+      simp only [ne_eq, decide_eq_true_eq] at row
+      obtain ⟨left, member⟩ := mem_blanks.mp member
+      have same : (-1 - (((-1 - x).toNat : Nat) : Int)) = x := by omega
+      rcases member with ⟨rfl, small⟩ | ⟨rfl | rfl, small⟩ | ⟨rfl, last, carried⟩
+      · have := carries _ small; rw [same] at this; exact absurd empty this
+      · exact absurd rfl row
+      · exact fits (mem_inOneGo.mpr (.inr (.inr ⟨_, digits _ _, _, digits _ _, _, few _, .inl rfl⟩))) _
+          (column_ _ small (carries _ (by omega))) (by simp only [shift, same, Int.add_zero, Int.zero_add]; exact empty)
+      · have one := full _ (Nat.le_of_eq last) (carries _ (Nat.le_of_eq last))
+        rw [same, last, carried] at one
+        have two : now.at (x, 0) = none := by
+          cases here : now.at (x, 0) with
+          | none => rfl
+          | some mark =>
+            have := becomes _ _ here
+            rw [direct_eq (by decide)] at this
+            rcases at_top (problem := problem) last with none_ | zero
+            · simp [none_] at this
+            · omega
+        exact fits (first := carry 1) (rest := [((0, 0), none)]) (mem_inOneGo.mpr (.inr (.inl rfl))) (x, 0)
+          (by simpa [shift] using ⟨one, two⟩) (by simpa [shift] using empty)
+    · simp only [Classical.not_forall, Decidable.not_not] at carries
+      obtain ⟨column, small, empty⟩ := carries
+      induction column with
+      | zero =>
+        exact fits (first := plus) (rest := []) (mem_inOneGo.mpr (.inl rfl)) (0, 0) (by simpa [shift] using start)
+              (by simpa [shift] using empty)
+      | succ column ih =>
+        by_cases earlier : now.at (-1 - (column : Int), -1) = none
+        · exact ih (by omega) earlier
+        · refine fits (mem_inOneGo.mpr (.inr (.inr ⟨_, digits _ _, _, digits _ _, _, few _, .inr rfl⟩))) _
+            (column_ column (by omega) earlier) ?_
+          have next : (-1 - (column : Int) + -1, (0 : Int) + -1) = (-1 - ((column + 1 : Nat) : Int), -1) := by ext <;> simp <;> omega
+          simp only [shift, next]
+          exact empty
+
+/-- It adds numbers of any length. -/
+theorem direct_solves : withoutSums.Solves := by
+  intro _ problem
+  have filled := direct_fills problem
+  refine ⟨⟨_, (filled.does _).mpr Rat.le_refl⟩, fun last reaches over => ?_⟩
+  obtain ⟨digits, row, total⟩ := row problem
+  refine ⟨_, answer_eq (digits := digits) ?_, total⟩
+  rw [filled.ends reaches over]
+  exact fun column => (direct_eq (by decide)).trans (row column)
+
+/-- Doing a problem takes two marks for each column, the first carry, and the last carry if there is one. -/
+theorem direct_does (problem : Problem) (effort : Rat) : Does (withoutSums.steps ()) (fun _ => true) (withoutSums.start () problem) effort ↔
+    ((2 * size problem + 1 + carryInto problem.1 problem.2 (size problem) : Nat) : Rat) ≤ effort := by
+  rw [← directBlanks_length]
+  exact (direct_fills problem).does effort
+
+theorem direct_learns (mastered : List Unit) (effort : Nat) (enough : 1605 ≤ effort) : withoutSums.Learns mastered () effort := by
+  refine Course.learns_filling _ (fun _ problem => ⟨_, (direct_fills problem).toFills⟩) ?_ ?_ (Nat.le_trans (Nat.le_of_eq size_inOneGo) enough)
+  all_goals
+    intro step member
+    obtain ⟨_, _, _, rfl⟩ := inOneGo_shape member
+    simp [see]
+
+theorem direct_all (effort : Nat) : withoutSums.LearnsAll effort ↔ 1605 ≤ effort := by
+  constructor
+  · intro all
+    have := all.size_le _ (parts := [()]) (by simp) (by simp [withoutSums, allAtOnce])
+    have same : withoutSums.size () = 1605 := size_inOneGo
+    simpa [same] using this
+  · exact fun enough => ⟨fun _ => 1605, fun _ _ => direct_learns _ _ (Nat.le_refl _), by simpa [withoutSums, allAtOnce] using enough⟩
+
 #guard average (routes (fun _ => inOneGo) 0 ()) (fun _ => true) 6 ⟨page (47, 58), []⟩ = 6 ∧ OverWithin (routes (fun _ => inOneGo) 0 ()) 6 ⟨page (47, 58), []⟩
 #guard average (routes parts 2 .addition) (fun _ => true) 8 ⟨page (47, 58), []⟩ = 8
 
@@ -1137,4 +1351,7 @@ theorem size_inOneGo : (inOneGo.map (·.size)).sum = 1605 := by decide +kernel
 #print axioms grouped_better
 #print axioms divided_not_better
 #print axioms singles_fail
+#print axioms direct_solves
+#print axioms direct_does
+#print axioms direct_all
 end Ink.ColumnAddition

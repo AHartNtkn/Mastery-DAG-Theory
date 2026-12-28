@@ -159,7 +159,7 @@ theorem no_change_not_helps {first second : Skill} {edge : Cover course.dag firs
   rw [parts tag]
   exact model.easier (known tag) takes
 
-/-- An edge between unrelated things doesn't help: no task is about the second skill, or about a skill after it. -/
+/-- An edge doesn't help if no task is about the second skill, or about a skill after it. -/
 theorem aside_not_helps {first second : Skill} {edge : Cover course.dag first second}
     (aside : ∀ tag, ¬ course.program (course.anchor tag) second) : ¬ course.Helps edge := by
   have same : ∀ tag skill, course.program (course.anchor tag) skill → (course.without edge).program skill = course.program skill := by
@@ -173,7 +173,8 @@ theorem aside_not_helps {first second : Skill} {edge : Cover course.dag first se
     refine ⟨skill, ⟨before, fun it => aside tag (.inl it.2.symm)⟩, ?_⟩
     rw [same tag skill (.inr before)]; exact rest
 
-/-- An edge from a copy of an earlier skill doesn't help, if the copy is learned right after that skill. -/
+/-- An edge from a copy of an earlier skill doesn't help, if nothing comes before the copy except that skill and what comes
+before it. -/
 theorem copy_not_helps {first copied second : Skill} {edge : Cover course.dag first second} (same : course.part first = course.part copied)
     (before : course.dag.before copied first) (next : ∀ skill, course.dag.before skill first → skill = copied ∨ course.dag.before skill copied) :
     ¬ course.Helps edge := by

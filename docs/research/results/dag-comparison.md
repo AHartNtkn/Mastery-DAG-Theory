@@ -34,7 +34,7 @@ The comparison is made for each task, while its anchor is being learned. The edg
 - Without digit sums, the rest of column addition never gets an answer. So the edge from digit sums helps.
 - Without the digit-sum test, learning to test divisibility takes $3n+4$ on questions about 3, and with it $2n+4$. So that edge helps with every question about 3. It does nothing for questions about 7, and it does not have to.
 - An edge from the digit-sum test to long division does not help. Learning to test divisibility is the same with and without it.
-- An edge from a copy of a skill does not help if the copy comes right after that skill. Neither does an edge into a skill that no task's anchor is or comes after. Both hold for any model.
+- An edge from a copy of a skill does not help if nothing comes before the copy except that skill and what comes before it. Neither does an edge into a skill that no task's anchor is or comes after. Both hold for any model.
 
 This is a weak requirement, and it has limits:
 
@@ -72,7 +72,7 @@ Here $n$ is the number of digits of the longer number in an addition, or of the 
 
 Learning the digit sums first is better than either of the next two. The edges of the first two DAGs in the table are both justified, since each beats having no edge. The other way round, what to do with a sum of 13 never comes up before the learner can write a 13. Only writing the first carry has been practised, which saves one. Adding both digits and the carry in one go is a tradeoff with learning the sums first. There is three times as much to learn, and the lead once it is mastered grows past any bound.
 
-The rest can be split again, into writing the carries and then writing the answer digits. The program for carries solves no task, and the edges on both sides of it are justified. Without digit sums before them, the carries never come up when they are taught, so they are still new when the answer digits are learned.
+The rest can be split again, into writing the carries and then writing the answer digits. The program for carries solves no task, and the edges on both sides of it are justified. Without digit sums before them, only writing the first carry comes up when the carries are taught, so the rest are still new when the answer digits are learned.
 
 **A digit-sum test for 3 before testing divisibility.** Long division comes before testing divisibility. The test keeps a running sum of the digits and leaves out threes, so the sum is always 0, 1 or 2. Marks on the page say what they are for, such as "2 left, dividing by 3", and such a mark counts as one thing to look at. [Lean](../../../examples/grade4-arithmetic/Divisibility.lean)
 

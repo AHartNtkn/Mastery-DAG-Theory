@@ -1448,8 +1448,8 @@ theorem three_solves : inThree.Solves (inThree.program .answers) () := fun probl
     · exact .inr (.inl ⟨.inr rfl, inside⟩)
     · exact .inr (.inr ⟨.inl rfl, inside⟩)
 
-/-- Without digit sums, the carries never come up while they are being learned. They are still new when the answer digits are
-learned, so that takes more attention. -/
+/-- Without digit sums, only the first carry comes up while the carries are being learned. The rest are still new when the
+answer digits are learned, so that takes more attention. -/
 theorem sums_help_carries (edge : SkillModel.Cover inThree.dag .digitSums .carries) : inThree.HelpsWith edge () (0, 0) := by
   refine ⟨three_solves, fun _ => ?_⟩
   let all := digitSums ++ carries ++ writeAnswer

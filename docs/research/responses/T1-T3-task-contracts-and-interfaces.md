@@ -2,6 +2,8 @@
 
 # Which procedure earned this successful call?
 
+> **About an earlier comparison.** This analyzes Lean definitions that have since been removed or cut down. The present comparison is in [InkDAG.lean](../../../src/lean/InkDAG.lean). “Current” and “existing” below refer to the earlier definitions, so check a claim against the present ones before relying on it.
+
 ## 1. Intended distinctions
 
 **T1 fixes the promise.** For each public tag, specify the valid instances and what counts as a satisfactory response. **T2 binds the promise to execution.** At every prescribed post-study state, the very procedure whose effects and bill enter the comparison must terminate successfully on every valid instance. **T3 fixes the exchange with the outside world.** Candidates may change how they work between receiving the prompt and submitting the response. Charge the whole interval.
@@ -191,7 +193,7 @@ end Contracts
 
 By exact_call each licensed accepting return projects with exactly its own successor and bill. Thus every J1 call step in Reach is witnessed through compile and conversely, with identical peak checks. At a passing node the study fold fixes one state r before the examiner chooses a tag or instance. For each tag position j, passNode_total uses one valid instance to recover licensing, then applies exact_call to every instance with the same prescribed method. Repeat at every required child. Nonempty inputs exclude an always-failing method. Per-input termination need not give a uniform finite cap on an infinite domain.
 
-In the [X1 record](../dag-improvement-issues.md), the two relevant examples among six sheets are 010 and 101. Writing two ones passes those two and fails the other six binary triples. By passNode_total one failure rules out prescribing that writer there regardless of the sampled cost 160. Its two licensed successes still count for Reach when their peaks fit. The method failing at (2,0,0) also fails certification **when that triple belongs to the declared domain**, even with eight binary successes. It is outside the sample's alphabet. If the task actually specifies three bits, that triple is ill-typed and cannot refute it. Narrowing a domain to rescue a run changes the task. A constant is legitimate exactly when its decoded answer lies in every acceptance set and its execution meets the other obligations.
+In the [X1 record](archive/dag-improvement-issues.md), the two relevant examples among six sheets are 010 and 101. Writing two ones passes those two and fails the other six binary triples. By passNode_total one failure rules out prescribing that writer there regardless of the sampled cost 160. Its two licensed successes still count for Reach when their peaks fit. The method failing at (2,0,0) also fails certification **when that triple belongs to the declared domain**, even with eight binary successes. It is outside the sample's alphabet. If the task actually specifies three bits, that triple is ill-typed and cannot refute it. Narrowing a domain to rescue a run changes the task. A constant is legitimate exactly when its decoded answer lies in every acceptance set and its execution meets the other obligations.
 
 **Optional specialization.** If ∀ s t f, v.use s t f → TotalAt v s t f, total_call simplifies a licensed call to run mapped by Prod.snd, with none when unlicensed. This hypothesis covers all accessible actions, including off-plan ones.
 

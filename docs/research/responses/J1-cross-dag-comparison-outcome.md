@@ -2,6 +2,8 @@
 
 # What can a learner rely on across different mastery DAGs?
 
+> **About an earlier comparison.** This analyzes Lean definitions that have since been removed or cut down. The present comparison is in [InkDAG.lean](../../../src/lean/InkDAG.lean). “Current” and “existing” below refer to the earlier definitions, so check a claim against the present ones before relying on it.
+
 ## 1. Protect the assigned lessons
 
 **Recommend Selected.** Can I demonstrate A by Friday, then prepare for whichever of B and C I am assigned? Can I trust the course whenever it opens a lesson on my timetable, even if I have studied other material within my peak limit? Compare ordinary delivery and delivery with this additional promise. Each public starting view gets its own timetable. The goals and limits are external. No comparison matches lesson names across courses.
@@ -196,7 +198,7 @@ Use the [reported loads](dag-improvement.md) conditionally. U and V teach their 
 
 Independent copies every Ordered timetable for Assigned. V by work one separates ordinarily. For Selected, every timetable delivering V uses V. In Independent its entry invitation exceeds 11, even if the timetable says U first. Ordered qualifies via U,V at work two and peak 10.5625. These opposite witnesses prove broad incomparability. On the joint UV bundle alone both require two lessons and U,V minimizes peak, so ordinary delivery ties and only the qualified separation remains. W changes neither witness.
 
-At hard 11 no passing timetable includes W or V before U. Every passing Independent timetable thus runs unchanged in Ordered, whose U and V invitations all fit on bounded histories. This proves inclusion, strict for Selected by V. Independent still qualifies for U by U alone. Assigned ties by copying back. With U credited initially throughout and equal overhead the two orders coincide. The [issue register](../dag-improvement-issues.md) X1 precludes inferring full-domain correctness from historical sheets.
+At hard 11 no passing timetable includes W or V before U. Every passing Independent timetable thus runs unchanged in Ordered, whose U and V invitations all fit on bounded histories. This proves inclusion, strict for Selected by V. Independent still qualifies for U by U alone. Assigned ties by copying back. With U credited initially throughout and equal overhead the two orders coincide. The [issue register](archive/dag-improvement-issues.md) X1 precludes inferring full-domain correctness from historical sheets.
 
 **D.** Let independent W before V raise V's prepared peak to 11.1 in both courses. The prefix U,W has peak 20, so induction on reach at 11 excludes it and every other prefix containing W. The preceding witnesses and hard inclusions still apply. Ordinary copying still holds because identical histories incur identical interference. At bound 20, U,W really does expose V at 11.1. If W instead peaked at 11, this very history would defeat Ordered's qualification for V at 11.
 

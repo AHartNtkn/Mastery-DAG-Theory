@@ -1,5 +1,7 @@
 # A1 resolved on an explicit domain: source-derived uses and uniform procedures
 
+> **Archived.** This comes from the first investigations into deriving skills from bare theories. The parts that were settled are summarized in [modeling boundaries](../../results/modeling-boundaries.md) and [preservation and prerequisites](../../results/preservation-and-prerequisites.md). Do not resume the investigation from this file.
+
 ## Result and scope
 
 The theory determines a family of admissible mathematical contracts, information interfaces, and procedures. It need not select one interface, one generating basis, or one decomposition into elementary actions. Retaining the entire choice-indexed family gives a construction; selecting a privileged member is a separate question.

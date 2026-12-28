@@ -1,5 +1,7 @@
 # Resolution of the revised A1 and A2 briefs
 
+> **Archived.** This comes from the first investigations into deriving skills from bare theories. The parts that were settled are summarized in [modeling boundaries](../../results/modeling-boundaries.md) and [preservation and prerequisites](../../results/preservation-and-prerequisites.md). Do not resume the investigation from this file.
+
 This submission answers the [issued A1 brief](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/38608ee6908c4b29584e8b8bff7f437933da14d2/docs/research/open/A1-source-equivalence.md) and [issued A2 brief](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/38608ee6908c4b29584e8b8bff7f437933da14d2/docs/research/open/A2-required-distinctions.md).
 
 ## 0. Results

@@ -1,5 +1,7 @@
 # F3 · Cue competition and heuristics as choice
 
+> **About an earlier comparison.** This analyzes Lean definitions that have since been removed or cut down. The present comparison is in [InkDAG.lean](../../../src/lean/InkDAG.lean). “Current” and “existing” below refer to the earlier definitions, so check a claim against the present ones before relying on it.
+
 **Draft for review.** A learner can know how to perform a procedure and still have to select it. The Lean model charges for visits to independently retrievable procedures. Tests, moves, and inferences inside a running procedure pay their own machine costs.
 
 At a fixed mastery state, learning another procedure indexed by the same cue can make an unchanged method slower. In an all-tests curriculum comparison, a curriculum can preserve access to the earlier state. The strip example proves both effects and exhibits a two-checkpoint test that uses the earlier access.

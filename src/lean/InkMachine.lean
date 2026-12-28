@@ -12,12 +12,11 @@ open SkillModel
 /-- A site on the oriented integer grid. -/
 abbrev Site := Int × Int
 
-/-- Bounds on the glyph alphabet, local window, table arity, and row count. -/
+/-- Bounds on the glyph alphabet, local window, recollection arity, and item count. -/
 structure Limits where
   glyphs : Nat
   radius : Nat
   arity : Nat
-  rows : Nat
 
 variable {limits : Limits}
 
@@ -40,31 +39,30 @@ def shift (site offset : Site) : Site := (site.1 + offset.1, site.2 + offset.2)
 def sample (board : Board limits) (offset : Offset limits) : Option (Glyph limits) :=
   board.ink (shift board.pos offset.val)
 
-/-- A bounded, canonical local relation with a designated target column. -/
-structure Table (limits : Limits) where
+/-- A set of things being recalled at one place: on these samples, write this glyph there.
+Nothing depends on how the set is listed. -/
+structure Recollection (limits : Limits) where
   target : Offset limits
   inputs : List (Offset limits)
   ordered : inputs.Pairwise (fun first second =>
     first.val.1 < second.val.1 ∨ (first.val.1 = second.val.1 ∧ first.val.2 < second.val.2))
   distinct : (target :: inputs).Nodup
   small : inputs.length + 1 ≤ limits.arity
-  rows : List (Glyph limits × List (Glyph limits))
-  bounded : rows.length ≤ limits.rows
-  proper : rows.Pairwise (fun first second => (first.1 :: first.2) < (second.1 :: second.2)) ∧
-    ∀ row ∈ rows, row.2.length = inputs.length
+  items : List (Glyph limits × List (Glyph limits))
+  cued : ∀ item ∈ items, item.2.length = inputs.length
 
 /-- A nonempty list proposes a result only when all its entries agree. -/
 def unanimous {Value : Type} [DecidableEq Value] : List Value → Option Value
   | [] => none
   | first :: rest => if rest.all (· == first) then some first else none
 
-/-- Fill a fresh target when the supported rows unanimously determine its glyph. -/
-def fill (table : Table limits) (board : Board limits) : Option (Board limits) := do
-  guard (sample board table.target).isNone
-  let samples ← table.inputs.mapM (sample board)
-  let support := table.rows.filter fun row => samples == row.2
+/-- Fill a fresh target when the supported items unanimously determine its glyph. -/
+def fill (recollection : Recollection limits) (board : Board limits) : Option (Board limits) := do
+  guard (sample board recollection.target).isNone
+  let samples ← recollection.inputs.mapM (sample board)
+  let support := recollection.items.filter fun item => samples == item.2
   let glyph ← unanimous (support.map Prod.fst)
-  let target := shift board.pos table.target.val
+  let target := shift board.pos recollection.target.val
   return { board with ink := fun site => if site = target then some glyph else board.ink site }
 
 /-- One compass step of Manhattan length one. -/
@@ -84,7 +82,7 @@ def sees (board : Board limits) : Sensor limits → Bool
 inductive Code (limits : Limits) where
   | stop
   | move (step : UnitStep) (rest : Code limits)
-  | inferAt (table : Table limits) (rest : Code limits)
+  | inferAt (recollection : Recollection limits) (rest : Code limits)
   | require (sensor : Sensor limits) (rest : Code limits)
   | sweep (sensor : Sensor limits) (body rest : Code limits)
 
@@ -95,9 +93,9 @@ abbrev Event (limits : Limits) := Moment (Code limits)
 def walk : Event limits := ⟨1, none, 0, [], 0⟩
 
 /-- Inference samples the ports, recognizes a complete cue, and deposits the resulting glyph. -/
-def lookup (table : Table limits) : Event limits :=
-  let ports := table.inputs.length + 1
-  let key := Code.inferAt table .stop
+def lookup (recollection : Recollection limits) : Event limits :=
+  let ports := recollection.inputs.length + 1
+  let key := Code.inferAt recollection .stop
   ⟨ports + 1, some key, ports, [[key]], 1⟩
 
 /-- A requirement samples and tests one site without writing. -/
@@ -123,7 +121,7 @@ def resumeAt (sensor : Sensor limits) (body : Code limits) : Event limits :=
 def outline : Code limits → Trace (Code limits)
   | .stop => []
   | .move _ rest => walk :: outline rest
-  | .inferAt table rest => lookup table :: outline rest
+  | .inferAt recollection rest => lookup recollection :: outline rest
   | .require sensor rest => probe sensor :: outline rest
   | .sweep sensor body rest =>
     test sensor body :: (inside sensor body (outline body) ++ resumeAt sensor body :: outline rest)
@@ -135,10 +133,10 @@ def eval : Nat → Code limits → Board limits → Option ((Board limits × Boo
   | fuel + 1, .move step rest, board => do
     let (output, trace) ← eval fuel rest { board with pos := shift board.pos step.val }
     return (output, walk :: trace)
-  | fuel + 1, .inferAt table rest, board => do
-    let updated ← fill table board
+  | fuel + 1, .inferAt recollection rest, board => do
+    let updated ← fill recollection board
     let (output, trace) ← eval fuel rest updated
-    return (output, lookup table :: trace)
+    return (output, lookup recollection :: trace)
   | fuel + 1, .require sensor rest, board => do
     if sees board sensor then
       let (output, trace) ← eval fuel rest board
@@ -156,11 +154,11 @@ def eval : Nat → Code limits → Board limits → Option ((Board limits × Boo
       return (output, test sensor body :: trace)
 
 /-- An output glyph and its complete input tuple. -/
-abbrev Row (limits : Limits) := Glyph limits × List (Glyph limits)
+abbrev Item (limits : Limits) := Glyph limits × List (Glyph limits)
 
 /-- The raw description size of an unfamiliar instruction key. -/
 def descriptionSize : Code limits → Nat
-  | .inferAt table .stop => max 1 table.rows.length
+  | .inferAt recollection .stop => max 1 recollection.items.length
   | _ => 1
 
 open Classical in
@@ -184,7 +182,7 @@ theorem demand_zero_iff (known : Code limits → Prop) (key : Code limits) :
   classical
   have positive : 0 < descriptionSize key := by
     cases key with
-    | inferAt table rest => cases rest <;> simp [descriptionSize] <;> omega
+    | inferAt recollection rest => cases rest <;> simp [descriptionSize] <;> omega
     | _ => simp [descriptionSize]
   constructor
   · intro zero
@@ -286,14 +284,14 @@ private theorem writes_trans {input middle output : Board limits} {firstCount se
       | none => simp
       | some glyph => simp [keepSecond site glyph during]
 
-private theorem fill_writes {table : Table limits} {input output : Board limits}
-    (filled : fill table input = some output) : Writes input output 1 := by
+private theorem fill_writes {recollection : Recollection limits} {input output : Board limits}
+    (filled : fill recollection input = some output) : Writes input output 1 := by
   simp only [fill, guard, bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at filled
   obtain ⟨_, blank, _, _, glyph, _, rfl⟩ := filled
-  let target := shift input.pos table.target.val
+  let target := shift input.pos recollection.target.val
   have empty : input.ink target = none := by
     split at blank
-    · simpa [sample, target] using ‹(sample input table.target).isNone = true›
+    · simpa [sample, target] using ‹(sample input recollection.target).isNone = true›
     · contradiction
   refine ⟨?_, [target], by simp, rfl, ?_, ?_⟩
   · intro site previous present
@@ -353,7 +351,7 @@ theorem outline_positive_ticks (code : Code limits) (moment : Event limits)
     rcases List.mem_cons.mp member with rfl | inRest
     · simp [walk] at direct
     · exact ih moment inRest direct
-  | inferAt table rest ih =>
+  | inferAt recollection rest ih =>
     rcases List.mem_cons.mp member with rfl | inRest
     · simp [lookup]
     · exact ih moment inRest direct
@@ -396,22 +394,22 @@ theorem lawful (limits : Limits) : Lawful (machine limits) where
   positive_ticks := outline_positive_ticks
 
 /-- Studying one inference charges its ports, deliberate demand and one mark. -/
-theorem tableStudy (table : Table limits) (mastered : MasteryState (Code limits)) (prices : Weights) :
-    let ports := table.inputs.length + 1
-    let units := demand (easy (machine limits) mastered) (.inferAt table .stop)
-    study (machine limits) prices mastered (.inferAt table .stop) =
+theorem recollectionStudy (recollection : Recollection limits) (mastered : MasteryState (Code limits)) (prices : Weights) :
+    let ports := recollection.inputs.length + 1
+    let units := demand (easy (machine limits) mastered) (.inferAt recollection .stop)
+    study (machine limits) prices mastered (.inferAt recollection .stop) =
       ⟨prices.tick * (ports + 1) + prices.bind * units, prices.slot * ports + prices.focus * units, 1⟩ := by
   simp [study, SkillModel.measure, machine, outline, lookup, SkillModel.momentWork, SkillModel.momentLive,
     cold, List.eraseDups, List.eraseDupsBy, List.eraseDupsBy.loop]
 
 /-- A carrier program must bear the peak of each inference it contains. -/
 theorem carrierPeak (prices : Weights) (mastered : MasteryState (Code limits))
-    (program : Code limits) (table : Table limits) (moment : Event limits) (mem : moment ∈ outline program)
-    (direct : moment.direct = some (.inferAt table .stop)) :
-    prices.slot * (table.inputs.length + 1) +
-      prices.focus * demand (easy (machine limits) mastered) (.inferAt table .stop) ≤
+    (program : Code limits) (recollection : Recollection limits) (moment : Event limits) (mem : moment ∈ outline program)
+    (direct : moment.direct = some (.inferAt recollection .stop)) :
+    prices.slot * (recollection.inputs.length + 1) +
+      prices.focus * demand (easy (machine limits) mastered) (.inferAt recollection .stop) ≤
       (study (machine limits) prices mastered program).live := by
-  have localBound : momentLive (machine limits) prices mastered (lookup table) ≤
+  have localBound : momentLive (machine limits) prices mastered (lookup recollection) ≤
       momentLive (machine limits) prices mastered moment := by
     induction program generalizing moment with
     | stop => simp [outline] at mem
@@ -455,7 +453,7 @@ private theorem attention_direct {program : Code limits} {moment : Event limits}
     · simp [walk] at active
     obtain ⟨source, occurs, binds⟩ := ih remaining active
     exact ⟨source, List.mem_cons_of_mem _ occurs, binds⟩
-  | inferAt table rest ih =>
+  | inferAt recollection rest ih =>
     rcases List.mem_cons.mp member with rfl | remaining
     · simp [lookup] at active
       simp [active] at held

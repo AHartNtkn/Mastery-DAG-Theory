@@ -85,41 +85,41 @@ private theorem moveRun (board : Board limits) (stack : List (Frame limits))
   exact ⟨rfl, rfl⟩
 
 private theorem inferRun (board updated : Board limits) (stack : List (Frame limits))
-    (table : Table limits) (rest : Term limits) (filled : fill table board = some updated) :
-    ∃ interval, UniqueRun memory ⟨board, enter (.inferAt table rest), stack⟩ [interval]
+    (recollection : Recollection limits) (rest : Term limits) (filled : fill recollection board = some updated) :
+    ∃ interval, UniqueRun memory ⟨board, enter (.inferAt recollection rest), stack⟩ [interval]
       ⟨updated, enter rest, stack⟩ ∧
-      interval.physicalCharges = sourceCharges stack.length (Ink.lookup table) := by
+      interval.physicalCharges = sourceCharges stack.length (Ink.lookup recollection) := by
   rw [fill_eq_resolved_deposit] at filled
-  cases result : (table.inputs.mapM (sample board)).bind (answer table) with
+  cases result : (recollection.inputs.mapM (sample board)).bind (answer recollection) with
   | none => simp [result] at filled
   | some glyph =>
-    have deposited : depositAt table.target glyph board = some updated := by
+    have deposited : depositAt recollection.target glyph board = some updated := by
       simpa [result] using filled
-    cases empty : table.inputs with
+    cases empty : recollection.inputs with
     | nil =>
-      have resolved : answer table [] = some glyph := by simpa [empty] using result
+      have resolved : answer recollection [] = some glyph := by simpa [empty] using result
       simp only [enter, empty, List.isEmpty_nil, ite_true, resolved]
-      have finished : (finishDeposit board stack table.target glyph rest 0 0).2 =
+      have finished : (finishDeposit board stack recollection.target glyph rest 0 0).2 =
           ⟨updated, enter rest, stack⟩ := by simp [finishDeposit, deposited]
-      change ∃ interval, UniqueRun memory ⟨board, .deposit table.target glyph rest, stack⟩ [interval]
+      change ∃ interval, UniqueRun memory ⟨board, .deposit recollection.target glyph rest, stack⟩ [interval]
         ⟨updated, enter rest, stack⟩ ∧
-        interval.physicalCharges = sourceCharges stack.length (Ink.lookup table)
+        interval.physicalCharges = sourceCharges stack.length (Ink.lookup recollection)
       rw [← finished]
-      refine ⟨_, .step (.deposit board stack table.target glyph rest) ?_ (.refl _), ?_⟩
+      refine ⟨_, .step (.deposit board stack recollection.target glyph rest) ?_ (.refl _), ?_⟩
       · intro _ _ next
         cases next
         exact ⟨rfl, rfl⟩
       · simp [finishDeposit, deposited, Ink.lookup, empty, physical, Interval.physicalCharges, sourceCharges]
     | cons first remaining =>
-      have finished : (lookupResult memory table rest board stack).2 =
+      have finished : (lookupResult memory recollection rest board stack).2 =
           ⟨updated, enter rest, stack⟩ := by
         simp [lookupResult, lookupResponse, result, finishDeposit, deposited]
       simp only [enter, empty, List.isEmpty_cons, ite_false, Bool.false_eq_true]
-      change ∃ interval, UniqueRun memory ⟨board, .enter (.inferAt table rest), stack⟩ [interval]
+      change ∃ interval, UniqueRun memory ⟨board, .enter (.inferAt recollection rest), stack⟩ [interval]
         ⟨updated, enter rest, stack⟩ ∧
-        interval.physicalCharges = sourceCharges stack.length (Ink.lookup table)
+        interval.physicalCharges = sourceCharges stack.length (Ink.lookup recollection)
       rw [← finished]
-      refine ⟨_, .step (.lookup board stack table rest) ?_ (.refl _), ?_⟩
+      refine ⟨_, .step (.lookup board stack recollection rest) ?_ (.refl _), ?_⟩
       · intro _ _ next
         cases next
         exact ⟨rfl, rfl⟩
@@ -252,8 +252,8 @@ theorem ofCode_execution {fuel : Nat} {code : Code limits} {input output : Board
         obtain ⟨trace, tail, physicalTail⟩ := ih child stack
         refine ⟨_, (moveRun input stack step (Term.ofCode rest)).append tail, ?_⟩
         simp [physicalTail, Interval.physicalCharges, physical, Ink.walk, sourceCharges]
-    | inferAt table rest =>
-      cases filled : fill table input with
+    | inferAt recollection rest =>
+      cases filled : fill recollection input with
       | none => simp [Ink.eval, filled, bind, Option.bind] at ran
       | some updated =>
         cases child : Ink.eval fuel rest updated with
@@ -262,7 +262,7 @@ theorem ofCode_execution {fuel : Nat} {code : Code limits} {input output : Board
           rcases result with ⟨⟨board, result⟩, moments⟩
           simp only [Ink.eval, filled, child, bind, Option.bind, pure, Option.some.injEq, Prod.mk.injEq] at ran
           obtain ⟨⟨rfl, rfl⟩, rfl⟩ := ran
-          obtain ⟨interval, head, physicalHead⟩ := inferRun (memory := memory) input updated stack table (Term.ofCode rest) filled
+          obtain ⟨interval, head, physicalHead⟩ := inferRun (memory := memory) input updated stack recollection (Term.ofCode rest) filled
           obtain ⟨trace, tail, physicalTail⟩ := ih child stack
           exact ⟨_, head.append tail, by simp [physicalHead, physicalTail]⟩
     | require sensor rest =>

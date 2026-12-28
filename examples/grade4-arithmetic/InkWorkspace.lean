@@ -95,7 +95,7 @@ private theorem sensor_overlay (region : Site → Prop) [DecidablePred region]
   cases sensor <;> simp_all [sees,sensorPort,sample,overlay]
 
 private theorem fill_overlay (region : Site → Prop) [DecidablePred region]
-    {reference ambient after : Board bound} {table : Table bound}
+    {reference ambient after : Board bound} {table : Recollection bound}
     (inside : ∀ p ∈ table.target :: table.inputs, region (shift reference.pos p.val))
     (filled : fill table reference = some after) :
     fill table (overlay region reference ambient) = some (overlay region after ambient) := by
@@ -118,7 +118,7 @@ private theorem fill_overlay (region : Site → Prop) [DecidablePred region]
   rename_i failure
   cases cues : table.inputs.mapM (sample reference) <;> simp [cues] at filled ⊢
   rename_i observed
-  cases inferred : unanimous ((table.rows.filter fun row => observed == row.2).map Prod.fst) <;>
+  cases inferred : unanimous ((table.items.filter fun row => observed == row.2).map Prod.fst) <;>
     simp [inferred] at filled ⊢
   rename_i glyph
   subst after

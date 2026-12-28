@@ -27,8 +27,8 @@ theorem scanSpan_runs (board : Board limits) (start : Site) (port : Offset limit
 theorem stampAt_runs (input : Board limits) (port : Offset limits) (digit : Digit)
     (blank : sample input port = none) :
     ∃ actions, Runs (stampAt port digit) input (write input port (digitGlyph digit), true) actions := by
-  let table : Table limits := ⟨port, [], by simp, by simp, by decide,
-    [(digitGlyph digit,[])], by decide +revert, by simp⟩
+  let table : Recollection limits := ⟨port, [], by simp, by simp, by decide,
+    [(digitGlyph digit,[])], by simp⟩
   have filled : fill table input = some (write input port (digitGlyph digit)) := by
     simp [fill, table, blank, unanimous, bind, Option.bind, pure, guard, write]
   exact ⟨[.lookup port [] (sample (write input port (digitGlyph digit)) port)],

@@ -85,57 +85,9 @@ def Frame (input output : Board limits) (x y : Int) (width : Nat) : Prop :=
   ∀ u v : Int, v ≠ y ∨ u < x ∨ x + (width : Int) ≤ u →
     read output u v = read input u v
 
-def digitTable (transform : Digit → Digit) : Table limits :=
+def digitTable (transform : Digit → Digit) : Recollection limits :=
   ⟨outputPort, [sourcePort], by decide, by decide, by decide,
-    unaryRows (by decide) (by decide) transform, by
-      have count : ∀ rows : List (Fin 10), (rows.flatMap fun output =>
-          (List.finRange 10).filterMap fun x =>
-            if transform x = output then some (digitGlyph output, [digitGlyph x]) else none).length
-            ≤ rows.length * 10 := by
-        intro rows
-        induction rows with
-        | nil => simp
-        | cons head rest ih =>
-          simp only [List.flatMap_cons, List.length_append, List.length_cons, Nat.add_mul,
-            Nat.one_mul]
-          have bound := List.length_filterMap_le
-            (f := fun x => if transform x = head then some (digitGlyph head, [digitGlyph x]) else none)
-            (l := List.finRange 10)
-          simp at bound
-          omega
-      simpa [unaryRows] using count (List.finRange 10), by
-      let atOutput (output : Digit) (input : Digit) : Option (Row limits) :=
-        if transform input = output then some (digitGlyph output, [digitGlyph input]) else none
-      have decode {output input : Digit} {row : Row limits}
-          (h : atOutput output input = some row) :
-          (digitGlyph output, [digitGlyph input]) = row := by
-        unfold atOutput at h
-        split at h
-        · exact Option.some.inj h
-        · contradiction
-      change ((List.finRange 10).flatMap (fun d => (List.finRange 10).filterMap
-        (atOutput d))).Pairwise _ ∧ _
-      constructor
-      · rw [List.pairwise_flatMap]
-        constructor
-        · intro d _
-          apply (List.pairwise_lt_finRange 10).filterMap
-          intro a b less first ha second hb
-          rw [← decode ha, ← decode hb]
-          apply List.Lex.cons
-          apply List.Lex.rel
-          exact less
-        · apply (List.pairwise_lt_finRange 10).imp
-          intro a b less first ha second hb
-          obtain ⟨_, _, ha⟩ := List.mem_filterMap.mp ha
-          obtain ⟨_, _, hb⟩ := List.mem_filterMap.mp hb
-          rw [← decode ha, ← decode hb]
-          exact List.Lex.rel less
-      · intro row member
-        obtain ⟨_, _, h⟩ := List.mem_flatMap.mp member
-        obtain ⟨_, _, h⟩ := List.mem_filterMap.mp h
-        rw [← decode h]
-        rfl⟩
+    unaryRows (by decide) (by decide) transform, by simp [unaryRows]; grind⟩
 
 def digitStep (transform : Digit → Digit) : Code limits :=
   .inferAt (digitTable transform) (.move east .stop)

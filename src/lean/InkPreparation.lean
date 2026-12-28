@@ -18,7 +18,7 @@ def Available (mastered : Code limits → Prop) (segment : Code limits) : Prop :
 def append : Code limits → Code limits → Code limits
   | .stop, suffix => suffix
   | .move step rest, suffix => .move step (append rest suffix)
-  | .inferAt table rest, suffix => .inferAt table (append rest suffix)
+  | .inferAt recollection rest, suffix => .inferAt recollection (append rest suffix)
   | .require sensor rest, suffix => .require sensor (append rest suffix)
   | .sweep sensor body rest, suffix => .sweep sensor body (append rest suffix)
 
@@ -68,12 +68,12 @@ inductive Derives (prices : Weights) (mastered : Code limits → Prop) :
       Derives prices mastered scope (.require sensor rest)
         (prices.tick * (Ink.probe sensor).ticks + prices.bind + work)
         (max (prices.slot * (Ink.probe sensor).shared + prices.focus) peak)
-  | lookup {scope} {table : Table limits} {rest : Code limits} {work peak : Nat}
+  | lookup {scope} {recollection : Recollection limits} {rest : Code limits} {work peak : Nat}
       (tail : Derives prices mastered
-        (fun board => ∃ input, scope input ∧ fill table input = some board) rest work peak) :
-      Derives prices mastered scope (.inferAt table rest)
-        (prices.tick * (Ink.lookup table).ticks + prices.bind * descriptionSize (.inferAt table .stop) + work)
-        (max (prices.slot * (Ink.lookup table).shared + prices.focus * descriptionSize (.inferAt table .stop)) peak)
+        (fun board => ∃ input, scope input ∧ fill recollection input = some board) rest work peak) :
+      Derives prices mastered scope (.inferAt recollection rest)
+        (prices.tick * (Ink.lookup recollection).ticks + prices.bind * descriptionSize (.inferAt recollection .stop) + work)
+        (max (prices.slot * (Ink.lookup recollection).shared + prices.focus * descriptionSize (.inferAt recollection .stop)) peak)
   | sweep {scope} {sensor : Sensor limits} {body rest : Code limits}
       {bodyWork bodyPeak restWork restPeak : Nat}
       (child : Derives prices mastered
@@ -135,7 +135,7 @@ theorem Achievable.congr (same : Procedure.Equivalent code other)
   · rintro ⟨realization, equivalent, derivation⟩
     exact ⟨realization, equivalent.trans same.symm, derivation.transfer fun segment => (available segment).mpr⟩
 
-/-- Every written program can be studied with raw rows and cold bindings. -/
+/-- Every written program can be studied with raw items and cold bindings. -/
 theorem raw (prices : Weights) (mastered : Code limits → Prop) (program : Code limits) (scope : Board limits → Prop) :
     ∃ work peak, Derives prices mastered scope program work peak := by
   induction program generalizing scope with
@@ -242,10 +242,10 @@ theorem Derives.physicalPeak_le (derivation : Derives prices mastered scope code
         (Nat.le_max_right _ _)
 
 /-- A lookup at the start of an unprepared realization bears its full raw peak. -/
-private theorem firstLookup_peak_of_eq {table : Table limits} {rest : Code limits}
+private theorem firstLookup_peak_of_eq {recollection : Recollection limits} {rest : Code limits}
     (derivation : Derives prices (fun _ => False) scope code work peak)
-    (starts : code = .inferAt table rest) :
-    prices.slot * (Ink.lookup table).shared + prices.focus * max 1 table.rows.length ≤ peak := by
+    (starts : code = .inferAt recollection rest) :
+    prices.slot * (Ink.lookup recollection).shared + prices.focus * max 1 recollection.items.length ≤ peak := by
   cases derivation with
   | stop | move | probe | sweep => cases starts
   | lookup _ =>
@@ -256,9 +256,9 @@ private theorem firstLookup_peak_of_eq {table : Table limits} {rest : Code limit
     exact impossible.elim
 
 /-- A lookup at the start of an unprepared realization bears its full raw peak. -/
-theorem Derives.firstLookup_peak {table : Table limits} {rest : Code limits}
-    (derivation : Derives prices (fun _ => False) scope (.inferAt table rest) work peak) :
-    prices.slot * (Ink.lookup table).shared + prices.focus * max 1 table.rows.length ≤ peak :=
+theorem Derives.firstLookup_peak {recollection : Recollection limits} {rest : Code limits}
+    (derivation : Derives prices (fun _ => False) scope (.inferAt recollection rest) work peak) :
+    prices.slot * (Ink.lookup recollection).shared + prices.focus * max 1 recollection.items.length ≤ peak :=
   firstLookup_peak_of_eq derivation rfl
 
 end Ink.Preparation

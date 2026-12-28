@@ -14,10 +14,10 @@ abbrev south : UnitStep := ⟨(0,-1), by decide⟩
 
 /-- Copies one visible digit between distinct ports, optionally applying a digit fact. -/
 def transferTable (source target : Offset limits) (separate : target ≠ source)
-    (transform : Digit → Digit) : Table limits :=
+    (transform : Digit → Digit) : Recollection limits :=
   let table := digitTable transform
   ⟨target, [source], by simp, by simpa using separate, by simp [limits],
-    table.rows, table.bounded, table.proper⟩
+    table.items, table.cued⟩
 
 def transfer (source target : Offset limits) (separate : target ≠ source)
     (transform : Digit → Digit := id) : Code limits :=

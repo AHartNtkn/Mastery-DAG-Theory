@@ -57,7 +57,7 @@ theorem add_column_cold (mastered : Code limits → Prop) :
     Achievable weights mastered addColumn 209 103 :=
   ⟨addColumn, .refl _, derives_cold _ _⟩
 
-private def afterLookup (scope : Board limits → Prop) (table : Table limits) : Board limits → Prop :=
+private def afterLookup (scope : Board limits → Prop) (table : Recollection limits) : Board limits → Prop :=
   fun board => ∃ prior, scope prior ∧ fill table prior = some board
 
 /-- Learn the complete comparison sweep from its written instructions. -/

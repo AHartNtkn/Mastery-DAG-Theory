@@ -1,12 +1,12 @@
 import InkInvestmentBound
 
-/-! A lower bound on total effort from the distinct multisite cues that a repertoire exposes. -/
+/-! A lower bound on total effort from the distinct cues that a repertoire responds to. -/
 
 set_option autoImplicit false
 
 namespace Ink.Control
 
-open SkillModel
+open SkillModel Study
 
 variable {limits : Limits}
 
@@ -14,141 +14,124 @@ variable {limits : Limits}
 def RootCue (term : Term limits) (cue : Observation limits) : Prop :=
   ∃ response, (cue, response) ∈ casesAt term
 
-private theorem mem_case_observations {term : Term limits} {cue : Observation limits}
-    (exposed : RootCue term cue) : cue ∈ (casesAt term).map Prod.fst := by
-  obtain ⟨response, stored⟩ := exposed
-  exact List.mem_map.mpr ⟨(cue, response), stored, rfl⟩
-
-private theorem sweep_cue_sites {sensor : Sensor limits} {body rest : Term limits}
-    {cue : Observation limits} (exposed : RootCue (.sweep sensor body rest) cue) :
-    cue.length = 1 := by
-  obtain ⟨response, stored⟩ := exposed
-  obtain ⟨value, _, association⟩ := List.mem_map.mp stored
-  have facts := congrArg Prod.fst association
-  change (singletonSample sensor value).facts = cue at facts
-  rw [← facts]
-  cases sensor <;> rfl
-
-private theorem lookup_cue_iff {table : Table limits} {rest : Term limits}
-    {cue : Observation limits} :
-    RootCue (.inferAt table rest) cue ↔
-      table.inputs.isEmpty = false ∧
-        ∃ row ∈ table.rows, ∃ glyph, answer table row.2 = some glyph ∧
-          cue = table.inputs.zip (row.2.map some) := by
-  unfold RootCue
-  cases inputs : table.inputs.isEmpty with
-  | true => simp [casesAt, inputs]
-  | false =>
-    simp only [casesAt, inputs, Bool.false_eq_true, ite_false, eq_self, true_and]
-    constructor
-    · rintro ⟨response, stored⟩
-      obtain ⟨row, member, association⟩ := List.mem_filterMap.mp stored
-      cases resolved : answer table row.2 with
-      | none => simp [resolved] at association
-      | some glyph =>
-        refine ⟨row, member, glyph, resolved, ?_⟩
-        simp only [resolved, Option.map_some, Option.some.injEq] at association
-        exact (congrArg Prod.fst association).symm
-    · rintro ⟨row, member, glyph, resolved, rfl⟩
-      exact ⟨.deposit table.target glyph rest,
-        List.mem_filterMap.mpr ⟨row, member, by simp [resolved]⟩⟩
-
 /-- A procedure exposes the learned cues of all its instructions. -/
 def Exposes (term : Term limits) (cue : Observation limits) : Prop :=
   ∃ instruction ∈ instructions term, RootCue instruction cue
 
-/-- The observations priced by lookup rows and branch cases. -/
-private def rowObservations : Installation.Key limits → List (Observation limits)
-  | .lookup table => (casesAt (.inferAt table .stop)).map Prod.fst
-  | .branch field cases arms => (casesAt (.branch field cases arms)).map Prod.fst
+/-- What has to be seen for a thing to be recalled. -/
+private def cueOf (pairing : Pairing limits) : Observation limits :=
+  pairing.2.1.zip (pairing.2.2.2.map some)
+
+private def caseCues : Term limits → List (Observation limits)
+  | .branch _ cases _ => cases.samples.map Sample.facts
   | _ => []
 
-private theorem rowObservations_bounded (key : Installation.Key limits) :
-    (rowObservations key).length ≤ key.weight := by
-  cases key with
-  | lookup table =>
-    simp only [rowObservations, List.length_map, casesAt, Installation.Key.weight]
-    split
-    · exact Nat.zero_le _
-    · exact Nat.le_trans (List.length_filterMap_le _ _) (Nat.le_max_right _ _)
-  | branch field cases arms =>
-    simpa [rowObservations, casesAt, Installation.Key.weight] using Nat.le_max_right 1 cases.samples.length
-  | _ => exact Nat.zero_le _
+/-- The cues written out as cases of a procedure's branches. -/
+private def branchCues (term : Term limits) : List (Observation limits) :=
+  (instructions term).flatMap caseCues
 
-private theorem cue_has_key {term : Term limits} {cue : Observation limits}
-    (exposed : RootCue term cue) (twoSites : 2 ≤ cue.length) :
-    ∃ key, Installation.Key.ofInstruction term = some key ∧ cue ∈ rowObservations key := by
-  cases term with
-  | inferAt table rest =>
-    refine ⟨.lookup table, rfl, ?_⟩
-    exact mem_case_observations (lookup_cue_iff.mpr (lookup_cue_iff.mp exposed))
+private theorem branchCues_splice (source : Code limits) {rest : Term limits} {cue : Observation limits}
+    (written : cue ∈ branchCues (Term.splice source rest)) :
+    cue ∈ branchCues (Term.ofCode source) ∨ cue ∈ branchCues rest := by
+  unfold branchCues at *
+  induction source with
+  | stop => exact .inr written
+  | move step tail ih =>
+    simp only [Term.ofCode, Term.splice, instructions, List.flatMap_cons, caseCues, List.nil_append] at written ih ⊢
+    exact ih written
+  | inferAt recollection tail ih =>
+    simp only [Term.ofCode, Term.splice, instructions, List.flatMap_cons, caseCues, List.nil_append] at written ih ⊢
+    exact ih written
+  | require sensor tail ih =>
+    cases sensor <;>
+      simp only [Term.ofCode, Term.splice, Term.require, instructions, List.flatMap_cons, caseCues, glyphCases,
+        List.attach_cons, List.attach_nil, List.map_nil, List.flatMap_nil, List.nil_append,
+        List.append_nil, List.mem_append] at written ih ⊢
+    · exact ih written
+    · exact written.elim (fun first => .inl (.inl first)) fun later => (ih later).imp_left .inr
+  | sweep sensor body tail _ ih =>
+    simp only [Term.ofCode, Term.splice, instructions, List.flatMap_cons, caseCues, List.flatMap_append,
+      List.nil_append, List.mem_append] at written ih ⊢
+    exact written.elim (fun first => .inl (.inl first)) fun later => (ih later).imp_left .inr
+
+/-- Every case of a branch is a step of learning it, unless the branch belongs to a mastered skill. -/
+private theorem writes_cases {known : List (Term limits)} {new : List (NewStep limits)}
+    {term : Term limits} (learns : Learns known new term) {cue : Observation limits} (shown : cue ∈ branchCues term) :
+    (∃ branch, .case branch cue ∈ new) ∨ ∃ prior ∈ known, cue ∈ branchCues prior := by
+  unfold branchCues at *
+  induction learns with
+  | stop | decline | «recall» => simp [instructions, caseCues] at shown
+  | move _ _ ih | occupied _ _ ih | recollect _ _ _ _ _ _ ih =>
+    simp only [instructions, List.flatMap_cons, caseCues, List.nil_append] at shown
+    exact ih shown
+  | branch _ _ cased _ ih =>
+    simp only [instructions, List.flatMap_cons, caseCues, List.mem_append] at shown
+    rcases shown with here | later
+    · obtain ⟨seen, listed, rfl⟩ := List.mem_map.mp here
+      exact .inl ⟨_, cased seen listed⟩
+    · rw [List.flatMap_assoc] at later
+      obtain ⟨entry, _, shown⟩ := List.mem_flatMap.mp later
+      exact ih entry shown
+  | sweep _ _ _ first second | call _ _ _ _ first second =>
+    simp only [instructions, List.flatMap_cons, caseCues, List.flatMap_append, List.nil_append,
+      List.mem_append] at shown
+    exact shown.elim first second
+  | reuse _ mastered _ ih =>
+    exact (branchCues_splice _ shown).elim (fun held => .inr ⟨_, mastered, held⟩) ih
+
+/-- A cue of two or more sites comes from something recalled or from a case of a branch. -/
+private theorem exposed_source {term : Term limits} {cue : Observation limits} (exposed : Exposes term cue)
+    (twoSites : 2 ≤ cue.length) :
+    (∃ pairing, Recalls term pairing ∧ cueOf pairing = cue) ∨ cue ∈ branchCues term := by
+  obtain ⟨instruction, listed, response, stored⟩ := exposed
+  cases instruction with
+  | inferAt recollection rest =>
+    simp only [casesAt] at stored
+    split at stored
+    · simp at stored
+    obtain ⟨item, member, same⟩ := List.mem_filterMap.mp stored
+    obtain ⟨_, _, same⟩ := Option.map_eq_some_iff.mp same
+    exact .inl ⟨(recollection.target, recollection.inputs, item),
+      ⟨recollection, List.mem_filterMap.mpr ⟨_, listed, rfl⟩, List.mem_map.mpr ⟨item, member, rfl⟩⟩,
+      congrArg Prod.fst same⟩
   | branch field cases arms =>
-    refine ⟨.branch field cases arms, rfl, ?_⟩
-    exact mem_case_observations exposed
-  | sweep =>
-    have one := sweep_cue_sites exposed
-    omega
+    obtain ⟨entry, _, same⟩ := List.mem_map.mp stored
+    exact .inr (List.mem_flatMap.mpr ⟨_, listed, List.mem_map.mpr
+      ⟨entry.val, entry.property, congrArg Prod.fst same⟩⟩)
+  | sweep sensor _ _ =>
+    obtain ⟨value, _, same⟩ := List.mem_map.mp stored
+    have facts := congrArg Prod.fst same
+    change (singletonSample sensor value).facts = cue at facts
+    subst facts
+    cases sensor <;> exact absurd twoSites (by change ¬ 2 ≤ 1; decide)
   | occupied =>
-    obtain ⟨_, stored⟩ := exposed
     obtain ⟨_, _, same⟩ := List.mem_map.mp stored
-    have length := congrArg (fun entry : Observation limits × Consequence limits => entry.1.length) same
-    change 1 = cue.length at length
-    omega
-  | _ => simp [RootCue, casesAt] at exposed
-
-private theorem branch_cue_iff {field : Field limits} {cases : Cases field}
-    {arms : {sample // sample ∈ cases.samples} → Term limits} {cue : Observation limits} :
-    RootCue (.branch field cases arms) cue ↔ ∃ sample ∈ cases.samples, sample.facts = cue := by
-  constructor
-  · rintro ⟨_, stored⟩
-    obtain ⟨entry, _, association⟩ := List.mem_map.mp stored
-    exact ⟨entry.val, entry.property, congrArg Prod.fst association⟩
-  · rintro ⟨sample, member, rfl⟩
-    exact ⟨_, List.mem_map.mpr ⟨⟨sample, member⟩, List.mem_attach _ _, rfl⟩⟩
-
-private theorem rowObservations_withoutDestinations {key : Installation.Key limits} {cue : Observation limits}
-    (observed : cue ∈ rowObservations key) : cue ∈ rowObservations key.withoutDestinations := by
-  cases key with
-  | branch field cases arms =>
-    obtain ⟨⟨_, response⟩, stored, rfl⟩ := List.mem_map.mp observed
-    exact mem_case_observations (branch_cue_iff.mpr (branch_cue_iff.mp ⟨response, stored⟩))
-  | _ => exact observed
-
-private theorem rowObservations_total (keys : List (Installation.Key limits)) :
-    (keys.flatMap rowObservations).length ≤ (keys.map Installation.Key.weight).sum := by
-  induction keys with
-  | nil => exact Nat.le_refl _
-  | cons key rest ih =>
-    simp only [List.flatMap_cons, List.length_append, List.map_cons, List.sum_cons]
-    exact Nat.add_le_add (rowObservations_bounded key) ih
+    have facts := congrArg Prod.fst same
+    subst facts
+    exact absurd twoSites (by change ¬ 2 ≤ 1; decide)
+  | _ => simp [casesAt] at stored
 
 namespace DAG
 
-/-- The total effort pays one binding for each distinct multisite observation exposed by a
-mastered instruction, however the skills share them. -/
-theorem Prepares.multisite_cues_investment {prices : Weights} {capacity : Nat}
-    {organization : Organization limits} {preparation : SkillCost}
-    (prepared : Prepares prices capacity organization preparation)
+/-- The total effort is at least one step for each distinct cue of two or more sites that the
+repertoire responds to, however the skills share them. -/
+theorem Prepares.total_ge_cues {organization : Organization limits} {learning : Learning}
+    (prepared : Prepares organization learning)
     (cues : List (Observation limits)) (distinct : cues.Nodup)
     (twoSites : ∀ cue ∈ cues, 2 ≤ cue.length)
     (covered : ∀ cue ∈ cues, ∃ term ∈ organization.vertices, Exposes term cue) :
-    prices.bind * cues.length ≤ preparation.investment := by
-  let decisions := Installation.distinct
-    ((organization.vertices.flatMap Installation.keys).map Installation.Key.withoutDestinations)
-  have included : cues ⊆ decisions.flatMap rowObservations := by
-    intro cue member
-    obtain ⟨term, vertex, instruction, listed, exposed⟩ := covered cue member
-    obtain ⟨key, keyed, observed⟩ := cue_has_key exposed (twoSites cue member)
-    refine List.mem_flatMap.mpr ⟨key.withoutDestinations, ?_, rowObservations_withoutDestinations observed⟩
-    exact Installation.mem_distinct.mpr (List.mem_map.mpr ⟨key, List.mem_flatMap.mpr
-      ⟨term, vertex, List.mem_filterMap.mpr ⟨instruction, listed, keyed⟩⟩, rfl⟩)
-  have paid := prepared.investment_ge_decisions decisions (Installation.nodup_distinct _) (by
-    intro decision member
-    obtain ⟨key, listed, same⟩ := List.mem_map.mp (Installation.mem_distinct.mp member)
-    obtain ⟨term, vertex, keyed⟩ := List.mem_flatMap.mp listed
-    exact ⟨term, vertex, key, keyed, same⟩)
-  exact Nat.le_trans (Nat.mul_le_mul_left _
-    (Nat.le_trans (distinct.length_le_of_subset included) (rowObservations_total decisions))) paid
+    cues.length ≤ learning.total := by
+  refine prepared.total_ge
+    (fun term cue => (∃ pairing, Recalls term pairing ∧ cueOf pairing = cue) ∨ cue ∈ branchCues term)
+    ?_ cues distinct fun cue member =>
+      (covered cue member).imp fun _ held => ⟨held.1, exposed_source held.2 (twoSites cue member)⟩
+  rintro known term _ ⟨new, learns, rfl⟩
+  refine ⟨new.map fun | .recall pairing => cueOf pairing | .case _ seen => seen | _ => [], by simp, ?_⟩
+  rintro cue (⟨pairing, recalled, rfl⟩ | shown)
+  · exact (learns.memorizes recalled).elim (fun fresh => .inl (List.mem_map.mpr ⟨_, fresh, rfl⟩))
+      fun ⟨prior, held, before⟩ => .inr ⟨prior, held, .inl ⟨pairing, before, rfl⟩⟩
+  · exact (writes_cases learns shown).imp (fun ⟨_, fresh⟩ => List.mem_map.mpr ⟨_, fresh, rfl⟩)
+      fun ⟨prior, held, before⟩ => ⟨prior, held, .inr before⟩
 
 end DAG
 

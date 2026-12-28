@@ -35,5 +35,6 @@ compile "$project_dir" InkJointSharedDisplay
 compile "$project_dir" InkBand
 compile "$project_dir" InkStandingSuite
 compile "$project_dir" InkStandingAddition
+compile "$project_dir" InkTallyAddition
 compile "$project_dir" InkStandingProduct
 compile "$project_dir" InkLcmWorksheet

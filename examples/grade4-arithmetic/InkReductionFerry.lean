@@ -10,8 +10,7 @@ open InkDivide (walkBy south)
 open InkGcd (seq scan)
 
 def stampAt (port : Offset limits) (digit : Digit) : Code limits :=
-  .inferAt ⟨port, [], by simp, by simp, by decide, [(digitGlyph digit,[])],
-    by decide +revert, by simp⟩ .stop
+  .inferAt ⟨port, [], by simp, by simp, by decide, [(digitGlyph digit,[])], by simp⟩ .stop
 
 def descendGuide : Code limits :=
   .move south (scan (offset 0 (-1)) south)

@@ -15,9 +15,9 @@ def selectDigit (digit place : Digit) : Digit := if place = 1 then digit else 0
 
 private def selectBit (digit : Digit) (place : Fin 2) : Digit := if place = 1 then digit else 0
 
-def selectTable : Table limits :=
+def selectTable : Recollection limits :=
   ⟨outputPort, [sourcePort, placePort], by decide, by decide, by decide,
-    binaryRows (by decide) (by decide) (by decide) selectBit, by decide, by decide +kernel⟩
+    binaryRows (by decide) (by decide) (by decide) selectBit, by decide +kernel⟩
 
 def selectStep : Code limits := .inferAt selectTable (.move east .stop)
 
@@ -222,9 +222,9 @@ private def eastStep : Code limits := .move east .stop
 private def seekPoint : Code limits := .sweep zeroPlace eastStep .stop
 private def scanEnd : Code limits := .sweep hasDigit eastStep .stop
 
-private def pointTable : Table limits :=
+private def pointTable : Recollection limits :=
   ⟨outputPort, [placePort], by decide, by decide, by decide,
-    [(19, [digitGlyph 1])], by decide, by decide⟩
+    [(19, [digitGlyph 1])], by decide⟩
 
 /-- Skip denominator zeros, mark the decimal point, and walk to the end of the numerator. -/
 def fractionProgram : Code limits :=
@@ -312,8 +312,8 @@ private theorem stamp_point (input : Board limits) (point : Nat)
   have fillPoint : fill pointTable input = some (write input outputPort 19) := by
     change (do guard (sample input outputPort).isNone
                let value ← [placePort].mapM (sample input)
-               let glyph ← unanimous ((([(19, [digitGlyph 1])] : List (Row limits)).filter
-                 fun (row : Row limits) => value == row.2).map Prod.fst)
+               let glyph ← unanimous ((([(19, [digitGlyph 1])] : List (Item limits)).filter
+                 fun (row : Item limits) => value == row.2).map Prod.fst)
                some (write input outputPort glyph)) = _
     simp [entry, blank, List.mapM, List.mapM.loop, unanimous, guard, bind, Option.bind, pure]
   exact ⟨_, standalone_lookup_runs fillPoint⟩

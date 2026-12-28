@@ -46,8 +46,7 @@ theorem stamp_runs (board : Board limits) (target : Offset limits) (digit : Digi
     (fresh : sample board target = none) :
     ∃ actions, Runs (InkReduction.stampAt target digit) board
       (write board target (digitGlyph digit),true) actions := by
-  have result : fill ⟨target, [], by simp, by simp, by decide, [(digitGlyph digit,[])],
-      by decide +revert, by simp⟩ board = some (write board target (digitGlyph digit)) := by
+  have result : fill ⟨target, [], by simp, by simp, by decide, [(digitGlyph digit,[])], by simp⟩ board = some (write board target (digitGlyph digit)) := by
     simp [fill, fresh, guard, bind, Option.bind, pure, unanimous, write]
   exact ⟨_, standalone_lookup_runs result⟩
 

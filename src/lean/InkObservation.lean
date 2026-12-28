@@ -152,27 +152,27 @@ private theorem mapM_agrees {α β : Type} (sites : List α) (first second : α 
     simp only [List.mapM_cons, equal site (List.mem_cons_self ..)]
     rw [ih (fun next present => equal next (List.mem_cons_of_mem _ present))]
 
-private theorem replay_lookup (memory : Memory limits) (table : Table limits) (rest : Term limits)
+private theorem replay_lookup (memory : Memory limits) (recollection : Recollection limits) (rest : Term limits)
     (board : Board limits) (stack : List (Frame limits))
-    (live : (lookupResult memory table rest board stack).2.current ≠ .stuck) :
+    (live : (lookupResult memory recollection rest board stack).2.current ≠ .stuck) :
     ∃ sites, (∀ site ∈ sites, Near limits.radius board.pos site) ∧
-      sites.length + 1 ≤ (lookupResult memory table rest board stack).1.ticks ∧
-      (∀ site, site ∉ sites → (lookupResult memory table rest board stack).2.board.ink site = board.ink site) ∧
+      sites.length + 1 ≤ (lookupResult memory recollection rest board stack).1.ticks ∧
+      (∀ site, site ∉ sites → (lookupResult memory recollection rest board stack).2.board.ink site = board.ink site) ∧
       ∀ (delta : Site) (other : Board limits), other.pos = shift board.pos delta →
       agrees delta board other sites →
-      (lookupResult memory table rest board stack).1 = (lookupResult memory table rest other stack).1 ∧
+      (lookupResult memory recollection rest board stack).1 = (lookupResult memory recollection rest other stack).1 ∧
       replayedState delta board other
-        (lookupResult memory table rest board stack).2 (lookupResult memory table rest other stack).2 := by
+        (lookupResult memory recollection rest board stack).2 (lookupResult memory recollection rest other stack).2 := by
   classical
-  have resolved : ∃ glyph, lookupResponse table rest board = .deposit table.target glyph rest := by
-    cases result : (table.inputs.mapM (sample board)).bind (answer table) with
+  have resolved : ∃ glyph, lookupResponse recollection rest board = .deposit recollection.target glyph rest := by
+    cases result : (recollection.inputs.mapM (sample board)).bind (answer recollection) with
     | some glyph => exact ⟨glyph, by simp [lookupResponse, result]⟩
     | none => exact (live (by simp [lookupResult, lookupResponse, result, State.take])).elim
   obtain ⟨glyph, resolved⟩ := resolved
-  let offsets := table.inputs ++ [table.target]
-  have inputs (offset : Offset limits) (present : offset ∈ table.inputs) : offset ∈ offsets :=
+  let offsets := recollection.inputs ++ [recollection.target]
+  have inputs (offset : Offset limits) (present : offset ∈ recollection.inputs) : offset ∈ offsets :=
     List.mem_append_left _ present
-  have paid := deposit_support board stack table.target glyph rest table.inputs.length table.inputs.length
+  have paid := deposit_support board stack recollection.target glyph rest recollection.inputs.length recollection.inputs.length
     (by simpa [lookupResult, resolved] using live)
   refine ⟨locations board offsets, locations_near board _, ?_, ?_, ?_⟩
   · simp only [locations, List.length_map, offsets, List.length_append, List.length_singleton,
@@ -184,22 +184,22 @@ private theorem replay_lookup (memory : Memory limits) (table : Table limits) (r
     intro present
     apply outside
     simpa only [offsets, locations, List.map_append] using
-      List.mem_append_right (locations board table.inputs) present
+      List.mem_append_right (locations board recollection.inputs) present
   · intro delta other position agreement
-    have samples : ∀ offset ∈ table.inputs, sample board offset = sample other offset :=
+    have samples : ∀ offset ∈ recollection.inputs, sample board offset = sample other offset :=
       fun offset present => agrees_sample position agreement (inputs offset present)
-    have operands : operandFacts table board = operandFacts table other :=
+    have operands : operandFacts recollection board = operandFacts recollection other :=
       List.map_congr_left (fun offset present => by rw [samples offset present])
-    have response : lookupResponse table rest board = lookupResponse table rest other := by
+    have response : lookupResponse recollection rest board = lookupResponse recollection rest other := by
       unfold lookupResponse
       rw [mapM_agrees _ _ _ samples]
     simp only [lookupResult, ← response, ← operands, resolved]
-    have targetAgreement : agrees delta board other (locations board [table.target]) :=
+    have targetAgreement : agrees delta board other (locations board [recollection.target]) :=
       fun site present => agreement site (by
         simpa only [offsets, locations, List.map_append] using
-          List.mem_append_right (locations board table.inputs) present)
-    obtain ⟨interval, related⟩ := agrees_deposit position stack table.target glyph rest
-      table.inputs.length table.inputs.length targetAgreement
+          List.mem_append_right (locations board recollection.inputs) present)
+    obtain ⟨interval, related⟩ := agrees_deposit position stack recollection.target glyph rest
+      recollection.inputs.length recollection.inputs.length targetAgreement
     simp [interval, related]
 
 private theorem replay_recall (memory : Memory limits) (field : Field limits) (board : Board limits)
@@ -266,11 +266,11 @@ private theorem Step.replay {memory : Memory limits} {state next : State limits}
   | resumeSweep board stack sensor body rest accepted =>
     exact ⟨[], by simp, by simp [physical], fun _ _ => rfl, fun _ other position _ =>
       ⟨_, Step.resumeSweep other stack sensor body rest accepted, position, rfl, rfl, fun _ equal => equal⟩⟩
-  | lookup board stack table rest =>
-    obtain ⟨sites, near, budget, unchanged, supported⟩ := replay_lookup memory table rest board stack live
+  | lookup board stack recollection rest =>
+    obtain ⟨sites, near, budget, unchanged, supported⟩ := replay_lookup memory recollection rest board stack live
     refine ⟨sites, near, budget, unchanged, fun delta other position agreement => ?_⟩
     obtain ⟨interval, related⟩ := supported delta other position agreement
-    exact ⟨_, interval.symm ▸ Step.lookup other stack table rest, related⟩
+    exact ⟨_, interval.symm ▸ Step.lookup other stack recollection rest, related⟩
   | deposit board stack target glyph rest =>
     have paid := deposit_support board stack target glyph rest 0 0 live
     refine ⟨locations board [target], locations_near board _, by simpa [locations] using (Nat.le_of_eq paid.1), paid.2,
@@ -335,10 +335,10 @@ private theorem finishDeposit_pos (board : Board limits) (stack : List (Frame li
     simp [fresh, guard, bind, Option.bind, pure, failure]
 
 private theorem lookupResult_pos (memory : Memory limits) (board : Board limits)
-    (stack : List (Frame limits)) (table : Table limits) (rest : Term limits) :
-    (lookupResult memory table rest board stack).2.board.pos = board.pos := by
+    (stack : List (Frame limits)) (recollection : Recollection limits) (rest : Term limits) :
+    (lookupResult memory recollection rest board stack).2.board.pos = board.pos := by
   unfold lookupResult
-  cases lookupResponse table rest board <;> simp [take_board, finishDeposit_pos]
+  cases lookupResponse recollection rest board <;> simp [take_board, finishDeposit_pos]
 
 private theorem recallResult_pos (memory : Memory limits) (board : Board limits)
     (stack : List (Frame limits)) (field : Field limits) (selected : Consequence limits) :

@@ -15,8 +15,7 @@ abbrev flag := offset (-1) 0
 abbrev unread := offset (-2) 0
 
 private def stamp (target : Offset limits) (digit : Digit) : Code limits :=
-  .inferAt ⟨target, [], by simp, by simp, by decide, [(digitGlyph digit, [])],
-    by decide +revert, by simp⟩ .stop
+  .inferAt ⟨target, [], by simp, by simp, by decide, [(digitGlyph digit, [])], by simp⟩ .stop
 
 private def scanRight : Code limits := .sweep hasColumn (.move east .stop) .stop
 
@@ -640,8 +639,8 @@ private theorem quotientTail_runs (target : Offset limits) (different : target �
 private theorem stamp_runs (target : Offset limits) (digit : Digit) (input : Board limits)
     (blank : sample input target = none) :
     ∃ actions, Runs (stamp target digit) input (write input target (digitGlyph digit),true) actions := by
-  let table : Table limits :=
-    ⟨target, [], by simp, by simp, by decide, [(digitGlyph digit, [])], by decide +revert, by simp⟩
+  let table : Recollection limits :=
+    ⟨target, [], by simp, by simp, by decide, [(digitGlyph digit, [])], by simp⟩
   have filled : fill table input = some (write input target (digitGlyph digit)) := by
     simp [fill, table, blank, unanimous, bind, Option.bind, pure, guard, write]
   exact ⟨[.lookup target [] (sample (write input target (digitGlyph digit)) target)],

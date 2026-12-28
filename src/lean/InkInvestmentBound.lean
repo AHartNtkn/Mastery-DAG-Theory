@@ -1,7 +1,7 @@
 import InkDAG
 
-/-! Lower bounds on learning effort. Each decision has to be learned somewhere, and each
-skill takes physical work. -/
+/-! Lower bounds on the effort of learning. Everything recalled has to be memorized for some
+skill, and everything written is a step unless it belongs to a mastered skill. -/
 
 set_option autoImplicit false
 
@@ -9,247 +9,233 @@ namespace Ink.Control.Study
 
 open SkillModel Contracts
 
-variable {limits : Limits}
+variable {limits : Limits} {known : List (Term limits)} {new : List (NewStep limits)}
+  {term : Term limits}
 
-/-- Learning any skill other than `stop` takes at least one tick of effort. -/
-theorem LearnsAt.tick_le {prices : Weights} {earlier : Memory limits} {term : Term limits} {effort : Nat}
-    (learns : LearnsAt prices earlier term effort) (active : term ≠ .stop) : prices.tick ≤ effort := by
-  obtain ⟨_, _, _, rfl⟩ := learnsAt_iff.mp learns
-  have practised : 1 ≤ practiceTicks term := by
-    cases term <;> first | exact (active rfl).elim | (simp only [practiceTicks]; omega)
-  exact Nat.le_trans (Nat.le_mul_of_pos_right _ practised) (Nat.le_add_right _ _)
+/-- Whoever learns a procedure is told how it starts. -/
+theorem Learns.starts (learns : Learns known new term) (active : term ≠ .stop) :
+    .next term ∈ new ∨ ∃ seen, .case term seen ∈ new := by
+  cases learns with
+  | stop => exact (active rfl).elim
+  | @branch _ cases _ _ told cased =>
+    by_cases none : cases.samples = []
+    · exact .inl (told none)
+    · obtain ⟨sample, member⟩ := List.exists_mem_of_ne_nil _ none
+      exact .inr ⟨_, cased sample member⟩
+  | decline told | move told | recollect told | occupied told | sweep told | «recall» told | call told
+  | reuse told => exact .inl told
 
-/-- The decisions a procedure asks for, apart from where they lead. -/
-def Demands (term : Term limits) (decision : Installation.Key limits) : Prop :=
-  ∃ key ∈ Installation.keys term, key.withoutDestinations = decision
+/-- Learning any skill other than `stop` takes some effort. -/
+theorem LearnsAt.pos {effort : Nat} (learns : LearnsAt known term effort) (active : term ≠ .stop) :
+    1 ≤ effort := by
+  obtain ⟨_, learns, rfl⟩ := learns
+  exact (learns.starts active).elim List.length_pos_of_mem fun ⟨_, member⟩ => List.length_pos_of_mem member
 
-private theorem demands_cons {head : Term limits} {rest : List (Term limits)}
-    {decision : Installation.Key limits} :
-    (∃ key ∈ (head :: rest).filterMap Installation.Key.ofInstruction, key.withoutDestinations = decision) ↔
-      (∃ key, Installation.Key.ofInstruction head = some key ∧ key.withoutDestinations = decision) ∨
-        ∃ key ∈ rest.filterMap Installation.Key.ofInstruction, key.withoutDestinations = decision := by
-  simp only [List.mem_filterMap, List.mem_cons, exists_eq_or_imp]
-  constructor
-  · rintro ⟨key, first | later, same⟩
-    · exact Or.inl ⟨key, first, same⟩
-    · exact Or.inr ⟨key, later, same⟩
-  · rintro (⟨key, first, same⟩ | ⟨key, later, same⟩)
-    · exact ⟨key, Or.inl first, same⟩
-    · exact ⟨key, Or.inr later, same⟩
+/-- Everything that a procedure recalls. -/
+def Recalls (term : Term limits) (pairing : Pairing limits) : Prop :=
+  ∃ recollection ∈ recollections term, pairing ∈ pairings recollection
 
-private theorem demands_append {first second : List (Term limits)} {decision : Installation.Key limits} :
-    (∃ key ∈ (first ++ second).filterMap Installation.Key.ofInstruction, key.withoutDestinations = decision) ↔
-      (∃ key ∈ first.filterMap Installation.Key.ofInstruction, key.withoutDestinations = decision) ∨
-        ∃ key ∈ second.filterMap Installation.Key.ofInstruction, key.withoutDestinations = decision := by
-  simp only [List.filterMap_append, List.mem_append, or_and_right, exists_or]
-
-private theorem demands_flatMap {Item : Type} {items : List Item} {terms : Item → List (Term limits)}
-    {decision : Installation.Key limits} :
-    (∃ key ∈ (items.flatMap terms).filterMap Installation.Key.ofInstruction,
-        key.withoutDestinations = decision) ↔
-      ∃ item ∈ items, ∃ key ∈ (terms item).filterMap Installation.Key.ofInstruction,
-        key.withoutDestinations = decision := by
-  simp only [List.mem_filterMap, List.mem_flatMap]
-  constructor
-  · rintro ⟨key, ⟨term, ⟨item, member, listed⟩, keyed⟩, same⟩
-    exact ⟨item, member, key, ⟨term, listed, keyed⟩, same⟩
-  · rintro ⟨item, member, key, ⟨term, listed, keyed⟩, same⟩
-    exact ⟨key, ⟨term, ⟨item, member, listed⟩, keyed⟩, same⟩
-
-private theorem splice_demands (source : Code limits) (rest : Term limits) {decision : Installation.Key limits}
-    (demanded : Demands (Term.splice source rest) decision) :
-    Demands (Term.ofCode source) decision ∨ Demands rest decision := by
-  unfold Demands Installation.keys at *
+private theorem recalls_splice (source : Code limits) {rest : Term limits} {pairing : Pairing limits}
+    (recalled : Recalls (Term.splice source rest) pairing) :
+    Recalls (Term.ofCode source) pairing ∨ Recalls rest pairing := by
+  unfold Recalls recollections at *
   induction source with
-  | stop => exact Or.inr demanded
+  | stop => exact .inr recalled
   | move step tail ih =>
-    simp only [Term.ofCode, Term.splice, instructions, demands_cons] at demanded ih ⊢
-    exact demanded.elim (fun head => Or.inl (Or.inl head)) (fun later => (ih later).imp_left Or.inr)
-  | inferAt table tail ih =>
-    simp only [Term.ofCode, Term.splice, instructions, demands_cons] at demanded ih ⊢
-    exact demanded.elim (fun head => Or.inl (Or.inl head)) (fun later => (ih later).imp_left Or.inr)
+    simp only [Term.ofCode, Term.splice, instructions, List.filterMap_cons] at recalled ih ⊢
+    exact ih recalled
+  | inferAt recollection tail ih =>
+    simp only [Term.ofCode, Term.splice, instructions, List.filterMap_cons, List.mem_cons,
+      exists_eq_or_imp] at recalled ih ⊢
+    exact recalled.elim (fun first => .inl (.inl first)) fun later => (ih later).imp_left .inr
   | require sensor tail ih =>
-    cases sensor with
-    | occupied offset =>
-      simp only [Term.ofCode, Term.splice, Term.require, instructions, demands_cons] at demanded ih ⊢
-      refine demanded.elim (fun ⟨key, keyed, same⟩ => Or.inl (Or.inl ?_)) (fun later => (ih later).imp_left Or.inr)
-      cases keyed
-      exact ⟨_, rfl, same⟩
-    | isGlyph offset glyph =>
-      simp only [Term.ofCode, Term.splice, Term.require, instructions, demands_cons, demands_flatMap]
-        at demanded ih ⊢
-      refine demanded.elim (fun ⟨key, keyed, same⟩ => Or.inl (Or.inl ?_)) (fun ⟨item, member, later⟩ =>
-        (ih later).imp_left fun earlier => Or.inr ⟨item, member, earlier⟩)
-      cases keyed
-      exact ⟨_, rfl, same⟩
+    cases sensor <;>
+      simp only [Term.ofCode, Term.splice, Term.require, instructions, List.filterMap_cons, glyphCases,
+        List.attach_cons, List.attach_nil, List.map_nil, List.flatMap_cons, List.flatMap_nil,
+        List.append_nil] at recalled ih ⊢ <;> exact ih recalled
   | sweep sensor body tail _ ih =>
-    simp only [Term.ofCode, Term.splice, instructions, demands_cons, demands_append] at demanded ih ⊢
-    rcases demanded with ⟨key, keyed, same⟩ | inBody | later
-    · cases keyed
-      exact Or.inl (Or.inl ⟨_, rfl, same⟩)
-    · exact Or.inl (Or.inr (Or.inl inBody))
-    · exact (ih later).imp_left fun earlier => Or.inr (Or.inr earlier)
+    simp only [Term.ofCode, Term.splice, instructions, List.filterMap_cons, List.filterMap_append,
+      List.mem_append, or_and_right, exists_or] at recalled ih ⊢
+    exact recalled.elim (fun first => .inl (.inl first)) fun later => (ih later).imp_left .inr
 
-/-- Every decision that a procedure demands is learned with it or was demanded by a mastered
-procedure. Reuse can change only where the decision leads. -/
-theorem Derives.demands_covered {prices : Weights} {earlier resulting : Memory limits} {mode : Mode}
-    {scope : Scope limits} {term : Term limits} {learned : List (Installation.Key limits)}
-    {work peak : Nat} {decision : Installation.Key limits}
-    (derives : Derives prices earlier resulting mode scope term learned work peak)
-    (studied : mode = .study) (demanded : Demands term decision) :
-    (∃ key ∈ learned, key.withoutDestinations = decision) ∨
-      ∃ prior ∈ earlier.procedures, Demands prior decision := by
-  have extend {some more : List (Installation.Key limits)} (included : some ⊆ more)
-      (covered : (∃ key ∈ some, key.withoutDestinations = decision) ∨
-        ∃ prior ∈ earlier.procedures, Demands prior decision) :
-      (∃ key ∈ more, key.withoutDestinations = decision) ∨
-        ∃ prior ∈ earlier.procedures, Demands prior decision :=
-    covered.imp_left fun ⟨key, member, same⟩ => ⟨key, included member, same⟩
-  induction derives with
-  | stop | decline =>
-    obtain ⟨_, impossible, _⟩ := demanded
-    cases impossible
-  | «recall» =>
-    subst studied
-    exact Or.inl demanded
-  | move _ ih =>
-    simp only [Demands, Installation.keys, instructions, demands_cons] at demanded
-    rcases demanded with ⟨_, impossible, _⟩ | later
-    · cases impossible
-    · exact ih studied later
-  | lookup _ ih | occupied _ ih =>
-    subst studied
-    simp only [Demands, Installation.keys, instructions, demands_cons] at demanded
-    rcases demanded with ⟨key, keyed, same⟩ | later
-    · cases keyed
-      exact Or.inl ⟨_, List.mem_cons_self, same⟩
-    · exact extend (List.subset_append_right _ _) (ih rfl later)
-  | @branch _ _ _ _ arms _ _ _ _ _ ih =>
-    subst studied
-    simp only [Demands, Installation.keys, instructions, demands_cons, demands_flatMap] at demanded
-    rcases demanded with ⟨key, keyed, same⟩ | ⟨entry, attached, later⟩
-    · cases keyed
-      exact Or.inl ⟨_, List.mem_cons_self, same⟩
-    · have arm : arms entry ∈ distinctArms _ arms := by
-        simp only [distinctArms, List.mem_eraseDups]
-        exact List.mem_map.mpr ⟨entry, attached, rfl⟩
-      exact extend (fun key member => List.mem_append_right _ (List.mem_flatMap.mpr ⟨_, arm, member⟩))
-        (ih _ arm rfl later)
-  | sweep _ _ first second | call _ _ _ _ _ first second =>
-    subst studied
-    simp only [Demands, Installation.keys, instructions, demands_cons, demands_append] at demanded
-    rcases demanded with ⟨key, keyed, same⟩ | inFirst | inSecond
-    · cases keyed
-      exact Or.inl ⟨_, List.mem_cons_self, same⟩
-    · exact extend (fun key member => List.mem_append_right _ (List.mem_append_left _ member)) (first rfl inFirst)
-    · exact extend (fun key member => List.mem_append_right _ (List.mem_append_right _ member)) (second rfl inSecond)
-  | reuse _ known _ _ _ tail =>
-    exact (splice_demands _ _ demanded).elim (fun prior => Or.inr ⟨_, known, prior⟩) (tail rfl)
+/-- Whatever a skill recalls is memorized for it, unless some mastered skill recalls it too. -/
+theorem Learns.memorizes (learns : Learns known new term) {pairing : Pairing limits}
+    (recalled : Recalls term pairing) : .recall pairing ∈ new ∨ ∃ prior ∈ known, Recalls prior pairing := by
+  unfold Recalls recollections at *
+  induction learns with
+  | stop | decline | «recall» => simp [instructions] at recalled
+  | move _ _ ih | occupied _ _ ih =>
+    simp only [instructions, List.filterMap_cons] at recalled
+    exact ih recalled
+  | recollect _ sources mastered _ covered _ ih =>
+    simp only [instructions, List.filterMap_cons, List.mem_cons, exists_eq_or_imp] at recalled
+    refine recalled.elim (fun here => (covered _ here).imp_right fun ⟨source, used, held⟩ => ?_) ih
+    obtain ⟨prior, member, occurs⟩ := (mastered source used).2
+    exact ⟨prior, member, source, occurs, held⟩
+  | branch _ _ _ _ ih =>
+    simp only [instructions, List.filterMap_cons, List.filterMap_flatMap, List.mem_flatMap] at recalled
+    obtain ⟨recollection, ⟨entry, _, occurs⟩, held⟩ := recalled
+    exact ih entry ⟨recollection, occurs, held⟩
+  | sweep _ _ _ first second | call _ _ _ _ first second =>
+    simp only [instructions, List.filterMap_cons, List.filterMap_append, List.mem_append,
+      or_and_right, exists_or] at recalled
+    exact recalled.elim first second
+  | reuse _ mastered _ ih =>
+    exact (recalls_splice _ recalled).elim (fun held => .inr ⟨_, mastered, held⟩) ih
 
-/-- A demanded decision that no prerequisite demands is new to the skill. -/
-private theorem unmastered_covers {earlier : Memory limits} {learned : List (Installation.Key limits)}
-    {decision : Installation.Key limits}
-    (covered : (∃ key ∈ learned, key.withoutDestinations = decision) ∨
-      ∃ prior ∈ earlier.procedures, Demands prior decision) :
-    (∃ key ∈ Installation.unmastered earlier.procedures learned, key.withoutDestinations = decision) ∨
-      ∃ prior ∈ earlier.procedures, Demands prior decision := by
-  classical
-  rcases covered with ⟨key, member, same⟩ | prior
-  · by_cases mastered : key ∈ earlier.procedures.flatMap Installation.keys
-    · obtain ⟨prior, known, keyed⟩ := List.mem_flatMap.mp mastered
-      exact Or.inr ⟨prior, known, key, keyed, same⟩
-    · exact Or.inl ⟨key, Installation.mem_unmastered.mpr ⟨member, mastered⟩, same⟩
-  · exact Or.inr prior
+private def ownSteps : Term limits → List (NewStep limits)
+  | .stop => []
+  | .branch field cases arms =>
+      if cases.samples = [] then [.next (.branch field cases arms)]
+      else cases.samples.map fun seen => .case (.branch field cases arms) seen.facts
+  | term => [.next term]
 
-private theorem sum_le_of_covered {decisions keys : List (Installation.Key limits)}
-    (distinct : decisions.Nodup)
-    (covered : ∀ decision ∈ decisions, ∃ key ∈ keys, key.withoutDestinations = decision) :
-    (decisions.map Installation.Key.weight).sum ≤ Installation.weight keys := by
-  let source (decision : {decision // decision ∈ decisions}) := (covered _ decision.property).choose
-  have spec (decision : {decision // decision ∈ decisions}) := (covered _ decision.property).choose_spec
-  have separate : (decisions.attach.map source).Nodup := by
-    rw [List.nodup_iff_pairwise_ne, List.pairwise_map]
-    have attached : decisions.attach.Pairwise (fun first second => first.val ≠ second.val) := by
-      rw [← List.pairwise_map (f := Subtype.val) (R := (· ≠ ·)), List.attach_map_subtype_val]
-      exact List.nodup_iff_pairwise_ne.mp distinct
-    exact attached.imp fun {first second} different same => different
-      ((spec first).2.symm.trans ((congrArg _ same).trans (spec second).2))
-  have total : ((decisions.attach.map source).map Installation.Key.weight).sum =
-      (decisions.map Installation.Key.weight).sum := by
-    rw [List.map_map]
-    have same : (Installation.Key.weight ∘ source) = fun decision => Installation.Key.weight decision.val := by
-      funext decision
-      exact ((Installation.Key.weight_withoutDestinations _).symm.trans (congrArg _ (spec decision).2))
-    rw [same, List.attach_map_val]
-  rw [← total]
-  refine Installation.sum_le_weight separate ?_
-  intro key member
-  obtain ⟨decision, _, rfl⟩ := List.mem_map.mp member
-  exact (spec decision).1
+/-- The steps of writing a procedure out with nothing mastered, apart from the things it recalls. A
+step occurs again for each way of coming back to the same situation. -/
+def written (term : Term limits) : List (NewStep limits) := (instructions term).flatMap ownSteps
 
-/-- Learning a skill binds every decision it demands that none of its prerequisites demands. -/
-theorem Derives.new_demands_le {prices : Weights} {earlier resulting : Memory limits}
-    {scope : Scope limits} {term : Term limits} {learned : List (Installation.Key limits)}
-    {work peak : Nat} (derives : Derives prices earlier resulting .study scope term learned work peak)
-    (decisions : List (Installation.Key limits)) (distinct : decisions.Nodup)
-    (demanded : ∀ decision ∈ decisions, Demands term decision)
-    (fresh : ∀ decision ∈ decisions, ∀ prior ∈ earlier.procedures, ¬ Demands prior decision) :
-    (decisions.map Installation.Key.weight).sum ≤
-      Installation.weight (Installation.unmastered earlier.procedures learned) :=
-  sum_le_of_covered distinct fun decision member =>
-    (unmastered_covers (derives.demands_covered rfl (demanded decision member))).resolve_right
-      fun ⟨prior, known, demands⟩ => fresh decision member prior known demands
+@[simp] theorem written_stop : written (.stop : Term limits) = [] := rfl
+@[simp] theorem written_move (step : UnitStep) (rest : Term limits) :
+    written (.move step rest) = .next (.move step rest) :: written rest := rfl
+@[simp] theorem written_inferAt (recollection : Recollection limits) (rest : Term limits) :
+    written (.inferAt recollection rest) = .next (.inferAt recollection rest) :: written rest := rfl
+@[simp] theorem written_occupied (offset : Offset limits) (rest : Term limits) :
+    written (.occupied offset rest) = .next (.occupied offset rest) :: written rest := rfl
+@[simp] theorem written_sweep (sensor : Sensor limits) (body rest : Term limits) :
+    written (.sweep sensor body rest) = .next (.sweep sensor body rest) :: (written body ++ written rest) := by
+  simp [written, instructions, ownSteps]
 
-/-- No way of learning a skill avoids its physical work or the decisions that its prerequisites
-do not demand. -/
-theorem LearnsAt.floor {prices : Weights} {earlier : Memory limits} {term : Term limits} {effort : Nat}
-    (learns : LearnsAt prices earlier term effort)
-    (decisions : List (Installation.Key limits)) (distinct : decisions.Nodup)
-    (demanded : ∀ decision ∈ decisions, Demands term decision)
-    (fresh : ∀ decision ∈ decisions, ∀ prior ∈ earlier.procedures, ¬ Demands prior decision) :
-    prices.tick * practiceTicks term + prices.bind * (decisions.map Installation.Key.weight).sum ≤ effort := by
-  obtain ⟨_, _, derives, rfl⟩ := learnsAt_iff.mp learns
-  exact Nat.add_le_add_left (Nat.mul_le_mul_left _
-    (derives.new_demands_le decisions distinct demanded fresh)) _
+@[simp] theorem written_decline : written (.decline : Term limits) = [.next .decline] := rfl
 
-/-- A way of studying a skill that leaves the listed decisions to learn takes at most their effort
-and its physical work. -/
-theorem Derives.learnsAt_within {prices : Weights} {earlier : Memory limits} {term : Term limits}
-    {learned : List (Installation.Key limits)} {work peak : Nat}
-    (derives : Derives prices earlier (install earlier term) .study (Completed (install earlier term) term)
-      term learned work peak) :
-    ∃ effort, LearnsAt prices earlier term effort ∧ effort ≤
-      prices.tick * practiceTicks term + prices.bind * (learned.map Installation.Key.weight).sum := by
-  refine ⟨_, ⟨learned, work, peak, derives, rfl⟩, ?_⟩
-  rw [derives.work_eq]
-  exact Nat.add_le_add_left (Nat.mul_le_mul_left _ (Nat.le_trans
-    (Installation.weight_mono fun _ member => (Installation.mem_unmastered.mp member).1)
-    (Installation.weight_le_sum _))) _
+theorem case_written {field : Field limits} {cases : Cases field}
+    {arms : {observed // observed ∈ cases.samples} → Term limits} {seen : Sample field} (member : seen ∈ cases.samples) :
+    .case (.branch field cases arms) seen.facts ∈ written (.branch field cases arms) := by
+  refine List.mem_flatMap.mpr ⟨_, List.mem_cons_self, ?_⟩
+  simp only [ownSteps, List.ne_nil_of_mem member, ite_false]
+  exact List.mem_map_of_mem member
 
-/-- When the listed decisions are distinct, demanded by the skill and by none of its prerequisites,
-that way of studying is the cheapest. -/
-theorem Derives.least_effort {prices : Weights} {earlier : Memory limits} {term : Term limits}
-    {learned : List (Installation.Key limits)} {work peak : Nat}
-    (derives : Derives prices earlier (install earlier term) .study (Completed (install earlier term) term)
-      term learned work peak)
-    (distinct : (learned.map Installation.Key.withoutDestinations).Nodup)
-    (demanded : ∀ key ∈ learned, Demands term key.withoutDestinations)
-    (fresh : ∀ key ∈ learned, ∀ prior ∈ earlier.procedures, ¬ Demands prior key.withoutDestinations) :
-    let least := prices.tick * practiceTicks term + prices.bind * (learned.map Installation.Key.weight).sum
-    LearnsAt prices earlier term least ∧ ∀ effort, LearnsAt prices earlier term effort → least ≤ effort := by
-  have floor : ∀ effort, LearnsAt prices earlier term effort →
-      prices.tick * practiceTicks term + prices.bind * (learned.map Installation.Key.weight).sum ≤ effort := by
-    intro effort learns
-    have bound := learns.floor _ distinct
-      (by rintro _ member; obtain ⟨key, listed, rfl⟩ := List.mem_map.mp member; exact demanded key listed)
-      (by rintro _ member; obtain ⟨key, listed, rfl⟩ := List.mem_map.mp member; exact fresh key listed)
-    rw [List.map_map] at bound
-    have same : Installation.Key.weight ∘ Installation.Key.withoutDestinations =
-        (Installation.Key.weight : Installation.Key limits → Nat) :=
-      funext Installation.Key.weight_withoutDestinations
-    rwa [same] at bound
-  obtain ⟨effort, learns, within⟩ := derives.learnsAt_within
-  exact ⟨Nat.le_antisymm within (floor _ learns) ▸ learns, floor⟩
+@[simp] theorem written_glyph (offset : Offset limits) (glyph : Glyph limits) (rest : Term limits) :
+    written (Term.require (.isGlyph offset glyph) rest) =
+      .case (Term.require (.isGlyph offset glyph) rest) (singletonSample (.isGlyph offset glyph) (some glyph)).facts ::
+        written rest := by
+  simp [written, Term.require, instructions, ownSteps, glyphCases]
+
+/-- With nothing to reuse, the first part of a procedure is learned from its written steps and the
+things that it recalls. -/
+theorem Learns.splice (source : Code limits) {rest : Term limits} (tail : Learns known new rest)
+    (told : written (Term.splice source rest) ⊆ new)
+    (memorized : ∀ recollection ∈ recollections (Term.ofCode source),
+      ∀ pairing ∈ pairings recollection, .recall pairing ∈ new) :
+    Learns known new (Term.splice source rest) := by
+  unfold recollections at memorized
+  induction source generalizing rest with
+  | stop => exact tail
+  | move step later ih =>
+    simp only [Term.ofCode, Term.splice, instructions, List.filterMap_cons, written_move,
+      List.cons_subset] at memorized told ih ⊢
+    exact .move told.1 (ih tail told.2 memorized)
+  | inferAt recollection later ih =>
+    simp only [Term.ofCode, Term.splice, instructions, List.filterMap_cons, List.forall_mem_cons,
+      written_inferAt, List.cons_subset] at memorized told ih ⊢
+    exact .recollect told.1 [] (by simp) (by simp) (fun _ member => .inl (memorized.1 _ member))
+      (ih tail told.2 memorized.2)
+  | require sensor later ih =>
+    cases sensor with
+    | occupied =>
+      simp only [Term.ofCode, Term.splice, Term.require, instructions, List.filterMap_cons, written_occupied,
+        List.cons_subset] at memorized told ih ⊢
+      exact .occupied told.1 (ih tail told.2 memorized)
+    | isGlyph offset glyph =>
+      simp only [Term.splice, written_glyph, List.cons_subset] at told
+      simp only [Term.ofCode, Term.splice, Term.require, instructions, List.filterMap_cons, glyphCases,
+        List.attach_cons, List.attach_nil, List.map_nil, List.flatMap_cons, List.flatMap_nil,
+        List.append_nil] at memorized
+      refine .branch (.inr ⟨offset, glyph, _, rfl⟩) (fun none => by cases none) (fun entry member => ?_)
+        fun _ => ih tail told.2 memorized
+      obtain rfl := List.mem_singleton.mp member
+      exact told.1
+  | sweep sensor body later inner ih =>
+    simp only [Term.ofCode, Term.splice, instructions, List.filterMap_cons, List.filterMap_append,
+      List.mem_append, or_imp, forall_and, written_sweep, List.cons_subset,
+      List.append_subset] at memorized told ih inner ⊢
+    exact .sweep told.1 (inner .stop told.2.1 memorized.1) (ih tail told.2.2 memorized.2)
+
+/-- The things that a procedure recalls, once for each place. -/
+def things (term : Term limits) : List (Pairing limits) := (recollections term).flatMap pairings
+
+theorem recalls_iff {pairing : Pairing limits} : Recalls term pairing ↔ pairing ∈ things term := by
+  simp [Recalls, things, List.mem_flatMap]
+
+/-- A written procedure can be learned from nothing, by its written steps and the things it recalls. -/
+theorem LearnsAt.ofCode (known : List (Term limits)) (source : Code limits) (steps : List (NewStep limits))
+    (told : written (Term.ofCode source) ⊆ steps) :
+    LearnsAt known (Term.ofCode source) ((things (Term.ofCode source)).length + steps.length) :=
+  ⟨(things (Term.ofCode source)).map .recall ++ steps,
+    Learns.splice source .stop (fun _ member => List.mem_append_right _ (told member))
+      (fun _ member _ held => List.mem_append_left _ (List.mem_map_of_mem
+        (List.mem_flatMap.mpr ⟨_, member, held⟩))), by simp⟩
+
+/-- No mastered skill can stand in for more than one instruction. -/
+def NoShortcut (known : List (Term limits)) : Prop :=
+  ∀ (source : Code limits) (rest : Term limits), Term.ofCode source ∈ known →
+    ∀ step ∈ written (Term.splice source rest), step = .next (Term.splice source rest) ∨ step ∈ written rest
+
+theorem noShortcut_nil : NoShortcut ([] : List (Term limits)) := fun _ _ impossible => by cases impossible
+
+/-- Without shortcuts, every written step has to be learned. -/
+theorem Learns.written_subset (learns : Learns known new term) (short : NoShortcut known) :
+    written term ⊆ new := by
+  induction learns with
+  | stop => simp
+  | decline told | «recall» told =>
+    simpa [written, instructions, ownSteps] using told
+  | move told _ ih | occupied told _ ih | recollect told _ _ _ _ _ ih => simpa using ⟨told, ih⟩
+  | sweep told _ _ first second => simpa using ⟨told, first, second⟩
+  | call told _ _ _ first second =>
+    simpa [written, instructions, ownSteps] using ⟨told, first, second⟩
+  | @branch field cases arms _ told cased _ ih =>
+    intro step member
+    simp only [written, instructions, List.flatMap_cons, List.mem_append, List.mem_flatMap] at member
+    rcases member with here | ⟨inner, ⟨entry, _, listed⟩, own⟩
+    · simp only [ownSteps] at here
+      split at here
+      · next none => exact List.mem_singleton.mp here ▸ told none
+      · obtain ⟨seen, listed, rfl⟩ := List.mem_map.mp here
+        exact cased seen listed
+    · exact ih entry (List.mem_flatMap.mpr ⟨inner, listed, own⟩)
+  | reuse told mastered _ ih =>
+    intro step member
+    exact (short _ _ mastered step member).elim (fun same => same ▸ told) fun later => ih later
+
+private theorem written_not_recall {step : NewStep limits} (member : step ∈ written term) (pairing : Pairing limits) :
+    step ≠ .recall pairing := by
+  rintro rfl
+  obtain ⟨inner, _, own⟩ := List.mem_flatMap.mp member
+  cases inner with
+  | branch =>
+    simp only [ownSteps] at own
+    split at own <;> simp at own
+  | _ => simp [ownSteps] at own
+
+/-- Without shortcuts, a skill takes at least its distinct written steps and the distinct things that
+no mastered skill recalls. -/
+theorem LearnsAt.floor {effort : Nat} (learns : LearnsAt known term effort) (short : NoShortcut known)
+    (owed : List (Pairing limits)) (distinct : owed.Nodup)
+    (needed : ∀ pairing ∈ owed, Recalls term pairing ∧ ∀ prior ∈ known, ¬ Recalls prior pairing)
+    (steps : List (NewStep limits)) (separateSteps : steps.Nodup) (places : steps ⊆ written term) :
+    owed.length + steps.length ≤ effort := by
+  obtain ⟨new, learns, rfl⟩ := learns
+  have separate : (owed.map NewStep.recall ++ steps).Nodup := by
+    refine List.nodup_append.mpr ⟨List.nodup_iff_pairwise_ne.mpr (List.Pairwise.map _
+      (fun _ _ unequal same => unequal (NewStep.recall.inj same)) (List.nodup_iff_pairwise_ne.mp distinct)), separateSteps, ?_⟩
+    rintro _ first step second rfl
+    obtain ⟨pairing, _, same⟩ := List.mem_map.mp first
+    exact written_not_recall (places second) pairing same.symm
+  refine Nat.le_trans (Nat.le_of_eq (by simp)) (separate.length_le_of_subset (List.append_subset.mpr ⟨?_, fun _ member => learns.written_subset short (places member)⟩))
+  intro step member
+  obtain ⟨pairing, listed, rfl⟩ := List.mem_map.mp member
+  obtain ⟨recalled, absent⟩ := needed pairing listed
+  exact (learns.memorizes recalled).resolve_right fun ⟨prior, held, already⟩ => absent prior held already
 
 end Ink.Control.Study
 
@@ -257,31 +243,19 @@ namespace Ink.Control.DAG
 
 open SkillModel Contracts Study
 
-variable {limits : Limits}
+variable {limits : Limits} {organization : Organization limits} {learning : Learning}
 
-/-- The total effort is the sum of the efforts of the skills. -/
-theorem preparationCharge_investment (organization : Organization limits) (effort : Term limits → Nat) :
-    (preparationCharge organization effort).investment = (organization.vertices.map effort).sum := by
-  unfold preparationCharge
-  induction organization.vertices with
-  | nil => rfl
-  | cons term terms ih => simpa [SkillCost.add, SkillCost.studyCharge] using ih
-
-/-- The total effort covers a tick for every distinct skill, except possibly one trivial
+/-- The total effort is at least one step for every distinct skill, except possibly one trivial
 skill that stops at once. -/
-theorem Prepares.investment_ge_vertices {prices : Weights} {capacity : Nat}
-    {organization : Organization limits} {preparation : SkillCost}
-    (prepared : Prepares prices capacity organization preparation) :
-    prices.tick * organization.vertices.length ≤ preparation.investment + prices.tick := by
+theorem Prepares.total_ge_vertices (prepared : Prepares organization learning) :
+    organization.vertices.length ≤ learning.total + 1 := by
   classical
-  obtain ⟨_, effort, learned, rfl⟩ := prepared
-  rw [preparationCharge_investment]
-  have paid : ∀ term ∈ organization.vertices, term ≠ .stop → prices.tick ≤ effort term :=
-    fun term member active => (learned term member).tick_le active
+  obtain ⟨effort, learned, rfl⟩ := prepared
+  have paid : ∀ term ∈ organization.vertices, term ≠ .stop → 1 ≤ effort term :=
+    fun term member active => (learned term member).pos active
   have distinct := organization.nodup
-  have strong : prices.tick * organization.vertices.length ≤
-      (organization.vertices.map effort).sum +
-        if Term.stop ∈ organization.vertices then prices.tick else 0 := by
+  have strong : organization.vertices.length ≤ (organization.vertices.map effort).sum +
+      if Term.stop ∈ organization.vertices then 1 else 0 := by
     clear learned
     revert paid distinct
     induction organization.vertices with
@@ -292,113 +266,95 @@ theorem Prepares.investment_ge_vertices {prices : Weights} {capacity : Nat}
       have rest := ih (fun prior known => paid prior (List.mem_cons_of_mem _ known)) noRepeats
       by_cases trivialSkill : term = .stop
       · subst trivialSkill
-        simp only [fresh, ite_false, List.length_cons, List.map_cons, List.sum_cons, Nat.mul_succ,
+        simp only [fresh, ite_false, List.length_cons, List.map_cons, List.sum_cons,
           List.mem_cons_self, ite_true] at rest ⊢
         omega
       · have current := paid term List.mem_cons_self trivialSkill
-        simp only [List.length_cons, List.map_cons, List.sum_cons, Nat.mul_succ, List.mem_cons,
+        simp only [List.length_cons, List.map_cons, List.sum_cons, List.mem_cons,
           Ne.symm trivialSkill, false_or] at rest ⊢
         omega
   refine Nat.le_trans strong (Nat.add_le_add_left ?_ _)
-  split
-  · exact Nat.le_refl _
-  · exact Nat.zero_le _
+  split <;> omega
 
-/-- Some skill of the organization has to learn each decision that the repertoire demands. -/
-private theorem decision_is_learned {organization : Organization limits} {decision : Installation.Key limits}
-    {fresh : Term limits → List (Installation.Key limits)}
-    (covers : ∀ term ∈ organization.vertices, Demands term decision →
-      (∃ key ∈ fresh term, key.withoutDestinations = decision) ∨
-        ∃ prior ∈ (organization.ancestors term).procedures, Demands prior decision)
-    {term : Term limits} (vertex : term ∈ organization.vertices) (demanded : Demands term decision) :
-    ∃ source ∈ organization.vertices, ∃ key ∈ fresh source, key.withoutDestinations = decision := by
-  generalize size : (organization.ancestors term).procedures.length = bound
-  induction bound using Nat.strongRecOn generalizing term with
-  | ind bound smaller =>
-    rcases covers term vertex demanded with found | ⟨prior, known, demandedBefore⟩
-    · exact ⟨term, vertex, found⟩
-    · have before := (organization.mem_ancestors prior term).mp known
-      refine smaller _ ?_ (organization.ends _ _ before).1 demandedBefore rfl
-      have distinct : (prior :: (organization.ancestors prior).procedures).Nodup :=
-        List.nodup_cons.mpr ⟨fun same => organization.irrefl _ ((organization.mem_ancestors _ _).mp same),
-          organization.nodup.filter _⟩
-      have included : prior :: (organization.ancestors prior).procedures ⊆
-          (organization.ancestors term).procedures := by
-        intro item member
-        rcases List.mem_cons.mp member with rfl | earlier
-        · exact known
-        · exact (organization.mem_ancestors _ _).mpr
-            (organization.trans _ _ _ ((organization.mem_ancestors _ _).mp earlier) before)
-      have shorter := distinct.length_le_of_subset included
-      rw [size] at shorter
-      exact shorter
-
-/-- The total effort binds every distinct decision of the repertoire at least once. A good order
-can save the second binding of a shared decision and never the first. -/
-theorem Prepares.investment_ge_decisions {prices : Weights} {capacity : Nat}
-    {organization : Organization limits} {preparation : SkillCost}
-    (prepared : Prepares prices capacity organization preparation)
-    (decisions : List (Installation.Key limits)) (distinct : decisions.Nodup)
-    (demanded : ∀ decision ∈ decisions, ∃ term ∈ organization.vertices, Demands term decision) :
-    prices.bind * (decisions.map Installation.Key.weight).sum ≤ preparation.investment := by
+/-- When each skill pays for whatever none of its prerequisites already holds, the total effort
+pays for everything the skills hold. A good order saves the second payment and never the first. -/
+theorem Prepares.total_ge {Item : Type} (prepared : Prepares organization learning)
+    (Holds : Term limits → Item → Prop)
+    (pays : ∀ {known term effort}, LearnsAt known term effort → ∃ paid : List Item, paid.length ≤ effort ∧
+      ∀ item, Holds term item → item ∈ paid ∨ ∃ prior ∈ known, Holds prior item)
+    (items : List Item) (distinct : items.Nodup)
+    (held : ∀ item ∈ items, ∃ term ∈ organization.vertices, Holds term item) :
+    items.length ≤ learning.total := by
   classical
-  obtain ⟨_, effort, learned, rfl⟩ := prepared
-  let fresh (term : Term limits) : List (Installation.Key limits) :=
-    if member : term ∈ organization.vertices then
-      Installation.unmastered (organization.ancestors term).procedures (learned term member).choose else []
-  have paid : ∀ term ∈ organization.vertices,
-      prices.bind * Installation.weight (fresh term) ≤ effort term := by
-    intro term member
-    obtain ⟨work, _, _, total⟩ := (learned term member).choose_spec
-    simp only [fresh, dite_eq_left member]
-    exact Nat.le_trans (Nat.le_add_left _ work) (Nat.le_of_eq total.symm)
-  have found : ∀ decision ∈ decisions, ∃ key ∈ organization.vertices.flatMap fresh,
-      key.withoutDestinations = decision := by
-    intro decision listed
-    obtain ⟨term, vertex, demands⟩ := demanded decision listed
-    obtain ⟨source, known, key, keyed, same⟩ := decision_is_learned (fresh := fresh) (by
-      intro term member demands
-      obtain ⟨_, _, derives, _⟩ := (learned term member).choose_spec
-      simpa only [fresh, dite_eq_left member] using
-        unmastered_covers (derives.demands_covered rfl demands)) vertex demands
-    exact ⟨key, List.mem_flatMap.mpr ⟨source, known, keyed⟩, same⟩
-  have bounded : ∀ terms : List (Term limits), (∀ term ∈ terms, term ∈ organization.vertices) →
-      prices.bind * Installation.weight (terms.flatMap fresh) ≤ (terms.map effort).sum := by
+  obtain ⟨effort, learned, rfl⟩ := prepared
+  let paid (term : Term limits) : List Item :=
+    if member : term ∈ organization.vertices then (pays (learned term member)).choose else []
+  have spec (term : Term limits) (member : term ∈ organization.vertices) :
+      (paid term).length ≤ effort term ∧ ∀ item, Holds term item →
+        item ∈ paid term ∨ ∃ prior ∈ organization.ancestors term, Holds prior item := by
+    simpa only [paid, dite_eq_left member] using (pays (learned term member)).choose_spec
+  have found : ∀ bound, ∀ {term item}, term ∈ organization.vertices → Holds term item →
+      (organization.ancestors term).length = bound → ∃ source ∈ organization.vertices, item ∈ paid source := by
+    intro bound
+    induction bound using Nat.strongRecOn with
+    | ind bound smaller =>
+      intro term item vertex holds size
+      rcases (spec term vertex).2 item holds with here | ⟨prior, known, earlier⟩
+      · exact ⟨term, vertex, here⟩
+      · have before := (organization.mem_ancestors prior term).mp known
+        refine smaller _ ?_ (organization.ends _ _ before).1 earlier rfl
+        have distinct : (prior :: organization.ancestors prior).Nodup :=
+          List.nodup_cons.mpr ⟨fun same => organization.irrefl _ ((organization.mem_ancestors _ _).mp same),
+            organization.nodup.filter _⟩
+        have included : prior :: organization.ancestors prior ⊆ organization.ancestors term := by
+          intro item member
+          rcases List.mem_cons.mp member with rfl | earlier
+          · exact known
+          · exact (organization.mem_ancestors _ _).mpr
+              (organization.trans _ _ _ ((organization.mem_ancestors _ _).mp earlier) before)
+        have shorter := distinct.length_le_of_subset included
+        rw [size] at shorter
+        exact shorter
+  have included : items ⊆ organization.vertices.flatMap paid := by
+    intro item member
+    obtain ⟨term, vertex, holds⟩ := held item member
+    obtain ⟨source, known, there⟩ := found _ vertex holds rfl
+    exact List.mem_flatMap.mpr ⟨source, known, there⟩
+  refine Nat.le_trans (distinct.length_le_of_subset included) ?_
+  have bounded : ∀ terms ⊆ organization.vertices, (terms.flatMap paid).length ≤ (terms.map effort).sum := by
     intro terms vertices
     induction terms with
     | nil => simp
     | cons term terms ih =>
-      have rest := ih fun prior member => vertices prior (List.mem_cons_of_mem _ member)
-      have first := paid term (vertices term List.mem_cons_self)
-      have split := Nat.mul_le_mul_left prices.bind
-        (Installation.weight_append_le (fresh term) (terms.flatMap fresh))
-      rw [Nat.mul_add] at split
-      simp only [List.flatMap_cons, List.map_cons, List.sum_cons]
-      omega
-  rw [preparationCharge_investment]
-  exact Nat.le_trans (Nat.mul_le_mul_left _ (sum_le_of_covered distinct found))
-    (bounded _ fun _ member => member)
+      simp only [List.flatMap_cons, List.length_append, List.map_cons, List.sum_cons]
+      exact Nat.add_le_add (spec term (vertices List.mem_cons_self)).1
+        (ih fun prior member => vertices (List.mem_cons_of_mem _ member))
+  exact bounded _ (List.Subset.refl _)
+
+/-- Everything the skills recall has been memorized at least once. -/
+theorem Prepares.total_ge_recalled (prepared : Prepares organization learning)
+    (recalled : List (Pairing limits)) (distinct : recalled.Nodup)
+    (held : ∀ pairing ∈ recalled, ∃ term ∈ organization.vertices, Recalls term pairing) :
+    recalled.length ≤ learning.total :=
+  prepared.total_ge Recalls (fun ⟨new, learns, total⟩ =>
+    ⟨new.filterMap fun | .recall pairing => some pairing | _ => none,
+      total ▸ List.length_filterMap_le _ _, fun _ recalled => (learns.memorizes recalled).imp_left
+        fun fresh => List.mem_filterMap.mpr ⟨_, fresh, rfl⟩⟩) recalled distinct held
 
 section Family
 
 variable {Tag : Type} {Input Output : Tag → Type}
-  {tasks : ∀ tag, Task (Input tag) (Output tag)}
-  {content : Content Input Output}
+  {tasks : ∀ tag, Task (Input tag) (Output tag)} {content : Content Input Output}
   {presentation baselinePresentation : Presentation limits tasks content}
 
-/-- A dominating organization has at most one skill per tick in the total effort of any
-baseline preparation, plus one trivial skill. -/
-theorem DominatesAt.vertex_count_le {prices : Weights} {capacity : Nat}
-    {candidate baseline : Organization limits} {baselinePreparation : SkillCost}
-    (dominates : DominatesAt presentation baselinePresentation prices capacity candidate baseline)
-    (achieved : Achieves baselinePresentation prices capacity baseline baselinePreparation) :
-    candidate.vertices.length ≤ baselinePreparation.investment / prices.tick + 1 := by
-  obtain ⟨_, preparation, prepared, within⟩ := dominates _ achieved
-  have paid := Nat.le_trans prepared.investment_ge_vertices (Nat.add_le_add_right within.1 _)
-  rw [← Nat.add_div_right _ prices.positive.1]
-  apply (Nat.le_div_iff_mul_le prices.positive.1).mpr
-  rw [Nat.mul_comm]
-  exact paid
+/-- A dominating organization has at most one skill per step of the baseline's total effort, plus
+one trivial skill. -/
+theorem Dominates.vertex_count_le {candidate baseline : Organization limits} {budget : Budget Input}
+    (dominates : Dominates presentation baselinePresentation candidate baseline)
+    (achieved : Achieves baselinePresentation baseline budget) :
+    candidate.vertices.length ≤ budget.learning.total + 1 := by
+  obtain ⟨⟨_, prepared, within⟩, _⟩ := dominates _ achieved
+  exact Nat.le_trans prepared.total_ge_vertices (Nat.add_le_add_right within.1 _)
 
 end Family
 

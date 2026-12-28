@@ -13,14 +13,14 @@ private abbrev prior := offset (-1) 0
 private abbrev digitPort := offset 0 (-1)
 private abbrev carryPort := offset 0 2
 
-private def zeroTable : Table limits :=
-  ⟨digitPort, [], by decide, by decide, by decide, [(digitGlyph 0, [])], by decide, by decide⟩
+private def zeroTable : Recollection limits :=
+  ⟨digitPort, [], by decide, by decide, by decide, [(digitGlyph 0, [])], by decide⟩
 
 private def threshold (digit : Digit) : Carry := if 5 ≤ digit.val then 1 else 0
 
-private def thresholdTable : Table limits :=
+private def thresholdTable : Recollection limits :=
   ⟨carryPort, [prior], by decide, by decide, by decide,
-    unaryRows (by decide) (by decide) threshold, by decide, by decide⟩
+    unaryRows (by decide) (by decide) threshold, by decide⟩
 
 private def clear : Code limits := .inferAt zeroTable (.move east .stop)
 private def discard : Code limits := .sweep below clear .stop

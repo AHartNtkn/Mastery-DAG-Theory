@@ -158,52 +158,51 @@ namespace Ink.Control
 
 variable {limits : Limits}
 
-/-- Retain precisely the table rows whose operands determine an answer. -/
-def tableKey (table : Table limits) : Table limits :=
-  let keep := fun row : Glyph limits × List (Glyph limits) => (answer table row.2).isSome
-  { table with
-    rows := table.rows.filter keep
-    bounded := Nat.le_trans (List.length_filter_le ..) table.bounded
-    proper := ⟨table.proper.1.filter _, fun row member =>
-      table.proper.2 row (List.mem_filter.mp member).1⟩ }
+/-- Retain precisely the recollection items whose operands determine an answer. -/
+def recollectionKey (recollection : Recollection limits) : Recollection limits :=
+  let keep := fun item : Glyph limits × List (Glyph limits) => (answer recollection item.2).isSome
+  { recollection with
+    items := recollection.items.filter keep
+    cued := fun item member =>
+      recollection.cued item (List.mem_filter.mp member).1 }
 
-private theorem filter_resolving_rows (table : Table limits) (values : List (Glyph limits))
-    (rows : List (Glyph limits × List (Glyph limits))) :
-    (rows.filter fun row => (answer table row.2).isSome).filter (fun row => values == row.2) =
-      if (answer table values).isSome then rows.filter (fun row => values == row.2) else [] := by
-  induction rows with
+private theorem filter_resolving_rows (recollection : Recollection limits) (values : List (Glyph limits))
+    (items : List (Glyph limits × List (Glyph limits))) :
+    (items.filter fun item => (answer recollection item.2).isSome).filter (fun item => values == item.2) =
+      if (answer recollection values).isSome then items.filter (fun item => values == item.2) else [] := by
+  induction items with
   | nil => simp
-  | cons row tail ih =>
-    by_cases agrees : values = row.2
-    · have same := congrArg (fun tuple => (answer table tuple).isSome) agrees
-      have tupleMatch : (values == row.2) = true := beq_iff_eq.mpr agrees
-      cases resolved : (answer table values).isSome <;>
+  | cons item tail ih =>
+    by_cases agrees : values = item.2
+    · have same := congrArg (fun tuple => (answer recollection tuple).isSome) agrees
+      have tupleMatch : (values == item.2) = true := beq_iff_eq.mpr agrees
+      cases resolved : (answer recollection values).isSome <;>
         simp [tupleMatch, ← same, resolved, ih]
-    · cases resolved : (answer table values).isSome <;>
-        cases otherResolved : (answer table row.2).isSome <;>
+    · cases resolved : (answer recollection values).isSome <;>
+        cases otherResolved : (answer recollection item.2).isSome <;>
           simp [agrees, resolved, otherResolved, ih]
 
 /-- Removing unresolved tuples preserves every answer, including failure. -/
-theorem answer_tableKey (table : Table limits) (values : List (Glyph limits)) :
-    answer (tableKey table) values = answer table values := by
-  change unanimous (((table.rows.filter fun row => (answer table row.2).isSome).filter
-    (fun row => values == row.2)).map Prod.fst) = _
+theorem answer_recollectionKey (recollection : Recollection limits) (values : List (Glyph limits)) :
+    answer (recollectionKey recollection) values = answer recollection values := by
+  change unanimous (((recollection.items.filter fun item => (answer recollection item.2).isSome).filter
+    (fun item => values == item.2)).map Prod.fst) = _
   rw [filter_resolving_rows]
-  by_cases supported : (answer table values).isSome = true
+  by_cases supported : (answer recollection values).isSome = true
   · rw [ite_eq_left supported]
     rfl
   · rw [ite_eq_right supported]
-    cases result : answer table values with
+    cases result : answer recollection values with
     | none => rfl
     | some glyph => exact (supported (by simp [result])).elim
 
 /-- A pricing key follows the written continuation, keeping all its control
-and geometry and using resolved tables at its lookup instructions. -/
+and geometry and using resolved recollections at its lookup instructions. -/
 def Term.responseKey : Term limits → Term limits
   | .stop => .stop
   | .decline => .decline
   | .move step rest => .move step rest.responseKey
-  | .inferAt table rest => .inferAt (tableKey table) rest.responseKey
+  | .inferAt recollection rest => .inferAt (recollectionKey recollection) rest.responseKey
   | .occupied offset rest => .occupied offset rest.responseKey
   | .branch field cases arms => .branch field cases fun entry => (arms entry).responseKey
   | .sweep sensor body rest => .sweep sensor body.responseKey rest.responseKey

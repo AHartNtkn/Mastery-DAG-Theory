@@ -20,7 +20,7 @@ structure Field (limits : Limits) where
 abbrev Sample (field : Field limits) :=
   {values : List (Option (Glyph limits)) // values.length = field.sites.length}
 
-/-- The written domain of a branch, ordered to identify maps independently of row order. -/
+/-- The written domain of a branch, ordered to identify maps independently of item order. -/
 structure Cases (field : Field limits) where
   samples : List (Sample field)
   ordered : samples.Pairwise (fun first second => first.val < second.val)
@@ -108,7 +108,7 @@ inductive Term (limits : Limits) where
   | stop
   | decline
   | move (step : UnitStep) (rest : Term limits)
-  | inferAt (table : Table limits) (rest : Term limits)
+  | inferAt (recollection : Recollection limits) (rest : Term limits)
   | occupied (offset : Offset limits) (rest : Term limits)
   | branch (field : Field limits) (cases : Cases field)
       (arms : {sample // sample ∈ cases.samples} → Term limits)
@@ -122,22 +122,22 @@ def Term.require : Sensor limits → Term limits → Term limits
   | .isGlyph offset glyph, rest =>
     .branch (sensorField (.isGlyph offset glyph)) (glyphCases offset glyph) (fun _ => rest)
 
-/-- A written branch obeys the field and row bounds. A literal glyph test is
+/-- A written branch reads no more sites than one step may use. A literal glyph test is
 also available through Ink's primitive instruction set. -/
 def BranchAllowed (field : Field limits) (cases : Cases field)
     (arms : {sample // sample ∈ cases.samples} → Term limits) : Prop :=
-  (field.sites.length ≤ limits.arity ∧ cases.samples.length ≤ limits.rows) ∨
+  field.sites.length ≤ limits.arity ∨
   ∃ offset glyph rest, .branch field cases arms = Term.require (.isGlyph offset glyph) rest
 
 /-- Continue an intact original Ink prefix at its sequential successful return. -/
 def Term.splice : Code limits → Term limits → Term limits
   | .stop, suffix => suffix
   | .move step rest, suffix => .move step (splice rest suffix)
-  | .inferAt table rest, suffix => .inferAt table (splice rest suffix)
+  | .inferAt recollection rest, suffix => .inferAt recollection (splice rest suffix)
   | .require sensor rest, suffix => require sensor (splice rest suffix)
   | .sweep sensor body rest, suffix => .sweep sensor (splice body .stop) (splice rest suffix)
 
-/-- Original Ink code uses the same grid, sensors, tables and sweeps. -/
+/-- Original Ink code uses the same grid, sensors, recollections and sweeps. -/
 def Term.ofCode (code : Code limits) : Term limits := splice code .stop
 
 /-- A stored return destination. The board is never saved in a frame. -/
@@ -154,18 +154,18 @@ inductive Consequence (limits : Limits) where
   | stuck
 
 /-- Resolution for a complete operand tuple is shared with the original Ink rule. -/
-def answer (table : Table limits) (values : List (Glyph limits)) : Option (Glyph limits) :=
-  unanimous ((table.rows.filter fun row => values == row.2).map Prod.fst)
+def answer (recollection : Recollection limits) (values : List (Glyph limits)) : Option (Glyph limits) :=
+  unanimous ((recollection.items.filter fun item => values == item.2).map Prod.fst)
 
 /-- An unconditional write has already resolved the choice of glyph. -/
 def enter : Term limits → Consequence limits
   | .stop => .reply true
-  | .inferAt table rest =>
-    if table.inputs.isEmpty then
-      match answer table [] with
-      | some glyph => .deposit table.target glyph rest
-      | none => .enter (.inferAt table rest)
-    else .enter (.inferAt table rest)
+  | .inferAt recollection rest =>
+    if recollection.inputs.isEmpty then
+      match answer recollection [] with
+      | some glyph => .deposit recollection.target glyph rest
+      | none => .enter (.inferAt recollection rest)
+    else .enter (.inferAt recollection rest)
   | term => .enter term
 
 /-- The observed site selects continuation on a glyph and a fixed decline on blank. -/
@@ -185,9 +185,9 @@ def casesAt : Term limits → List (Observation limits × Consequence limits)
       (Sample.facts (field := field) entry.val, enter (arms entry))
   | .sweep sensor body rest => (none :: (List.finRange limits.glyphs).map some).map fun value =>
       ((singletonSample sensor value).facts, sweepCase sensor body rest value)
-  | .inferAt table rest => if table.inputs.isEmpty then [] else
-      table.rows.filterMap fun row => (answer table row.2).map fun glyph =>
-        (table.inputs.zip (row.2.map some), .deposit table.target glyph rest)
+  | .inferAt recollection rest => if recollection.inputs.isEmpty then [] else
+      recollection.items.filterMap fun item => (answer recollection item.2).map fun glyph =>
+        (recollection.inputs.zip (item.2.map some), .deposit recollection.target glyph rest)
   | _ => []
 
 /-- Derived learned cues are nonempty partial assignments of actual observations. -/
@@ -206,23 +206,23 @@ theorem casesAt_valid {term : Term limits} {cue : Observation limits} {response 
     obtain ⟨value, _, equal⟩ := List.mem_map.mp learned
     cases equal
     exact (singletonSample sensor value).valid
-  | inferAt table rest =>
+  | inferAt recollection rest =>
     simp only [casesAt] at learned
     split at learned
     · simp at learned
     · rename_i hasOperands
-      obtain ⟨row, member, result⟩ := List.mem_filterMap.mp learned
-      cases reply : answer table row.2 with
+      obtain ⟨item, member, result⟩ := List.mem_filterMap.mp learned
+      cases reply : answer recollection item.2 with
       | none => simp [reply] at result
       | some glyph =>
         simp only [reply, Option.map_some, Option.some.injEq, Prod.mk.injEq] at result
         obtain ⟨rfl, _⟩ := result
-        refine ⟨?_, zip_assignment (List.nodup_cons.mp table.distinct).2⟩
-        have nonempty : table.inputs ≠ [] := by simpa using hasOperands
+        refine ⟨?_, zip_assignment (List.nodup_cons.mp recollection.distinct).2⟩
+        have nonempty : recollection.inputs ≠ [] := by simpa using hasOperands
         intro empty
         rcases List.zip_eq_nil_iff.mp empty with inputsEmpty | valuesEmpty
         · exact nonempty inputsEmpty
-        · have length := table.proper.2 row member
+        · have length := recollection.cued item member
           simp at valuesEmpty
           simp [valuesEmpty] at length
           exact nonempty (List.length_eq_zero_iff.mp length.symm)
@@ -232,7 +232,7 @@ theorem casesAt_valid {term : Term limits} {cue : Observation limits} {response 
 separate acquired procedures. -/
 def instructions : Term limits → List (Term limits)
   | .move step rest => .move step rest :: instructions rest
-  | .inferAt table rest => .inferAt table rest :: instructions rest
+  | .inferAt recollection rest => .inferAt recollection rest :: instructions rest
   | .occupied offset rest => .occupied offset rest :: instructions rest
   | .branch field cases arms => .branch field cases arms ::
       cases.samples.attach.flatMap fun entry => instructions (arms entry)
@@ -257,65 +257,5 @@ def Memory.OpenCases (memory : Memory limits) (field : Field limits) (board : Bo
     (response : Consequence limits) : Prop :=
   ∃ term ∈ memory.procedures, ∃ cue, (cue, response) ∈ casesAt term ∧
     Overlap.FullyMatches cue (field.observe board).facts
-
-/-- Active and suspended values share one fixed address alphabet. -/
-inductive Address (limits : Limits) where
-  | active (value : Consequence limits)
-  | suspended (value : Frame limits)
-
-private theorem term_is_instruction (term : Term limits) : term ∈ instructions term := by
-  cases term <;> simp [instructions]
-
-/-- A response uses an active address and, when it enters an iteration, a return address. -/
-def responseAddresses (value : Consequence limits) : List (Address limits) :=
-  match value with
-  | .stuck => []
-  | .iterate sensor body rest => [.active (enter body), .suspended (.sweep sensor body rest)]
-  | other => [.active other]
-
-@[simp] theorem responseAddresses_enter (term : Term limits) :
-    responseAddresses (enter term) = [.active (enter term)] := by
-  cases term <;> try rfl
-  next table rest =>
-    simp only [enter]
-    split
-    · split <;> rfl
-    · rfl
-
-/-- The addresses used by an instruction and its immediate dispatches. -/
-noncomputable def addressesAt (term : Term limits) : List (Address limits) := by
-  classical
-  exact responseAddresses (enter term) ++
-    ((casesAt term).flatMap fun entry => responseAddresses entry.2) ++
-    (match term with
-      | .decline | .occupied _ _ => [.active (.reply false)]
-      | .branch field cases _ =>
-        if ∃ missing : Sample field, missing ∉ cases.samples then [.active (.reply false)] else []
-      | .sweep _ _ _ => [.active (.reply false)]
-      | .call target onSuccess onDecline => [.active (enter target), .suspended (.call onSuccess onDecline)]
-      | _ => [])
-
-/-- The address space is derived from acquired code, never from a list of user-supplied names. -/
-noncomputable def Memory.addresses (memory : Memory limits) : List (Address limits) :=
-  memory.procedures.flatMap fun term => (instructions term).flatMap addressesAt
-
-/-- Starting a mastered term uses a value in the common address space. -/
-theorem Memory.enter_addresses {memory : Memory limits} {term : Term limits}
-    (mastered : term ∈ memory.procedures) {value : Address limits}
-    (entered : value ∈ responseAddresses (enter term)) : value ∈ memory.addresses := by
-  refine List.mem_flatMap.mpr ⟨term, mastered, List.mem_flatMap.mpr ⟨term, term_is_instruction term, ?_⟩⟩
-  exact List.mem_append_left _ (List.mem_append_left _ entered)
-
-/-- Recall cannot enter a response calling for an address outside the acquired address space. -/
-theorem Memory.OpenCases.addresses {memory : Memory limits} {field : Field limits} {board : Board limits}
-    {response : Consequence limits} (recalled : memory.OpenCases field board response)
-    {value : Address limits} (needed : value ∈ responseAddresses response) : value ∈ memory.addresses := by
-  obtain ⟨term, mastered, cue, learned, _⟩ := recalled
-  refine List.mem_flatMap.mpr ⟨term, mastered, List.mem_flatMap.mpr ⟨term, term_is_instruction term, ?_⟩⟩
-  exact List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.mpr ⟨(cue, response), learned, needed⟩))
-
-/-- The single-slot values required by the acquired terms can be assigned distinct addresses. -/
-def Fits (capacity : Nat) (memory : Memory limits) : Prop :=
-  ∃ encode : {value // value ∈ memory.addresses} → Fin capacity, Function.Injective encode
 
 end Ink.Control

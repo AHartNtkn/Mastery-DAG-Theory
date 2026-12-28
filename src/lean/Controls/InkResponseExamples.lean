@@ -6,62 +6,52 @@ namespace Ink.Control.ResponseControl
 
 open Ink.Overlap
 
-/-- Three glyphs, one input column, and three rows suffice for the control. -/
-abbrev limits : Limits := ⟨3, 1, 2, 3⟩
+/-- Three glyphs, one input column, and three items suffice for the control. -/
+abbrev limits : Limits := ⟨3, 1, 2⟩
 
 def target : Offset limits := ⟨(0, 0), by decide⟩
 def operand : Offset limits := ⟨(1, 0), by decide⟩
 def gate : Offset limits := ⟨(0, 1), by decide⟩
 
-private def rows (variant : Bool) : List (Glyph limits × List (Glyph limits)) :=
+private def items (variant : Bool) : List (Glyph limits × List (Glyph limits)) :=
   [(0, [0]), (0, [1]), (if variant then 2 else 1, [1])]
 
 /-- Input zero yields zero. Input one has two proposals in each version. -/
-def table (variant : Bool) : Table limits where
+def recollection (variant : Bool) : Recollection limits where
   target := target
   inputs := [operand]
   ordered := by decide
   distinct := by decide
   small := by decide
-  rows := rows variant
-  bounded := by cases variant <;> decide
-  proper := by
-    cases variant <;> constructor
-    · decide
-    · intro row member
-      simp [rows] at member
-      rcases member with rfl | rfl | rfl <;> rfl
-    · decide
-    · intro row member
-      simp [rows] at member
-      rcases member with rfl | rfl | rfl <;> rfl
+  items := items variant
+  cued := by cases variant <;> decide
 
-/-- Both tables support a successful write as well as an unresolved input. -/
+/-- Both recollections support a successful write as well as an unresolved input. -/
 theorem answers :
-    answer (table false) [0] = some 0 ∧ answer (table true) [0] = some 0 ∧
-    answer (table false) [1] = none ∧ answer (table true) [1] = none :=
+    answer (recollection false) [0] = some 0 ∧ answer (recollection true) [0] = some 0 ∧
+    answer (recollection false) [1] = none ∧ answer (recollection true) [1] = none :=
   ⟨rfl, rfl, rfl, rfl⟩
 
 private theorem fill_with (variant : Bool) (board : Board limits) :
-    fill (table variant) board = (do
+    fill (recollection variant) board = (do
       guard (sample board target).isNone
       let glyph ← sample board operand
-      let result ← answer (table variant) [glyph]
+      let result ← answer (recollection variant) [glyph]
       let site := shift board.pos target.val
       return { board with ink := fun position => if position = site then some result else board.ink position }) := by
   change (do
     guard (sample board target).isNone
     let values ← [operand].mapM (sample board)
-    let result ← answer (table variant) values
+    let result ← answer (recollection variant) values
     let site := shift board.pos target.val
     return { board with ink := fun position => if position = site then some result else board.ink position }) = _
   cases targetValue : sample board target <;> cases operandValue : sample board operand <;>
     simp [operandValue, List.mapM_cons, guard]
 
 /-- The two written lookups have the same effect at every board. -/
-theorem fill_eq (board : Board limits) : fill (table false) board = fill (table true) board := by
+theorem fill_eq (board : Board limits) : fill (recollection false) board = fill (recollection true) board := by
   rw [fill_with, fill_with]
-  have answersEq (glyph : Glyph limits) : answer (table false) [glyph] = answer (table true) [glyph] := by
+  have answersEq (glyph : Glyph limits) : answer (recollection false) [glyph] = answer (recollection true) [glyph] := by
     have bound := glyph.isLt
     change glyph.val < 3 at bound
     have values : glyph.val = 0 ∨ glyph.val = 1 ∨ glyph.val = 2 := by omega
@@ -81,23 +71,23 @@ theorem fill_eq (board : Board limits) : fill (table false) board = fill (table 
 def exampleBoard : Board limits :=
   ⟨fun site => if site = operand.val ∨ site = gate.val then some 0 else none, (0, 0)⟩
 
-theorem successful_lookup : (fill (table false) exampleBoard).isSome = true := rfl
+theorem successful_lookup : (fill (recollection false) exampleBoard).isSome = true := rfl
 
 /-- The guard selects the written lookup before its operand is read. -/
 def procedure (variant : Bool) : Term limits :=
-  Term.require (.isGlyph gate 0) (.inferAt (table variant) .stop)
+  Term.require (.isGlyph gate 0) (.inferAt (recollection variant) .stop)
 
 def continuation (variant : Bool) : Consequence limits :=
-  enter (.inferAt (table variant) .stop)
+  enter (.inferAt (recollection variant) .stop)
 
 theorem continuations_ne : continuation true ≠ continuation false := by
   intro same
-  change Consequence.enter (.inferAt (table true) .stop) =
-    Consequence.enter (.inferAt (table false) .stop) at same
+  change Consequence.enter (.inferAt (recollection true) .stop) =
+    Consequence.enter (.inferAt (recollection false) .stop) at same
   injection same with terms
-  injection terms with tables
-  have rowsEqual := congrArg Table.rows tables
-  exact (by decide : (table true).rows ≠ (table false).rows) rowsEqual
+  injection terms with recollections
+  have rowsEqual := congrArg Recollection.items recollections
+  exact (by decide : (recollection true).items ≠ (recollection false).items) rowsEqual
 
 def memory : Memory limits := ⟨[procedure false, procedure true], none⟩
 

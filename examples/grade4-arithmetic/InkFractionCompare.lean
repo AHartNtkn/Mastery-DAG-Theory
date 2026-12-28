@@ -11,13 +11,13 @@ open Ink Ink.Preparation InkBand InkDecimal
 open InkMultiply (digitAt digitAt_succ height width width_pos width_bound)
 
 
-private def copy (target source : Offset limits) (distinct : target ≠ source) : Table limits :=
+private def copy (target source : Offset limits) (distinct : target ≠ source) : Recollection limits :=
   InkMultiply.placeTable InkMultiply.shiftedCopy target [source] (by simp) (by simpa using distinct) rfl
 
 private abbrev relay := offset 0 2
 
-def leftHeaderCopy : Table limits := copy relay (offset 2 0) (by decide)
-def rightHeaderCopy : Table limits := copy (offset 2 2) (offset 0 0) (by decide)
+def leftHeaderCopy : Recollection limits := copy relay (offset 2 0) (by decide)
+def rightHeaderCopy : Recollection limits := copy (offset 2 2) (offset 0 0) (by decide)
 
 def headerCopies : Code limits := .inferAt leftHeaderCopy (.inferAt rightHeaderCopy .stop)
 

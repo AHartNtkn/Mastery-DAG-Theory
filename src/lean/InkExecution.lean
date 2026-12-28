@@ -27,32 +27,6 @@ def State.take (board : Board limits) (stack : List (Frame limits)) : Consequenc
   | .iterate sensor body rest => ⟨board, enter body, .sweep sensor body rest :: stack⟩
   | selected => ⟨board, selected, stack⟩
 
-/-- A state holds its active value plus one slot for each stored return. -/
-def State.addresses (state : State limits) : List (Address limits) :=
-  responseAddresses state.current ++ state.stack.map Address.suspended
-
-/-- A response changes just the active control and any return destination it creates. -/
-theorem State.addresses_take (board : Board limits) (stack : List (Frame limits))
-    (response : Consequence limits) :
-    (State.take board stack response).addresses = responseAddresses response ++ stack.map Address.suspended := by
-  cases response with
-  | iterate sensor body rest =>
-    simp only [State.addresses, State.take, responseAddresses_enter, List.map_cons, List.singleton_append]
-    rfl
-  | _ => rfl
-
-/-- A recalled transfer and its new return destination use only acquired addresses. -/
-theorem Memory.OpenCases.take_addresses {memory : Memory limits} {field : Field limits} {board : Board limits}
-    {response : Consequence limits} (recalled : memory.OpenCases field board response)
-    (stack : List (Frame limits)) (held : ∀ frame ∈ stack, Address.suspended frame ∈ memory.addresses) :
-    ∀ value ∈ (State.take board stack response).addresses, value ∈ memory.addresses := by
-  intro value supported
-  rw [State.addresses_take] at supported
-  rcases List.mem_append.mp supported with chosen | suspended
-  · exact recalled.addresses chosen
-  · obtain ⟨frame, present, rfl⟩ := List.mem_map.mp suspended
-    exact held frame present
-
 /-- A paid interval has physical charges and, at a read, one overlap profile. -/
 structure Interval where
   ticks : Nat
@@ -117,13 +91,13 @@ def sweepResponse (sensor : Sensor limits) (body rest : Term limits) (board : Bo
   sweepCase sensor body rest (sample board (sensorOffset sensor))
 
 /-- The operands of a lookup are sampled at their actual sites. Its target is no cue. -/
-def operandFacts (table : Table limits) (board : Board limits) : Observation limits :=
-  table.inputs.map fun offset => (offset, sample board offset)
+def operandFacts (recollection : Recollection limits) (board : Board limits) : Observation limits :=
+  recollection.inputs.map fun offset => (offset, sample board offset)
 
 /-- A complete unanimous lookup resolves a deposit. Missing or contradictory support is stuck. -/
-def lookupResponse (table : Table limits) (rest : Term limits) (board : Board limits) : Consequence limits :=
-  match (table.inputs.mapM (sample board)).bind (answer table) with
-  | some glyph => .deposit table.target glyph rest
+def lookupResponse (recollection : Recollection limits) (rest : Term limits) (board : Board limits) : Consequence limits :=
+  match (recollection.inputs.mapM (sample board)).bind (answer recollection) with
+  | some glyph => .deposit recollection.target glyph rest
   | none => .stuck
 
 /-- The target check supplies no association. No glyph replaces existing ink. -/
@@ -134,15 +108,15 @@ def depositAt (target : Offset limits) (glyph : Glyph limits) (board : Board lim
   return { board with ink := fun site => if site = destination then some glyph else board.ink site }
 
 /-- A resolved lookup with its mandatory freshness check has the original Ink board effect. -/
-theorem fill_eq_resolved_deposit (table : Table limits) (board : Board limits) :
-    fill table board =
-      ((table.inputs.mapM (sample board)).bind (answer table)).bind
-        (fun glyph => depositAt table.target glyph board) := by
-  cases fresh : (sample board table.target).isNone <;>
-    cases operands : table.inputs.mapM (sample board) with
+theorem fill_eq_resolved_deposit (recollection : Recollection limits) (board : Board limits) :
+    fill recollection board =
+      ((recollection.inputs.mapM (sample board)).bind (answer recollection)).bind
+        (fun glyph => depositAt recollection.target glyph board) := by
+  cases fresh : (sample board recollection.target).isNone <;>
+    cases operands : recollection.inputs.mapM (sample board) with
     | none => simp [fill, fresh, operands, guard, bind, Option.bind, pure] <;> rfl
     | some values =>
-      cases result : answer table values <;>
+      cases result : answer recollection values <;>
         simp [fill, depositAt, fresh, operands, guard, bind, Option.bind, pure, answer] at result ⊢ <;>
         simp [result] <;> rfl
 
@@ -163,13 +137,13 @@ noncomputable def recallResult (memory : Memory limits) (field : Field limits) (
   (readMoment memory (field.observe board).facts selected interval, next)
 
 /-- A lookup pays for reading operands once and for the target check if it resolves a glyph. -/
-noncomputable def lookupResult (memory : Memory limits) (table : Table limits) (rest : Term limits)
+noncomputable def lookupResult (memory : Memory limits) (recollection : Recollection limits) (rest : Term limits)
     (board : Board limits) (stack : List (Frame limits)) : Interval × State limits :=
-  let selected := lookupResponse table rest board
+  let selected := lookupResponse recollection rest board
   let (interval, next) := match selected with
-    | .deposit target glyph tail => finishDeposit board stack target glyph tail table.inputs.length table.inputs.length
-    | _ => (physical stack table.inputs.length table.inputs.length 0, State.take board stack selected)
-  (if table.inputs.isEmpty then interval else readMoment memory (operandFacts table board) selected interval, next)
+    | .deposit target glyph tail => finishDeposit board stack target glyph tail recollection.inputs.length recollection.inputs.length
+    | _ => (physical stack recollection.inputs.length recollection.inputs.length 0, State.take board stack selected)
+  (if recollection.inputs.isEmpty then interval else readMoment memory (operandFacts recollection board) selected interval, next)
 
 /-- A single paid transition. Recall choices are neither filtered by the board effect nor by future success. -/
 inductive Step (memory : Memory limits) : State limits → Interval → State limits → Prop where
@@ -178,8 +152,8 @@ inductive Step (memory : Memory limits) : State limits → Interval → State li
       ⟨{ board with pos := shift board.pos step.val }, enter rest, stack⟩
   | decline (board stack) : Step memory ⟨board, .enter .decline, stack⟩
       (physical stack 1 0 0) ⟨board, .reply false, stack⟩
-  | lookup (board stack table rest) : Step memory ⟨board, .enter (.inferAt table rest), stack⟩
-      (lookupResult memory table rest board stack).1 (lookupResult memory table rest board stack).2
+  | lookup (board stack recollection rest) : Step memory ⟨board, .enter (.inferAt recollection rest), stack⟩
+      (lookupResult memory recollection rest board stack).1 (lookupResult memory recollection rest board stack).2
   | deposit (board stack target glyph rest) : Step memory ⟨board, .deposit target glyph rest, stack⟩
       (finishDeposit board stack target glyph rest 0 0).1 (finishDeposit board stack target glyph rest 0 0).2
   | occupied (board stack offset rest) : Step memory ⟨board, .enter (.occupied offset rest), stack⟩

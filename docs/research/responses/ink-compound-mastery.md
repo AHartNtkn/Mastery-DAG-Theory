@@ -1,5 +1,7 @@
 # What justifies decomposing mastery of a procedure?
 
+> **About an earlier study rule.** The learning efforts, prices, binding keys and address capacity discussed here belong to a study rule that has since been replaced. The present one counts steps to learn and steps to carry out, as described in the [settled results](../results/ink-cognitive-control.md). Links to files that no longer exist show their last version.
+
 *Draft paper results.*
 
 An exact procedure can determine where it admits serial decomposition. Whole-procedure execution, even when automatic on every input, leaves open which pieces can be started independently and which earlier mastery lowers the work inside a new procedure. The distinction matters for prerequisite claims. [Standing Ink study](../../../src/lean/InkControlStudy.lean)
@@ -47,7 +49,7 @@ With the same $Q$, inputs, and work measure, one can first ask how much delibera
 
 ## The study floor for a written sequence
 
-Every standing Ink study derivation pays at least the physical work and peak of the written term's initial sequence of moves and lookups. For straight-line blocks already acquired, a successful traversal from an input in the study scope witnesses a splice that attains both bounds. Adding the compound as a prerequisite cannot lower either coordinate for this written sequence. A different implementation of the same task can have a different physical outline. A derivation using explicit calls instead adds two transfer ticks, one call binding, and one decline tick per block to the study outline. Its study peak is at least that of the splice. [Straight-line study floor and call costs](../../../src/lean/InkCompound.lean)
+Every standing Ink study derivation pays at least the physical work and peak of the written term's initial sequence of moves and lookups. For straight-line blocks already acquired, a successful traversal from an input in the study scope witnesses a splice that attains both bounds. Adding the compound as a prerequisite cannot lower either coordinate for this written sequence. A different implementation of the same task can have a different physical outline. A derivation using explicit calls instead adds two transfer ticks, one call binding, and one decline tick per block to the study outline. Its study peak is at least that of the splice. [Straight-line study floor and call costs](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/b30a24c/src/lean/InkCompound.lean)
 
 ## Applicability at a reached call
 

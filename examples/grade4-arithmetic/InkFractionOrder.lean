@@ -42,20 +42,20 @@ theorem classify_pair (a b : Digit) : classify (pairSum a (complementDigit b)) =
     · simp [less, equal, show ¬ a.val + (9-b.val) < 9 by omega,
         show a.val + (9-b.val) ≠ 9 by omega]
 
-def complementFacts : Table limits :=
+def complementFacts : Recollection limits :=
   ⟨complementPort,[rightDigit],by decide,by decide,by decide,
-    unaryRows (by decide) (by decide) complementDigit,by decide,by decide +kernel⟩
+    unaryRows (by decide) (by decide) complementDigit, by decide +kernel⟩
 
-def sumFacts : Table limits :=
+def sumFacts : Recollection limits :=
   InkMultiply.placeTable pairTable sumPort [leftDigit,complementPort] (by decide) (by decide) rfl
 
-def classifyFacts : Table limits :=
+def classifyFacts : Recollection limits :=
   ⟨digitOrder,[sumPort],by decide,by decide,by decide,
-    unaryRows (by decide) (by decide) classify,by decide,by decide +kernel⟩
+    unaryRows (by decide) (by decide) classify, by decide +kernel⟩
 
-def mostSignificantFacts : Table limits :=
+def mostSignificantFacts : Recollection limits :=
   ⟨nextOrder,[currentOrder,digitOrder],by decide,by decide,by decide,
-    binaryRows (by decide) (by decide) (by decide) significant,by decide,by decide +kernel⟩
+    binaryRows (by decide) (by decide) (by decide) significant, by decide +kernel⟩
 
 def compareColumn : Code limits :=
   .inferAt complementFacts (.inferAt sumFacts (.inferAt classifyFacts

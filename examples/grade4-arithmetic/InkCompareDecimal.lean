@@ -35,13 +35,13 @@ private abbrev rightTarget := offset 0 0
 private abbrev hasRaw : Sensor limits := .occupied rawLeft
 private abbrev previous : Sensor limits := .occupied (offset (-1) (-3))
 
-private def leftTable : Table limits :=
+private def leftTable : Recollection limits :=
   ⟨leftTarget, [rawLeft], by decide, by decide, by decide,
-    unaryRows (by decide) (by decide) align, by decide, by decide⟩
+    unaryRows (by decide) (by decide) align, by decide⟩
 
-private def rightTable : Table limits :=
+private def rightTable : Recollection limits :=
   ⟨rightTarget, [rawRight], by decide, by decide, by decide,
-    unaryRows (by decide) (by decide) align, by decide, by decide⟩
+    unaryRows (by decide) (by decide) align, by decide⟩
 
 private def normalize : Code limits := .inferAt leftTable (.inferAt rightTable (.move east .stop))
 private def prepareRows : Code limits :=

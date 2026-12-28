@@ -62,7 +62,7 @@ theorem Step.of_procedure_permutation (same : smaller.procedures.Perm larger.pro
     Step larger state interval next := by
   have readSame := readMoment_eq_of_permutation same
   have lookupSame : lookupResult smaller = lookupResult larger := by
-    funext table rest board stack
+    funext recollection rest board stack
     simp only [lookupResult, readSame]
   have recallSame : recallResult smaller = recallResult larger := by
     funext field board stack selected
@@ -70,8 +70,8 @@ theorem Step.of_procedure_permutation (same : smaller.procedures.Perm larger.pro
   cases stepped with
   | move board stack step rest => exact .move board stack step rest
   | decline board stack => exact .decline board stack
-  | lookup board stack table rest =>
-    simpa only [lookupSame] using Step.lookup (memory := larger) board stack table rest
+  | lookup board stack recollection rest =>
+    simpa only [lookupSame] using Step.lookup (memory := larger) board stack recollection rest
   | deposit board stack target glyph rest => exact .deposit board stack target glyph rest
   | occupied board stack offset rest =>
     simpa only [readSame] using Step.occupied (memory := larger) board stack offset rest
@@ -112,18 +112,6 @@ private theorem Submitted.of_memory_permutation (same : smaller.procedures.Perm 
   obtain ⟨entry, known, standing, ran⟩ := submitted
   exact ⟨entry, same.mem_iff.mp known, entrySame.symm.trans standing, ran.of_procedure_permutation same⟩
 
-/-- Acquiring a subset of procedures uses at most the original address space. -/
-theorem Fits.of_subset {capacity : Nat} (fits : Fits capacity larger)
-    (included : smaller.procedures ⊆ larger.procedures) : Fits capacity smaller := by
-  have addresses : smaller.addresses ⊆ larger.addresses := by
-    intro address present
-    obtain ⟨term, known, supported⟩ := List.mem_flatMap.mp present
-    exact List.mem_flatMap.mpr ⟨term, included known, supported⟩
-  obtain ⟨encode, injective⟩ := fits
-  exact ⟨fun value => encode ⟨value.val, addresses value.property⟩, fun first second equal =>
-    Subtype.ext (congrArg (fun value : {address // address ∈ larger.addresses} => value.val)
-      (injective equal))⟩
-
 private theorem readMoment_charge
     (included : smaller.procedures ⊆ larger.procedures) (facts : Observation limits)
     (selected : Consequence limits) (interval : Interval) :
@@ -161,32 +149,32 @@ private theorem recallResult_match
 
 private theorem lookupResult_match
     (included : smaller.procedures ⊆ larger.procedures)
-    (board : Board limits) (stack : List (Frame limits)) (table : Table limits) (rest : Term limits) :
-    let first := lookupResult smaller table rest board stack
-    let second := lookupResult larger table rest board stack
+    (board : Board limits) (stack : List (Frame limits)) (recollection : Recollection limits) (rest : Term limits) :
+    let first := lookupResult smaller recollection rest board stack
+    let second := lookupResult larger recollection rest board stack
     first.2 = second.2 ∧
     (∀ prices law, (charge prices law [first.1]).work ≤ (charge prices law [second.1]).work) ∧
     first.1.slots = second.1.slots ∧ first.1.marks = second.1.marks := by
   dsimp only
   have matchCharge (interval : Interval) (selected : Consequence limits) :
-      let first := if table.inputs.isEmpty then interval
-        else readMoment smaller (operandFacts table board) selected interval
-      let second := if table.inputs.isEmpty then interval
-        else readMoment larger (operandFacts table board) selected interval
+      let first := if recollection.inputs.isEmpty then interval
+        else readMoment smaller (operandFacts recollection board) selected interval
+      let second := if recollection.inputs.isEmpty then interval
+        else readMoment larger (operandFacts recollection board) selected interval
       (∀ prices law, (charge prices law [first]).work ≤ (charge prices law [second]).work) ∧
         first.slots = second.slots ∧ first.marks = second.marks := by
-    by_cases empty : table.inputs.isEmpty
+    by_cases empty : recollection.inputs.isEmpty
     · simp [empty]
-    · simpa [empty] using readMoment_charge included (operandFacts table board) selected interval
-  cases selected : lookupResponse table rest board with
+    · simpa [empty] using readMoment_charge included (operandFacts recollection board) selected interval
+  cases selected : lookupResponse recollection rest board with
   | deposit target glyph tail =>
-    cases result : finishDeposit board stack target glyph tail table.inputs.length table.inputs.length with
+    cases result : finishDeposit board stack target glyph tail recollection.inputs.length recollection.inputs.length with
     | mk interval next =>
       simpa [lookupResult, selected, result] using
         And.intro (Eq.refl next) (matchCharge interval (.deposit target glyph tail))
   | _ =>
     simp only [lookupResult, selected, true_and]
-    exact matchCharge (physical stack table.inputs.length table.inputs.length 0) _
+    exact matchCharge (physical stack recollection.inputs.length recollection.inputs.length 0) _
 
 private theorem Step.match_in_larger_memory
     (included : smaller.procedures ⊆ larger.procedures)
@@ -199,9 +187,9 @@ private theorem Step.match_in_larger_memory
   cases step with
   | move board stack step rest => exact ⟨_, .move board stack step rest, fun _ _ => Nat.le_refl _, rfl, rfl⟩
   | decline board stack => exact ⟨_, .decline board stack, fun _ _ => Nat.le_refl _, rfl, rfl⟩
-  | lookup board stack table rest =>
-    obtain ⟨same, charges⟩ := lookupResult_match included board stack table rest
-    exact ⟨_, same ▸ Step.lookup board stack table rest, charges⟩
+  | lookup board stack recollection rest =>
+    obtain ⟨same, charges⟩ := lookupResult_match included board stack recollection rest
+    exact ⟨_, same ▸ Step.lookup board stack recollection rest, charges⟩
   | deposit board stack target glyph rest =>
     exact ⟨_, .deposit board stack target glyph rest, fun _ _ => Nat.le_refl _, rfl, rfl⟩
   | occupied board stack offset rest =>
@@ -268,7 +256,7 @@ private theorem Step.enabled_after_pruning
   cases step with
   | move board stack step rest => exact ⟨_, _, .move board stack step rest⟩
   | decline board stack => exact ⟨_, _, .decline board stack⟩
-  | lookup board stack table rest => exact ⟨_, _, .lookup board stack table rest⟩
+  | lookup board stack recollection rest => exact ⟨_, _, .lookup board stack recollection rest⟩
   | deposit board stack target glyph rest => exact ⟨_, _, .deposit board stack target glyph rest⟩
   | occupied board stack offset rest => exact ⟨_, _, .occupied board stack offset rest⟩
   | branch board stack field cases arms => exact ⟨_, _, .branch board stack field cases arms⟩

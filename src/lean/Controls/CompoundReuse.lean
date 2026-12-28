@@ -8,7 +8,7 @@ namespace CompoundReuse
 
 open Ink Ink.Preparation SkillModel
 
-private def limits : Limits := ⟨2, 0, 1, 1⟩
+private def limits : Limits := ⟨2, 0, 1⟩
 private abbrev Program := Code limits
 private def occupied : Sensor limits := .occupied ⟨(0, 0), by decide⟩
 private def east : UnitStep := ⟨(1, 0), by decide⟩

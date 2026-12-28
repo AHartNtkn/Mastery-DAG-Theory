@@ -15,11 +15,10 @@ def displayOperands (first second : Digit) : Board limits :=
   ⟨fun point => if point = multiplicandPort.val then some (digitGlyph first) else
     if point = multiplierPort.val then some (digitGlyph second) else none, (0, 0)⟩
 
-private def restrict (table : Table limits) (cue : List (Glyph limits)) : Table limits :=
+private def restrict (table : Recollection limits) (cue : List (Glyph limits)) : Recollection limits :=
   {table with
-    rows := table.rows.filter (fun row => row.2 == cue)
-    bounded := Nat.le_trans (List.length_filter_le ..) table.bounded
-    proper := ⟨table.proper.1.filter _, fun row member => table.proper.2 row (List.mem_filter.mp member).1⟩}
+    items := table.items.filter (fun row => row.2 == cue)
+    cued := fun row member => table.cued row (List.mem_filter.mp member).1}
 
 private abbrev sevenFiveCue : List (Glyph limits) := [digitGlyph 7, digitGlyph 5]
 /-- The existing units and tens tables limited to the cue for 7 × 5. -/

@@ -19,23 +19,22 @@ private abbrev continueTag := offset (-1) 4
 private abbrev divisorZeroBit := offset 0 2
 
 private def constant (target : Offset limits) (value : Glyph limits) : Code limits :=
-  .inferAt ⟨target, [], by simp, by simp, by decide, [(value, [])],
-    by decide +revert, by simp⟩ .stop
+  .inferAt ⟨target, [], by simp, by simp, by decide, [(value, [])], by simp⟩ .stop
 
 private def bitStep (state : Carry) (digit : Digit) : Carry :=
   if digit.val = 0 then state else 1
 
-private def remainderTable : Table limits :=
+private def remainderTable : Recollection limits :=
   ⟨offset 1 (-1), [offset 0 (-1), leftPort], by decide, by decide, by decide,
-    binaryRows (by decide) (by decide) (by decide) bitStep, by decide, by decide +kernel⟩
+    binaryRows (by decide) (by decide) (by decide) bitStep, by decide +kernel⟩
 
-private def moveBitTable : Table limits :=
+private def moveBitTable : Recollection limits :=
   ⟨offset (-1) 2, [offset 0 2], by decide, by decide, by decide,
-    unaryRows (by decide) (by decide) (id : Carry → Carry), by decide, by decide +kernel⟩
+    unaryRows (by decide) (by decide) (id : Carry → Carry), by decide +kernel⟩
 
-private def seedBit : Table limits :=
+private def seedBit : Recollection limits :=
   ⟨offset 0 2, [offset 0 (-1)], by decide, by decide, by decide,
-    unaryRows (by decide) (by decide) (id : Carry → Carry), by decide, by decide +kernel⟩
+    unaryRows (by decide) (by decide) (id : Carry → Carry), by decide +kernel⟩
 
 /-- Mark a remainder as nonzero exactly when a written digit is nonzero. -/
 def inspectRemainder : Code limits :=
@@ -58,9 +57,9 @@ def outcome (order : Sign) (nonzero : Carry) : Outcome :=
 def outcomeGlyph (mark : Outcome) : Glyph limits :=
   ⟨14 + mark.val, by change 14 + mark.val < 20; have := mark.isLt; omega⟩
 
-private def outcomeTable : Table limits :=
+private def outcomeTable : Recollection limits :=
   ⟨outputTag, [offset (-1) 2, divisorZeroBit], by decide, by decide, by decide,
-    binaryRows (by decide) (by decide) (by decide) (fun order bit => outcomeGlyph (outcome order bit)), by decide, by decide +kernel⟩
+    binaryRows (by decide) (by decide) (by decide) (fun order bit => outcomeGlyph (outcome order bit)), by decide +kernel⟩
 
 def inspectTrial : Code limits :=
   seq [compareQuotient, inspectRemainder, .inferAt outcomeTable .stop]
@@ -108,13 +107,13 @@ private def addingDigit (carry : Carry) (digit : Digit) : Digit :=
 private def addingCarry (carry : Carry) (digit : Digit) : Carry :=
   ⟨(carry.val + digit.val) / 10, by have := carry.isLt; have := digit.isLt; omega⟩
 
-private def incrementDigitTable : Table limits :=
+private def incrementDigitTable : Recollection limits :=
   ⟨offset 0 (-4), [offset 0 1, offset 0 2], by decide, by decide, by decide,
-    binaryRows (by decide) (by decide) (by decide) addingDigit, by decide, by decide +kernel⟩
+    binaryRows (by decide) (by decide) (by decide) addingDigit, by decide +kernel⟩
 
-private def incrementCarryTable : Table limits :=
+private def incrementCarryTable : Recollection limits :=
   ⟨offset 1 1, [offset 0 1, offset 0 2], by decide, by decide, by decide,
-    binaryRows (by decide) (by decide) (by decide) addingCarry, by decide, by decide +kernel⟩
+    binaryRows (by decide) (by decide) (by decide) addingCarry, by decide +kernel⟩
 
 private def incrementTrial : Code limits :=
   seq [
@@ -163,7 +162,7 @@ private def continueFactors (mark : Outcome) : Carry :=
 def continuePrime (mark : Outcome) : Carry :=
   if mark = 1 then 1 else 0
 
-private def continuationTable (prime : Bool) : Table limits :=
+private def continuationTable (prime : Bool) : Recollection limits :=
   ⟨continueTag, [outputTag], by decide, by decide, by decide,
     if prime then
       [(carryGlyph 0, [outcomeGlyph 0]), (carryGlyph 0, [outcomeGlyph 2]),
@@ -171,7 +170,7 @@ private def continuationTable (prime : Bool) : Table limits :=
     else
       [(carryGlyph 0, [outcomeGlyph 0]), (carryGlyph 0, [outcomeGlyph 2]),
         (carryGlyph 1, [outcomeGlyph 1]), (carryGlyph 1, [outcomeGlyph 3])],
-    by cases prime <;> decide, by cases prime <;> decide +kernel⟩
+    by cases prime <;> decide +kernel⟩
 
 /-- Apply the search's stopping rule to a written trial outcome. -/
 def afterTest (prime : Bool) : Code limits :=
@@ -358,8 +357,8 @@ theorem remainder_fold_eq_zero (digits : List Digit) (incoming : Carry) :
 private theorem constant_runs (target : Offset limits) (value : Glyph limits)
     (board : Board limits) (fresh : sample board target = none) :
     ∃ actions, Runs (constant target value) board (write board target value,true) actions := by
-  let table : Table limits :=
-    ⟨target, [], by simp, by simp, by decide, [(value, [])], by decide +revert, by simp⟩
+  let table : Recollection limits :=
+    ⟨target, [], by simp, by simp, by decide, [(value, [])], by simp⟩
   have filled : fill table board = some (write board target value) := by
     simp [fill, table, fresh, unanimous, bind, Option.bind, pure, guard, write]
   exact ⟨[.lookup target [] (sample (write board target value) target)],

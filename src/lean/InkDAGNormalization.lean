@@ -10,21 +10,21 @@ open SkillModel Contracts Study
 
 variable {limits : Limits} {candidate middle baseline : Organization limits}
 
-/-- Every old preparation has a replacement within the same study budget. -/
+/-- Every old preparation has a replacement that takes no more effort. -/
 def PreservesPreparation (candidate baseline : Organization limits) : Prop :=
-  ∀ prices capacity preparation, Prepares prices capacity baseline preparation →
-    ∃ replacement, Prepares prices capacity candidate replacement ∧ SkillCost.le replacement preparation
+  ∀ learning, Prepares baseline learning →
+    ∃ replacement, Prepares candidate replacement ∧ replacement.le learning
 
 theorem PreservesPreparation.refl (organization : Organization limits) :
     PreservesPreparation organization organization :=
-  fun _ _ preparation prepared => ⟨preparation, prepared, SkillCost.orderedCost.le_refl preparation⟩
+  fun learning prepared => ⟨learning, prepared, learning.le_refl⟩
 
 theorem PreservesPreparation.trans (first : PreservesPreparation candidate middle)
     (second : PreservesPreparation middle baseline) : PreservesPreparation candidate baseline := by
-  intro prices capacity preparation prepared
-  obtain ⟨interim, interimPrepared, interimLe⟩ := second prices capacity preparation prepared
-  obtain ⟨replacement, replacementPrepared, replacementLe⟩ := first prices capacity interim interimPrepared
-  exact ⟨replacement, replacementPrepared, SkillCost.orderedCost.le_trans replacementLe interimLe⟩
+  intro learning prepared
+  obtain ⟨interim, interimPrepared, interimLe⟩ := second learning prepared
+  obtain ⟨replacement, replacementPrepared, replacementLe⟩ := first interim interimPrepared
+  exact ⟨replacement, replacementPrepared, Learning.le_trans replacementLe interimLe⟩
 
 /-- Preparation equivalence fixes the skills and preserves all
 preparation budgets in both directions. It allows arbitrary changes to the
@@ -61,8 +61,8 @@ structure EquivalentWeakening (candidate baseline : Organization limits) : Prop 
 
 theorem EquivalentWeakening.equivalent (step : EquivalentWeakening candidate baseline) :
     PreparationEquivalent candidate baseline :=
-  ⟨step.weaker.sameVertices, step.preserves, fun _ _ _ prepared =>
-    prepared.of_stronger_order step.weaker.sameVertices.symm step.weaker.included⟩
+  ⟨step.weaker.sameVertices, step.preserves, fun learning prepared =>
+    ⟨learning, prepared.of_stronger_order step.weaker.sameVertices.symm step.weaker.included, learning.le_refl⟩⟩
 
 theorem EquivalentWeakening.refl (organization : Organization limits) :
     EquivalentWeakening organization organization :=
@@ -90,22 +90,20 @@ section Comparison
 variable {Tag : Type} {Input Output : Tag → Type}
   {tasks : ∀ tag, Task (Input tag) (Output tag)}
   {content : Content Input Output} {presentation : Presentation limits tasks content}
-  {capacity : Nat}
 
 private theorem dominates_of_preserves (sameVertices : candidate.vertices = baseline.vertices)
     (preserves : PreservesPreparation candidate baseline) :
-    Dominates presentation presentation capacity candidate baseline := by
-  rintro prices budget ⟨teaches, preparation, prepared, within⟩
-  obtain ⟨replacement, replacementPrepared, replacementLe⟩ :=
-    preserves prices capacity preparation prepared
-  exact ⟨teaches.of_same_vertices sameVertices, replacement, replacementPrepared,
-    SkillCost.orderedCost.le_trans replacementLe within⟩
+    Dominates presentation presentation candidate baseline := by
+  rintro budget ⟨⟨learning, prepared, within⟩, carries⟩
+  obtain ⟨replacement, replacementPrepared, replacementLe⟩ := preserves learning prepared
+  exact ⟨⟨replacement, replacementPrepared, Learning.le_trans replacementLe within⟩,
+    carries.of_same_vertices sameVertices⟩
 
 /-- Either equivalent organization achieves every budget of the other under
-the same presentation, at all common prices. -/
+the same presentation. -/
 theorem PreparationEquivalent.mutually_dominates (equivalent : PreparationEquivalent candidate baseline) :
-    Dominates presentation presentation capacity candidate baseline ∧
-    Dominates presentation presentation capacity baseline candidate :=
+    Dominates presentation presentation candidate baseline ∧
+    Dominates presentation presentation baseline candidate :=
   ⟨dominates_of_preserves equivalent.sameVertices equivalent.candidatePreserves,
     dominates_of_preserves equivalent.sameVertices.symm equivalent.baselinePreserves⟩
 

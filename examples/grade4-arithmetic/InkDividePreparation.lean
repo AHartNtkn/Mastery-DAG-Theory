@@ -15,8 +15,8 @@ def coldCharge : Code limits → Nat × Nat
   | .move _ rest => (1 + (coldCharge rest).1, (coldCharge rest).2)
   | .require _ rest => (3 + (coldCharge rest).1, max 2 (coldCharge rest).2)
   | .inferAt table rest =>
-    (table.inputs.length + 2 + max 1 table.rows.length + (coldCharge rest).1,
-      max (table.inputs.length + 1 + max 1 table.rows.length) (coldCharge rest).2)
+    (table.inputs.length + 2 + max 1 table.items.length + (coldCharge rest).1,
+      max (table.inputs.length + 1 + max 1 table.items.length) (coldCharge rest).2)
   | .sweep _ body rest =>
     (1 + (3 + (coldCharge body).1) + (coldCharge rest).1,
       max 2 (max (heldBodyPeak weights body (coldCharge body).2) (coldCharge rest).2))
@@ -190,7 +190,7 @@ theorem cold_before_witness {mastered : Code limits → Prop}
           have ready := ih (fun board => ∃ source, scope source ∧ fill table source = some board)
             updated fuel account ⟨input, entry, filled⟩
             (by simpa [equal.1,equal.2] using restRan)
-          have charged := Derives.lookup (table := table) ready
+          have charged := Derives.lookup (recollection := table) ready
           simpa [append, coldCharge, weights, Ink.lookup, descriptionSize, Nat.add_assoc, Nat.max_assoc] using charged
   | sweep sensor body rest _ ih =>
     obtain ⟨arrival, remaining, account, lastHead, notSeen, ended⟩ :=

@@ -52,7 +52,7 @@ private abbrev rewindSensor : Sensor limits := .occupied (offset (-4) (-3))
 private abbrev rewind : Code limits := .sweep rewindSensor retreat .stop
 private abbrev head : Sensor limits := .occupied (offset 0 0)
 
-private def afterLookup (scope : Board limits → Prop) (table : Table limits) : Board limits → Prop :=
+private def afterLookup (scope : Board limits → Prop) (table : Recollection limits) : Board limits → Prop :=
   fun out => ∃ input, scope input ∧ fill table input = some out
 
 private def afterMove (scope : Board limits → Prop) (step : UnitStep) : Board limits → Prop :=

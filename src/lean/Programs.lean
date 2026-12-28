@@ -99,6 +99,35 @@ being learned. -/
 def WhileLearning (tag : Tag) (problem : Problem tag) (most : Rat) : Prop :=
   ∀ skill, course.program (course.anchor tag) skill → course.Learning skill tag problem most
 
+/-! When an edge helps. -/
+
+/-- The same DAG without this edge: the first skill is no longer before the second one, and everything else that was before
+something still is. -/
+def without {first second : Skill} (edge : Cover course.dag first second) : Course model Skill :=
+  { course with dag := { course.dag with
+      before := fun one other => course.dag.before one other ∧ ¬ (one = first ∧ other = second)
+      ends := fun one other before => course.dag.ends one other before.1
+      irrefl := fun skill before => course.dag.irrefl skill before.1
+      trans := fun one middle other before after => ⟨course.dag.trans one middle other before.1 after.1, by
+        rintro ⟨rfl, rfl⟩; exact edge.2 ⟨middle, before.1, after.1⟩⟩ } }
+
+/-- The edge helps with this problem: with the edge, the skill that the task is about solves the task. Without it, the problem
+doesn't always get a right answer, or it takes more attention to learn that skill. -/
+def HelpsWith {first second : Skill} (edge : Cover course.dag first second) (tag : Tag) (problem : Problem tag) : Prop :=
+  let other := course.without edge
+  course.Solves (course.program (course.anchor tag)) tag ∧
+    (model.right other.writing (other.parts (other.program (course.anchor tag))) tag problem →
+      ∃ most, course.Learning (course.anchor tag) tag problem most ∧ ¬ other.Learning (course.anchor tag) tag problem most)
+
+/-- What the author of a DAG proves to justify an edge: it helps with some problem, and no task is left unsolved because of it.
+This only says that the edge is better than no edge, for the problems that the author names. -/
+def Helps {first second : Skill} (edge : Cover course.dag first second) : Prop :=
+  (∀ tag, (course.without edge).Solves ((course.without edge).program (course.anchor tag)) tag → course.Solves (course.program (course.anchor tag)) tag) ∧
+    ∃ tag problem, course.HelpsWith edge tag problem
+
+/-- Every edge helps. If a skill lies between two others, there is no edge between those two. -/
+def Justified : Prop := ∀ first second, (edge : Cover course.dag first second) → course.Helps edge
+
 /-- The skills can be mastered one after another in a chain of this many prerequisites. -/
 inductive Chain : Skill → Nat → Prop where
   | single {skill} (known : skill ∈ course.dag.vertices) : Chain skill 1
@@ -116,6 +145,67 @@ theorem automatic_mono {fewer more : Skill → Prop} (grows : ∀ skill, fewer s
     course.automatic fewer entry → course.automatic more entry := fun ⟨skill, learned, rest⟩ => ⟨skill, grows skill learned, rest⟩
 
 theorem automatic_none : course.automatic (fun _ => False) = fun _ => False := by funext entry; simp [automatic]
+
+/-- An edge doesn't help if, without it, the skills that the tasks are about have the same programs, and as much is automatic
+when they are learned. -/
+theorem no_change_not_helps {first second : Skill} {edge : Cover course.dag first second}
+    (parts : ∀ tag, (course.without edge).parts ((course.without edge).program (course.anchor tag)) = course.parts (course.program (course.anchor tag)))
+    (known : ∀ tag entry, course.automatic (course.dag.before · (course.anchor tag)) entry →
+      (course.without edge).automatic ((course.without edge).dag.before · (course.anchor tag)) entry) : ¬ course.Helps edge := by
+  rintro ⟨_, tag, problem, solves, less⟩
+  obtain ⟨most, takes, not⟩ := less (by rw [parts tag]; exact solves problem)
+  refine not ?_
+  unfold Learning Takes at takes ⊢
+  rw [parts tag]
+  exact model.easier (known tag) takes
+
+/-- An edge doesn't help if no task is about the second skill, or about a skill after it. -/
+theorem aside_not_helps {first second : Skill} {edge : Cover course.dag first second}
+    (aside : ∀ tag, ¬ course.program (course.anchor tag) second) : ¬ course.Helps edge := by
+  have same : ∀ tag skill, course.program (course.anchor tag) skill → (course.without edge).program skill = course.program skill := by
+    intro tag skill inside
+    funext other
+    refine propext (or_congr_right ⟨(·.1), fun before => ⟨before, ?_⟩⟩)
+    rintro ⟨_, rfl⟩; exact aside tag inside
+  refine no_change_not_helps (fun tag => ?_) fun tag entry => ?_
+  · rw [same tag _ (.inl rfl)]; rfl
+  · rintro ⟨skill, before, rest⟩
+    refine ⟨skill, ⟨before, fun it => aside tag (.inl it.2.symm)⟩, ?_⟩
+    rw [same tag skill (.inr before)]; exact rest
+
+/-- An edge from a copy of an earlier skill doesn't help, if nothing comes before the copy except that skill and what comes
+before it. -/
+theorem copy_not_helps {first copied second : Skill} {edge : Cover course.dag first second} (same : course.part first = course.part copied)
+    (before : course.dag.before copied first) (next : ∀ skill, course.dag.before skill first → skill = copied ∨ course.dag.before skill copied) :
+    ¬ course.Helps edge := by
+  have apart : copied ≠ first := by rintro rfl; exact course.dag.irrefl _ before
+  have parts : ∀ skill, (course.without edge).parts ((course.without edge).program skill) = course.parts (course.program skill) := by
+    intro skill
+    funext entry
+    refine propext ⟨fun ⟨other, taken, member⟩ => ⟨other, taken.imp_right (·.1), member⟩, fun ⟨other, taken, member⟩ => ?_⟩
+    rcases taken with rfl | taken
+    · exact ⟨other, .inl rfl, member⟩
+    · by_cases it : other = first ∧ skill = second
+      · obtain ⟨rfl, rfl⟩ := it
+        exact ⟨copied, .inr ⟨course.dag.trans _ _ _ before taken, fun it => apart it.1⟩, same ▸ member⟩
+      · exact ⟨other, .inr ⟨taken, it⟩, member⟩
+  have programs : course.parts (course.program first) = course.parts (course.program copied) := by
+    funext entry
+    refine propext ⟨fun ⟨other, taken, member⟩ => ?_, fun ⟨other, taken, member⟩ => ?_⟩
+    · rcases taken with rfl | taken
+      · exact ⟨copied, .inl rfl, same ▸ member⟩
+      · exact ⟨other, next other taken, member⟩
+    · rcases taken with rfl | taken
+      · exact ⟨other, .inr before, member⟩
+      · exact ⟨other, .inr (course.dag.trans _ _ _ taken before), member⟩
+  refine no_change_not_helps (fun tag => parts _) fun tag entry => ?_
+  rintro ⟨skill, earlier, rest⟩
+  by_cases it : skill = first ∧ course.anchor tag = second
+  · obtain ⟨rfl, here⟩ := it
+    refine ⟨copied, ⟨course.dag.trans _ _ _ before earlier, fun it => apart it.1⟩, ?_⟩
+    rw [parts, ← programs]; exact rest
+  · refine ⟨skill, ⟨earlier, it⟩, ?_⟩
+    rw [parts]; exact rest
 
 /-- Without edges, each task has to be solved by what one skill contributes. -/
 theorem Valid.alone (valid : course.Valid) (none_ : ∀ first second, ¬ course.dag.before first second) (tag : Tag) :
@@ -178,6 +268,8 @@ theorem Outpaces.repays (outpaces : Outpaces one other) (extra : Rat) :
 end Two
 end Course
 
+#print axioms Course.aside_not_helps
+#print axioms Course.copy_not_helps
 #print axioms Course.Valid.alone
 #print axioms Course.Better.asymm
 end Mastery

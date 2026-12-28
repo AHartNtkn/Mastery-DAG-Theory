@@ -25,6 +25,25 @@ A DAG with more to learn can still pay off on large problems. `Outpaces` says th
 
 These comparisons are proved and not computed. In general nothing decides whether a program solves a task or whether one DAG is better, because there are infinitely many problems. For one problem on which the work is sure to end, the attention can be calculated.
 
+## When an edge helps
+
+An edge from A to B says that A is mastered before B is learned. Its author justifies it by comparing the DAG with the same DAG without that edge, where A is no longer before B and everything else stays as it was. If another skill lies between A and B, there is no edge from A to B to justify.
+
+The comparison is made for each task, while its anchor is being learned. The edge helps with a problem if the anchor solves the task with the edge and, without it, the problem has no reliable right answer or takes more attention. The edge is justified when it helps with some problem and leaves no task unsolved. [Edges](../../../src/lean/Programs.lean)
+
+- Without digit sums, the rest of column addition never gets an answer. So the edge from digit sums helps.
+- Without the digit-sum test, learning to test divisibility takes $3n+4$ on questions about 3, and with it $2n+4$. So that edge helps with every question about 3. It does nothing for questions about 7, and it does not have to.
+- An edge from the digit-sum test to long division does not help. Learning to test divisibility is the same with and without it.
+- An edge from a copy of a skill does not help if nothing comes before the copy except that skill and what comes before it. Neither does an edge into a skill that no task's anchor is or comes after. Both hold for any model.
+
+This is a weak requirement, and it has limits:
+
+- **It only beats having no edge.** The author should say with which problems the edge helps, because it may cost attention on others. A skill made of one remembered answer and a habit of scribbling can save effort on a single question and cost it on most of the rest, and the edge from it still passes.
+- **It does not say that the DAG is good.** Learning digit sums last also passes, because without that edge nothing adds. Which order is better is a comparison of two DAGs, and digit sums first wins it.
+- **It relies on honest anchors.** The author says which skill each task is about. If addition is assigned to a skill that draws a doodle, the edge from column addition to the doodle passes. That is a false statement about the DAG, and it looks the same to the model as a last lesson that only brings earlier skills together.
+- **It credits practice.** An edge can pass because it gives the learner a place to practise something that a later skill uses.
+- **A shortcut into a skill that is no task's anchor gets no credit**, unless it changes what has been practised for a later anchor. If the skill matters by itself, it should have its own task.
+
 A prerequisite can also make a DAG worse, because it enters the program of every later skill. It can even give wrong answers, if its cues come up where it does not belong.
 
 ## Paper and mind
@@ -51,7 +70,9 @@ Here $n$ is the number of digits of the longer number in an addition, or of the 
 | One skill | 533 | 533 | $9n+2+3c$ | $3n+1+c$ |
 | Both digits and the carry in one go | 1605 | 1605 | $8n+2+3c$ | $2n+1+c$ |
 
-Learning the digit sums first is better than either of the next two. The other way round, what to do with a sum of 13 never comes up before the learner can write a 13. Only writing the first carry has been practised, which saves one. Adding both digits and the carry in one go is a tradeoff with learning the sums first. There is three times as much to learn, and the lead once it is mastered grows past any bound.
+Learning the digit sums first is better than either of the next two. The edges of the first two DAGs in the table are both justified, since each beats having no edge. The other way round, what to do with a sum of 13 never comes up before the learner can write a 13. Only writing the first carry has been practised, which saves one. Adding both digits and the carry in one go is a tradeoff with learning the sums first. There is three times as much to learn, and the lead once it is mastered grows past any bound.
+
+The rest can be split again, into writing the carries and then writing the answer digits. The program for carries solves no task, and the edges on both sides of it are justified. Without digit sums before them, only writing the first carry comes up when the carries are taught, so the rest are still new when the answer digits are learned.
 
 **A digit-sum test for 3 before testing divisibility.** Long division comes before testing divisibility. The test keeps a running sum of the digits and leaves out threes, so the sum is always 0, 1 or 2. Marks on the page say what they are for, such as "2 left, dividing by 3", and such a mark counts as one thing to look at. [Lean](../../../examples/grade4-arithmetic/Divisibility.lean)
 
@@ -61,7 +82,7 @@ Learning the digit sums first is better than either of the next two. The other w
 | With it, divisor 3 | 3498 | 3264 | $2n+4$ | $2n+3$ |
 | With it, other divisors | 3498 | 3264 | $3n+4$ | $3n+2$ |
 
-The two are a tradeoff, because the test is something more to learn. With one digit and everything mastered, both take 5. The learner is as likely to pick either way for 3, which is why the saving is about half of what the test alone would give. The most demanding skill to learn is long division itself, in both DAGs. A question about 471 takes 30 while it is being learned.
+Every edge is justified. As whole DAGs the two are a tradeoff, because the test is something more to learn. With one digit and everything mastered, both take 5. The learner is as likely to pick either way for 3, which is why the saving is about half of what the test alone would give. The most demanding skill to learn is long division itself, in both DAGs. A question about 471 takes 30 while it is being learned.
 
 **Tiny skills win.** Take each of the 178 steps of column addition as a skill of its own, in a chain that follows the order in which they come up. There is still 533 to learn, the largest skill has 3 instead of 300, and 47 + 58 takes at most 10 while learning instead of 19. That is accepted. It shows in the number of skills and the depth, which anyone may limit as a preference. The order matters. Without edges between them, 76 of the steps never come up before the last skill brings everything together, and they are still new there.
 
@@ -75,6 +96,7 @@ These are decisions about how to model mastery DAGs. The project's goal does not
 - **An anchor for each task (tentative).** Skills that would solve a task only together do not count unless some skill comes after all of them. Whether a set of unconnected skills that add up to a whole is really worse is an open question. Practising parts long before they are seen to belong together may be good teaching. Such skills are allowed here, but what has not come up on any problem is still new to the skill that brings them together.
 - **What is mastered when a task is done.** Every skill in the DAG. Teaching several ways to do the same task can help, but many of them may interfere with each other.
 - **What a DAG must solve.** A valid DAG solves all of its tasks. A single skill may fail to produce an answer, or make only partial progress, and still be a valid skill and a valid prerequisite.
+- **How an edge is justified (tentative).** By comparing the DAG with and without it, at the skill that each task is about. The effort of learning a skill is measured through the tasks, and not by itself. This is the weakest point of the definition, because at a task's anchor it also counts what earlier skills do.
 - **Total attention is not an axis (tentative).** Adding up the attention over skills would need a number of practice problems for each, which would model how a learner learns. The totals come from the content, which does not depend on practice.
 - **The model of computation (tentative).** It works like a constraint solver or propagator system, with a state that mimics pen and paper together with a mental workspace. A skill is not, in general, a deterministic algorithm or a list of instructions carried out in a fixed order.
 - **Independence from that model.** What a DAG, a prerequisite and a better DAG are means the same for a model of computation that has no notion of steps. The model supplies the entries, their content, the attention and what comes up.
@@ -83,6 +105,7 @@ These are decisions about how to model mastery DAGs. The project's goal does not
 - **What counts as attention (tentative).** One for each thing attended to, with equal weights. The weights are the simplest choice, and other weights would move the numbers in the tables.
 - **Cues.** Many alternatives at the same point cost attention. More specific cues leave fewer alternatives, but give more to learn. This is a tradeoff with a Pareto frontier, not a question with one best answer. A cue can include that work on a question has begun, or that a place is still blank.
 - **Choices that nothing distinguishes.** Remembering one of eight marks with no cue takes less attention as three arbitrary either-or choices, with more to learn. This is allowed, because mnemonics work that way.
+- **Chunks.** A chunk is a mark that stands for several others, such as one mark for the shared start of five phone numbers. Learning the shared start once leaves less to learn than learning it five times, and each use costs one more mark. A chunk pays only when its structure is reused. There is no separate kind of thing for it in the model.
 - **No limits.** The core has no limit on the size of a step, on what can be held in mind or on attention. Limits can be stated separately as preferences.
 - **Tiny skills.** It is fine if tiny skills win on the main axes. The preference against cutting a DAG into them can be purely aesthetic. It is enough that the number of skills and the depth measure it formally.
 - **Recall.** There is no separate kind of thing called a fact. Lookup tables, and how a set of recalled things is organized, stay out of the core.

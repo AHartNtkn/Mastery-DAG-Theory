@@ -1356,6 +1356,91 @@ theorem valid (withTrick : Bool) : (course withTrick).Valid := by
   exact ⟨solves one two three, solves one' two' three',
     fun problem => ⟨⟨_, (learning_test withTrick problem _).mpr Rat.le_refl⟩, ⟨_, (mastered withTrick problem _).mpr Rat.le_refl⟩⟩⟩
 
+/-! When the edges help. Without long division, there is no remainder to read off. -/
+
+def seven : Problem := (⟨7, by decide⟩, 1)
+
+theorem shown_page : page seven = [((-2, 0), bar), ((-3, 0), digit 7), ((-1, 0), digit 1)] := by
+  have one : width 1 = 1 := by simp [width]
+  simp only [page, seven, size, one]; decide +kernel
+
+theorem division_helps (withTrick : Bool) (edge : SkillModel.Cover (course withTrick).dag .division .test) :
+    (course withTrick).HelpsWith edge () seven := by
+  obtain ⟨one, two, three⟩ := program_skills withTrick
+  refine ⟨solves one two three, fun right => ?_⟩
+  have steps : Drawing.Lists (((course withTrick).without edge).parts (((course withTrick).without edge).program .test))
+      (test ++ if withTrick then trick else []) := by
+    have same : stepsOf (((course withTrick).without edge).program .test) = test ++ if withTrick then trick else [] := by
+      cases withTrick <;> simp [stepsOf, Course.program, without, course, before]
+    exact same ▸ lists (withTrick := withTrick)
+  have stops : ∀ withTrick : Bool, let last := Ink.run (test ++ if withTrick then trick else []) 1 ⟨page seven, []⟩
+      options (test ++ if withTrick then trick else []) last = [] ∧ last.page.at (0, 2) = none := by
+    rw [shown_page]; decide +kernel
+  exact absurd ((right_iff (writing := onPaper) steps).mp right _ (run_reaches _ _ _) (stops withTrick).1) (no_answer (stops withTrick).2)
+
+/-- The digit-sum test helps with every question about 3. It can be put before testing divisibility without changing any other
+skill. -/
+theorem trick_helps (edge : SkillModel.Cover (course true).dag .trick .test) (problem : Problem) (about : problem.1.val = 3) :
+    (course true).HelpsWith edge () problem := by
+  obtain ⟨one, two, yes⟩ := program_skills true
+  have none_ : ((course true).without edge).program .test .trick ↔ false = true := by simp [Course.program, without]
+  have first : ((course true).without edge).program .test .division := .inr ⟨rfl, by simp⟩
+  have known : Known (stepsOf (((course true).without edge).program .test)) false
+      (Drawing.among (((course true).without edge).automatic (((course true).without edge).dag.before · .test))) := by
+    refine which (fun step member => ⟨.division, ⟨rfl, by simp⟩, ⟨.division, .inl rfl, member⟩, division_up (withTrick := true) (.inl rfl) member⟩)
+      (fun taken => absurd (none_.mp taken) (by simp)) fun step member => iff_of_false ?_ (by simp)
+    rintro ⟨skill, taken, ⟨other, inside, belongs⟩, _⟩
+    cases other
+    · exact (apart_test _ member).1 belongs
+    · exact (apart_test _ member).2 belongs
+    · rcases inside with rfl | inside
+      · exact (course true).dag.irrefl _ taken.1
+      · exact (course true).dag.irrefl _ ((course true).dag.trans _ _ _ inside.1 taken.1)
+  refine ⟨solves one two yes, fun _ => ⟨_, (learning_test true problem _).mpr Rat.le_refl, fun less => ?_⟩⟩
+  have := (works (withTrick := true) (trickThere := false) first (.inl rfl) none_ known problem _).mp less
+  have : cost false false problem ≤ cost true false problem := by exact_mod_cast this
+  have := width_pos problem.2
+  simp [cost, about, size] at *; omega
+
+def three : Problem := (⟨3, by decide⟩, 1)
+
+theorem justified (withTrick : Bool) : (course withTrick).Justified := by
+  obtain ⟨one, two, yes⟩ := program_skills withTrick
+  intro first second edge
+  have here : before withTrick first second = true := edge.1
+  refine ⟨fun _ _ => solves one two yes, ?_⟩
+  cases first <;> cases second <;> first | cases here | skip
+  · exact ⟨_, _, division_helps withTrick edge⟩
+  · exact ⟨_, _, trick_helps edge three rfl⟩
+
+/-- The same skills, with the digit-sum test before long division as well. -/
+def trickFirst : Course model Skill where
+  dag := {
+    vertices := [.trick, .division, .test]
+    nodup := by decide
+    before := fun first second => (first = .trick ∧ second = .division) ∨ before true first second = true
+    ends := by intro first second; cases first <;> cases second <;> simp [before]
+    irrefl := by intro skill; cases skill <;> simp [before]
+    trans := by intro first middle second; cases first <;> cases middle <;> cases second <;> simp [before] }
+  part := part
+  anchor _ := .test
+  taught _ := by simp
+  writing := onPaper
+
+/-- That edge doesn't help. The digit-sum test has nothing to do with learning long division. -/
+theorem trickFirst_not_helps (edge : SkillModel.Cover trickFirst.dag .trick .division) : ¬ trickFirst.Helps edge := by
+  refine no_change_not_helps (fun _ => ?_) fun _ step => ?_
+  · have same : (trickFirst.without edge).program .test = trickFirst.program .test := by
+      funext skill; simp [Course.program, without, trickFirst]
+    exact congrArg _ same
+  · rintro ⟨earlier, before_, ⟨skill, inside, member⟩, _⟩
+    cases skill
+    · exact ⟨.division, ⟨.inr rfl, by simp [trickFirst]⟩, ⟨.division, .inl rfl, member⟩, division_up (withTrick := true) (.inl rfl) member⟩
+    · exact ⟨.trick, ⟨.inr rfl, by simp [trickFirst]⟩, ⟨.trick, .inl rfl, member⟩, trick_up (withTrick := true) (.inl rfl) member⟩
+    · rcases inside with rfl | inside
+      · exact absurd before_ (trickFirst.dag.irrefl _)
+      · exact absurd (trickFirst.dag.trans _ _ _ inside before_) (trickFirst.dag.irrefl _)
+
 /-! There is more to learn with the digit-sum test, and problems about 3 take less, however long the number is. -/
 
 theorem sizes : (division.map (·.size)).sum = 3264 ∧ (test.map (·.size)).sum = 132 ∧
@@ -1376,5 +1461,7 @@ theorem trick_tradeoff : TradesOff (course true) (course false) := by
     simp [cost, long] at this; simp [ten] at this
 
 #print axioms valid
+#print axioms justified
+#print axioms trickFirst_not_helps
 #print axioms trick_tradeoff
 end Ink.Divisibility

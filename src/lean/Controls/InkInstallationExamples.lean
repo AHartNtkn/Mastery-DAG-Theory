@@ -55,7 +55,7 @@ def lookupArm (first second : Table limits) (route : UnitStep × Bool) : Term li
 private theorem keys_lookupArm (first second : Table limits) (route : UnitStep × Bool) :
     keys (lookupArm first second route) = [.lookup (if route.2 then first else second)] := rfl
 
-/-- Grouping move-and-lookup arms into two branch roots bills both headers,
+/-- Grouping move-and-lookup arms into two branch roots counts both headers,
 then each distinct lookup table once across their arms. The direction of
 movement and the grouping by table or direction do not change this weight
 when the two header case counts agree. -/

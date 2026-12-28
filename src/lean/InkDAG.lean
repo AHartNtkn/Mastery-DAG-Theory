@@ -32,7 +32,9 @@ noncomputable def Organization.ancestors (organization : Organization limits) (t
   simp only [Organization.ancestors, List.mem_filter, decide_eq_true_eq]
   exact ⟨And.right, fun before => ⟨(organization.ends prior term before).1, before⟩⟩
 
-/-- The cost of an organization whose vertices take the given efforts to learn.
+/-- The cost of an organization whose vertices take the given efforts to learn. Each skill is
+charged with only its ancestors mastered, because the order promises nothing else. When one of two
+unordered skills would help with the other, an edge between them says so and earns the saving.
 Its investment is the total effort, and its peak is the greatest effort of a
 single skill. -/
 def preparationCharge (organization : Organization limits) (effort : Term limits → Nat) : SkillCost :=
@@ -63,20 +65,24 @@ noncomputable def Organization.otherAncestors (organization : Organization limit
   classical
   simp only [Organization.otherAncestors, List.mem_filter, decide_eq_true_eq, Organization.mem_ancestors]
 
-/-- Mastering `first` can reduce the effort of learning `second`. Some way of learning
-`second` with `first` takes less effort than every way of learning it from its other
-ancestors. The claim concerns these two skills and is unaffected by the effort of any
-other vertex. It holds in particular when `second` cannot be learned at all without
-`first`, as when it calls it. The author of an organization supplies the proof. -/
-def Beneficial (prices : Weights) (organization : Organization limits) (first second : Term limits) : Prop :=
-  ∃ effort, LearnsAt prices (organization.ancestors second) second effort ∧
-    ∀ other, LearnsAt prices (organization.otherAncestors first second) second other → effort < other
+/-- For a learner who has mastered `others`, mastering `first` as well makes `second` take less
+effort than every way of learning it without `first`. It holds in particular when `second`
+cannot be learned at all without `first`, as when it calls it. -/
+def Eases (prices : Weights) (others : Memory limits) (first second : Term limits) : Prop :=
+  ∃ effort, LearnsAt prices (install others first) second effort ∧
+    ∀ other, LearnsAt prices others second other → effort < other
+
+/-- Mastering `first` can reduce the effort of learning `second`. This relates the two skills
+alone, so it mentions no organization, and it asks only that `first` help some learner. Two
+prerequisites that teach the same thing are both beneficial. Whether an organization needs both
+is the separate question of whether dropping one costs effort. The author supplies the proof. -/
+def Beneficial (prices : Weights) (first second : Term limits) : Prop :=
+  ∃ others, Eases prices others first second
 
 /-- Whether a prerequisite can help does not depend on how work and decisions are priced. -/
-theorem Beneficial.at_prices {prices : Weights} {organization : Organization limits}
-    {first second : Term limits} (beneficial : Beneficial prices organization first second)
-    (others : Weights) : Beneficial others organization first second := by
-  obtain ⟨_, learns, cheaper⟩ := beneficial
+theorem Eases.at_prices {prices : Weights} {known : Memory limits} {first second : Term limits}
+    (eases : Eases prices known first second) (others : Weights) : Eases others known first second := by
+  obtain ⟨_, learns, cheaper⟩ := eases
   obtain ⟨learned, _, derives, rfl⟩ := learnsAt_iff.mp learns
   obtain ⟨_, repriced⟩ := derives.reprice others
   refine ⟨_, learnsAt_iff.mpr ⟨learned, _, repriced, rfl⟩, ?_⟩
@@ -87,10 +93,14 @@ theorem Beneficial.at_prices {prices : Weights} {organization : Organization lim
   exact Nat.add_lt_add_left (Nat.mul_lt_mul_of_pos_left
     (Nat.lt_of_mul_lt_mul_left (Nat.lt_of_add_lt_add_left less)) others.positive.2.1) _
 
-/-- Every direct prerequisite is there because it can help. A proof at one choice of prices
-holds at all of them. -/
+theorem Beneficial.at_prices {prices : Weights} {first second : Term limits}
+    (beneficial : Beneficial prices first second) (others : Weights) : Beneficial others first second :=
+  beneficial.imp fun _ eases => eases.at_prices others
+
+/-- Every direct prerequisite is there because it can help the skill it leads to. A proof at one
+choice of prices holds at all of them. -/
 def Justified (prices : Weights) (organization : Organization limits) : Prop :=
-  ∀ first second, Cover organization first second → Beneficial prices organization first second
+  ∀ first second, Cover organization first second → Beneficial prices first second
 
 end Benefit
 

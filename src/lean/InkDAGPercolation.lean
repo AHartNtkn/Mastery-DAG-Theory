@@ -112,10 +112,26 @@ private theorem deleteCover_other_ancestors (cover : Cover baseline first second
   rw [Organization.mem_ancestors, Organization.mem_ancestors]
   simp [deleteCover, different]
 
-/-- A direct prerequisite that cannot help its own target can be dropped at no cost to the
-organization. Judging the edge locally is therefore enough. -/
-theorem deleteCover_preserves_of_not_beneficial (cover : Cover baseline first second)
-    (pointless : ∀ prices, ¬ Beneficial prices baseline first second) :
+/-- The other ancestors together with the prerequisite are all the ancestors. -/
+theorem install_otherAncestors (cover : Cover baseline first second) (prior : Term limits) :
+    prior ∈ (install (baseline.otherAncestors first second) first).procedures ↔
+      prior ∈ (baseline.ancestors second).procedures := by
+  classical
+  change prior ∈ first :: (baseline.otherAncestors first second).procedures ↔ _
+  rw [List.mem_cons, Organization.mem_otherAncestors, Organization.mem_ancestors]
+  constructor
+  · rintro (rfl | known)
+    · exact cover.1
+    · exact known.1
+  · intro known
+    by_cases same : prior = first
+    · exact .inl same
+    · exact .inr ⟨known, same⟩
+
+/-- A direct prerequisite that adds nothing to the other ancestors of its target can be dropped
+at no cost to the organization. A prerequisite that is not beneficial is always such a one. -/
+theorem deleteCover_preserves_of_not_eases (cover : Cover baseline first second)
+    (pointless : ∀ prices, ¬ Eases prices (baseline.otherAncestors first second) first second) :
     PreservesPreparation (deleteCover baseline first second cover) baseline := by
   intro prices capacity preparation prepared
   refine prepared.of_efforts rfl fun term _ effort learns => ?_
@@ -123,22 +139,24 @@ theorem deleteCover_preserves_of_not_beneficial (cover : Cover baseline first se
   · subst target
     obtain ⟨other, otherLearns, noMore⟩ :
         ∃ other, LearnsAt prices (baseline.otherAncestors first term) term other ∧ other ≤ effort :=
-      Classical.byContradiction fun unmatched => pointless prices ⟨effort, learns,
+      Classical.byContradiction fun unmatched => pointless prices ⟨effort,
+        learns.of_same_procedures fun prior => (install_otherAncestors cover prior).symm,
         fun other otherLearns => Nat.lt_of_not_le fun below => unmatched ⟨other, otherLearns, below⟩⟩
     exact ⟨other, otherLearns.of_same_procedures
       (fun prior => (deleteCover_target_ancestors cover prior).symm), noMore⟩
   · exact ⟨effort, learns.of_same_procedures
       (fun prior => (deleteCover_other_ancestors cover target prior).symm), Nat.le_refl _⟩
 
-/-- Dropping a beneficial direct prerequisite raises the total effort. Every preparation
-without it is beaten by one that keeps it. -/
-theorem Beneficial.deletion_costs {prices : Weights} {capacity : Nat} {preparation : SkillCost}
-    (beneficial : Beneficial prices baseline first second) (cover : Cover baseline first second)
+/-- Dropping a direct prerequisite that adds something to the other ancestors of its target raises
+the total effort. Every preparation without it is beaten by one that keeps it. -/
+theorem Eases.deletion_costs {prices : Weights} {capacity : Nat} {preparation : SkillCost}
+    (eases : Eases prices (baseline.otherAncestors first second) first second) (cover : Cover baseline first second)
     (prepared : Prepares prices capacity (deleteCover baseline first second cover) preparation) :
     ∃ better, Prepares prices capacity baseline better ∧ SkillCost.le better preparation ∧
       better.investment < preparation.investment := by
   classical
-  obtain ⟨effort, learns, cheaper⟩ := beneficial
+  obtain ⟨effort, installed, cheaper⟩ := eases
+  have learns := installed.of_same_procedures (install_otherAncestors cover)
   obtain ⟨fits, others, learned, rfl⟩ := prepared
   have known : second ∈ baseline.vertices := (baseline.ends _ _ cover.1).2
   let chosen (term : Term limits) : Nat := if term = second then effort else others term
@@ -187,7 +205,7 @@ theorem justified_of_minimal (minimal : ∀ candidate, ¬ NormalizationStep base
     (prices : Weights) : Justified prices baseline := fun first second cover =>
   Classical.byContradiction fun pointless =>
     (no_safe_cover_iff_minimal baseline).mpr minimal first second cover
-      (deleteCover_preserves_of_not_beneficial cover fun _ beneficial =>
-        pointless (beneficial.at_prices prices))
+      (deleteCover_preserves_of_not_eases cover fun _ eases =>
+        pointless ⟨_, eases.at_prices prices⟩)
 
 end Ink.Control.DAG

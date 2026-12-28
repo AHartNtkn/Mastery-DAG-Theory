@@ -57,16 +57,6 @@ private def twoTermOrganization (prior entry : Term limits) (distinct : entry �
     rintro _ _ _ ⟨_, _, second⟩ ⟨_, first, _⟩
     exact (distinct (second.symm.trans first)).elim
 
-private theorem ancestors_absent {prior entry : Term limits} (distinct : entry ≠ prior) (edge : Bool)
-    (term : Term limits) (unhelped : edge = false ∨ term = prior) :
-    ((twoTermOrganization prior entry distinct edge).ancestors term).procedures = [] := by
-  apply List.eq_nil_iff_forall_not_mem.mpr
-  intro item acquired
-  obtain ⟨present, _, target⟩ := (DAG.Organization.mem_ancestors _ item term).mp acquired
-  rcases unhelped with absent | same
-  · exact Bool.noConfusion (absent.symm.trans present)
-  · exact distinct (target.symm.trans same)
-
 private theorem only_cover {prior entry : Term limits} (distinct : entry ≠ prior) :
     Cover (twoTermOrganization prior entry distinct true) prior entry :=
   ⟨⟨rfl, rfl, rfl⟩, fun ⟨_, first, second⟩ => distinct (first.2.2.symm.trans second.2.1)⟩
@@ -91,19 +81,12 @@ theorem cold_move_effort {earlier : Memory limits} (none : earlier.procedures = 
   · simp [none]
 
 /-- Mastering the check lowers the effort of learning the checked move from four to three. -/
-theorem check_helps_the_move :
-    DAG.Beneficial unitPrices (moveOrganization true) learnedCheck checkedMove := by
-  have known : learnedCheck ∈ ((moveOrganization true).ancestors checkedMove).procedures :=
-    (DAG.Organization.mem_ancestors _ _ _).mpr ⟨rfl, rfl, rfl⟩
-  refine ⟨3, ⟨[], 3, 1, reused_move known, by simp [Installation.unmastered]⟩, fun other without => ?_⟩
-  refine (cold_move_effort ?_).2 other without
-  apply List.eq_nil_iff_forall_not_mem.mpr
-  intro prior acquired
-  obtain ⟨before, different⟩ := (DAG.Organization.mem_otherAncestors _ _ _ _).mp acquired
-  exact different before.2.1
+theorem check_eases_the_move {others : Memory limits} (none : others.procedures = []) :
+    DAG.Eases unitPrices others learnedCheck checkedMove :=
+  ⟨3, ⟨[], 3, 1, reused_move List.mem_cons_self, by simp [Installation.unmastered]⟩,
+    (cold_move_effort none).2⟩
 
-/-- The prerequisite is justified, so it cannot be removed as redundant. Its removal costs effort
-at the unit prices. -/
+/-- The prerequisite is justified, and removing it costs effort. -/
 theorem check_edge_is_kept :
     DAG.Justified unitPrices (moveOrganization true) ∧
     ∀ capacity preparation, DAG.Prepares unitPrices capacity
@@ -111,9 +94,14 @@ theorem check_edge_is_kept :
         preparation →
       ∃ better, DAG.Prepares unitPrices capacity (moveOrganization true) better ∧
         SkillCost.le better preparation ∧ better.investment < preparation.investment := by
-  refine ⟨?_, fun _ _ prepared => check_helps_the_move.deletion_costs _ prepared⟩
-  rintro _ _ ⟨⟨_, rfl, rfl⟩, _⟩
-  exact check_helps_the_move
+  constructor
+  · rintro _ _ ⟨⟨_, rfl, rfl⟩, _⟩
+    exact ⟨empty, check_eases_the_move rfl⟩
+  · refine fun _ _ prepared => (check_eases_the_move ?_).deletion_costs _ prepared
+    apply List.eq_nil_iff_forall_not_mem.mpr
+    intro prior acquired
+    obtain ⟨before, different⟩ := (DAG.Organization.mem_otherAncestors _ _ _ _).mp acquired
+    exact different before.2.1
 
 private theorem east_ne_decline : moveEast ≠ .decline := by
   intro same
@@ -125,11 +113,11 @@ def independentMove (hasPrerequisite : Bool) : DAG.Organization limits :=
 
 /-- Learning to decline cannot help with a step east, at any prices. -/
 theorem decline_is_pointless (prices : Weights) :
-    ¬ DAG.Beneficial prices (independentMove true) .decline moveEast := by
-  rintro ⟨effort, learns, cheaper⟩
+    ¬ DAG.Beneficial prices .decline moveEast := by
+  rintro ⟨others, effort, learns, cheaper⟩
   obtain ⟨_, _, _, rfl⟩ := learnsAt_iff.mp learns
   obtain ⟨other, alone, within⟩ := (Derives.move (prices := prices) (mode := .study) (step := east)
-    (earlier := (independentMove true).otherAncestors .decline moveEast) .stop).learnsAt_within
+    (earlier := others) .stop).learnsAt_within
   have less := cheaper other alone
   simp only [List.map_nil, List.sum_nil, Nat.mul_zero, Nat.add_zero] at within
   exact absurd (Nat.lt_of_lt_of_le less within) (Nat.not_lt.mpr (Nat.le_add_right _ _))
@@ -140,11 +128,11 @@ theorem pointless_edge_is_removable :
     DAG.NormalizationStep (independentMove true)
       (DAG.deleteCover (independentMove true) .decline moveEast (only_cover east_ne_decline)) ∧
     ¬ DAG.Justified unitPrices (independentMove true) :=
-  ⟨DAG.deleteCover_step _ (DAG.deleteCover_preserves_of_not_beneficial _ decline_is_pointless),
+  ⟨DAG.deleteCover_step _ (DAG.deleteCover_preserves_of_not_eases _ fun prices eases =>
+      decline_is_pointless prices ⟨_, eases⟩),
     fun justified => decline_is_pointless _ (justified _ _ (only_cover east_ne_decline))⟩
 
-/-- The effort of memorizing a table grows with its rows, although every row is learned under the
-same momentary load. Splitting the table into steps lowers the greatest effort of a single skill. -/
+/-- The effort of memorizing a table grows with its rows. -/
 theorem table_effort (prices : Weights) (table : Table limits) :
     let least := prices.tick * (table.inputs.length + 2) + prices.bind * max 1 table.rows.length
     LearnsAt prices empty (.inferAt table .stop) least ∧

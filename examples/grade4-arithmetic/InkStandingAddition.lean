@@ -325,16 +325,29 @@ private theorem no_other_ancestors {plan : Plan} {first : Term limits}
   exact ⟨fun ⟨before, different⟩ => (different (only prior before)).elim, fun before => by cases before⟩
 
 /-- Knowing the digit facts first reduces the effort of learning the sweep from 197 to 97. -/
-theorem facts_help_the_sweep : DAG.Beneficial weights (organization .facts) factTerm sweepTerm := by
-  refine ⟨97, (least_effort .facts sweepTerm (entry_learned .facts)).1, fun other learns => ?_⟩
+theorem facts_help_the_sweep : DAG.Eases weights ((organization .facts).otherAncestors factTerm sweepTerm) factTerm sweepTerm := by
+  refine ⟨97, (least_effort .facts sweepTerm (entry_learned .facts)).1.of_same_procedures
+    fun prior => (DAG.install_otherAncestors facts_cover prior).symm, fun other learns => ?_⟩
   exact Nat.lt_of_lt_of_le (by decide : 97 < 197) ((least_effort .direct sweepTerm (entry_learned .direct)).2 _
     (learns.of_same_procedures (no_other_ancestors fun _ before => by cases before; rfl)))
 
 /-- Knowing the whole column first reduces the effort of learning the sweep from 197 to 19. -/
-theorem column_helps_the_sweep : DAG.Beneficial weights (organization .column) columnTerm sweepTerm := by
-  refine ⟨19, (least_effort .column sweepTerm (entry_learned .column)).1, fun other learns => ?_⟩
+theorem column_helps_the_sweep : DAG.Eases weights ((organization .column).otherAncestors columnTerm sweepTerm) columnTerm sweepTerm := by
+  refine ⟨19, (least_effort .column sweepTerm (entry_learned .column)).1.of_same_procedures
+    fun prior => (DAG.install_otherAncestors column_cover prior).symm, fun other learns => ?_⟩
   exact Nat.lt_of_lt_of_le (by decide : 19 < 197) ((least_effort .direct sweepTerm (entry_learned .direct)).2 _
     (learns.of_same_procedures (no_other_ancestors fun _ before => by cases before; rfl)))
+
+/-- The digit facts are a justified prerequisite of the sweep, and so is the column. -/
+theorem prerequisites_are_justified :
+    DAG.Justified weights (organization .facts) ∧ DAG.Justified weights (organization .column) := by
+  constructor
+  · rintro _ _ ⟨before, _⟩
+    cases before
+    exact ⟨_, facts_help_the_sweep⟩
+  · rintro _ _ ⟨before, _⟩
+    cases before
+    exact ⟨_, column_helps_the_sweep⟩
 
 /-- Dropping either prerequisite while keeping both skills raises the total effort. -/
 theorem dropping_prerequisites_costs {preparation : SkillCost} :
@@ -416,7 +429,9 @@ def factsLearnedOnce : DAG.Organization limits where
 private theorem fact_weight : factDecision.weight = 100 := by decide +kernel
 
 /-- Two skills that need the same facts are cheaper to learn, in total and at the hardest step,
-when the facts are mastered once beforehand. This holds although it adds a third skill. -/
+when the facts are mastered once beforehand. This holds although it adds a third skill. The two
+unordered skills each pay for the facts, since their order does not promise that either helps the
+other. -/
 theorem shared_prerequisite_pays {size : Nat}
     (enough : Ink.Control.Fits size ⟨factsLearnedOnce.vertices, none⟩) :
     ∃ once, DAG.Prepares weights size factsLearnedOnce once ∧

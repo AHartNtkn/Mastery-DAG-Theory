@@ -36,7 +36,7 @@ A gain found under one reading may not be a gain under another.
 
 ## What a DAG says
 
-The author chooses the skills freely. A skill has no fixed job, such as "adding numbers", that it is supposed to do in full. It is only the particular things that it contributes, and several different skills can add. Easy skills are good, and ideally every skill is easy. The goal comes from the [tasks](#when-a-dag-covers-its-tasks). Whatever one skill leaves out, other skills have to cover if a task needs it, and the effort of learning those skills counts too.
+The author chooses the skills, as the [charter](../charter.md) says. So a skill has no fixed job, such as "adding numbers", that it is supposed to do in full. It is only the particular things that it contributes, and several different skills can add. Whatever one skill leaves out, other skills have to cover if a [task](#when-a-dag-covers-its-tasks) needs it, and the effort of learning those skills counts too.
 
 A DAG says what each skill contributes and which skills come before which. Each skill has a program, made of what it and everything before it in the DAG contribute, and nothing else. Learning a skill therefore changes the program that the learner runs. Skills never refer to, call or contain each other, so a skill can be added without changing any other. [DAGs in Lean](../../../src/lean/Programs.lean)
 

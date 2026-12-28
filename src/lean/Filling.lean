@@ -2,7 +2,8 @@ import Machine
 
 /-! Skills that fill in a page.
 
-Paper only gains marks, so each step narrows down what the finished page can be. Suppose that every mark that the steps write
+Paper only gains marks, so each step leaves fewer pages that can still come about. This says nothing about which answers are
+right. Suppose that every mark that the steps write
 is the one that belongs in its place, whatever order the learner takes them in. Then the page comes out the same, nothing is
 ruled out along the way, and the attention adds up over the places to fill. -/
 
@@ -79,7 +80,7 @@ theorem marks_stay {all : List (Step Mark)} {work : Work Mark} {act : Act Mark} 
     exact here
   | held => exact here
 
-/-- Every step narrows down what the page can become. -/
+/-- What the page can become after a step, it could become before. This is about pages, not about right answers. -/
 theorem narrows {all : List (Step Mark)} {work last : Work Mark} (reaches : Reaches all work last)
     {finished : Site → Option Mark} (still : last.page.Becomes finished) : work.page.Becomes finished := by
   induction reaches with

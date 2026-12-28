@@ -5,7 +5,10 @@ import Board
 A skill contributes steps. A step says what to do in a situation, and the situation belongs to the step: it holds or it
 doesn't, whatever else the learner knows. Nothing says which step comes next. The learner may take any step whose situation
 holds, and the work is over when none does. Attention is read off the work: it is the number of things that each step makes the
-learner attend to. -/
+learner attend to.
+
+Marks say nothing here. A step may write any mark in a blank place, right or wrong, so nothing makes a step sound, and a page
+that fills up does not narrow down the right answers. -/
 
 set_option autoImplicit false
 

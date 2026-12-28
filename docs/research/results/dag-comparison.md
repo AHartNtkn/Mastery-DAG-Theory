@@ -1,6 +1,6 @@
 # Comparing supplied mastery DAGs
 
-DAGs are compared by the effort of learning them, in total and in the hardest skill, as the [charter](../charter.md) says. Two DAGs can be compared when they cover the same tasks. The attention that a task takes once everything has been learned is not an axis, and neither is anything else about the tasks.
+DAGs are compared by the effort of learning them, in total and in the hardest skill, as the [charter](../charter.md) says. Two DAGs can be compared when they cover the same tasks. The [attention](#paper-and-mind) that a problem takes once everything has been learned is not an axis, because it says how hard the finished skills are to use, not how hard they were to learn.
 
 ## What a judgment may depend on
 
@@ -68,8 +68,8 @@ These are decisions about how to model mastery DAGs. The project's goal does not
 - **Choices that nothing distinguishes.** Remembering one of eight marks with no cue takes less attention as three arbitrary either-or choices, with more to learn. This is allowed, because mnemonics work that way.
 - **Chunks.** A chunk is a mark that stands for several others, such as one mark for the shared start of five phone numbers. Learning the shared start once leaves less to learn than learning it five times, and each use costs one more mark. A chunk pays only when its structure is reused. There is no separate kind of thing for it in the model.
 - **No limits.** The core has no limit on the size of a step, on what can be held in mind or on attention. Limits can be stated separately as preferences.
-- **Tiny skills.** It is fine if tiny skills win on the two axes. The preference against cutting a DAG into them can be purely aesthetic. It is enough that the number of skills and the depth measure it formally.
-- **Recall.** There is no separate kind of thing called a fact. Lookup tables, and how a set of recalled things is organized, stay out of the core.
+- **Tiny skills.** A skill has no minimum size, so a DAG cut into very small skills may do well on both axes. The number of skills and the depth show how finely it is cut, and someone who prefers fewer, larger skills can compare DAGs on those.
+- **Recall.** Recalling that 7 times 8 is 56 works like the rest of what a skill contributes: a cue, and what to write when it appears. Knowing a multiplication table is knowing many of these. How they are arranged in a table is not part of the model.
 
 ## Who chooses and stops?
 

@@ -17,7 +17,7 @@ Some judgments are about a whole DAG, and the requirement does not apply to them
 How to measure the effort of learning a skill, and how to prove that an edge helps, are [open questions](../questions.md#preparation-and-comparison). The points below guide the answer. They are meant in their ordinary sense, and none of them is a definition.
 
 - **Authors prove, they don't declare.** An author who says what a skill is good for, or that an edge helps, has to prove it. For an edge, the author proves that adding it improves things in the sense of the comparison below. This is a weak requirement, because the prerequisite does not have to help on every problem.
-- **The author does not pick the problems that a skill is judged on.** A simple way to get them is to take the problems that the skill solves together with everything before it.
+- **A skill's problems come from the skill itself.** A simple way to get them is to take the problems that the skill solves together with everything before it. A skill that handles only easy problems is then an easy skill that does less. Nothing is wrong with that, and there is nothing to guard against.
 - **The comparison should be simple, like a dominance measure.** It should not rest on a few chosen test problems, and help that shows up only on harder problems counts. It has to allow for what a new heuristic costs, because the learner now sometimes has to ask whether to use it. That cost is constant, and there are standard ways to weigh it.
 - **Slow methods take more effort**, because they take more steps. It can still be better to learn a slow, easy method first and a faster, more complex one later.
 - **Getting stuck is not easy learning.** In principle, getting stuck before a right answer counts as infinite effort.
@@ -35,6 +35,8 @@ A tentative argument is that counting how much a skill contains cannot measure t
 A gain found under one reading may not be a gain under another.
 
 ## What a DAG says
+
+The author chooses the skills freely. A skill has no fixed job, such as "adding numbers", that it is supposed to do in full. It is only the particular things that it contributes, and several different skills can add. Easy skills are good, and ideally every skill is easy. The goal comes from the [tasks](#when-a-dag-covers-its-tasks). Whatever one skill leaves out, other skills have to cover if a task needs it, and the effort of learning those skills counts too.
 
 A DAG says what each skill contributes and which skills come before which. Each skill has a program, made of what it and everything before it in the DAG contribute, and nothing else. Learning a skill therefore changes the program that the learner runs. Skills never refer to, call or contain each other, so a skill can be added without changing any other. [DAGs in Lean](../../../src/lean/Programs.lean)
 

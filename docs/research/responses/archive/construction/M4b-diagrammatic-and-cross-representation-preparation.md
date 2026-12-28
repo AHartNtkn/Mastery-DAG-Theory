@@ -45,7 +45,7 @@ Opposite conversions need not have equal costs, guards or learning requirements.
 **Proof.** The value returned at $a$ must belong to every indicated set. Conversely select a common
 answer for each of the finitely many observed values and use that table. For singleton sets pairwise
 agreement gives constancy. For general M1 relations, $\{1,2\},\{2,3\},\{1,3\}$ on one fibre meet
-pairwise but have empty intersection. See [preservation §1](../../../results/preservation-and-prerequisites.md#1-exact-recovery-preservation-criterion-for-representations)
+pairwise but have empty intersection. See [preservation §1](../../../results/prerequisite-orders.md#1-exact-recovery-preservation-criterion-for-representations)
 and DiagramaticMaximaliism ch. 1. The table establishes informational sufficiency only.
 An executable witness must also lie in the grammar and meet the prices. In particular, M1's per-input
 minimum over open routes alone cannot certify one uniform decoder. Check fibres before allowing a view-only

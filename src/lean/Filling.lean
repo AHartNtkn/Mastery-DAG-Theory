@@ -400,24 +400,4 @@ theorem recognizing_automatic {all : List (Step Mark)} {automatic : Step Mark �
     obtain ⟨step, member, rfl⟩ := List.mem_map.mp (List.min?_eq_some_iff.mp least).1
     simp [every step (List.mem_filter.mp member).1]
 
-/-- If every step only ever writes marks of this kind, and the page starts with nothing else, it never gets anything else. -/
-theorem only_writes {Mark : Type} [DecidableEq Mark] {all : List (Step Mark)} {kind : Mark → Prop}
-    (writes : ∀ step ∈ all, ∃ far first rest target mark, step = see ((far, some first) :: rest) target mark ∧ kind mark)
-    {work last : Work Mark} (reaches : Reaches all work last) (clear : work.mind = []) (start : ∀ entry ∈ work.page, kind entry.2) :
-    last.mind = [] ∧ ∀ entry ∈ last.page, kind entry.2 := by
-  induction reaches with
-  | refl => exact ⟨clear, start⟩
-  | @step work act last can _ ih =>
-    obtain ⟨page, mind⟩ := work
-    cases clear
-    obtain ⟨step, member, offers⟩ := mem_options.mp can
-    obtain ⟨far, first, rest, target, mark, rfl, fine⟩ := writes step member
-    obtain ⟨place, _, _, rfl⟩ := see_acts.mp offers
-    refine ih (by simp [Work.after]) ?_
-    intro entry inside
-    simp only [Work.after, List.mem_cons] at inside
-    rcases inside with rfl | inside
-    · exact fine
-    · exact start entry inside
-
 end Ink

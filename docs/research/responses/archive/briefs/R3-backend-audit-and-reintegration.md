@@ -7,7 +7,7 @@
 ## Inputs
 
 - R0–R2 input, derivation, and trace semantics, including the peer-rewrite, search, and Euclid witnesses.
-- [M2 prerequisites and preservation](../../../results/preservation-and-prerequisites.md), [M4 extensions](../construction/results/progressive-and-cross-representation-extensions.md), and the [Unified Completion Theorem and solver](../construction/results/unified-completion-theorem.md).
+- [M2 prerequisites and preservation](../../../results/prerequisite-orders.md), [M4 extensions](../construction/results/progressive-and-cross-representation-extensions.md), and the [Unified Completion Theorem and solver](../construction/results/unified-completion-theorem.md).
 
 ## Core question and constraints
 

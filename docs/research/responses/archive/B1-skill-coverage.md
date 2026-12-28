@@ -1,6 +1,6 @@
 # Skill coverage against Math Academy’s published topics
 
-> **Archived.** This comes from the first investigations into deriving skills from bare theories. The parts that were settled are summarized in [modeling boundaries](../../results/modeling-boundaries.md) and [preservation and prerequisites](../../results/preservation-and-prerequisites.md). Do not resume the investigation from this file.
+> **Archived.** This comes from the first investigations into deriving skills from bare theories. The parts that were settled are summarized in [modeling boundaries](../../results/modeling-boundaries.md) and [preservation and prerequisites](../../results/prerequisite-orders.md). Do not resume the investigation from this file.
 
 Can the two candidate definitions in the [issued B1 brief](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/e21d80a4e7132ce0cb2356b0042675246b7491f9/docs/research/open/B1-skills.md) represent the kinds of tasks a mastery curriculum treats as skills? The next decision is what a construction must derive or receive before either definition can determine the vertices. The examples use published topics from three Math Academy course outlines. The titles identify kinds of tasks. The mathematical tasks below are witnesses to coverage limits. They make no claims about the assessment items, direct prerequisites, or the correct skill partition.
 

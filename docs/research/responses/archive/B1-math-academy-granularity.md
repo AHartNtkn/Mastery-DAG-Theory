@@ -1,6 +1,6 @@
 # What Math Academy separates into lessons, and what it keeps together
 
-> **Archived.** This comes from the first investigations into deriving skills from bare theories. The parts that were settled are summarized in [modeling boundaries](../../results/modeling-boundaries.md) and [preservation and prerequisites](../../results/preservation-and-prerequisites.md). Do not resume the investigation from this file.
+> **Archived.** This comes from the first investigations into deriving skills from bare theories. The parts that were settled are summarized in [modeling boundaries](../../results/modeling-boundaries.md) and [preservation and prerequisites](../../results/prerequisite-orders.md). Do not resume the investigation from this file.
 
 A definition of skill has to explain both why related mathematical tasks separate and why variations of one task belong together. A vocabulary can hide either problem. Listing one rule per published lesson reproduces its boundaries by assumption. Listing only elementary arithmetic operations can erase a distinction before the proposed definition ever gets to judge it. This note examines that problem for the two candidate definitions in the [issued B1 brief](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/e21d80a4e7132ce0cb2356b0042675246b7491f9/docs/research/open/B1-skills.md).
 

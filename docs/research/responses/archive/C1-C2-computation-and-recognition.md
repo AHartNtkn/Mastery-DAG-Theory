@@ -2,13 +2,13 @@
 
 # What did the learner have to decide?
 
-> **About an earlier comparison.** This analyzes Lean definitions that have since been removed or cut down. “Current” and “existing” below refer to those definitions.
+> **Archived.** This compares DAGs by what a learner can do on tasks. DAGs are compared by the effort of learning them, and tasks only say what a DAG has to cover. The definitions and scripts discussed here have been removed.
 
 ## 1. Intended distinctions
 
-**C1.** Admit a method by exhibiting its execution under a common operational model. The evidence for output, effects and price must be the same run. **C2.** Specify which choice the prompt has already made. If the learner owes the choice, put it inside the procedure. **M1–M5.** Justify which operations can become routine, what was learned and what it cost to acquire. Correctness alone settles none of those prices ([modeling boundaries §2](../results/modeling-boundaries.md)).
+**C1.** Admit a method by exhibiting its execution under a common operational model. The evidence for output, effects and price must be the same run. **C2.** Specify which choice the prompt has already made. If the learner owes the choice, put it inside the procedure. **M1–M5.** Justify which operations can become routine, what was learned and what it cost to acquire. Correctness alone settles none of those prices ([modeling boundaries §2](../../results/modeling-boundaries.md)).
 
-Recommendation for [the register](archive/dag-improvement-issues.md) under [the charter](../charter.md) — keep [J1](J1-cross-dag-comparison-outcome.md) and [T1–T3](T1-T3-task-contracts-and-interfaces.md) unchanged. Demand operational evidence for their parameters. The machines below are small examples of that evidence. No claim about measured human effort follows.
+Recommendation for [the register](dag-improvement-issues.md) under [the charter](../../charter.md) — keep [J1](J1-cross-dag-comparison-outcome.md) and [T1–T3](../T1-T3-task-contracts-and-interfaces.md) unchanged. Demand operational evidence for their parameters. The machines below are small examples of that evidence. No claim about measured human effort follows.
 
 ## 2. Choices that change the answer
 
@@ -41,7 +41,7 @@ Fix these data across candidates in each comparison world. Separate a mathematic
 
    Use the actual deterministic execution, including any initialization, on both sides. Failure or divergence gives none. This is a graph specification, with no executable timeout inferred from Option. Take use(s,t,f) iff f ∈ Useₜ(B(e) ∪ L(s)). A hidden licensing test gates admission and cannot serve as a probe for fallback. Actual dependency checks and any public availability tests cost work. Preserve e and completed credits on calls, with L(r) ⊆ L(s). Apply the common baseline law and J1's separate earning condition on learning. Give every available method its real behavior even away from prescribed states.
 
-By induction, equal public entries give equal deliberate actions, then equal responses and related successors, hence identical control and submission on every finite return, or matching nonreturn. Private prices are write-only to the evaluator. By [exact_call](../../../src/lean/TaskContract.lean), inserting the projection gives exactly licensed returning traces accepted by R, including individual successes of imperfect solvers. Thus the same steps generate off-plan Reach at every peak. At prescribed nodes passNode_total still requires full-domain success. No admission proof or cheap totality test is supplied by the projection itself.
+By induction, equal public entries give equal deliberate actions, then equal responses and related successors, hence identical control and submission on every finite return, or matching nonreturn. Private prices are write-only to the evaluator. By [exact_call](../../../../src/lean/TaskContract.lean), inserting the projection gives exactly licensed returning traces accepted by R, including individual successes of imperfect solvers. Thus the same steps generate off-plan Reach at every peak. At prescribed nodes passNode_total still requires full-domain success. No admission proof or cheap totality test is supplied by the projection itself.
 
 **Composition.** Split a real trace at a handoff. Sums and maxima give K(αβ) = K(α).add(K(β)) by partition, provided β starts in the actual resulting context. Carry workspace in the internal Step state, projecting to S only at the outer boundary. For compose_sound include the handoff, for convert_sound both transports, and for recover_sound the attempt, any screening, dispatch and actual fallback, each exactly once. A returned decline can transfer control. Divergence cannot. A bounded attempt needs a paid stopping mechanism. Restoring a consumed input, write permission or workspace requires a legal operation. An outer failed call creates no J1 successor, so repeated attempts belong inside one call if recovery is owed.
 

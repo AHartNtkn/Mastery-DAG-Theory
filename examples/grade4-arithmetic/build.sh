@@ -33,5 +33,3 @@ done
 for module in Examples InkTallyAddition InkSuiteSheets ColumnAddition Divisibility; do
     compile "$module"
 done
-cd "$project_dir"
-"$lean_bin" Graph.lean

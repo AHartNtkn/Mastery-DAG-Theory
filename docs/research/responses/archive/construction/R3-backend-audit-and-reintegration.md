@@ -10,7 +10,7 @@ compulsory DAG or a checkable infeasibility proof on §6's class. Optimality is 
 Use tentative [R0](R0-non-cheating-theory-input.md), [R1a](R1a-derived-skills-and-coupled-library-learning.md),
 [R1b](R1b-cold-start-discovery.md), [R1c](R1c-identifiable-complete-subdomains.md), [R2a](R2a-peer-reversible-moves.md),
 [R2b](R2b-mastery-dependent-search.md) and [R2c](R2c-propositions-vs-skills.md).
-Audit [preservation](../../../results/preservation-and-prerequisites.md), [M4](results/progressive-and-cross-representation-extensions.md)
+Audit [preservation](../../../results/prerequisite-orders.md), [M4](results/progressive-and-cross-representation-extensions.md)
 and [M5 §3](results/unified-completion-theorem.md) against those interfaces.
 
 ## 1. Preparation, (H), (F) and compulsory pairs

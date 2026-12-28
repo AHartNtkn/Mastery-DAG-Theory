@@ -4,8 +4,8 @@ The [charter](charter.md) calls for a domain-agnostic framework, formalized and 
 
 | Obligation | What would meet it |
 | --- | --- |
-| **Define the formalism** | Define tasks, skills, mastery and cross-DAG comparison. Specify tasks independently of any candidate DAG, skill vocabulary, author or method. |
-| **Justify comparison** | Identify which external distinctions the judge must preserve. Distinguish parameter-free dominance, principled incomparability and trade-offs that require explicit parameters. |
+| **Define the formalism** | Define skills, mastery, prerequisites and the comparison of DAGs. Define tasks, independently of any DAG, only to say what a DAG has to cover. |
+| **Justify comparison** | Show that the measure of learning effort agrees with common sense about real curricula. Distinguish improvements from tradeoffs, where neither DAG is better. |
 | **Prove the guarantees** | Prove core correctness, invariance, anti-gaming and local-certification guarantees in Lean. |
 | **Establish the scope** | State the mathematical inputs and assumptions for each guarantee. Prove the applicable limits. |
 

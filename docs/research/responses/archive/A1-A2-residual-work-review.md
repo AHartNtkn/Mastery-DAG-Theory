@@ -1,6 +1,6 @@
 # Review of the A1–A2 response on derived uses and residual work
 
-> **Archived.** This comes from the first investigations into deriving skills from bare theories. The parts that were settled are summarized in [modeling boundaries](../../results/modeling-boundaries.md) and [preservation and prerequisites](../../results/preservation-and-prerequisites.md). Do not resume the investigation from this file.
+> **Archived.** This comes from the first investigations into deriving skills from bare theories. The parts that were settled are summarized in [modeling boundaries](../../results/modeling-boundaries.md) and [preservation and prerequisites](../../results/prerequisite-orders.md). Do not resume the investigation from this file.
 
 The [response](A1-A2-derived-uses-and-residual-work.md) answers the [A1](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/ed896e775f31cf5a2046de928e9a5d144a653eaf/docs/research/open/A1-source-equivalence.md) and [A2](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/ed896e775f31cf5a2046de928e9a5d144a653eaf/docs/research/open/A2-required-distinctions.md) issued at its cited revision. Both yield partial results. The following conclusions apply to the general project independently of the later reorganization.
 

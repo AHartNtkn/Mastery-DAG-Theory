@@ -1,6 +1,6 @@
 # Established Modeling Boundaries and Impossibility Results
 
-This note consolidates the negative and boundary results established during the initial A1–A2 and B1 investigations. Each result identifies something that a bare logical theory or a simple compulsory-prerequisite graph **cannot** determine on its own, so downstream constructions treat these as explicit parameters or structural constraints rather than open derivation burdens.
+Each result here names something that a bare logical theory, or a DAG by itself, cannot determine. It has to be supplied or modeled.
 
 ## 1. Bare theories do not uniquely determine target tasks or notation
 
@@ -18,7 +18,7 @@ This note consolidates the negative and boundary results established during the 
   *Sources:* [A1-A2-theory-derived-work.md](../responses/archive/A1-A2-theory-derived-work.md) (§7), [A1-A2-comparative-resolution.md](../responses/archive/A1-A2-comparative-resolution.md) (Part II), [A1-A2-comparative-review.md](../responses/archive/A1-A2-comparative-review.md).
 - **Search coordination vs. constituent mastery.** Even when every individual check in a finite search is routine, a terminating strategy can still require coordinating an unbounded number of checks and tracking termination. A state representation recording only mastery of individual checks cannot distinguish two attainable states that agree on all checks but differ on whether coordinating them is routine.  
   *Sources:* [A1-A2-derived-uses-and-residual-work.md](../responses/archive/A1-A2-derived-uses-and-residual-work.md) (Theorem 7), [A1-A2-residual-work-review.md](../responses/archive/A1-A2-residual-work-review.md).
-- **Implication for constructions:** The definition of routine work, composition effort, and transfer must be stated as an explicit, parameterized **effort model** rather than treated as a theorem derivable from pure logic.
+- **Implication:** What becomes automatic, and what effort is left, has to come from an explicit model of what a learner does. Logic alone does not give it.
 
 ## 3. Compulsory-prerequisite DAGs cannot represent disjunctive preparations directly
 
@@ -32,4 +32,4 @@ This note consolidates the negative and boundary results established during the 
 
 - **Intermediate-step separation.** Two procedures computing the exact same mathematical function can still make different intermediate values available and require different data to execute (e.g., left vs. right association $(ab)c$ vs. $a(bc)$ in a free semigroup; dot product via components vs. angle and magnitude; forward vs. backward vs. central difference quotients).  
   *Sources:* [A1-candidate-uses-review.md](../responses/archive/A1-candidate-uses-review.md), [B1-skill-coverage.md](../responses/archive/B1-skill-coverage.md), [B1-math-academy-granularity.md](../responses/archive/B1-math-academy-granularity.md).
-- **Implication for constructions:** Skill identity must account for input interface and procedural structure/effort, not solely the final mathematical output.
+- **Implication:** Two skills are not the same because they give the same answers. What a skill responds to and what it does along the way matter too.

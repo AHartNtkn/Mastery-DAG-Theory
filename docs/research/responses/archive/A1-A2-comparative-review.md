@@ -1,6 +1,6 @@
 # Review of the fifth A1–A2 response
 
-> **Archived.** This comes from the first investigations into deriving skills from bare theories. The parts that were settled are summarized in [modeling boundaries](../../results/modeling-boundaries.md) and [preservation and prerequisites](../../results/preservation-and-prerequisites.md). Do not resume the investigation from this file.
+> **Archived.** This comes from the first investigations into deriving skills from bare theories. The parts that were settled are summarized in [modeling boundaries](../../results/modeling-boundaries.md) and [preservation and prerequisites](../../results/prerequisite-orders.md). Do not resume the investigation from this file.
 
 **A1 and A2 both remain open.** A1 derives several families of inference rules from finite theories. B1 can compare those rules, but still needs grounds for deciding which kinds of mathematical moves to consider in the first place. A2 gives conditional prerequisite results and leaves open which work mastery makes easy. The standard for both decisions comes from the project's aim of deriving skills and prerequisites from the theories themselves. [Charter](../../charter.md) · [Completion standard](../../completion.md) · [Fifth response](A1-A2-comparative-resolution.md)
 

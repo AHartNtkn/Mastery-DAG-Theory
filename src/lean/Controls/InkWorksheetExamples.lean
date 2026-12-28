@@ -59,13 +59,12 @@ theorem alongRow_shows (row : Int) (board : Board limits) (n m : Nat)
     cases place <;> simp [Track.site, Origin.start] <;> omega
   constructor
   · intro shows
-    obtain ⟨_, same, text, read, _, _, padded⟩ := shows 0 (Nat.zero_le _)
-    cases (List.cons.inj same).1
+    obtain ⟨_, text, read, _, _, padded⟩ := shows 0 (Nat.zero_le _)
     cases read.unique along
     simpa [padding] using (congrArg List.length padded).symm
   · rintro rfl value inside
     match value with
-    | 0 => exact ⟨_, rfl, _, along, 0, 0, by simp [padding]⟩
+    | 0 => exact ⟨Nat.le_refl _, _, along, 0, 0, by simp [padding]⟩
     | 1 => rfl
     | _ + 2 => exact absurd inside (by simp)
 
@@ -202,8 +201,8 @@ theorem sheet_can_do_the_work (solution : Nat → Nat → Nat) (input : Nat × N
   cases spelled_pair mark spelled
   exact gives_row mark fun x => (filled_in_ink mark solution input x).2.2
 
-/-- On evenly ruled paper, where the learner's cursor stops says nothing. Something has to be
-written before any layout can read an answer. -/
+/-- If every cell of the sheet holds the same thing, where the learner stopped makes no difference
+to the answer that the sheet shows. -/
 theorem position_says_nothing (layout : AnswerLayout limits) (rule : Option (Glyph limits))
     (first second : Site) (written : List (Words limits)) :
     layout.Shows written ⟨fun _ => rule, first⟩ ↔ layout.Shows written ⟨fun _ => rule, second⟩ :=

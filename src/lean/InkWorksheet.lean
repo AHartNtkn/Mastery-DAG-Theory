@@ -117,10 +117,10 @@ def Track.Reads (track : Track limits) (board : Board limits) (word : Nat)
     track.Padded (if track.backward then text.reverse else text) glyphs
 
 /-- The board shows this writing of a value: its words in turn, and then an empty word. A track
-without room for further words shows one. -/
+without room for further words shows at most one. -/
 def Track.Shows (track : Track limits) (board : Board limits) (words : Words limits) : Prop :=
   match track.word with
-  | none => ∃ glyphs, words = [glyphs] ∧ track.Reads board 0 glyphs
+  | none => words.length ≤ 1 ∧ track.Reads board 0 (words.getD 0 [])
   | some _ => ∀ word, word ≤ words.length → track.Reads board word (words.getD word [])
 
 theorem Track.shows_single {track : Track limits} {board : Board limits} {glyphs : List (Glyph limits)} :
@@ -128,8 +128,8 @@ theorem Track.shows_single {track : Track limits} {board : Board limits} {glyphs
       track.Reads board 0 glyphs ∧ (track.word ≠ none → track.Reads board 1 []) := by
   unfold Track.Shows
   cases track.word with
-  | none => exact ⟨fun ⟨_, same, read⟩ => ⟨(List.cons.inj same).1 ▸ read, fun other => absurd rfl other⟩,
-      fun read => ⟨_, rfl, read.1⟩⟩
+  | none => exact ⟨fun shows => ⟨shows.2, fun other => absurd rfl other⟩,
+      fun read => ⟨Nat.le_refl _, read.1⟩⟩
   | some _ =>
     refine ⟨fun every => ⟨every 0 (Nat.zero_le _), fun _ => every 1 (Nat.le_refl _)⟩, fun read word within => ?_⟩
     match word with
@@ -165,8 +165,7 @@ def AnswerLayout.Shows (layout : AnswerLayout limits) (written : List (Words lim
     | none => value = written.length
     | some track => track.Shows board (written.getD value [])
 
-/-- Where the learner stopped says nothing by itself. Two boards that look alike from the edge
-and from their cursors show the same answers. -/
+/-- Two boards that look alike from the edge and from their cursors show the same answers. -/
 theorem AnswerLayout.shows_congr (layout : AnswerLayout limits) {written : List (Words limits)}
     {board other : Board limits}
     (alike : ∀ (origin : Origin × Origin) (x y : Int),
@@ -185,7 +184,7 @@ theorem AnswerLayout.shows_congr (layout : AnswerLayout limits) {written : List 
   | some track =>
     dsimp only [Track.Shows]
     cases track.word with
-    | none => exact fun ⟨glyphs, one, read⟩ => ⟨glyphs, one, reads _ _ _ read⟩
+    | none => exact fun shows => ⟨shows.1, reads _ _ _ shows.2⟩
     | some _ => exact fun every word within => reads _ _ _ (every word within)
 
 /-- The values that questions and answers are about. They come with the tasks and say nothing

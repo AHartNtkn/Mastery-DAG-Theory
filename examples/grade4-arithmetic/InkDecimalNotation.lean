@@ -206,15 +206,14 @@ theorem shows_iff {origin first second step backward} {board : Board InkDecimal.
       simp [digitsOf, less]) n
   constructor
   · intro shows
-    obtain ⟨_, same, text, along, padded⟩ := shows 0 (Nat.zero_le _)
-    cases (List.cons.inj same).1
+    obtain ⟨_, text, along, padded⟩ := shows 0 (Nat.zero_le _)
     cases along.unique spells
     refine read.mp ?_
     cases backward <;> simpa [digitTrack] using padded
   · intro same value inside
     match value with
     | 0 =>
-      refine ⟨decimal n, rfl, _, spells, ?_⟩
+      refine ⟨Nat.le_refl _, _, spells, ?_⟩
       cases backward <;> simpa [digitTrack] using read.mpr same
     | 1 => rfl
     | _ + 2 => exact absurd inside (by simp)

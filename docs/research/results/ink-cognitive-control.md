@@ -49,19 +49,15 @@ The red-board control adds one fresh procedure to an edgeless DAG that teaches o
 
 The checking control has a skill that checks a site and steps east, and a second skill that does this once and then repeats it in a loop. The second takes five steps to learn on its own and three once the first is mastered. The edge is justified, and dropping it raises the total effort. Declining is no help with moving, and that edge can be dropped. [Checking comparison](../../../src/lean/Controls/InkControlStudyExamples.lean)
 
-## Intermediate mastery and early access
+## Stronger prerequisite orders
 
-Can the learner handle a request before acquiring the rest of the DAG? Can the learner use an answer again on the board left by the first request? The first question varies the acquired repertoire. [Subsequent use](ink-mastery-and-comparison.md#what-a-later-user-can-do-with-the-return) varies the board and public history while keeping that repertoire fixed.
+[Strengthening the order](../../../src/lean/InkDAGOrder.lean) over the same skills never makes a DAG worse, because every previously available ancestor remains available. This measures what earlier mastery does for later learning. It gives no reason to add an edge, since an edge needs its own benefit.
 
-The [current comparison](../../../src/lean/InkDAG.lean) tests the completed preparation. Requiring A before B can remove the opportunity to learn B first. Yet [strengthening the order](../../../src/lean/InkDAGOrder.lean) preserves every completed preparation over the same skills because every previously available ancestor remains available. This result measures what earlier mastery does for later acquisition. It gives no guarantee of earlier delivery.
-
-An [earlier comparison](../responses/ink-dag-capability.md#access-during-study-and-use-after-submission) tested successive demands from a common preparation. Its reduction to terminal tests required that every licensed solution on both sides need the entire repertoire from an empty start. Testing only after completion does not prove that premise. Conversely, letting a task label choose the procedure between stages can supply information the learner never observed. The [dispatch examples](../responses/ink-dispatch-boundaries.md#when-a-task-partition-changes-the-verdict) show why that can change a verdict.
-
-An early-access claim needs an independently justified demand, a preparation budget at which it matters, and a specification of what information can guide further acquisition. For example, if either of two requests may arrive at that point, the same prepared learner must be ready for both before learning which one arrives. Merely numbering the vertices supplies no such demand.
+The [comparison](../../../src/lean/InkDAG.lean) asks whether the tasks can be performed once all the skills are mastered. What a learner can do partway through is outside its scope. An [earlier comparison](../responses/ink-dag-capability.md#access-during-study-and-use-after-submission) and the [dispatch examples](../responses/ink-dispatch-boundaries.md#when-a-task-partition-changes-the-verdict) cover what was learned about that question.
 
 ## Normalizing prerequisite orders
 
-Two organizations are preparation-equivalent when they have the same skills and match each other's ways of learning. A match takes no more total effort and no more effort at the most demanding skill. If the original organization cannot be learned, the guarantee is vacuous. Equivalent organizations teach the same tasks, and each dominates the other. Intermediate access and freedom to choose a study order fall outside this guarantee. [Preparation equivalence](../../../src/lean/InkDAGNormalization.lean)
+Two organizations are preparation-equivalent when they have the same skills and match each other's ways of learning. A match takes no more total effort and no more effort at the most demanding skill. If the original organization cannot be learned, the guarantee is vacuous. Equivalent organizations teach the same tasks, and each dominates the other. [Preparation equivalence](../../../src/lean/InkDAGNormalization.lean)
 
 A removal keeps a strict suborder of the original ancestry relation. Since the original order can already match every preparation of the weaker order, the proof obligation is to match all original preparations in the weaker one. For example, if a chain requires A before B before C, a justified removal can let A and B be studied independently while keeping both as prerequisites for C. Here A becomes a direct prerequisite of C because A is no longer an ancestor of B. The same equivalence criterion applies to reordering that adds or redirects prerequisites. [Order weakening](../../../src/lean/InkDAGNormalization.lean)
 

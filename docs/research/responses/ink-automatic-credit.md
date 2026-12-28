@@ -1,5 +1,7 @@
 # Whole-outline automaticity in Ink
 
+> **About an earlier study rule.** The whole-outline rule analyzed here is not the one the present comparison uses. The present one counts steps to learn and steps to carry out, as described in the [settled results](../results/ink-cognitive-control.md). The rule remains in Lean because some grade 4 proofs still use it. Some theorems named below have since been removed.
+
 *Draft. The separation examples and the program reconstruction theorem are pen-and-paper arguments. The lookup support and least-reuse theorems below are stated and proved in Lean.*
 
 The two separations below concern the earlier whole-outline study law. Under the earlier repertoire comparison, the unentered lookup example ties. Its two incompatible requirements ensure the same public action graph for $A$ and $A'$, and the identity on $B$ completes a graph-preserving bijection. With either program studied first, the corresponding step has exactly the same achievable charge pairs on both sides. The result holds for preparation of the mover after the copier as well as for preparation of the copier after the mover. [InkProcedure.lean](../../../src/lean/InkProcedure.lean) · [InkPreparation.lean](../../../src/lean/InkPreparation.lean) · [RepertoireEquivalence.lean](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/61445e4/src/lean/RepertoireEquivalence.lean)

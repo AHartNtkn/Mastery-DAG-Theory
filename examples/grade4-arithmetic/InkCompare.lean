@@ -48,6 +48,22 @@ def readout (board : Board limits) : Option Ordering := do
   let mark ← InkDecimal.read board 0 (-3)
   if valid : mark.val < 3 then some (decode ⟨mark.val, valid⟩) else none
 
+/-- The mark behind a verdict. -/
+theorem readout_mark {board : Board limits} {order : Ordering} (found : readout board = some order) :
+    InkDecimal.read board 0 (-3) = some (glyph (by decide) (match order with
+      | .lt => (0 : Fin 3)
+      | .eq => 1
+      | .gt => 2)) := by
+  unfold readout at found
+  simp only [bind, Option.bind_eq_some_iff] at found
+  obtain ⟨⟨value, bound⟩, seen, found⟩ := found
+  split at found
+  case isFalse => cases found
+  next valid =>
+  rw [seen]
+  have cases : value = 0 ∨ value = 1 ∨ value = 2 := by simp only at valid; omega
+  rcases cases with rfl | rfl | rfl <;> cases found <;> rfl
+
 private theorem scan_runs (digits : List Digit) (board : Board limits) (x : Int) (order : Sign)
     (cursor : board.pos = (x,0))
     (state : InkDecimal.read board x (-3) = some (glyph (by decide) order))
@@ -56,12 +72,14 @@ private theorem scan_runs (digits : List Digit) (board : Board limits) (x : Int)
       (digits[i]?).map digitGlyph) :
     ∃ output trace, eval (digits.length + 5) scan board = some ((output,true),trace) ∧
       InkDecimal.read output (x - digits.length) (-3) =
-        some (glyph (by decide) (digits.foldl inspect order)) := by
+        some (glyph (by decide) (digits.foldl inspect order)) ∧
+      ∀ z : Int, z < x - digits.length → InkDecimal.read output z (-3) = none := by
   induction digits generalizing board x order with
   | nil =>
     have absent : sample board previousDigit = none := by
       simpa [sample, shift, cursor, InkDecimal.read, Int.sub_eq_add_neg] using written 0
-    refine ⟨board, [test (.occupied previousDigit) inspectColumn], ?_, by simpa using state⟩
+    refine ⟨board, [test (.occupied previousDigit) inspectColumn], ?_, by simpa using state,
+      fun z before => fresh z (by simpa using before)⟩
     simp [scan, eval, sees, absent, bind, Option.bind, pure]
   | cons digit rest ih =>
     let changed := write board previousOrder (glyph (by decide) (inspect order digit))
@@ -83,7 +101,7 @@ private theorem scan_runs (digits : List Digit) (board : Board limits) (x : Int)
         if (z,y) = (x-1,-3) then some (glyph (by decide) (inspect order digit))
         else InkDecimal.read board z y := by
       simp [moved, changed, write, shift, cursor, Int.sub_eq_add_neg, InkDecimal.read]
-    obtain ⟨output, trace, ran, answer⟩ := ih moved (x-1) (inspect order digit) rfl
+    obtain ⟨output, trace, ran, answer, clear⟩ := ih moved (x-1) (inspect order digit) rfl
       (by simp [effect]) (fun z before => by simp [effect, show z ≠ x-1 by omega, fresh z (by omega)])
       (fun i => by
         rw [effect]
@@ -92,7 +110,8 @@ private theorem scan_runs (digits : List Digit) (board : Board limits) (x : Int)
         simpa using written (i+1))
     refine ⟨output, test (.occupied previousDigit) inspectColumn ::
       (inside (.occupied previousDigit) inspectColumn (outline inspectColumn) ++
-      resumeAt (.occupied previousDigit) inspectColumn :: trace), ?_, ?_⟩
+      resumeAt (.occupied previousDigit) inspectColumn :: trace), ?_, ?_,
+      fun z before => clear z (by simp at before; omega)⟩
     · change eval (rest.length + 5 + 1) scan board = _
       unfold scan at ran
       rw [scan, eval]
@@ -146,13 +165,15 @@ private theorem order_correct (input : Nat × Nat) (digits : List Digit) (carry 
     · have greater : input.2 < input.1 := by omega
       simp [startOne, noDifference, decode, Nat.compare_eq_gt.mpr greater]
 
-/-- Compare any aligned rows on a board with fresh subtraction and inspection tracks. -/
-theorem compare_rows (cols : Columns) (board : Board limits)
+/-- Compare any aligned rows on a board with fresh subtraction and inspection tracks. The cell to
+the left of the verdict stays blank. -/
+theorem compare_rows_margin (cols : Columns) (board : Board limits)
     (ready : InkSubtract.Unseeded board 0 cols)
     (west : ∀ z : Int, z < 0 → InkDecimal.read board z (-1) = none)
     (clear : ∀ z : Int, InkDecimal.read board z (-3) = none) :
     ∃ output actions, Runs program board (output,true) actions ∧
-      readout output = some (compare (inputValue Prod.fst cols) (inputValue Prod.snd cols)) := by
+      readout output = some (compare (inputValue Prod.fst cols) (inputValue Prod.snd cols)) ∧
+      InkDecimal.read output (-1) (-3) = none := by
   obtain ⟨middle, account, digits, carry, ran, cursor, width, written, finalCarry, equation, frame⟩ :=
     InkSubtract.program_runs cols board 0 ready
   simp only [Int.zero_add] at cursor written finalCarry
@@ -183,7 +204,7 @@ theorem compare_rows (cols : Columns) (board : Board limits)
     · have negative : (digits.length : Int) - (i + 1 : Nat) < 0 := by omega
       rw [frame _ _ (by simp) (by simp [InkSubtract.SweepWrites]; omega), west _ negative, List.getElem?_eq_none (by simpa using Nat.le_of_not_gt inside)]
       rfl
-  obtain ⟨output, trace, scanned, result⟩ := scan_runs digits.reverse seeded digits.length
+  obtain ⟨output, trace, scanned, result, margin⟩ := scan_runs digits.reverse seeded digits.length
     (start carry) here (by simp [seedEffect])
     (fun z before => by simp [seedEffect, show z ≠ (digits.length : Int) by omega, fresh]) reversed
   have suffix : eval (digits.length + 6) classify middle =
@@ -198,7 +219,16 @@ theorem compare_rows (cols : Columns) (board : Board limits)
   have ordered := order_correct (inputValue Prod.fst cols, inputValue Prod.snd cols)
     digits carry (by simpa [width] using equation)
   exact ⟨output, actions, complete, by
-    simpa [readout, finalResult, glyph] using congrArg some ordered⟩
+    simpa [readout, finalResult, glyph] using congrArg some ordered, margin _ (by simp)⟩
+
+theorem compare_rows (cols : Columns) (board : Board limits)
+    (ready : InkSubtract.Unseeded board 0 cols)
+    (west : ∀ z : Int, z < 0 → InkDecimal.read board z (-1) = none)
+    (clear : ∀ z : Int, InkDecimal.read board z (-3) = none) :
+    ∃ output actions, Runs program board (output,true) actions ∧
+      readout output = some (compare (inputValue Prod.fst cols) (inputValue Prod.snd cols)) := by
+  obtain ⟨output, actions, ran, answer, _⟩ := compare_rows_margin cols board ready west clear
+  exact ⟨output, actions, ran, answer⟩
 
 theorem solves_comparison (input : Nat × Nat) :
     ∃ fuel output trace, eval fuel program (display input) = some ((output,true),trace) ∧

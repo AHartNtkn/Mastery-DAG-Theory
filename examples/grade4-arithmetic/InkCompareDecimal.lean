@@ -247,11 +247,12 @@ def workspace (p : Site) : Prop := 0 ≤ p.1 ∨ p.2 ≤ 0
 
 instance : DecidablePred workspace := fun p => inferInstanceAs (Decidable (0 ≤ p.1 ∨ p.2 ≤ 0))
 
-theorem solves_compareDecimal_on_worksheet (input : DecimalForm × DecimalForm)
+theorem solves_compareDecimal_with_margin (input : DecimalForm × DecimalForm)
     (original : Board limits) (cursor : original.pos = (0,-2))
     (agrees : ∀ p, workspace p → original.ink p = (display input).ink p) :
     ∃ output actions answer, Runs program original (output,true) actions ∧
-      readout output = some answer ∧ compareDecimalCorrect input answer := by
+      readout output = some answer ∧ compareDecimalCorrect input answer ∧
+      InkDecimal.read output (-1) (-3) = none := by
   let cols := printed input
   let normalized := canvas cols cols.length (0,0)
   let pulled := overlay workspace normalized original
@@ -277,17 +278,25 @@ theorem solves_compareDecimal_on_worksheet (input : DecimalForm × DecimalForm)
     simp [InkDecimal.read, pulled, overlay, inside]
   have readyOriginal : InkSubtract.Unseeded pulled 0 (aligned cols) :=
     (ready cols).on_worksheet rfl (fun u v east => localInk u v (.inl east))
-  obtain ⟨output, compareActions, ran, result⟩ :=
-    InkCompare.compare_rows (aligned cols) pulled readyOriginal
+  obtain ⟨output, compareActions, ran, result, margin⟩ :=
+    InkCompare.compare_rows_margin (aligned cols) pulled readyOriginal
       (fun z neg => (localInk z (-1) (.inr (by omega))).trans (by simp [normalized, InkDecimal.read, canvas, neg]))
       (fun z => (localInk z (-3) (.inr (by omega))).trans (by simp [normalized, InkDecimal.read, canvas]))
   obtain ⟨actions, complete⟩ := runs_then ⟨prepActions, preparedOriginal⟩ ⟨compareActions, ran⟩
   obtain ⟨left, right⟩ := forward_value input
-  refine ⟨output, actions, _, complete, result, ?_⟩
+  refine ⟨output, actions, _, complete, result, ?_, margin⟩
   change compareDecimalCorrect input (compare (inputValue Prod.fst (aligned (printed input)))
     (inputValue Prod.snd (aligned (printed input))))
   rw [left, right]
   exact compare_rescaled input
+
+theorem solves_compareDecimal_on_worksheet (input : DecimalForm × DecimalForm)
+    (original : Board limits) (cursor : original.pos = (0,-2))
+    (agrees : ∀ p, workspace p → original.ink p = (display input).ink p) :
+    ∃ output actions answer, Runs program original (output,true) actions ∧
+      readout output = some answer ∧ compareDecimalCorrect input answer := by
+  obtain ⟨output, actions, answer, ran, read, correct, _⟩ := solves_compareDecimal_with_margin input original cursor agrees
+  exact ⟨output, actions, answer, ran, read, correct⟩
 
 theorem solves_compareDecimal (input : DecimalForm × DecimalForm) :
     ∃ output actions answer, Runs program (display input) (output,true) actions ∧

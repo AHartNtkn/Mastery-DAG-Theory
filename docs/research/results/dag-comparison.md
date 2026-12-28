@@ -6,18 +6,20 @@ One DAG is better than another when there is no more to learn, no problem takes 
 
 A DAG says what each skill contributes and which skills come before which. Each skill has a program, made of what it and everything before it in the DAG contribute, and nothing else. Learning a skill therefore changes the program that the learner runs. Skills never refer to, call or contain each other, so a skill can be added without changing any other.
 
-For example, long division comes before testing whether one number divides another. A digit-sum test for 3 can be added as a third skill, with an edge to testing divisibility. Neither of the other two skills changes, but the program of testing divisibility now contains the digit-sum test as well, and questions about 3 take less attention. [Divisibility](../../../examples/grade4-arithmetic/Divisibility.lean)
+For example, long division comes before testing whether one number divides another. A digit-sum test for 3 can be added as another skill, with an edge to testing divisibility. No other skill changes, but the program of testing divisibility now contains the digit-sum test as well, and questions about 3 take less attention. [Divisibility](../../../examples/grade4-arithmetic/Divisibility.lean)
 
 Each task has an anchor, which is the skill that the task is about. A DAG is valid when the program of each task's anchor solves the task, and the task is still solved with every skill in the DAG mastered. Solving it means that every problem gets a right answer, whatever the learner chooses along the way. The skills before the anchor do not have to solve anything. They may be heuristics that sometimes fail or get only part of the way.
 
 ## What is measured
 
 - **Content.** How much there is to learn in what a skill contributes. The two axes are the total over all skills and the skill with the most.
-- **Attention.** How much attention one problem takes with one program. It depends on what is automatic. While a skill is being learned, everything before it is automatic and the skill itself is not. When a task is done, everything in the DAG is mastered.
+- **Attention.** How much attention one problem takes with one program. It depends on what is automatic.
+
+A skill becomes automatic by being used. While a skill is being learned, what an earlier skill contributes is automatic if all of it has come up on some problems of the tasks, with the program of some skill that has already been learned. Something that has never come up has not been practised, so it is still new when it is first needed. When a task is done, everything in the DAG is mastered and automatic.
 
 Attention is compared problem by problem, for each task. While the skills are being learned, it is the attention at the most demanding skill on the way to the anchor, each with its own program. After that, it is the attention with everything mastered. Neither measure replaces the other. Memorizing the sum of every two numbers below 100 makes each addition easy and leaves 10,000 things to learn. Counting on by ones is the opposite.
 
-One DAG is better than another when both are valid, it is no worse in total content, in its largest skill and in attention on every problem, and the reverse does not hold. If each is better at something, that is a tradeoff, and nothing weighs the two against each other. The number of skills and the length of the longest chain show how finely a DAG is cut up, and decide nothing. The two DAGs may use different notations and even different models of computation.
+One DAG is better than another when both are valid, it is no worse in total content, in its largest skill and in attention on every problem, and the reverse does not hold. If each is better at something, that is a tradeoff, and nothing weighs the two against each other. The number of skills and the length of the longest chain show how finely a DAG is cut up, and decide nothing. The two DAGs may write the same problems in different notations. They are compared within one model of what a learner does, because counts from two models would not be in the same units.
 
 A DAG with more to learn can still pay off on large problems. `Outpaces` says that for any lead, all but finitely many problems take at least that much less attention once everything is mastered. However much a unit of learning is worth beside a unit of attention, the saving on any one of those problems then repays the extra learning.
 
@@ -25,9 +27,14 @@ These comparisons are proved and not computed. In general nothing decides whethe
 
 ## When an edge helps
 
-The author of a DAG justifies an edge from A to B by proving that both skills earn their place in the program of B. A skill earns its place for a task when every way of solving the task without it is beaten by some way of solving it. To beat a way is to take no more attention on any problem and less on at least one. If no way without the skill solves the task, the skill is needed. The ways compared are the program of B with some of its skills ignored, while B is being learned. The prerequisite does not have to help on every problem, and an edge that follows from others needs no reason of its own.
+An edge from A to B is about learning B. Its author compares learning B with everything before it to learning B with A taken away, and proves one of two things.
 
-Three kinds of pointless edge fail this for any model of computation. They are edges from a skill that never makes a difference, edges from a copy of another skill in the program, and edges from a copy of B itself. [Edges](../../../src/lean/Programs.lean)
+- **B needs A.** Everything in B comes up while it is being learned, and without A some of it never does. Long division needs times tables in this sense, because without them the learner is stuck at the first product.
+- **A makes B easier.** For some task that B's program solves with or without A, no problem takes more attention with A before B, and some problem takes less. B must add something too: the skills before it do not already do as well on their own. The digit-sum test is of this kind. It does not have to help on every problem, and it does nothing for questions about 7.
+
+The first way does not mention any task that B solves, so an edge between two early skills can be justified. The second needs a task that B solves, since less attention means nothing if the answer goes missing. An edge that follows from others needs no reason of its own.
+
+An edge from a copy of B never helps, for any model. Neither does an edge from a copy of another skill before B, unless learning the copy makes something automatic that was not automatic already. [Edges](../../../src/lean/Programs.lean)
 
 An extra prerequisite can also make a DAG worse, because it enters the program of every later skill. It can even give wrong answers, if its cues come up where it does not belong.
 
@@ -46,45 +53,49 @@ Options that stay open cost nothing, because the learner loses nothing by taking
 
 Here $n$ is the number of digits of the longer number in an addition, or of the number to be divided, and $c$ is 1 if the addition has a last carry and 0 otherwise. Both examples are proved for numbers of any length.
 
-**Digit sums before column addition.** [Lean](../../../examples/grade4-arithmetic/ColumnAddition.lean)
+**Digit sums before column addition.** The question sheet writes zeros in front of the shorter number, so the learner never meets a column with one digit. [Lean](../../../examples/grade4-arithmetic/ColumnAddition.lean)
 
 | | Total content | Largest skill | Attention while learning | Attention once mastered |
 | --- | --- | --- | --- | --- |
-| One skill | 533 | 533 | $9n+2+3c$ | $3n+1+c$ |
 | Digit sums first | 533 | 300 | $7n+2+3c$ | $3n+1+c$ |
-| Both digits and the carry in one go | 1605 | 1605 | | $2n+1+c$ |
+| Digit sums last | 533 | 300 | $9n+2+3c$ | $3n+1+c$ |
+| One skill | 533 | 533 | $9n+2+3c$ | $3n+1+c$ |
+| Both digits and the carry in one go | 1605 | 1605 | $8n+2+3c$ | $2n+1+c$ |
 
-Learning the digit sums first is better, and its edge is justified. Adding both digits and the carry in one go is a tradeoff with it. There is three times as much to learn, and the lead once it is mastered grows past any bound.
+Learning the digit sums first is better than either of the next two, and its edge is justified. The other way round, what to do with a sum of 13 never comes up before the learner can write a 13, so nothing is saved, and the edge does not help. Adding both digits and the carry in one go is a tradeoff with learning the sums first. There is three times as much to learn, and the lead once it is mastered grows past any bound.
 
-**A digit-sum test for 3 before testing divisibility.** [Lean](../../../examples/grade4-arithmetic/Divisibility.lean)
+**A digit-sum test for 3 before testing divisibility.** Times tables come before long division, and long division before testing divisibility. Marks on the page say what they are for, such as "2 left, dividing by 3", and such a mark counts as one thing to look at. [Lean](../../../examples/grade4-arithmetic/Divisibility.lean)
 
-| | Total content | Attention while learning to test | Attention once mastered |
-| --- | --- | --- | --- |
-| Without it | 3396 | $3n+4$ | $3n+2$ |
-| With it, divisor 3 | 3498 | $2n+4$ | $2n+3$ |
-| With it, other divisors | 3498 | $3n+4$ | $3n+2$ |
+| | Total content | Largest skill | Attention while learning the last skill | Attention once mastered |
+| --- | --- | --- | --- | --- |
+| Without it | 3396 | 3104 | $3n+4$ | $3n+2$ |
+| With it, divisor 3 | 3498 | 3104 | $2n+4$ | $2n+3$ |
+| With it, other divisors | 3498 | 3104 | $3n+4$ | $3n+2$ |
 
-The edge from the digit-sum test is justified. As whole DAGs the two are a tradeoff, because the test is something more to learn. With one digit and everything mastered, both take 5. The learner is as likely to pick either way for 3, which is why the saving is about half of what the test alone would give.
+Every edge is justified, including the one from times tables to long division. As whole DAGs the two are a tradeoff, because the test is something more to learn. With one digit and everything mastered, both take 5. The learner is as likely to pick either way for 3, which is why the saving is about half of what the test alone would give. The most demanding skill to learn is long division itself, in both DAGs. A question about 471 takes 30 while it is being learned.
+
+**Tiny skills win.** Take each of the 178 steps of column addition as a skill of its own, in a chain that follows the order in which they come up. There is still 533 to learn, the largest skill has 3 instead of 300, and 47 + 58 takes at most 10 while learning instead of 19. That is accepted. It shows in the number of skills and the depth, which anyone may limit as a preference. The order matters. Without edges between them, 76 of the steps never come up before the last skill brings everything together, and they are still new there.
 
 ## Modeling choices
 
 These are decisions about how to model mastery DAGs. The project's goal does not require them. The tentative ones may turn out to be wrong, and nothing should be rejected only for departing from them.
 
-- **An anchor for each task (tentative).** Skills that would solve a task only together do not count unless some skill comes after all of them. Whether a set of unconnected skills that add up to a whole is really worse is an open question. Practising parts long before they are seen to belong together may be good teaching. The anchor gives the DAG something to be organized around, and does not claim that such skills are bad.
-- **Skills that do not come up (tentative).** Nothing requires that a skill's cue ever comes up in the problems of a task. Such a skill shows only in the content.
+- **What a skill is learned on (tentative).** The problems of the tasks, and nothing else. The author of a DAG cannot supply separate practice for a skill, such as half-finished pages, because two DAGs with different practice could not be compared problem by problem. A drill that is worth doing for itself can be listed as a task, and then every DAG for those tasks has to solve it. This can change the order. If filling in half-finished additions is a task, learning that before the digit sums can pay.
+- **All or nothing (tentative).** What a skill contributes becomes automatic only when all of it has come up. A skill with a part that never comes up stays new until a task is done.
+- **An anchor for each task (tentative).** Skills that would solve a task only together do not count unless some skill comes after all of them. Whether a set of unconnected skills that add up to a whole is really worse is an open question. Practising parts long before they are seen to belong together may be good teaching. Such skills are allowed here, but what has not come up on any problem is still new to the skill that brings them together.
 - **What is mastered when a task is done.** Every skill in the DAG. Teaching several ways to do the same task can help, but many of them may interfere with each other.
 - **What a DAG must solve.** A valid DAG solves all of its tasks. A single skill may fail to produce an answer, or make only partial progress, and still be a valid skill and a valid prerequisite.
-- **How an edge's benefit is proved (tentative).** By a dominance within the program of the later skill, for one task. This keeps the benefit a relationship between two skills, and it is weak on purpose. It asks for one problem on which the earlier skill helps and none on which that way is worse.
+- **How an edge's benefit is proved (tentative).** By comparing the learning of the later skill with the edge and without it, everything else being the same. This is weak on purpose. If two prerequisites do the same work, neither edge helps while the other is there, so one of them has to go.
 - **Total attention is not an axis (tentative).** Adding up the attention over skills would need a number of practice problems for each, which would model how a learner learns. The totals come from the content, which does not depend on practice.
 - **The model of computation (tentative).** It works like a constraint solver or propagator system, with a state that mimics pen and paper together with a mental workspace. A skill is not, in general, a deterministic algorithm or a list of instructions carried out in a fixed order.
-- **Independence from that model.** What a DAG, a prerequisite and a better DAG are means the same for a model of computation that has no notion of steps. Content and attention are supplied by the model.
+- **Independence from that model.** What a DAG, a prerequisite and a better DAG are means the same for a model of computation that has no notion of steps. The model supplies content, attention and what comes up.
 - **A step does one thing.** It writes one mark or takes one into mind. Without this, a step could be split or joined and the attention would change with no change in the work.
 - **Averaging over choices (tentative).** The quickest way would assume a learner who always picks well, and the slowest one who never does. The average charges for both the number of ways and how long they take. Equal chances assume nothing about preferences.
 - **What counts as attention (tentative).** One for each thing attended to, with equal weights. The weights are the simplest choice, and other weights would move the numbers in the tables.
 - **Cues.** Many alternatives at the same point cost attention. More specific cues leave fewer alternatives, but give more to learn. This is a tradeoff with a Pareto frontier, not a question with one best answer. A cue can include that work on a question has begun, or that a place is still blank.
 - **Choices that nothing distinguishes.** Remembering one of eight marks with no cue takes less attention as three arbitrary either-or choices, with more to learn. This is allowed, because mnemonics work that way.
 - **No limits.** The core has no limit on the size of a step, on what can be held in mind or on attention. Limits can be stated separately as preferences.
-- **Tiny skills.** Cutting a DAG into tiny skills is a deliberate tradeoff, and it is fine if tiny skills win on the main axes. The preference against them can be purely aesthetic. It is enough that the number of skills and the depth measure the tradeoff formally.
+- **Tiny skills.** It is fine if tiny skills win on the main axes. The preference against cutting a DAG into them can be purely aesthetic. It is enough that the number of skills and the depth measure it formally.
 - **Recall.** There is no separate kind of thing called a fact. Lookup tables, and how a set of recalled things is organized, stay out of the core.
 
 ## Who chooses and stops?

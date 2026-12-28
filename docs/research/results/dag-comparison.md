@@ -26,6 +26,13 @@ How to measure the effort of learning a skill, and how to prove that an edge hel
 
 Counting how much a skill contains does not measure the effort of learning it. The count is the same whatever comes before the skill, so a DAG with no edges would tie with the same skills in a good order.
 
+**What stays the same when an edge is judged?** An edge from A to B helps when learning A first can reduce the effort of learning B. This can be read in two ways, and which one is right is open.
+
+- **The same skill B, learned with and without A.** B contains the same steps either way. What can differ is how hard they are to learn, and what the learner can do with them.
+- **The same ability, reached with and without A.** Without A, the learner needs another skill that also does A's part, so two different skills are compared. An example is column addition that uses digit sums learned before, against column addition that has its own digit sums built in.
+
+A gain found under the second reading does not show a gain under the first.
+
 ## What a DAG says
 
 A DAG says what each skill contributes and which skills come before which. Each skill has a program, made of what it and everything before it in the DAG contribute, and nothing else. Learning a skill therefore changes the program that the learner runs. Skills never refer to, call or contain each other, so a skill can be added without changing any other. [DAGs in Lean](../../../src/lean/Programs.lean)

@@ -871,7 +871,7 @@ theorem both_right (any : ∀ step ∈ all, Any step) (every : ∀ step, Any ste
 end Work
 
 /-- Paper and mind, for divisibility. -/
-noncomputable abbrev model := paper tasks Mark
+abbrev model := paper tasks Mark
 def onPaper : model.Writing := ⟨drawing⟩
 
 /-! The DAGs, with and without the digit-sum test. -/
@@ -974,12 +974,9 @@ theorem solves : (course withTrick).Solves skills () := fun problem => by
     ⟨has_division one, fun step member => mem_stepsOf.mpr (.inr (.inl ⟨two, member⟩))⟩
   by_cases mixed : trickThere = true ∧ problem.1.val = 3
   · have known := every one two three mixed.1
-    obtain ⟨_, over⟩ := both_over stepsOf_any known mixed.2
-    exact ⟨(right_iff (writing := onPaper) lists).mpr fun _ => both_right stepsOf_any known mixed.2,
-      _, (attention_iff (writing := onPaper) lists _).mpr ((takes_iff over _).mpr Rat.le_refl)⟩
-  · have over := (division_fills stepsOf_any both (closed three mixed)).over_within
-    exact ⟨(right_iff (writing := onPaper) lists).mpr fun _ => division_right stepsOf_any both (closed three mixed),
-      _, (attention_iff (writing := onPaper) lists _).mpr ((takes_iff over _).mpr Rat.le_refl)⟩
+    exact (solves_iff (writing := onPaper) lists).mpr ⟨both_over stepsOf_any known mixed.2, fun _ => both_right stepsOf_any known mixed.2⟩
+  · exact (solves_iff (writing := onPaper) lists).mpr
+      ⟨⟨_, (division_fills stepsOf_any both (closed three mixed)).over_within⟩, fun _ => division_right stepsOf_any both (closed three mixed)⟩
 
 end Works
 

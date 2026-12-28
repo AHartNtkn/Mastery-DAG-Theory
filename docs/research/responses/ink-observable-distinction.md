@@ -24,7 +24,7 @@ An arbitrary finite history can be legitimate material to record. An abstract ou
 
 Full-domain correctness, joint preparation, and continued use impose different tests. Two skills individually attainable under a study budget may be unavailable together within it. A correct answer can leave a state that makes the next task fail. Fix the externally given inputs, permitted aids, deadlines, and who performs the consequential act. Charge conversions the learner performs, including assembly of the next starting context. Where uses are unknown, compare conditionally on a use or uniformly over stated common conditions. Relabeling or regrouping with identical tested outcomes and charges gives no basis for a strict verdict. [Charter](../charter.md)
 
-The DAG comparison asks that each task be performed correctly and measures the attention that each problem takes. It does not ask that the task can be repeated from the returned board. [DAG comparison](../../../src/lean/Programs.lean)
+Covering a task asks only that it be performed correctly. It does not ask that the task can be repeated from the returned board. [Covering tasks](../results/dag-comparison.md#when-a-dag-covers-its-tasks)
 
 ## Adaptive use of a returned board
 

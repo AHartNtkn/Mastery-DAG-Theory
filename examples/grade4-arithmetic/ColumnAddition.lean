@@ -124,12 +124,6 @@ theorem mem_blanks {problem : Problem} {x y : Int} : (x, y) ∈ blanks problem �
     · exact .inl (.inr ⟨(-1 - x).toNat, by omega, by omega, rfl⟩)
     · right; rw [ite_eq_left carried]; simp; omega
 
-theorem blanks_length (problem : Problem) :
-    (blanks problem).length = 3 * size problem + 1 + carryInto problem.1 problem.2 (size problem) := by
-  have := carry_le problem.1 problem.2 (size problem)
-  simp only [blanks, List.length_append, List.length_map, List.length_range]
-  split <;> simp <;> omega
-
 theorem blanks_nodup (problem : Problem) : (blanks problem).Nodup := by
   have row : ∀ count y, ((List.range count).map (site · y)).Nodup := fun count y =>
     List.Pairwise.map _ (fun _ _ different same => different (by simp [site] at same; omega)) List.nodup_range
@@ -700,26 +694,16 @@ theorem answers {problem : Problem} {last : Page Mark} {digits : List Nat} (know
       exact (shows other).mp shown
 
 /-- Paper and mind, for addition. -/
-noncomputable abbrev model := paper tasks Mark
+abbrev model := paper tasks Mark
 def onPaper : model.Writing := ⟨drawing⟩
 
-section Programs
-
-variable {program automatic : Step Mark → Prop} {all : List (Step Mark)}
-
-theorem right_all (lists : Drawing.Lists program all) (same : ∀ step, step ∈ all ↔ step ∈ addition) (problem : Problem) :
-    model.right onPaper program () problem := by
-  refine (right_iff lists).mpr fun last reaches over => ?_
+/-- With these steps, every addition is solved. -/
+theorem solved_all {program : Step Mark → Prop} {all : List (Step Mark)} (lists : Drawing.Lists program all)
+    (same : ∀ step, step ∈ all ↔ step ∈ addition) (problem : Problem) : model.solves onPaper program () problem := by
+  refine (solves_iff lists).mpr ⟨⟨_, (fills same problem).over_within⟩, fun last reaches over => ?_⟩
   have ends := (fills same problem).ends reaches over
   obtain ⟨digits, row, total, some_, small⟩ := row problem
   exact answers (fun place this here => finished_drawn (by rwa [ends] at here)) (ends ▸ row) total some_ small
-
-/-- The work ends, whatever the learner chooses. -/
-theorem ends_all (lists : Drawing.Lists program all) (same : ∀ step, step ∈ all ↔ step ∈ addition) (problem : Problem) :
-    ∃ most, model.attention onPaper automatic program () problem most :=
-  ⟨_, (attention_iff (writing := onPaper) lists _).mpr ((takes_iff (fills same problem).over_within _).mpr Rat.le_refl)⟩
-
-end Programs
 
 /-! DAGs for addition. -/
 
@@ -777,12 +761,12 @@ theorem two_lists {first last : Skill} {different : first ≠ last} {skills : Sk
 
 theorem two_solves {skills : Skill → Prop} {first last : Skill} {different : first ≠ last} (one : skills .digitSums) (other : skills .columns) :
     (two first last different).Solves skills () := fun problem =>
-  ⟨right_all (two_lists one other) (fun _ => Iff.rfl) problem, ends_all (two_lists one other) (fun _ => Iff.rfl) problem⟩
+  solved_all (two_lists one other) (fun _ => Iff.rfl) problem
 
 theorem oneSkill_valid : oneSkill.Valid := by
   rintro ⟨⟩
   have solves : ∀ {skills : Unit → Prop}, skills () → oneSkill.Solves skills () := fun some_ problem =>
-    ⟨right_all (one_lists some_) (fun _ => Iff.rfl) problem, ends_all (one_lists some_) (fun _ => Iff.rfl) problem⟩
+    solved_all (one_lists some_) (fun _ => Iff.rfl) problem
   exact ⟨solves (.inl rfl), solves (by simp [Course.all, oneSkill, alone])⟩
 
 theorem sumsFirst_valid : sumsFirst.Valid := by
@@ -808,18 +792,6 @@ theorem direct_eq {problem : Problem} {x y : Int} (row : y ≠ 2) : direct probl
   simp [direct, row]
 
 def directBlanks (problem : Problem) : List Site := (blanks problem).filter (·.2 ≠ 2)
-
-theorem directBlanks_length (problem : Problem) :
-    (directBlanks problem).length = 2 * size problem + 1 + carryInto problem.1 problem.2 (size problem) := by
-  have row : ∀ count (y : Int), y ≠ 2 → ((List.range count).map (site · y)).filter (·.2 ≠ 2) = (List.range count).map (site · y) :=
-    fun count y other => List.filter_eq_self.mpr fun place member => by
-      obtain ⟨_, _, rfl⟩ := List.mem_map.mp member; simp [site, other]
-  have sums : ((List.range (size problem)).map (site · 2)).filter (·.2 ≠ 2) = [] :=
-    List.filter_eq_nil_iff.mpr fun place member => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp member; simp [site]
-  have := carry_le problem.1 problem.2 (size problem)
-  simp only [directBlanks, blanks, List.filter_append, row _ (-1) (by decide), row _ 3 (by decide), sums, List.length_append,
-    List.length_map, List.length_range, List.length_nil]
-  split <;> simp [site] <;> omega
 
 theorem mem_inOneGo {step : Step Mark} : step ∈ inOneGo ↔ step = firstCarry ∨ step = lastCarry ∨
     ∃ first < 10, ∃ second < 10, ∃ carried < 2,
@@ -964,9 +936,9 @@ theorem direct_lists {skills : Unit → Prop} (some_ : skills ()) : Drawing.List
   ⟨fun member => ⟨(), some_, member⟩, fun ⟨_, _, member⟩ => member⟩
 
 /-- It adds numbers of any length. -/
-theorem direct_right {skills : Unit → Prop} (some_ : skills ()) (problem : Problem) :
-    model.right onPaper (withoutSums.parts skills) () problem := by
-  refine (right_iff (writing := onPaper) (direct_lists some_)).mpr fun last reaches over => ?_
+theorem direct_solves {skills : Unit → Prop} (some_ : skills ()) (problem : Problem) :
+    model.solves onPaper (withoutSums.parts skills) () problem := by
+  refine (solves_iff (writing := onPaper) (direct_lists some_)).mpr ⟨⟨_, (direct_fills problem).over_within⟩, fun last reaches over => ?_⟩
   have ends := (direct_fills problem).ends reaches over
   obtain ⟨digits, row, total, some_, small⟩ := row problem
   refine answers (fun place this here => ?_) (fun column => ?_) total some_ small
@@ -978,10 +950,7 @@ theorem direct_right {skills : Unit → Prop} (some_ : skills ()) (problem : Pro
 
 theorem withoutSums_valid : withoutSums.Valid := by
   rintro ⟨⟩
-  have solves : ∀ {skills : Unit → Prop}, skills () → withoutSums.Solves skills () := fun some_ problem =>
-    ⟨direct_right some_ problem, _, (attention_iff (writing := onPaper) (direct_lists some_) _).mpr
-      ((takes_iff (direct_fills problem).over_within _).mpr Rat.le_refl)⟩
-  exact ⟨solves (.inl rfl), solves (by simp [Course.all, withoutSums, oneSkill, alone])⟩
+  exact ⟨direct_solves (.inl rfl), direct_solves (by simp [Course.all, withoutSums, oneSkill, alone])⟩
 
 #print axioms oneSkill_valid
 #print axioms sumsFirst_valid

@@ -1,6 +1,6 @@
 # Comparing supplied mastery DAGs
 
-DAGs are compared by the effort of learning them, in total and in the hardest skill, as the [charter](../charter.md) says. The attention that a task takes once everything has been learned is not an axis, and neither is anything else about the tasks.
+DAGs are compared by the effort of learning them, in total and in the hardest skill, as the [charter](../charter.md) says. Two DAGs can be compared when they cover the same tasks. The attention that a task takes once everything has been learned is not an axis, and neither is anything else about the tasks.
 
 ## What a judgment may depend on
 
@@ -14,11 +14,11 @@ Some judgments are about a whole DAG, and the requirement does not apply to them
 
 ## What learning effort and helpful edges must respect
 
-The effort of learning a skill, and what makes an edge help, are [open questions](../questions.md#preparation-and-comparison). An answer has to respect the following.
+How to measure the effort of learning a skill, and how to prove that an edge helps, are [open questions](../questions.md#preparation-and-comparison). An answer has to respect the following.
 
 - **What is mastered is automatic.** While B is being learned, everything before B is already automatic, and what B adds is still new.
 - **A skill's problems are the ones that it solves** together with everything before it. The author of a DAG does not choose them, and they do not come from the tasks. An author who could choose them would choose ones that flatter the DAG.
-- **Problems are compared by dominance.** An edge from A to B helps if mastering A first makes no problem of B take more effort and makes at least one take less. No problem counts for more because it is easy, hard or typical, and no single problem stands in for the others.
+- **Effort is compared problem by problem, by dominance.** No problem counts for more because it is easy, hard or typical, and no single problem stands in for the others. Dominance is not enough by itself, as the unrelated prerequisites below show.
 - **The author proves that an edge helps.** It does not have to help on every problem, and nothing in general decides whether it does.
 - **More steps are more effort.** A slow method takes more effort than a fast one on the same problem. Learning an easy, slow method first can still be a good order.
 - **Getting stuck is infinite effort.** A learner who can get stuck before a right answer has not found an easy way.
@@ -48,7 +48,7 @@ The model of computation is supplied to the DAG layer, which does not say how a 
 
 A skill contributes steps of the form "in this situation, do this". The situation is the step's cue: marks and blanks at places on the page, and marks held in mind. A step writes one mark or takes one mark into mind. Marks are never erased, so the page only fills up, as in a constraint solver or a propagator network. No step says what comes next. The learner may take any step whose cue is there, and the work is over when no step fits.
 
-**Attention** is what the work on one problem takes with one program. Taking a step costs one for what it does, one for each mark held in mind, and one for each other option that it rules out. A step that is not yet automatic also costs one for each place that its cue looks at. The attention of a problem is the sum over the work, averaged over the learner's choices as if every option were equally likely. For one problem on which the work is sure to end, it can be calculated.
+**Attention** is what the work on one problem takes with one program. Taking a step costs one for what it does, one for each mark held in mind, and one for each other option that it rules out. A step that is not yet automatic also costs one for each place that its cue looks at. The attention of a problem is the sum over the work, averaged over the learner's choices as if every option were equally likely. For one problem on which the work is sure to end, it can be calculated. Attention is about doing one problem. How the effort of learning a skill follows from it is part of the open question above.
 
 Options that stay open cost nothing, because the learner loses nothing by taking one of them first. An option that is ruled out had to be weighed. When twenty skills can each start on the same question and rule each other out, the first step costs nineteen more than with one of them. Cues that tell them apart remove that cost and are themselves something to learn. [Small examples](../../../src/lean/Controls/AttentionExamples.lean)
 
@@ -60,7 +60,7 @@ These are decisions about how to model mastery DAGs. The project's goal does not
 - **What is mastered when a task is done.** Every skill in the DAG. Teaching several ways to do the same task can help, but many of them may interfere with each other.
 - **What a DAG must solve.** A DAG that covers its tasks solves all of them. A single skill may fail to produce an answer, or make only partial progress, and still be a valid skill and a valid prerequisite.
 - **The model of computation (tentative).** It works like a constraint solver or propagator system, with a state that mimics pen and paper together with a mental workspace. A skill is not, in general, a deterministic algorithm or a list of instructions carried out in a fixed order.
-- **Independence from that model.** What a DAG, a prerequisite and a better DAG are means the same for a model of computation that has no notion of steps. The model supplies what a skill can contribute, what comes out and the attention.
+- **Independence from that model.** What a DAG, a prerequisite and a better DAG are means the same for a model of computation that has no notion of steps. The model supplies what a skill can contribute and when a program solves a problem.
 - **A step does one thing.** It writes one mark or takes one into mind. Without this, a step could be split or joined and the attention would change with no change in the work.
 - **Averaging over choices (tentative).** The quickest way would assume a learner who always picks well, and the slowest one who never does. The average charges for both the number of ways and how long they take. Equal chances assume nothing about preferences.
 - **What counts as attention (tentative).** One for each thing attended to, with equal weights. The weights are the simplest choice.

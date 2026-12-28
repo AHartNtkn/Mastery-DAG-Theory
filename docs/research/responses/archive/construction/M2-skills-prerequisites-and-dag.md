@@ -102,7 +102,7 @@ means and faithfulness. Its frontier may omit affordable steps. Histories and so
 
 **Proof.** Recover ideals and frontiers by Theorem 1. Evaluate $L_s(M)$ from the recovered set and M1 contexts,
 and evaluate each $d_x(V)$ by M1 bounded search, then take maximum and weighted sum. These decoders are constant
-on equal encodings, giving [exact recovery](../../../results/prerequisite-orders.md). Transitive arrows,
+on equal encodings, giving [exact recovery](../../../results/writing-tasks.md#what-the-learner-must-observe). Transitive arrows,
 orders of acquisition leading to the same set, individual applications of a schema and selections among tied
 derivations have no separate records. The profile still distinguishes inputs when pricing them. For example, both
 first-equation routes cost 8 at the same repertoire. Alternative preparations can be recomputed from M1 even

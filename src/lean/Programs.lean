@@ -4,8 +4,7 @@ import Judging
 
 Each skill contributes some entries to a program. An entry is whatever can be learned by itself in the model at hand. Learning a
 skill changes the program that the learner runs: it consists of what the skill contributes and what everything before it in the
-DAG contributes. A model says what an entry is, what comes out for a problem, and how much attention the problem takes with a
-program. The attention depends on what is automatic. When a task is done, everything in the DAG is automatic.
+DAG contributes. A model says what an entry is, and when a program solves a problem.
 
 Tasks are here for one purpose, which is to say whether a DAG covers what it has to. They play no part in judging a skill or an
 edge.
@@ -24,13 +23,8 @@ universe u
 structure Model {Tag : Type} (Problem : Tag → Type) (Entry : Type) where
   /-- The ways of writing the problems and their answers. -/
   Writing : Type u
-  /-- With this program, whatever comes out for the problem is a right answer. -/
-  right : Writing → (Entry → Prop) → ∀ tag, Problem tag → Prop
-  /-- When these entries are automatic, working on the problem with this program takes at most this much attention. -/
-  attention : Writing → (Entry → Prop) → (Entry → Prop) → ∀ tag, Problem tag → Rat → Prop
-  /-- Being automatic never makes anything take more attention. -/
-  easier : ∀ {writing fewer more program tag problem most}, (∀ entry, fewer entry → more entry) →
-    attention writing fewer program tag problem most → attention writing more program tag problem most
+  /-- With this program, the work on the problem ends with a right answer, whatever the learner chooses along the way. -/
+  solves : Writing → (Entry → Prop) → ∀ tag, Problem tag → Prop
 
 variable {Tag Entry : Type} {Problem : Tag → Type}
 
@@ -54,10 +48,8 @@ def all : Skill → Prop := (· ∈ course.dag.vertices)
 /-- What these skills contribute. -/
 def parts (skills : Skill → Prop) : Entry → Prop := fun entry => ∃ skill, skills skill ∧ entry ∈ course.part skill
 
-/-- With these skills mastered, every problem of this task gets a right answer, and the work on it ends: the attention that it
-takes has a bound. -/
-def Solves (skills : Skill → Prop) (tag : Tag) : Prop := ∀ problem, model.right course.writing (course.parts skills) tag problem ∧
-  ∃ most, model.attention course.writing (course.parts skills) (course.parts skills) tag problem most
+/-- With these skills mastered, every problem of this task is solved. -/
+def Solves (skills : Skill → Prop) (tag : Tag) : Prop := ∀ problem, model.solves course.writing (course.parts skills) tag problem
 
 /-- The DAG covers the tasks. Every task is solved by the program of its own skill, and still solved with everything mastered. -/
 def Valid : Prop := ∀ tag, course.Solves (course.program (course.anchor tag)) tag ∧ course.Solves course.all tag

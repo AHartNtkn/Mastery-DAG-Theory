@@ -31,10 +31,6 @@ variable {presentation : Presentation limits tasks content} {Mark : Type} [Decid
 /-- These are the steps that the program is made of. -/
 def Lists (program : Step Mark → Prop) (all : List (Step Mark)) : Prop := ∀ step, step ∈ all ↔ program step
 
-open Classical in
-/-- Whether a step is one of these, as a test. -/
-noncomputable def among (steps : Step Mark → Prop) (step : Step Mark) : Bool := decide (steps step)
-
 /-- The page that is left gives a right answer, read the way that the sheet says. -/
 def Answers (tag : Tag) (input : Input tag) (page : Page Mark) : Prop :=
   ∀ start, (presentation.sheet tag).Sets input start → ∃ board : Board limits, board.pos = start.pos ∧
@@ -57,35 +53,23 @@ structure Writing (tasks : ∀ tag, Task (Input tag) (Output tag)) (Mark : Type)
 
 open Drawing
 
+/-- With these steps, the work on this question is over within some number of steps, and then leaves a right answer, whatever the
+learner chooses. -/
+def Solved {presentation : Presentation limits tasks content} {Mark : Type} [DecidableEq Mark] (drawing : Drawing presentation Mark)
+    (all : List (Step Mark)) (tag : Tag) (input : Input tag) : Prop :=
+  (∃ count, OverWithin all count ⟨drawing.page tag input, []⟩) ∧
+    ∀ last, Reaches all ⟨drawing.page tag input, []⟩ last → options all last = [] → drawing.Answers tag input last.page
+
 /-- Skills that contribute steps on paper and in mind. -/
-noncomputable def paper (tasks : ∀ tag, Task (Input tag) (Output tag)) (Mark : Type) [DecidableEq Mark] : Model Input (Step Mark) where
+def paper (tasks : ∀ tag, Task (Input tag) (Output tag)) (Mark : Type) [DecidableEq Mark] : Model Input (Step Mark) where
   Writing := Writing tasks Mark
-  right writing program tag input := ∃ all, Lists program all ∧ ∀ last, Reaches all ⟨writing.drawing.page tag input, []⟩ last →
-    options all last = [] → writing.drawing.Answers tag input last.page
-  attention writing automatic program tag input most := ∃ all, Lists program all ∧
-    Takes all (among automatic) ⟨writing.drawing.page tag input, []⟩ most
-  easier grows := fun ⟨all, lists, takes⟩ => ⟨all, lists, fun count =>
-    Rat.le_trans (average_mono (fun step => by
-      simp only [among, decide_eq_true_eq]
-      exact grows step) count _) (takes count)⟩
+  solves writing program tag input := ∃ all, Lists program all ∧ Solved writing.drawing all tag input
 
-section Paper
-
-variable {Mark : Type} [DecidableEq Mark] {writing : Writing tasks Mark}
-  {program automatic : Step Mark → Prop} {tag : Tag} {input : Input tag} {all : List (Step Mark)}
-
-theorem right_iff (lists : Lists program all) : (paper tasks Mark).right writing program tag input ↔
-    ∀ last, Reaches all ⟨writing.drawing.page tag input, []⟩ last → options all last = [] → writing.drawing.Answers tag input last.page := by
-  refine ⟨fun ⟨other, lists', right⟩ last reaches over => ?_, fun right => ⟨all, lists, right⟩⟩
+theorem solves_iff {Mark : Type} [DecidableEq Mark] {writing : Writing tasks Mark} {program : Step Mark → Prop} {tag : Tag}
+    {input : Input tag} {all : List (Step Mark)} (lists : Lists program all) :
+    (paper tasks Mark).solves writing program tag input ↔ Solved writing.drawing all tag input := by
+  refine ⟨fun ⟨other, lists', ⟨count, ends⟩, right⟩ => ?_, fun solved => ⟨all, lists, solved⟩⟩
   have same := lists_same lists lists'
-  exact right last (reaches.congr same) (over_congr same over)
-
-theorem attention_iff (lists : Lists program all) (most : Rat) : (paper tasks Mark).attention writing automatic program tag input most ↔
-    Takes all (among automatic) ⟨writing.drawing.page tag input, []⟩ most := by
-  refine ⟨fun ⟨other, lists', takes⟩ count => ?_, fun takes => ⟨all, lists, takes⟩⟩
-  rw [average_congr (lists_same lists lists') (fun _ _ => rfl)]
-  exact takes count
-
-end Paper
+  exact ⟨⟨count, ends.congr fun step => (same step).symm⟩, fun last reaches over => right last (reaches.congr same) (over_congr same over)⟩
 
 end Ink

@@ -377,27 +377,4 @@ theorem takes {automatic : Step Mark → Bool} {price : Site → Nat} (priced : 
 
 end Completes
 
-/-- If all the steps that offer this cost the same, that is what recognizing it costs. -/
-theorem recognizing_eq {all : List (Step Mark)} {automatic : Step Mark → Bool} {work : Work Mark} {act : Act Mark} {cost : Nat}
-    (can : act ∈ options all work)
-    (each : ∀ step ∈ all, act ∈ step.acts work → (if automatic step then 0 else step.cue) = cost) :
-    recognizing all automatic work act = cost := by
-  obtain ⟨step, member, offers⟩ := mem_options.mp can
-  have : ((all.filter (act ∈ ·.acts work)).map fun step => if automatic step then 0 else step.cue).min? = some cost := by
-    refine List.min?_eq_some_iff.mpr ⟨List.mem_map.mpr ⟨step, List.mem_filter.mpr ⟨member, by simpa using offers⟩, each step member offers⟩, ?_⟩
-    intro value inside
-    obtain ⟨step, belongs, rfl⟩ := List.mem_map.mp inside
-    obtain ⟨belongs, offers⟩ := List.mem_filter.mp belongs
-    exact Nat.le_of_eq (each step belongs (by simpa using offers)).symm
-  simp [recognizing, this]
-
-theorem recognizing_automatic {all : List (Step Mark)} {automatic : Step Mark → Bool} {work : Work Mark} {act : Act Mark}
-    (every : ∀ step ∈ all, automatic step) : recognizing all automatic work act = 0 := by
-  unfold recognizing
-  cases least : ((all.filter (act ∈ ·.acts work)).map fun step => if automatic step then 0 else step.cue).min? with
-  | none => rfl
-  | some value =>
-    obtain ⟨step, member, rfl⟩ := List.mem_map.mp (List.min?_eq_some_iff.mp least).1
-    simp [every step (List.mem_filter.mp member).1]
-
 end Ink

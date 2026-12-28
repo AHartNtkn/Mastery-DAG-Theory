@@ -3,8 +3,8 @@ import Paper
 
 /-! Telling whether 2, 3, … or 9 divides a number, for numbers of any length.
 
-Long division works for every divisor. Reading off whether something is left over is a skill of its own. The digit-sum test for 3
-can be added without changing either of them, and it helps. A question such as “3 into 471” is written with a bar between the two
+Long division works for every divisor. It comes after times tables, and reading off whether something is left over is a skill of its
+own. The digit-sum test for 3 can be added without changing any of them, and it helps. A question such as “3 into 471” is written with a bar between the two
 numbers, and the units are next to the edge. The remainder so far goes under each digit, as a mark such as “2, dividing by 3”. -/
 
 set_option autoImplicit false
@@ -1051,11 +1051,173 @@ theorem both_right (any : ∀ step ∈ all, Any step) (every : ∀ step, Any ste
 
 end Work
 
+/-! What comes up. -/
+
+/-- Paper and mind, for divisibility. -/
+noncomputable abbrev model := paper tasks Mark
+def onPaper : model.Writing := ⟨drawing⟩
+
+/-- How many times each divisor goes, as a product. -/
+def tables : List (Step Mark) := divisors.flatMap fun divisor => (List.range 10).map (multiply divisor)
+
+/-- Long division, apart from the times tables. -/
+def bringDown : List (Step Mark) := divisors.flatMap fun divisor =>
+  begin_ divisor :: (List.range divisor).flatMap fun left => (List.range 10).flatMap fun next => [goesIn divisor left next, subtract divisor left next]
+
+theorem division_split (step : Step Mark) : step ∈ division ↔ step ∈ tables ∨ step ∈ bringDown := by
+  simp only [division, tables, bringDown, List.mem_flatMap, List.mem_append, List.mem_cons]
+  constructor
+  · rintro ⟨d, hd, (h | h) | h⟩
+    · exact .inr ⟨d, hd, .inl h⟩
+    · exact .inl ⟨d, hd, h⟩
+    · exact .inr ⟨d, hd, .inr h⟩
+  · rintro (⟨d, hd, h⟩ | ⟨d, hd, h | h⟩)
+    · exact ⟨d, hd, .inl (.inr h)⟩
+    · exact ⟨d, hd, .inl (.inl h)⟩
+    · exact ⟨d, hd, .inr h⟩
+
+/-- The page for a question of this size. -/
+def shownIn (count divisor number : Nat) : Page Mark :=
+  ((-(count : Int) - 1, 0), bar) :: ((-(count : Int) - 2, 0), digit divisor) ::
+    (List.range count).map fun (place : Nat) => ((-(place : Int) - 1, 0), digit (digitOf number place))
+
+def sized (number : Nat) : Nat := if number < 10 then 1 else 2
+
+theorem sized_page {divisor : { this : Nat // this ∈ divisors }} {number : Nat} (small : number < 100) :
+    page (divisor, number) = shownIn (sized number) divisor.val number := by
+  have : size (divisor, number) = sized number := by
+    unfold size sized width
+    split
+    · rfl
+    · unfold width; rw [ite_eq_left (by omega)]
+  unfold page; rw [this]; rfl
+
+theorem any_some {Item : Type} {found : Option Item} {test : Item → Bool} (yes : found.any test = true) :
+    ∃ item, found = some item ∧ test item = true := by cases found <;> simp_all
+
+/-- After these steps on this question, this one can be taken. -/
+def leadsTo (steps : List (Step Mark)) (divisor number : Nat) (step : Step Mark) : Bool :=
+  (follow steps ⟨shownIn (sized number) divisor number, []⟩).any fun last => decide (step.acts last ≠ [])
+
+theorem leadsTo_meets {all steps : List (Step Mark)} {divisor number : Nat} {step : Step Mark} (known : divisor ∈ divisors) (small : number < 100)
+    (has : ∀ step ∈ steps, step ∈ all) (leads : leadsTo steps divisor number step = true) : drawing.Meets all step := by
+  obtain ⟨last, here, some_⟩ := any_some leads
+  refine ⟨(), (⟨divisor, known⟩, number), last, follow_reaches has (Eq.trans ?_ here), of_decide_eq_true some_⟩
+  change follow _ ⟨page _, []⟩ = _
+  rw [sized_page small]
+
+/-- One digit of the calculation. -/
+def round (divisor left next : Nat) : List (Step Mark) :=
+  [goesIn divisor left next, multiply divisor ((10 * left + next) / divisor), subtract divisor left next]
+
+/-- The steps up to the digit where this much is left. -/
+def upTo (divisor left : Nat) : List (Step Mark) := begin_ divisor :: if left = 0 then [] else round divisor 0 left
+
+theorem round_known {divisor left next : Nat} (known : divisor ∈ divisors) (one : left < divisor) (two : next < 10) :
+    ∀ step ∈ round divisor left next, step ∈ division := by
+  have low : ∀ divisor ∈ divisors, 0 < divisor := by decide
+  have count : (10 * left + next) / divisor < 10 := (Nat.div_lt_iff_lt_mul (low divisor known)).mpr (by omega)
+  intro step member
+  simp only [round, List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with rfl | rfl | rfl
+  · exact mem_division.mpr ⟨divisor, known, .inr (.inr ⟨left, one, next, two, .inl rfl⟩)⟩
+  · exact mem_division.mpr ⟨divisor, known, .inr (.inl ⟨_, count, rfl⟩)⟩
+  · exact mem_division.mpr ⟨divisor, known, .inr (.inr ⟨left, one, next, two, .inr rfl⟩)⟩
+
+theorem upTo_known {divisor left : Nat} (known : divisor ∈ divisors) (one : left < divisor) : ∀ step ∈ upTo divisor left, step ∈ division := by
+  have high : ∀ divisor ∈ divisors, 0 < divisor ∧ divisor ≤ 9 := by decide
+  have := high divisor known
+  intro step member
+  rcases List.mem_cons.mp member with rfl | member
+  · exact mem_division.mpr ⟨divisor, known, .inl rfl⟩
+  · split at member
+    · cases member
+    · exact round_known known this.1 (by omega) step member
+
+theorem division_meets {all : List (Step Mark)} (has : ∀ step ∈ division, step ∈ all) : ∀ step ∈ division, drawing.Meets all step := by
+  have whole : ∀ divisor ∈ divisors, leadsTo [] divisor 0 (begin_ divisor) = true ∧
+      (∀ left ∈ List.range divisor, ∀ next ∈ List.range 10, let steps := upTo divisor left; let number := 10 * left + next
+        leadsTo steps divisor number (goesIn divisor left next) = true ∧
+        leadsTo (steps ++ (round divisor left next).take 1) divisor number (multiply divisor (number / divisor)) = true ∧
+        leadsTo (steps ++ (round divisor left next).take 2) divisor number (subtract divisor left next) = true) := by decide +kernel
+  have part : ∀ {steps : List (Step Mark)} {count}, ∀ step ∈ steps.take count, step ∈ steps := fun step => List.mem_of_mem_take
+  intro step member
+  obtain ⟨divisor, known, which⟩ := mem_division.mp member
+  obtain ⟨start, rounds⟩ := whole divisor known
+  have small : ∀ left < divisor, ∀ next < 10, 10 * left + next < 100 := fun left one next two => by
+    have : ∀ divisor ∈ divisors, divisor ≤ 9 := by decide
+    have := this divisor known; omega
+  have both : ∀ left < divisor, ∀ next < 10, _ := fun left one next two => rounds left (List.mem_range.mpr one) next (List.mem_range.mpr two)
+  rcases which with rfl | ⟨count, less, rfl⟩ | ⟨left, less, next, less', rfl | rfl⟩
+  · exact leadsTo_meets known (by decide) (by simp) start
+  · have pos : 0 < divisor := by have : ∀ divisor ∈ divisors, 0 < divisor := by decide
+                                 exact this divisor known
+    have low : count * divisor / 10 < divisor := by
+      refine Nat.div_lt_of_lt_mul ?_
+      exact Nat.mul_lt_mul_of_pos_right less pos
+    have number : 10 * (count * divisor / 10) + count * divisor % 10 = count * divisor := Nat.div_add_mod _ _
+    obtain ⟨_, leads, _⟩ := both _ low _ (Nat.mod_lt (count * divisor) (by decide))
+    rw [show (10 * (count * divisor / 10) + count * divisor % 10) / divisor = count by rw [number]; exact Nat.mul_div_cancel _ pos] at leads
+    refine leadsTo_meets known (small _ low _ (Nat.mod_lt _ (by decide))) (fun step member => has step ?_) leads
+    exact (List.mem_append.mp member).elim (upTo_known known low step) fun one => round_known known low (Nat.mod_lt _ (by decide)) step (part _ one)
+  · obtain ⟨leads, _, _⟩ := both left less next less'
+    exact leadsTo_meets known (small _ less _ less') (fun step member => has step (upTo_known known less step member)) leads
+  · obtain ⟨_, _, leads⟩ := both left less next less'
+    refine leadsTo_meets known (small _ less _ less') (fun step member => has step ?_) leads
+    exact (List.mem_append.mp member).elim (upTo_known known less step) fun one => round_known known less less' step (part _ one)
+
+theorem test_meets {all : List (Step Mark)} (has : ∀ step ∈ division, step ∈ all) : ∀ step ∈ test, drawing.Meets all step := by
+  have whole : ∀ divisor ∈ divisors, ∀ left ∈ List.range divisor, left < 10 ∧ leadsTo (begin_ divisor :: round divisor 0 left) divisor left (readOff divisor left) = true := by decide +kernel
+  intro step member
+  obtain ⟨divisor, known, left, less, rfl⟩ := mem_test.mp member
+  obtain ⟨small, leads⟩ := whole divisor known left (List.mem_range.mpr less)
+  refine leadsTo_meets known (by omega) (fun step member => has step ?_) leads
+  rcases List.mem_cons.mp member with rfl | member
+  · exact mem_division.mpr ⟨divisor, known, .inl rfl⟩
+  · exact round_known known (by omega) small step member
+
+theorem trick_meets {all : List (Step Mark)} (has : ∀ step ∈ trick, step ∈ all) : ∀ step ∈ trick, drawing.Meets all step := by
+  have whole : leadsTo [] 3 0 beginSum = true ∧ ∀ sum ∈ List.range 3, let steps := beginSum :: if sum = 0 then [] else [addDigit 0 sum]
+      (∀ step ∈ steps, step ∈ trick) ∧ leadsTo [beginSum, addDigit 0 sum] 3 sum (readSum sum) = true ∧ addDigit 0 sum ∈ trick ∧
+      ∀ next ∈ List.range 10, leadsTo steps 3 (10 * sum + next) (addDigit sum next) = true := by decide +kernel
+  intro step member
+  obtain ⟨start, sums⟩ := whole
+  obtain rfl | ⟨sum, less, rfl | ⟨next, less', rfl⟩⟩ := mem_trick.mp member
+  · exact leadsTo_meets (by decide) (by decide) (by simp) start
+  · obtain ⟨_, leads, inside, _⟩ := sums sum (List.mem_range.mpr less)
+    exact leadsTo_meets (by decide) (by omega) (by simpa using ⟨has _ (mem_trick.mpr (.inl rfl)), has _ inside⟩) leads
+  · obtain ⟨inside, _, _, leads⟩ := sums sum (List.mem_range.mpr less)
+    exact leadsTo_meets (by decide) (by omega) (fun step member => has step (inside step member)) (leads next (List.mem_range.mpr less'))
+
+theorem alone_lists (part : List (Step Mark)) : Drawing.Lists (· = part) part :=
+  fun _ => ⟨fun member => ⟨_, rfl, member⟩, fun ⟨_, same, member⟩ => same ▸ member⟩
+
+/-- A mark that isn't shown at the start and that no step writes never appears, so a step that looks for it never comes up. -/
+theorem never_meets {all : List (Step Mark)} {this first mark : Mark} {place far target : Site} {rest : List (Site × Option Mark)}
+    (writes : ∀ step ∈ all, ∃ far first rest target mark, step = see ((far, some first) :: rest) target mark ∧ mark ≠ this)
+    (other : this ≠ bar ∧ ∀ value, this ≠ digit value) (looks : (place, some this) ∈ (far, some first) :: rest) :
+    ¬ drawing.Meets all (see ((far, some first) :: rest) target mark) := by
+  rintro ⟨⟨⟩, problem, work, reaches, some_⟩
+  have never := only_writes (kind := (· ≠ this)) writes reaches rfl (by
+    intro entry inside
+    change entry ∈ page problem at inside
+    simp only [page, List.mem_cons, List.mem_map] at inside
+    rcases inside with rfl | rfl | ⟨_, _, rfl⟩
+    · exact Ne.symm other.1
+    · exact Ne.symm (other.2 _)
+    · exact Ne.symm (other.2 _))
+  obtain ⟨act, offers⟩ := List.exists_mem_of_ne_nil _ some_
+  obtain ⟨page, mind⟩ := work
+  cases never.1
+  obtain ⟨place, seen, _⟩ := see_acts.mp offers
+  exact never.2 _ (Page.mem_of_at (seen _ looks)) rfl
+
 /-! The DAGs, with and without the digit-sum test. -/
 
 open Mastery Course
 
 inductive Skill where
+  | tables
   | division
   | trick
   | test
@@ -1063,80 +1225,97 @@ deriving DecidableEq
 
 /-- What each skill contributes. It is the same in both DAGs. -/
 def part : Skill → List (Step Mark)
-  | .division => division
+  | .tables => tables
+  | .division => bringDown
   | .trick => trick
   | .test => test
 
-/-- Testing divisibility comes after long division, and after the digit-sum test if that is taught. -/
-def course (withTrick : Bool) : Course Unit (List (Step Mark)) Skill where
+/-- Times tables come before long division, and long division before testing divisibility. The digit-sum test, if it is taught,
+also comes before testing divisibility. -/
+def before (withTrick : Bool) : Skill → Skill → Bool
+  | .tables, .division | .tables, .test | .division, .test => true
+  | .trick, .test => withTrick
+  | _, _ => false
+
+def course (withTrick : Bool) : Course model Skill where
   dag := {
-    vertices := if withTrick then [.division, .trick, .test] else [.division, .test]
-    nodup := by cases withTrick <;> simp
-    before := fun first second => second = .test ∧ (first = .division ∨ (first = .trick ∧ withTrick = true))
-    ends := by
-      rintro _ _ ⟨rfl, rfl | ⟨rfl, taught⟩⟩
-      · cases withTrick <;> simp
-      · simp [taught]
-    irrefl := by rintro _ ⟨rfl, same | ⟨same, _⟩⟩ <;> cases same
-    trans := by rintro _ _ _ ⟨rfl, _⟩ ⟨_, same | ⟨same, _⟩⟩ <;> cases same }
+    vertices := if withTrick then [.tables, .division, .trick, .test] else [.tables, .division, .test]
+    nodup := by cases withTrick <;> decide
+    before := fun first second => before withTrick first second = true
+    ends := by cases withTrick <;> intro first second <;> cases first <;> cases second <;> simp [before]
+    irrefl := by cases withTrick <;> intro skill <;> cases skill <;> simp [before]
+    trans := by cases withTrick <;> intro first middle second <;> cases first <;> cases middle <;> cases second <;> simp [before] }
   part := part
   anchor _ := .test
   taught _ := by cases withTrick <;> simp
-
-noncomputable def plan (withTrick : Bool) : Plan (fun _ : Unit => Problem) (List (Step Mark)) Skill := ⟨drawing.model, course withTrick⟩
+  writing := onPaper
 
 section Lists
 
 open Classical in
 /-- The steps of these skills. -/
 noncomputable def stepsOf (skills : Skill → Prop) : List (Step Mark) :=
-  (if skills .division then division else []) ++ (if skills .test then test else []) ++ if skills .trick then trick else []
+  (if skills .tables then tables else []) ++ (if skills .division then bringDown else []) ++ (if skills .test then test else []) ++
+    if skills .trick then trick else []
 
 theorem mem_stepsOf {skills : Skill → Prop} {step : Step Mark} : step ∈ stepsOf skills ↔
-    (skills .division ∧ step ∈ division) ∨ (skills .test ∧ step ∈ test) ∨ (skills .trick ∧ step ∈ trick) := by
+    (skills .tables ∧ step ∈ tables) ∨ (skills .division ∧ step ∈ bringDown) ∨ (skills .test ∧ step ∈ test) ∨ (skills .trick ∧ step ∈ trick) := by
   simp only [stepsOf, List.mem_append]
-  by_cases one : skills .division <;> by_cases two : skills .test <;> by_cases three : skills .trick <;> simp [one, two, three, or_assoc]
+  by_cases zero : skills .tables <;> by_cases one : skills .division <;> by_cases two : skills .test <;> by_cases three : skills .trick <;>
+    simp [zero, one, two, three, or_assoc]
 
 theorem lists {withTrick : Bool} {skills : Skill → Prop} : Drawing.Lists ((course withTrick).parts skills) (stepsOf skills) := by
   intro step
   rw [mem_stepsOf]
   constructor
-  · rintro (⟨taken, member⟩ | ⟨taken, member⟩ | ⟨taken, member⟩)
+  · rintro (⟨taken, member⟩ | ⟨taken, member⟩ | ⟨taken, member⟩ | ⟨taken, member⟩)
+    · exact ⟨_, ⟨.tables, taken, rfl⟩, member⟩
     · exact ⟨_, ⟨.division, taken, rfl⟩, member⟩
     · exact ⟨_, ⟨.test, taken, rfl⟩, member⟩
     · exact ⟨_, ⟨.trick, taken, rfl⟩, member⟩
-  · rintro ⟨_, ⟨_ | _ | _, taken, rfl⟩, member⟩
+  · rintro ⟨_, ⟨_ | _ | _ | _, taken, rfl⟩, member⟩
     · exact .inl ⟨taken, member⟩
-    · exact .inr (.inr ⟨taken, member⟩)
     · exact .inr (.inl ⟨taken, member⟩)
+    · exact .inr (.inr (.inr ⟨taken, member⟩))
+    · exact .inr (.inr (.inl ⟨taken, member⟩))
 
 theorem stepsOf_any {skills : Skill → Prop} : ∀ step ∈ stepsOf skills, Any step := fun step member => by
-  rcases mem_stepsOf.mp member with ⟨_, inside⟩ | ⟨_, inside⟩ | ⟨_, inside⟩
-  · exact .inl inside
+  rcases mem_stepsOf.mp member with ⟨_, inside⟩ | ⟨_, inside⟩ | ⟨_, inside⟩ | ⟨_, inside⟩
+  · exact .inl ((division_split _).mpr (.inl inside))
+  · exact .inl ((division_split _).mpr (.inr inside))
   · exact .inr (.inl inside)
   · exact .inr (.inr inside)
 
 theorem beginSum_new : beginSum ∉ division ∧ beginSum ∉ test := by decide +kernel
 
-open Classical in
-theorem which {withTrick : Bool} {skills automatic : Skill → Prop} (one : skills .division → automatic .division)
-    (two : skills .trick → automatic .trick) : Known (stepsOf skills) (decide (automatic .test)) (Drawing.among ((course withTrick).parts automatic)) := by
+theorem has_division {skills : Skill → Prop} (zero : skills .tables) (one : skills .division) : ∀ step ∈ division, step ∈ stepsOf skills :=
+  fun step member => ((division_split step).mp member).elim (fun inside => mem_stepsOf.mpr (.inl ⟨zero, inside⟩))
+    fun inside => mem_stepsOf.mpr (.inr (.inl ⟨one, inside⟩))
+
+/-- Which steps are automatic, when long division and the digit-sum test are. -/
+theorem which {skills : Skill → Prop} {automatic : List (Step Mark) → Prop} {known : Bool} (zero : automatic tables) (one : automatic bringDown)
+    (two : skills .trick → automatic trick) (rest : automatic test ↔ known = true)
+    (only : ∀ this, automatic this → this = tables ∨ this = bringDown ∨ this = trick ∨ this = test) :
+    Known (stepsOf skills) known (Drawing.among automatic) := by
   intro step member
   constructor
   · intro reads
-    simp only [Drawing.among, decide_eq_decide]
-    constructor
-    · rintro ⟨_, ⟨_ | _ | _, holds, rfl⟩, inside⟩
-      · exact absurd inside (apart_test _ reads).1
+    have : (∃ this, automatic this ∧ step ∈ this) ↔ known = true := by
+      refine Iff.trans ⟨?_, fun holds => ⟨_, holds, reads⟩⟩ rest
+      rintro ⟨this, holds, inside⟩
+      rcases only this holds with rfl | rfl | rfl | rfl
+      · exact absurd ((division_split _).mpr (.inl inside)) (apart_test _ reads).1
+      · exact absurd ((division_split _).mpr (.inr inside)) (apart_test _ reads).1
       · exact absurd inside (apart_test _ reads).2
       · exact holds
-    · exact fun holds => ⟨_, ⟨.test, holds, rfl⟩, reads⟩
+    cases known <;> simp_all [Drawing.among]
   · intro other
     simp only [Drawing.among, decide_eq_true_eq]
-    rcases mem_stepsOf.mp member with ⟨taken, inside⟩ | ⟨_, inside⟩ | ⟨taken, inside⟩
-    · exact ⟨_, ⟨.division, one taken, rfl⟩, inside⟩
+    rcases mem_stepsOf.mp member with ⟨_, inside⟩ | ⟨_, inside⟩ | ⟨_, inside⟩ | ⟨taken, inside⟩
+    · exact ⟨_, zero, inside⟩
+    · exact ⟨_, one, inside⟩
     · exact absurd inside other
-    · exact ⟨_, ⟨.trick, two taken, rfl⟩, inside⟩
+    · exact ⟨_, two taken, inside⟩
 
 end Lists
 
@@ -1145,63 +1324,178 @@ off the remainder is still new. -/
 def cost (withTrick known : Bool) (problem : Problem) : Nat :=
   if withTrick ∧ problem.1.val = 3 then 2 * size problem + 3 + (if known then 0 else 1) else 3 * size problem + 2 + if known then 0 else 2
 
-open Classical in
-/-- With long division and reading off the remainder, every problem gets a right answer, and this is what it takes. -/
-theorem works {withTrick : Bool} {skills automatic : Skill → Prop} (one : skills .division) (two : skills .test)
-    (first : automatic .division) (second : skills .trick → automatic .trick) (problem : Problem) (most : Rat) :
-    (course withTrick).Does drawing.model automatic skills () problem most ↔
-      (cost (decide (skills .trick)) (decide (automatic .test)) problem : Rat) ≤ most := by
-  have both : (∀ step ∈ division, step ∈ stepsOf skills) ∧ ∀ step ∈ test, step ∈ stepsOf skills :=
-    ⟨fun step member => mem_stepsOf.mpr (.inl ⟨one, member⟩), fun step member => mem_stepsOf.mpr (.inr (.inl ⟨two, member⟩))⟩
-  have which := which (withTrick := withTrick) (skills := skills) (automatic := automatic) (fun _ => first) second
-  unfold Does
-  rw [Drawing.right_iff lists, Drawing.attention_iff lists]
-  by_cases mixed : skills .trick ∧ problem.1.val = 3
-  · have every : ∀ step, Any step → step ∈ stepsOf skills := by
-      rintro step (member | member | member)
-      · exact both.1 step member
-      · exact both.2 step member
-      · exact mem_stepsOf.mpr (.inr (.inr ⟨mixed.1, member⟩))
-    refine (and_iff_right fun last reaches over => both_right stepsOf_any every mixed.2 reaches over).trans
-      ((both_takes stepsOf_any every mixed.2 which most).trans ?_)
-    simp only [cost, mixed.1, mixed.2, decide_true, and_self, ite_true]
-  · have closed : beginSum ∈ stepsOf skills → problem.1.val ≠ 3 := by
-      intro member three
-      rcases mem_stepsOf.mp member with ⟨_, inside⟩ | ⟨_, inside⟩ | ⟨taken, _⟩
-      · exact beginSum_new.1 inside
-      · exact beginSum_new.2 inside
-      · exact mixed ⟨taken, three⟩
-    refine (and_iff_right fun last reaches over => division_right stepsOf_any both closed reaches over).trans
-      ((division_takes stepsOf_any both closed which most).trans ?_)
-    simp only [cost, decide_eq_true_eq, mixed, ite_false]
+section Works
 
-theorem all_skills (withTrick : Bool) : (course withTrick).all .division ∧ (course withTrick).all .test ∧ ((course withTrick).all .trick ↔ withTrick = true) := by
+variable {withTrick trickThere : Bool} {skills : Skill → Prop} (zero : skills .tables) (one : skills .division) (two : skills .test)
+  (three : skills .trick ↔ trickThere = true)
+include zero one two three
+
+omit zero one two in
+theorem closed {problem : Problem} (not : ¬ (trickThere = true ∧ problem.1.val = 3)) : beginSum ∈ stepsOf skills → problem.1.val ≠ 3 := by
+  intro member same
+  rcases mem_stepsOf.mp member with ⟨_, inside⟩ | ⟨_, inside⟩ | ⟨_, inside⟩ | ⟨taken, _⟩
+  · exact beginSum_new.1 ((division_split _).mpr (.inl inside))
+  · exact beginSum_new.1 ((division_split _).mpr (.inr inside))
+  · exact beginSum_new.2 inside
+  · exact not ⟨three.mp taken, same⟩
+
+theorem every (taken : trickThere = true) : ∀ step, Any step → step ∈ stepsOf skills := by
+  rintro step (member | member | member)
+  · exact has_division zero one step member
+  · exact mem_stepsOf.mpr (.inr (.inr (.inl ⟨two, member⟩)))
+  · exact mem_stepsOf.mpr (.inr (.inr (.inr ⟨three.mpr taken, member⟩)))
+
+/-- With long division and reading off the remainder, every problem gets a right answer. -/
+theorem solves : (course withTrick).Solves skills () := fun problem => by
+  refine (right_iff (writing := onPaper) lists).mpr fun last reaches over => ?_
+  by_cases mixed : trickThere = true ∧ problem.1.val = 3
+  · exact both_right stepsOf_any (every zero one two three mixed.1) mixed.2 reaches over
+  · exact division_right stepsOf_any ⟨has_division zero one, fun step member => mem_stepsOf.mpr (.inr (.inr (.inl ⟨two, member⟩)))⟩
+      (closed three mixed) reaches over
+
+/-- And this is the attention that it takes. -/
+theorem works {automatic : List (Step Mark) → Prop} {known : Bool} (which : Known (stepsOf skills) known (Drawing.among automatic))
+    (problem : Problem) (most : Rat) : model.attention onPaper automatic ((course withTrick).parts skills) () problem most ↔
+      (cost trickThere known problem : Rat) ≤ most := by
+  refine (attention_iff (writing := onPaper) lists most).trans ?_
+  by_cases mixed : trickThere = true ∧ problem.1.val = 3
+  · refine (both_takes stepsOf_any (every zero one two three mixed.1) mixed.2 which most).trans ?_
+    simp only [cost, mixed, and_self, ite_true]
+  · refine (division_takes stepsOf_any ⟨has_division zero one, fun step member => mem_stepsOf.mpr (.inr (.inr (.inl ⟨two, member⟩)))⟩
+      (closed three mixed) which most).trans ?_
+    simp only [cost, mixed, ite_false]
+
+end Works
+
+theorem all_skills (withTrick : Bool) : (course withTrick).all .tables ∧ (course withTrick).all .division ∧ (course withTrick).all .test ∧
+    ((course withTrick).all .trick ↔ withTrick = true) := by
   cases withTrick <;> simp [Course.all, course]
 
-theorem program_skills (withTrick : Bool) : (course withTrick).program .test .division ∧ (course withTrick).program .test .test ∧
-    ((course withTrick).program .test .trick ↔ withTrick = true) := by
-  cases withTrick <;> simp [Course.program, course]
+theorem program_skills (withTrick : Bool) : (course withTrick).program .test .tables ∧ (course withTrick).program .test .division ∧
+    (course withTrick).program .test .test ∧ ((course withTrick).program .test .trick ↔ withTrick = true) := by
+  cases withTrick <;> simp [Course.program, course, before]
+
+/-- What long division makes automatic, the times tables included: with both, all of it comes up. -/
+theorem after_division (withTrick : Bool) {learned : Skill → Prop} (has : learned .division) :
+    (course withTrick).automatic learned tables ∧ (course withTrick).automatic learned bringDown := by
+  have both : (course withTrick).program .division .tables ∧ (course withTrick).program .division .division := by simp [Course.program, course, before]
+  have meets := division_meets (has_division both.1 both.2)
+  exact ⟨⟨.division, has, ⟨.tables, both.1, rfl⟩, (comesUp_iff (writing := onPaper) lists).mpr fun step member =>
+      meets step ((division_split _).mpr (.inl member))⟩,
+    ⟨.division, has, ⟨.division, both.2, rfl⟩, (comesUp_iff (writing := onPaper) lists).mpr fun step member =>
+      meets step ((division_split _).mpr (.inr member))⟩⟩
+
+theorem after_trick {learned : Skill → Prop} (has : learned .trick) : (course true).automatic learned trick := by
+  have only : (course true).program .trick .trick := .inl rfl
+  exact ⟨.trick, has, ⟨.trick, only, rfl⟩, (comesUp_iff (writing := onPaper) lists).mpr fun step member =>
+    trick_meets (fun step member => mem_stepsOf.mpr (.inr (.inr (.inr ⟨only, member⟩)))) step member⟩
+
+/-- Before testing divisibility is learned, everything before it is automatic, and reading off the remainder isn't. -/
+theorem test_new (withTrick : Bool) {learned : Skill → Prop} (within : ∀ skill, learned skill → before withTrick skill .test = true) :
+    ¬ (course withTrick).automatic learned test := by
+  rintro ⟨skill, taken, ⟨other, inside, same⟩, _⟩
+  have apart : ∀ skill, skill ≠ .test → part skill ≠ test := by
+    intro skill different; cases skill <;> first | exact absurd rfl different | decide +kernel
+  have : other = .test := Classical.byContradiction fun different => apart other different same
+  subst this
+  have := within skill taken
+  rcases inside with rfl | inside
+  · cases withTrick <;> cases this
+  · have inside : before withTrick .test skill = true := inside
+    cases withTrick <;> cases skill <;> cases inside
+
+/-- What a learner of testing divisibility already does automatically. -/
+theorem ready (withTrick : Bool) {learned : Skill → Prop} (within : ∀ skill, learned skill → before withTrick skill .test = true)
+    (one : learned .division) {skills : Skill → Prop} (two : skills .trick → learned .trick ∧ withTrick = true) :
+    Known (stepsOf skills) false (Drawing.among ((course withTrick).automatic learned)) := by
+  obtain ⟨products, rest⟩ := after_division withTrick one
+  refine which products rest (fun taken => ?_) (iff_of_false (test_new withTrick within) (by simp)) ?_
+  · obtain ⟨known, rfl⟩ := two taken; exact after_trick known
+  · rintro _ ⟨_, _, ⟨skill, _, rfl⟩, _⟩
+    cases skill
+    · exact .inl rfl
+    · exact .inr (.inl rfl)
+    · exact .inr (.inr (.inl rfl))
+    · exact .inr (.inr (.inr rfl))
 
 /-- While testing divisibility is being learned with everything before it, a problem takes this much. -/
 theorem learning_test (withTrick : Bool) (problem : Problem) (most : Rat) :
-    (course withTrick).Learning drawing.model .test ((course withTrick).program .test) () problem most ↔ (cost withTrick false problem : Rat) ≤ most := by
-  obtain ⟨one, two, three⟩ := program_skills withTrick
-  refine (works one two ⟨one, by simp⟩ (fun taken => ⟨taken, by simp⟩) problem most).trans ?_
-  simp [three]
+    (course withTrick).Learning .test () problem most ↔ (cost withTrick false problem : Rat) ≤ most := by
+  obtain ⟨zero, one, two, three⟩ := program_skills withTrick
+  refine works zero one two three (ready withTrick (fun _ => id) (by cases withTrick <;> rfl) fun taken => ?_) problem most
+  obtain rfl := three.mp taken
+  exact ⟨rfl, rfl⟩
 
 /-- Once everything is mastered, a problem takes three marks for each digit and two more, or two for each digit and three more
 if the divisor is 3 and the digit-sum test is taught. -/
 theorem mastered (withTrick : Bool) (problem : Problem) (most : Rat) :
-    (course withTrick).Does drawing.model (course withTrick).all (course withTrick).all () problem most ↔ (cost withTrick true problem : Rat) ≤ most := by
-  obtain ⟨one, two, three⟩ := all_skills withTrick
-  refine (works one two one id problem most).trans ?_
-  simp [three, two]
+    (course withTrick).WhenMastered () problem most ↔ (cost withTrick true problem : Rat) ≤ most := by
+  obtain ⟨zero, one, two, three⟩ := all_skills withTrick
+  refine works zero one two three (which ⟨_, zero, rfl⟩ ⟨_, one, rfl⟩ (fun taken => ⟨_, taken, rfl⟩) (iff_of_true ⟨_, two, rfl⟩ rfl) ?_) problem most
+  rintro _ ⟨skill, _, rfl⟩
+  cases skill
+  · exact .inl rfl
+  · exact .inr (.inl rfl)
+  · exact .inr (.inr (.inl rfl))
+  · exact .inr (.inr (.inr rfl))
 
-theorem valid (withTrick : Bool) : (plan withTrick).Valid := by
-  rintro ⟨⟩ problem
-  exact ⟨⟨_, (learning_test withTrick problem _).mpr Rat.le_refl⟩, ⟨_, (mastered withTrick problem _).mpr Rat.le_refl⟩⟩
+theorem valid (withTrick : Bool) : (course withTrick).Valid := by
+  obtain ⟨zero, one, two, three⟩ := program_skills withTrick
+  obtain ⟨zero', one', two', three'⟩ := all_skills withTrick
+  rintro ⟨⟩
+  exact ⟨solves zero one two three, solves zero' one' two' three',
+    fun problem => ⟨⟨_, (learning_test withTrick problem _).mpr Rat.le_refl⟩, ⟨_, (mastered withTrick problem _).mpr Rat.le_refl⟩⟩⟩
 
-/-! Each edge helps. Without long division, or without reading off the remainder, there is no answer to 7 into 1. -/
+/-! Each edge helps. Long division never gets past its first step without times tables, and there is no remainder to read off
+without long division. -/
+
+theorem writes_of {all : List (Step Mark)} {this : Mark} (any : ∀ step ∈ all, Any step)
+    (not : ∀ step ∈ all, step.does ≠ .write (0, 3) (.mark this) ∧ step.does ≠ .write (1, 1) (.mark this)) (kind : ∀ divisor count divides, this ≠ times divisor count ∧ this ≠ verdict divides) :
+    ∀ step ∈ all, ∃ far first rest target mark, step = see ((far, some first) :: rest) target mark ∧ mark ≠ this := by
+  intro step member
+  have never := not step member
+  rcases any step member with belongs | belongs | belongs
+  · obtain ⟨divisor, _, rfl | ⟨count, _, rfl⟩ | ⟨left, _, next, _, rfl | rfl⟩⟩ := mem_division.mp belongs <;>
+      refine ⟨_, _, _, _, _, rfl, ?_⟩
+    · rintro rfl; exact never.2 rfl
+    · rintro rfl; exact never.1 rfl
+    · exact ((kind _ _ true).1 ·.symm)
+    · rintro rfl; exact never.2 rfl
+  · obtain ⟨divisor, _, left, _, rfl⟩ := mem_test.mp belongs
+    exact ⟨_, _, _, _, _, rfl, ((kind 0 0 _).2 ·.symm)⟩
+  · obtain rfl | ⟨sum, _, rfl | ⟨next, _, rfl⟩⟩ := mem_trick.mp belongs <;> refine ⟨_, _, _, _, _, rfl, ?_⟩
+    · rintro rfl; exact never.2 rfl
+    · exact ((kind 0 0 _).2 ·.symm)
+    · rintro rfl; exact never.2 rfl
+
+theorem tables_help (withTrick : Bool) : (course withTrick).Helps .tables .division := by
+  have both : (course withTrick).program .division .tables ∧ (course withTrick).program .division .division := by simp [Course.program, course, before]
+  refine ⟨rfl, .inl ⟨(comesUp_iff (writing := onPaper) lists).mpr fun step member =>
+    division_meets (has_division both.1 both.2) step ((division_split _).mpr (.inr member)), fun up => ?_⟩⟩
+  have only : ∀ step ∈ stepsOf ((course withTrick).without .tables .division).2, step ∈ bringDown := by
+    intro step member
+    rcases mem_stepsOf.mp member with ⟨⟨_, no⟩, _⟩ | ⟨_, inside⟩ | ⟨⟨yes, _⟩, _⟩ | ⟨⟨yes, _⟩, _⟩
+    · exact absurd rfl no
+    · exact inside
+    all_goals cases withTrick <;> simp [Course.program, course, before] at yes
+  have never : ∀ step ∈ bringDown, step.does ≠ .write (0, 3) (.mark (product 0)) ∧ step.does ≠ .write (1, 1) (.mark (product 0)) := by decide +kernel
+  exact never_meets (this := product 0) (place := (0, 3)) (writes_of (fun step member => .inl ((division_split _).mpr (.inr (only step member))))
+      (fun step member => never step (only step member)) (by simp)) (by simp) (by simp)
+    ((comesUp_iff (writing := onPaper) lists).mp up (subtract 2 0 0) (by change _ ∈ bringDown; decide +kernel))
+
+theorem division_help (withTrick : Bool) : (course withTrick).Helps .division .test := by
+  obtain ⟨zero, one, two, _⟩ := program_skills withTrick
+  refine ⟨by cases withTrick <;> rfl, .inl ⟨(comesUp_iff (writing := onPaper) lists).mpr (test_meets (has_division zero one)), fun up => ?_⟩⟩
+  have never : (∀ step ∈ tables, step.does ≠ .write (0, 3) (.mark (rem 2 0)) ∧ step.does ≠ .write (1, 1) (.mark (rem 2 0))) ∧
+      (∀ step ∈ test, step.does ≠ .write (0, 3) (.mark (rem 2 0)) ∧ step.does ≠ .write (1, 1) (.mark (rem 2 0))) ∧
+      ∀ step ∈ trick, step.does ≠ .write (0, 3) (.mark (rem 2 0)) ∧ step.does ≠ .write (1, 1) (.mark (rem 2 0)) := by decide +kernel
+  refine never_meets (this := rem 2 0) (place := (0, 1)) (writes_of stepsOf_any (fun step member => ?_) (by simp)) (by simp) (by simp)
+    ((comesUp_iff (writing := onPaper) lists).mp up (readOff 2 0) (by change _ ∈ test; decide +kernel))
+  rcases mem_stepsOf.mp member with ⟨_, inside⟩ | ⟨⟨_, no⟩, _⟩ | ⟨_, inside⟩ | ⟨_, inside⟩
+  · exact never.1 _ inside
+  · exact absurd rfl no
+  · exact never.2.1 _ inside
+  · exact never.2.2 _ inside
 
 def seven : Problem := (⟨7, by decide⟩, 1)
 
@@ -1209,74 +1503,64 @@ theorem shown_page : page seven = [((-2, 0), bar), ((-3, 0), digit 7), ((-1, 0),
   have one : width 1 = 1 := by simp [width]
   simp only [page, seven, size, one]; decide +kernel
 
-theorem stops : ∀ all ∈ [[], division, test, trick, division ++ trick, test ++ trick], let last := Ink.run all 5 ⟨page seven, []⟩
-    options all last = [] ∧ last.page.at (0, 2) = none := by
-  rw [shown_page]; decide +kernel
-
-theorem needed {withTrick : Bool} (way : Skill → Prop) (solves : (course withTrick).Solves drawing.model .test way ()) : way .division ∧ way .test := by
-  obtain ⟨_, right, _⟩ := solves seven
-  have fails : stepsOf way ∉ [[], division, test, trick, division ++ trick, test ++ trick] := fun member =>
-    no_answer (stops _ member).2 ((Drawing.right_iff lists).mp right _ (run_reaches _ _ _) (stops _ member).1)
-  by_cases one : way .division <;> by_cases two : way .test
-  · exact ⟨one, two⟩
-  all_goals
-    refine absurd ?_ fails
-    by_cases three : way .trick <;> simp [stepsOf, one, two, three]
-
-theorem solves (withTrick : Bool) : ∃ way, (course withTrick).Way .test way ∧ (course withTrick).Solves drawing.model .test way () :=
-  ⟨_, fun _ => id, fun problem => ⟨_, (learning_test withTrick problem _).mpr Rat.le_refl⟩⟩
-
-theorem division_helps (withTrick : Bool) : (course withTrick).Helps drawing.model .division .test :=
-  ⟨⟨rfl, .inl rfl⟩, (), earns_of_needed (solves _) fun way _ solves => (needed way solves).1,
-    earns_of_needed (solves _) fun way _ solves => (needed way solves).2⟩
-
 def three : Problem := (⟨3, by decide⟩, 1)
 
 /-- With the digit-sum test, testing divisibility takes no more attention to learn on any problem, and less when the divisor is
 3. The test can be put before it without changing any other skill. -/
-theorem trick_helps : (course true).Helps drawing.model .trick .test := by
-  refine ⟨⟨rfl, .inr ⟨rfl, rfl⟩⟩, (), ⟨solves true, fun way _ ignored solves => ?_⟩,
-    earns_of_needed (solves _) fun way _ solves => (needed way solves).2⟩
-  obtain ⟨one, two⟩ := needed way solves
-  have without : ∀ problem most, (course true).Learning drawing.model .test way () problem most ↔ (cost false false problem : Rat) ≤ most := by
-    intro problem most
-    refine (works one two ⟨one, by simp⟩ (fun taken => absurd taken ignored) problem most).trans ?_
-    simp [ignored]
+theorem trick_helps : (course true).Helps .trick .test := by
+  obtain ⟨zero, one, two, yes⟩ := program_skills true
+  have none_ : ((course true).without .trick .test).2 .trick ↔ false = true := by simp [without]
+  have old : ∀ problem most, (course true).Takes ((course true).without .trick .test).1 ((course true).without .trick .test).2 () problem most ↔
+      (cost false false problem : Rat) ≤ most :=
+    works (trickThere := false) ⟨zero, by simp⟩ ⟨one, by simp⟩ ⟨two, by simp⟩ none_
+      (ready true (fun _ taken => taken.1) ⟨rfl, by simp⟩ fun taken => absurd rfl taken.2)
   have pos : ∀ problem : Problem, 1 ≤ size problem := fun problem => width_pos _
-  refine ⟨_, fun _ => id, fun problem most enough => (learning_test true problem most).mpr ?_, three, _, (learning_test true three _).mpr Rat.le_refl, fun less => ?_⟩
-  · refine Rat.le_trans ?_ ((without problem most).mp enough)
+  refine ⟨rfl, .inr ⟨(), ⟨solves zero one two yes, solves (trickThere := false) ⟨zero, by simp⟩ ⟨one, by simp⟩ ⟨two, by simp⟩ none_,
+    fun problem most enough => (learning_test true problem most).mpr ?_, three, _, (learning_test true three _).mpr Rat.le_refl, fun less => ?_⟩, ?_⟩⟩
+  · refine Rat.le_trans ?_ ((old problem most).mp enough)
     have := pos problem
     exact_mod_cast (by simp only [cost]; split <;> simp <;> omega : cost true false problem ≤ cost false false problem)
-  · have := (without three _).mp less
+  · have := (old three _).mp less
     have : cost false false three ≤ cost true false three := by exact_mod_cast this
     have := pos three
     simp [cost, three] at *; omega
+  · rintro ⟨solves, _⟩
+    have stops : let last := Ink.run (tables ++ bringDown ++ trick) 5 ⟨page seven, []⟩; options (tables ++ bringDown ++ trick) last = [] ∧ last.page.at (0, 2) = none := by
+      rw [shown_page]; decide +kernel
+    have steps : Drawing.Lists ((course true).parts ((course true).dag.before · .test)) (tables ++ bringDown ++ trick) := by
+      have same : stepsOf ((course true).dag.before · .test) = tables ++ bringDown ++ trick := by simp [stepsOf, course, before]
+      exact same ▸ lists
+    exact no_answer stops.2 ((right_iff (writing := onPaper) steps).mp (solves seven) _ (run_reaches _ _ _) stops.1)
 
-theorem justified (withTrick : Bool) : (course withTrick).Justified drawing.model := by
-  rintro _ _ ⟨⟨rfl, rfl | ⟨rfl, rfl⟩⟩, _⟩
-  · exact division_helps _
+theorem justified (withTrick : Bool) : (course withTrick).Justified := by
+  rintro first second ⟨here, between⟩
+  have here : before withTrick first second = true := here
+  cases first <;> cases second <;> first | cases here | skip
+  · exact tables_help _
+  · exact absurd ⟨.division, rfl, by cases withTrick <;> rfl⟩ between
+  · exact division_help _
   · exact trick_helps
 
 /-! There is more to learn with the digit-sum test, and problems about 3 take less, however long the number is. -/
 
-theorem sizes : (division.map (·.size)).sum = 3264 ∧ (test.map (·.size)).sum = 132 ∧ (trick.map (·.size)).sum = 102 := by decide +kernel
+theorem sizes : (tables.map (·.size)).sum = 160 ∧ (bringDown.map (·.size)).sum = 3104 ∧ (test.map (·.size)).sum = 132 ∧
+    (trick.map (·.size)).sum = 102 := by decide +kernel
 
-theorem totals : (course false).total drawing.model = 3396 ∧ (course true).total drawing.model = 3498 := by
-  obtain ⟨one, two, three⟩ := sizes
-  simp [Course.total, course, part, Drawing.model, one, two, three]
+theorem totals : (course false).total = 3396 ∧ (course true).total = 3498 ∧ (course false).hardest = 3104 ∧ (course true).hardest = 3104 := by
+  obtain ⟨zero, one, two, three⟩ := sizes
+  simp [Course.total, Course.hardest, course, part, model, paper, zero, one, two, three]
 
-theorem trick_tradeoff : TradesOff (plan true) (plan false) := by
+theorem trick_tradeoff : TradesOff (course true) (course false) := by
   refine ⟨valid _, valid _, fun better => ?_, fun better => ?_⟩
-  · have : (course true).total drawing.model ≤ (course false).total drawing.model := better.total
-    rw [totals.1, totals.2] at this; omega
+  · have := better.total
+    rw [totals.1, totals.2.1] at this; omega
   · let ten : Problem := (⟨3, by decide⟩, 10)
     have long : size ten = 2 := by simp [ten, size, width]
-    have := (mastered false ten _).mp ⟨((mastered false ten _).mpr Rat.le_refl).1, better.mastered () ten _ ((mastered true ten _).mpr Rat.le_refl).2⟩
+    have := (mastered false ten _).mp (better.mastered () ten _ ((mastered true ten _).mpr Rat.le_refl))
     have : cost false true ten ≤ cost true true ten := by exact_mod_cast this
     simp [cost, long] at this; simp [ten] at this
 
 #print axioms valid
 #print axioms justified
-#print axioms mastered
 #print axioms trick_tradeoff
 end Ink.Divisibility

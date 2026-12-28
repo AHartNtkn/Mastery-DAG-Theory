@@ -20,15 +20,16 @@ theorem free_reader {Input Output Page : Type} (task : Task Input Output) (input
   refine (Representation.accepts_readout_iff _ display display.val).mpr ⟨_, dite_eq_left display.property, ?_⟩
   exact (task.total (inputs.abstractInput display)).choose_spec
 
-variable {limits : Limits} {Tag : Type} {Input Output : Tag → Type} {tasks : ∀ tag, Task (Input tag) (Output tag)}
-  {content : Content Input Output} {presentation : Presentation limits tasks content} {Mark Skill : Type} [DecidableEq Mark]
-  {drawing : Drawing presentation Mark} {course : Course Tag (List (Step Mark)) Skill}
+variable {Tag : Type} {Input Output : Tag → Type} {tasks : ∀ tag, Task (Input tag) (Output tag)}
+  {Mark Skill : Type} [DecidableEq Mark] {course : Course (paper tasks Mark) Skill}
 
 /-- What a valid DAG leaves behind on some way of doing a problem, once everything is mastered. -/
-theorem leaves (valid : course.Valid drawing.model) (tag : Tag) (input : Input tag) : ∃ all last,
-    Drawing.Lists (course.parts course.all) all ∧ Reaches all ⟨drawing.page tag input, []⟩ last ∧ options all last = [] ∧
-      drawing.Answers tag input last.page := by
-  obtain ⟨_, ⟨all, lists, right⟩, other, lists', takes⟩ := (valid tag input).2
+theorem leaves (valid : course.Valid) (tag : Tag) (input : Input tag) : ∃ all last,
+    Drawing.Lists (course.parts course.all) all ∧ Reaches all ⟨course.writing.drawing.page tag input, []⟩ last ∧ options all last = [] ∧
+      course.writing.drawing.Answers tag input last.page := by
+  obtain ⟨_, solves, ends⟩ := valid tag
+  obtain ⟨all, lists, right⟩ := solves input
+  obtain ⟨_, other, lists', takes⟩ := (ends input).2
   obtain ⟨last, reaches, over⟩ := takes.ends
   have same := Drawing.lists_same lists' lists
   have reaches := reaches.congr same
@@ -36,8 +37,8 @@ theorem leaves (valid : course.Valid drawing.model) (tag : Tag) (input : Input t
   exact ⟨all, last, lists, reaches, over, right last reaches over⟩
 
 /-- A DAG that teaches nothing solves a task only when every question sheet already gives a right answer. -/
-theorem idle_solves_only (idle : ∀ skill, course.part skill = []) (valid : course.Valid drawing.model) (tag : Tag)
-    (input : Input tag) : drawing.Answers tag input (drawing.page tag input) := by
+theorem idle_solves_only (idle : ∀ skill, course.part skill = []) (valid : course.Valid) (tag : Tag)
+    (input : Input tag) : course.writing.drawing.Answers tag input (course.writing.drawing.page tag input) := by
   obtain ⟨all, last, lists, reaches, _, answers⟩ := leaves valid tag input
   have none_ : all = [] := List.eq_nil_iff_forall_not_mem.mpr fun step member => by
     obtain ⟨_, ⟨skill, _, rfl⟩, inside⟩ := (lists step).mp member
@@ -48,12 +49,12 @@ theorem idle_solves_only (idle : ∀ skill, course.part skill = []) (valid : cou
   | step can => simp [options] at can
 
 /-- The learner sees only the page. If two tasks can set the same page, some finished page gives a right answer for both. -/
-theorem shared_page (valid : course.Valid drawing.model) {one two : Tag} {first : Input one} {second : Input two}
-    (same : drawing.page one first = drawing.page two second) :
-    ∃ page, drawing.Answers one first page ∧ drawing.Answers two second page := by
+theorem shared_page (valid : course.Valid) {one two : Tag} {first : Input one} {second : Input two}
+    (same : course.writing.drawing.page one first = course.writing.drawing.page two second) :
+    ∃ page, course.writing.drawing.Answers one first page ∧ course.writing.drawing.Answers two second page := by
   obtain ⟨all, last, lists, reaches, over, answers⟩ := leaves valid one first
-  obtain ⟨_, right, _⟩ := (valid two second).2
-  exact ⟨last.page, answers, (Drawing.right_iff lists).mp right last (same ▸ reaches) over⟩
+  have right := (valid two).2.1 second
+  exact ⟨last.page, answers, (right_iff lists).mp right last (same ▸ reaches) over⟩
 
 #print axioms free_reader
 #print axioms idle_solves_only

@@ -1,6 +1,6 @@
 # Who takes the next step in Ink?
 
-**Draft research note.** Keep Ink's learned procedures. Give the learner a place in one of them, including at the start of a problem. Treat remembering where to look next, when to try another procedure and when to finish as part of memorization. The proposal below changes assessment and preparation. The Lean model and its checked scope are recorded in the [settled results](../results/ink-cognitive-control.md).
+**Draft research note.** Keep Ink's learned procedures. Give the learner a place in one of them, including at the start of a problem. Treat remembering where to look next, when to try another procedure and when to finish as part of memorization. The proposal below changes assessment and preparation. The Lean model and its checked scope are recorded in the [settled results](../results/ink-cognitive-control.md). Study schedules and paid standing links in this proposal have since been removed from Lean, because they modeled a learning order separate from the DAG.
 
 ## What is missing
 

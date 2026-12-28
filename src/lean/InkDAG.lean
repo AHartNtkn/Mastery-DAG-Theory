@@ -130,13 +130,14 @@ variable {Tag : Type} {Input Output : Tag → Type}
   {tasks : ∀ tag, Task (Input tag) (Output tag)} {content : Content Input Output}
   (presentation : Presentation limits tasks content)
 
-/-- An organization teaches the tasks as it presents them, along with rewriting between the
-notations it uses. -/
+/-- An organization teaches the tasks as it presents them, along with rewriting into each further
+notation that its questions use and out of each one that its answers use. -/
 def TeachesIn (organization : Organization limits) : Prop :=
   Teaches presentation.representations organization ∧
-  ∀ kind other different,
-    Teaches (fun _ : Unit => (presentation.fromHome kind other different).representation) organization ∧
-    Teaches (fun _ : Unit => (presentation.toHome kind other different).representation) organization
+  (∀ kind other different used,
+    Teaches (fun _ : Unit => (presentation.fromHome kind other different used).representation) organization) ∧
+  ∀ kind other different used,
+    Teaches (fun _ : Unit => (presentation.toHome kind other different used).representation) organization
 
 /-- With one notation for each kind of value, teaching the tasks is enough. -/
 theorem teachesIn_single {notations : ∀ kind, Notation limits (content.Value kind)}
@@ -146,7 +147,7 @@ theorem teachesIn_single {notations : ∀ kind, Notation limits (content.Value k
     {organization : Organization limits}
     (teaches : Teaches (fun tag => (sheet tag).representation) organization) :
     TeachesIn (Presentation.single notations definite sheet) organization :=
-  ⟨teaches, fun _ _ different => (different rfl).elim⟩
+  ⟨teaches, fun _ _ different => (different rfl).elim, fun _ _ different => (different rfl).elim⟩
 
 /-- The organization teaches the tasks within a budget for total effort and for the
 effort of any one skill. -/

@@ -156,9 +156,9 @@ variable {content : Content Input Output} {presentation : Presentation limits ta
 theorem TeachesIn.of_same_vertices (teaches : TeachesIn presentation baseline)
     (sameVertices : candidate.vertices = baseline.vertices) :
     TeachesIn presentation candidate :=
-  ⟨teaches.1.of_same_vertices sameVertices, fun kind other different =>
-    ⟨(teaches.2 kind other different).1.of_same_vertices sameVertices,
-      (teaches.2 kind other different).2.of_same_vertices sameVertices⟩⟩
+  ⟨teaches.1.of_same_vertices sameVertices,
+    fun kind other different used => (teaches.2.1 kind other different used).of_same_vertices sameVertices,
+    fun kind other different used => (teaches.2.2 kind other different used).of_same_vertices sameVertices⟩
 
 /-- On the same skills, stronger prerequisites weakly dominate. The verdict therefore does not
 show that an added prerequisite is worth requiring, which is what `Justified` asks. -/

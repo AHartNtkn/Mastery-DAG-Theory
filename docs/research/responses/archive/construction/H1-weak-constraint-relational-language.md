@@ -3,6 +3,8 @@
 # H1. A bounded network of local relations
 
 > **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+>
+> The model of a skill in this note is a source for the one now being restored. [What is being replaced, and why](../../../results/ink-cognitive-control.md#this-model-is-being-replaced).
 
 A skill receives wires. A caller can supply information after activation, and several callers can learn from one wire. Only local boxes propagate. Even a uniquely soluble network can stall.
 

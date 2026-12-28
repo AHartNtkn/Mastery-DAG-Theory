@@ -1,5 +1,7 @@
 # What evidence about Ink demand can establish
 
+> **Do not extend the Ink machine.** It departs from the approved model of a skill. [This model is being replaced](../results/ink-cognitive-control.md#this-model-is-being-replaced).
+
 > **About an earlier comparison.** This analyzes Lean definitions that have since been removed or cut down. The present comparison is in [InkDAG.lean](../../../src/lean/InkDAG.lean). “Current” and “existing” below refer to the earlier definitions, so check a claim against the present ones before relying on it.
 
 *Draft. The interval and comparison results below are pen-and-paper derivations from the Ink and SkillModel definitions.*

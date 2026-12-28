@@ -1,6 +1,6 @@
 # Research charter
 
-A mastery DAG is a structured representation of skills and prerequisites for one or more mathematically or formally specified task domains. The project is to define precisely what external capabilities and preparation structure a mastery DAG represents, what justifies calling one supplied mastery DAG (or a proposed edit to one) strictly better than another, and how to certify those improvements formally without allowing gaming.
+A mastery DAG is a plan for learning, as in mastery learning. It says which skills to master, and which of them to master before which others. The project is to define skills, mastery and prerequisites precisely enough to prove formally that one supplied DAG, or a proposed edit to one, is strictly better than another, without letting anyone win by gaming the measurement.
 
 A node is a skill. An edge from A to B means that A is mastered before B is learned. Mastery means that applying the skill has become automatic and no longer feels so effortful. A good DAG has only edges whose order is beneficial. An edge from A to B is beneficial when learning A first can reduce the cognitive effort of learning B. This is a relationship between the two skills, not a property of the whole DAG. A learner may choose not to use A, so whether an edge has benefits may not be decidable. The DAG's creator must justify that A can reduce the effort. The prerequisite doesn't have to help on every problem.
 

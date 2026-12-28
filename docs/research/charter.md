@@ -24,8 +24,6 @@ Notation is an essential degree of freedom. A task is formally well defined, but
 
 A heuristic can become automatic while its use remains a choice. Several heuristics may apply at the same point in an argument, and each may help reveal something about the problem. Sometimes a collection of heuristics makes it possible to compute an operation across its whole domain. The existence of a complete algorithm leaves open which parts of that work can become automatic. Computing an operation and reasoning with its properties may also draw on different heuristics.
 
-Task correctness, the computational and effort model of skills, the structure of mastery and prerequisites, and the cross-DAG improvement judgment are separate research questions.
-
 Proving that one DAG is better only means something if effort is measured sensibly. So the project must explain why its measure of effort is a reasonable account of how hard a skill is to learn. If which DAG is better depends on a choice made in the model, such as how much each step counts, the result must say so.
 
 Tools that use the project's Lean definitions are a long-term goal. A tool could help prove that a proposed change makes a DAG better, point out which skills take the most effort, or suggest changes that might make it better.

@@ -76,6 +76,8 @@ def shown : List (Page Nat) := (List.range 8).map fun mark => [((0, 0), 200 + ma
 #guard doing [eight] blank = 8 ∧ learning [eight] [blank] [] 0 = 72
 #guard doing [halves] blank = 6 ∧ learning [halves] [blank] [] 0 = 42
 #guard doing [cued] [((0, 0), 203)] = 1 ∧ learning [cued] shown [] 0 = 16
+/-! Learning to use the choice of eight, once it is mastered, still means weighing the eight against each other. -/
+#guard learning [[use 1], eight] [blank] [1] 0 = 8
 
 /-! The eight cued steps as a chain of eight skills with one step each. Each skill also uses the next. -/
 

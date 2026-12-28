@@ -30,7 +30,7 @@ for source in "$library_dir"/*.lean "$library_dir"/Controls/*.lean; do
     module="${source#"$library_dir/"}"
     compile "${module%.lean}"
 done
-for module in Examples InkTallyAddition InkSuiteSheets ColumnAddition; do
+for module in Examples InkTallyAddition InkSuiteSheets ColumnAddition MixedTables; do
     compile "$module"
 done
 cd "$project_dir"

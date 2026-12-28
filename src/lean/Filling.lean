@@ -379,4 +379,102 @@ theorem Completes.does (completes : Completes all page finished places) (effort 
     exact_mod_cast Nat.min_le_right _ _
 
 end Fills
+/-! Skills that go by particular marks at particular places. -/
+
+/-- See these marks and blanks, write that mark. -/
+def see (sees : List (Site × Option Mark)) (place : Site) (mark : Mark) : Step Mark Name where
+  sees := sees.map fun look => (look.1, look.2.map .mark)
+  does := .write place (.mark mark)
+
+/-- Where these marks and blanks are, this skill applies. -/
+def useAt (sees : List (Site × Option Mark)) (name : Name) : Step Mark Name where
+  sees := sees.map fun look => (look.1, look.2.map .mark)
+  does := .use name
+
+/-- The route amounts to one step, with its situation shared out among the uses on the way and the step itself. -/
+inductive Amounts : Route Mark Name → List (Site × Option Mark) → Site → Mark → Prop where
+  | step {name sees target mark} : Amounts [(name, see sees target mark)] sees target mark
+  | use {name other sees rest target mark route} (next : Amounts route rest target mark) :
+      Amounts ((name, useAt sees other) :: route) (sees ++ rest) target mark
+
+theorem looks_see (now : Page Mark) (place : Site) (names last : Names Mark) (sees : List (Site × Option Mark)) :
+    looks now place (sees.map fun look => (look.1, look.2.map .mark)) names = some last ↔
+      last = names ∧ ∀ look ∈ sees, now.at (shift place look.1) = look.2 := by
+  induction sees with
+  | nil => simp [looks, eq_comm]
+  | cons look sees ih =>
+    obtain ⟨far, sign⟩ := look
+    cases sign with
+    | none => cases here : now.at (shift place far) <;> simp [looks, here, ih]
+    | some mark =>
+      cases here : now.at (shift place far) with
+      | none => simp [looks, here]
+      | some seen =>
+        by_cases same : mark = seen
+        · subst same; simp [looks, here, Sign.read, ih]
+        · simp [looks, here, Sign.read, same, Ne.symm same]
+
+section Amounts
+
+variable {route : Route Mark Name} {sees : List (Site × Option Mark)} {target : Site} {mark : Mark}
+
+omit [DecidableEq Mark] in
+theorem Amounts.looks (amounts : Amounts route sees target mark) :
+    route.flatMap (·.2.sees) = sees.map fun look => (look.1, look.2.map .mark) := by
+  induction amounts with
+  | step => simp [see]
+  | use _ ih => simp [useAt, ih]
+
+omit [DecidableEq Mark] in
+theorem Amounts.plain (amounts : Amounts route sees target mark) : ∀ part ∈ route, Plain part.2 := by
+  induction amounts with
+  | step => simp [see, Plain]
+  | use _ ih => simpa [useAt, Plain] using ih
+
+theorem Amounts.here (amounts : Amounts route sees target mark) {now : Page Mark} {place : Site} {act : Act Mark} :
+    act ∈ route.here ⟨now, []⟩ place ↔ (∀ look ∈ sees, now.at (shift place look.1) = look.2) ∧
+      now.at (shift place target) = none ∧ act = ⟨[], .written (shift place target) mark⟩ := by
+  induction amounts with
+  | @step name sees target mark =>
+    have plain : Plain (see sees target mark : Step Mark Name) := ⟨rfl, rfl⟩
+    simp only [Route.here, List.mem_filterMap, Option.map_eq_some_iff, mem_fits_plain plain]
+    constructor
+    · rintro ⟨⟨names, drops⟩, ⟨_, _, looked⟩, done, made, rfl⟩
+      simp only [see, Doing.here, Sign.value, Option.bind_some] at made
+      split at made
+      · exact ⟨((looks_see ..).mp looked).2, by assumption, by simpa using made.symm⟩
+      · simp at made
+    · rintro ⟨seen, blank, rfl⟩
+      exact ⟨(fun _ => none, []), ⟨by simp [see], rfl, (looks_see ..).mpr ⟨rfl, seen⟩⟩, .written (shift place target) mark,
+        by simp [see, Doing.here, Sign.value, blank], by simp⟩
+  | @use name other sees rest target mark route next ih =>
+    have plain : Plain (useAt sees other : Step Mark Name) := ⟨rfl, rfl⟩
+    have fits : (useAt sees other : Step Mark Name).fits ⟨now, []⟩ place = [] ↔ ¬ ∀ look ∈ sees, now.at (shift place look.1) = look.2 := by
+      rw [List.eq_nil_iff_forall_not_mem]
+      constructor
+      · exact fun none_ seen => none_ (fun _ => none, []) ((mem_fits_plain plain).mpr ⟨by simp [useAt], rfl, (looks_see ..).mpr ⟨rfl, seen⟩⟩)
+      · exact fun no found fit => no ((looks_see ..).mp ((mem_fits_plain plain).mp fit).2.2).2
+    have unfold_ : Route.here ⟨now, []⟩ place ((name, useAt sees other) :: route) =
+        if (useAt sees other : Step Mark Name).fits ⟨now, []⟩ place = [] then [] else Route.here ⟨now, []⟩ place route := by
+      cases next <;> rfl
+    rw [unfold_]
+    by_cases seen : ∀ look ∈ sees, now.at (shift place look.1) = look.2
+    · rw [ite_eq_right (fun none_ => fits.mp none_ seen), ih]
+      simp only [List.mem_append, or_imp, forall_and]
+      exact ⟨fun all => ⟨⟨seen, all.1⟩, all.2⟩, fun all => ⟨all.1.2, all.2⟩⟩
+    · rw [ite_eq_left (fits.mpr seen)]
+      simp only [List.not_mem_nil, false_iff]
+      exact fun all => seen fun look member => all.1 look (List.mem_append_left _ member)
+
+/-- The step fits wherever its situation is on the page and its place is blank. -/
+theorem Amounts.opens {all : List (Route Mark Name)} {far : Site} {first : Mark} {rest : List (Site × Option Mark)}
+    (amounts : Amounts route ((far, some first) :: rest) target mark) (member : route ∈ all) {now : Page Mark}
+    (place : Site) (seen : ∀ look ∈ (far, some first) :: rest, now.at (shift place look.1) = look.2)
+    (blank : now.at (shift place target) = none) : fitting all ⟨now, []⟩ ≠ [] := by
+  refine List.ne_nil_of_mem (mem_fitting.mpr ⟨route, member, place, ?_, amounts.here.mpr ⟨seen, blank, rfl⟩⟩)
+  have here := Page.mem_of_at (seen (far, some first) (by simp))
+  simp only [Route.places, amounts.looks, List.map_cons, Option.map_some, List.find?_cons, Option.isSome_some, List.mem_map]
+  exact ⟨_, here, by simp [shift]⟩
+
+end Amounts
 end Ink

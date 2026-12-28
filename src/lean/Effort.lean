@@ -1,4 +1,4 @@
-import Machine
+import Filling
 import SkillModel
 import TaskContract
 
@@ -185,6 +185,39 @@ theorem LearnsAll.size_le {effort : Nat} (all : course.LearnsAll effort) {parts 
   obtain ⟨share, learns, sum⟩ := all
   refine Nat.le_trans (sum_le distinct taught fun part member => ?_) sum
   simpa using (learns part (taught part member)).size_le course (parts := [part]) (by simp) (by simpa using .self)
+
+theorem Learns.more {mastered : List Name} {name : Name} {effort more : Nat} (learns : course.Learns mastered name effort)
+    (enough : effort ≤ more) : course.Learns mastered name more := by
+  obtain ⟨new, cost, a, b, c, sum⟩ := learns
+  exact ⟨new, cost, a, b, c, Nat.le_trans sum enough⟩
+
+theorem LearnsAll.more {effort more : Nat} (all : course.LearnsAll effort) (enough : effort ≤ more) : course.LearnsAll more := by
+  obtain ⟨share, learns, sum⟩ := all
+  exact ⟨share, learns, Nat.le_trans sum enough⟩
+
+/-- Suppose that every step on every problem writes a mark that belongs. With whatever it uses already mastered, learning a
+skill takes only the sizes of its own parts. -/
+theorem learns_filling (filled : ∀ tag problem, ∃ finished, Fills (course.steps tag) (course.shows tag problem) finished)
+    {mastered : List Name} {name : Name} (own : ∀ step ∈ course.skills name, step.uses = [])
+    (known : ∀ step ∈ course.skills name, ∀ other, step.does = .use other → course.skills.Mastered mastered other)
+    {effort : Nat} (enough : course.size name ≤ effort) : course.Learns mastered name effort := by
+  refine ⟨[name], fun _ => Step.size, by simp, ?_, ?_, by simpa [size] using enough⟩
+  · intro part needs
+    have : part = name := by
+      induction needs with
+      | self => rfl
+      | used _ member uses new ih => subst ih; exact absurd (known _ member _ uses) new
+    simp [this]
+  · intro part here step member
+    obtain rfl : part = name := by simpa using here
+    refine ⟨Nat.le_refl _, ?_⟩
+    rintro tag work act ⟨problem, first, before, after⟩ can _
+    obtain ⟨finished, filled⟩ := filled tag problem
+    have midway := filled.reaches before ⟨_, filled.begin, rfl⟩
+    have some_ := filled.some (part := course.through tag part) fun route member => (List.mem_filter.mp member).1
+    obtain ⟨now, midway, rfl⟩ := some_.reaches after midway
+    rw [some_.load midway can]
+    simp [Step.size, own step member]
 
 end Course
 end Ink

@@ -4,8 +4,10 @@ import TaskContract
 /-! How a mastery DAG writes the questions and answers of a task.
 
 A task says which values a question gives and which values an answer gives. Each DAG chooses
-how to write them and where on the board they go. Nobody supplies a reader of answers. What a
-question layout adds to the written values is left for the DAG's author to justify. -/
+how to write them and where on the board they go. An answer layout is not a function that reads
+answers. It places the glyphs of a written answer, and it cannot compute with the position of the
+learner's cursor. What a question layout adds to the written values, and what a notation puts
+into a writing, are left for the DAG's author to justify. -/
 
 set_option autoImplicit false
 
@@ -40,9 +42,9 @@ def Cell.shown (written : List (Words limits)) : Cell limits → Option (Glyph l
   | .glyph value word place filler => (glyphAt written value word place).or filler
 
 /-- Every glyph of the written values has a cell. -/
-def Displays (cell : Site → Option (Cell limits)) (written : List (Words limits)) : Prop :=
+def Displays (holds : Site → Cell limits → Prop) (written : List (Words limits)) : Prop :=
   ∀ value word place, (glyphAt written value word place).isSome →
-    ∃ site filler, cell site = some (.glyph value word place filler)
+    ∃ site filler, holds site (.glyph value word place filler)
 
 /-- The length of every word of every written value. -/
 abbrev Sizes := List (List Nat)
@@ -62,20 +64,48 @@ def QuestionLayout.render (layout : QuestionLayout limits) (written : List (Word
   ink := fun site => (layout.cell (sizes written) site).shown written
   pos := layout.cursor (sizes written)
 
-/-- An answer layout says where to look for an answer, starting from the learner's final cursor.
-It knows nothing about the answer that it is looking for. A cell with no entry is ignored. -/
-abbrev AnswerLayout (limits : Limits) := Site → Site → Option (Cell limits)
+/-- Where a coordinate is measured from: the fixed edge of the sheet, or the learner's final
+cursor. -/
+inductive Origin where
+  | edge
+  | cursor
 
-/-- A board shows a written answer when every cell the layout mentions agrees and every glyph of
-the answer has a cell. -/
+def Origin.measure (origin : Origin) (cursor coordinate : Int) : Int :=
+  match origin with
+  | .edge => coordinate
+  | .cursor => coordinate - cursor
+
+/-- On which side of the cursor a coordinate lies. -/
+def side (cursor coordinate : Int) : Ordering :=
+  if coordinate < cursor then .lt else if cursor < coordinate then .gt else .eq
+
+/-- An answer layout says which cells hold the glyphs of an answer. On each axis it measures a
+cell from the sheet's edge or from the final cursor, and it sees on which side of the cursor the
+cell lies. A learner can therefore show where an answer starts or stops. The layout never sees the
+cursor's position itself, since a layout that did could work the answer out from it. It is told
+nothing about the answer either. A cell with no entry is ignored. -/
+abbrev AnswerLayout (limits : Limits) :=
+  Origin × Origin → Site → Ordering × Ordering → Option (Cell limits)
+
+/-- The layout places this cell of the answer at this site, by one of its ways of measuring. -/
+def AnswerLayout.Places (layout : AnswerLayout limits) (cursor site : Site) (cell : Cell limits) : Prop :=
+  ∃ origins : Origin × Origin,
+    layout origins (origins.1.measure cursor.1 site.1, origins.2.measure cursor.2 site.2)
+      (side cursor.1 site.1, side cursor.2 site.2) = some cell
+
+/-- A board shows a written answer when every cell that the layout places agrees and every glyph
+of the answer has a cell. -/
 def AnswerLayout.Shows (layout : AnswerLayout limits) (written : List (Words limits))
     (board : Board limits) : Prop :=
-  (∀ site cell, layout board.pos site = some cell → board.ink site = cell.shown written) ∧
-  Displays (layout board.pos) written
+  (∀ site cell, layout.Places board.pos site cell → board.ink site = cell.shown written) ∧
+  Displays (layout.Places board.pos) written
 
 /-- The values that questions and answers are about. They come with the tasks and say nothing
 about how anything is written. The values of a question have to determine the question, and
-those of an answer the answer, or no sheet can present them. -/
+those of an answer the answer, or no sheet can present them. A composite value, such as an
+expression or a list of factors, can be one value or be listed as its parts. Listed parts are
+written separately, so none of them can carry a result that depends on the others. A value kept
+whole leaves a DAG free to choose a notation for the whole. -/
 structure Content {Tag : Type} (Input Output : Tag → Type) where
   Kind : Type
   Value : Kind → Type
@@ -107,7 +137,7 @@ structure Worksheet {Kind : Type} {Value : Kind → Type} {Input Output : Type}
   question : QuestionLayout limits
   answer : AnswerLayout limits
   displays : ∀ {input written}, Spells asked (ask input) written →
-    Displays (fun site => some (question.cell (sizes written) site)) written
+    Displays (fun site cell => question.cell (sizes written) site = cell) written
   legible : ∀ {first second firstWritten secondWritten},
     Spells asked (ask first) firstWritten → Spells asked (ask second) secondWritten →
       question.render firstWritten = question.render secondWritten → first = second
@@ -130,8 +160,8 @@ def Gives (board : Board limits) (output : Output) : Prop :=
     other = output
 
 open Classical in
-/-- Every writing of every question is a legal sheet. Which answer a submission gives follows
-from the notation and the answer layout. -/
+/-- Every writing of every question is a legal sheet. A submission is read as the one answer that
+it gives, if there is one. -/
 noncomputable def representation : Representation task (Board limits) (Board limits) where
   valid board := ∃ input, sheet.Sets input board
   abstractInput board := board.property.choose
@@ -177,10 +207,11 @@ abbrev RewritingSheet {Value : Type} (inhabited : Nonempty Value)
     (fun value => [⟨(), value⟩]) (fun value => [⟨(), value⟩]) (fun _ => source) (fun _ => target)
 
 /-- How a DAG writes a family of tasks. Each kind of value has a home notation, in which a value
-is written in one way, so that telling which value was given takes no further work. The DAG may
-use other notations as well and choose among them task by task, including loose ones that leave
-work undone. It then has to teach rewriting between each of them and the home notation, since
-nothing converts a value for the learner between tasks. -/
+has exactly one writing. That writing can still leave work to whoever reads it, or carry work
+already done, as prime factors do. The effect is visible only in the tasks that read or write
+values of that kind. The DAG may use other notations as well and choose among them task by task,
+including loose ones. It then has to teach rewriting between each of them and the home notation,
+since nothing converts a value for the learner between tasks. -/
 structure Presentation (limits : Limits) {Tag : Type} {Input Output : Tag → Type}
     (tasks : ∀ tag, Task (Input tag) (Output tag)) (content : Content Input Output) where
   Style : content.Kind → Type

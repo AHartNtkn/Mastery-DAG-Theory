@@ -385,7 +385,9 @@ private def redSheet (tag : Unit) : Worksheet (redTask tag) (noContent.question 
     (noContent.answer tag) (fun kind : Empty => nomatch kind)
     (fun kind : Empty => nomatch kind) (limits := limits) where
   question := ⟨fun _ site => .mark (redBoard.ink site), fun _ => redBoard.pos⟩
-  answer := fun _ site => some (.mark (redBoard.ink site))
+  answer
+    | (.edge, .edge), site, _ => some (.mark (redBoard.ink site))
+    | _, _, _ => none
   displays {_ written} spelled := by
     cases written with
     | nil => intro _ _ _ found; simp [glyphAt] at found
@@ -393,7 +395,9 @@ private def redSheet (tag : Unit) : Worksheet (redTask tag) (noContent.question 
   legible _ _ _ := rfl
 
 private theorem red_given : (redSheet ()).Gives redBoard () :=
-  ⟨⟨[], trivial, fun _ _ chosen => by cases chosen; rfl, fun _ _ _ found => by simp [glyphAt] at found⟩,
+  ⟨⟨[], trivial, fun _ _ ⟨(across, up), chosen⟩ => by
+      cases across <;> cases up <;> cases chosen
+      rfl, fun _ _ _ found => by simp [glyphAt] at found⟩,
     fun _ _ _ _ => rfl⟩
 
 private def redPresentation : Presentation limits redTask noContent :=

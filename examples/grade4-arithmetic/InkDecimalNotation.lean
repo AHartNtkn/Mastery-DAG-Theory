@@ -161,9 +161,9 @@ theorem width_le {n size : Nat} (positive : 0 < size) (small : n < 10 ^ size) :
 glyph, gives exactly that number. -/
 theorem shows_iff (layout : AnswerLayout InkDecimal.limits) (board : Board InkDecimal.limits)
     (total size : Nat) (positive : 0 < size) (bound : total < 10 ^ size)
-    (only : ∀ site cell, layout board.pos site = some cell → ∃ i < size, cell = digitCell 0 i ∧
+    (only : ∀ site cell, layout.Places board.pos site cell → ∃ i < size, cell = digitCell 0 i ∧
       board.ink site = some (digitGlyph (InkMultiply.digitAt total i)))
-    (every : ∀ i < size, ∃ site, layout board.pos site = some (digitCell 0 i))
+    (every : ∀ i < size, ∃ site, layout.Places board.pos site (digitCell 0 i))
     (n : Nat) : layout.Shows [[decimal n]] board ↔ n = total := by
   constructor
   · rintro ⟨agrees, displays⟩

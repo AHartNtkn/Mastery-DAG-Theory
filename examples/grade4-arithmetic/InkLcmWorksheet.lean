@@ -28,9 +28,30 @@ def question : QuestionLayout InkDecimal.limits where
   cursor _ := (0,0)
 
 /-- Every fourth cell of the row three below the cursor, back to the left edge. -/
-def answer : AnswerLayout InkDecimal.limits := fun cursor site =>
-  if 0 < cursor.1 ∧ cursor.1%4 = 0 ∧ site.2 = cursor.2 - 3 ∧ 0 ≤ site.1 ∧ site.1 < cursor.1 ∧ site.1%4 = 0
-  then some (digitCell 0 (site.1/4).toNat) else none
+def answer : AnswerLayout InkDecimal.limits
+  | (.edge, .cursor), site, (across, _) =>
+    if site.2 = -3 ∧ 0 ≤ site.1 ∧ across = .lt ∧ site.1%4 = 0
+    then some (digitCell 0 (site.1/4).toNat) else none
+  | _, _, _ => none
+
+theorem answer_places (cursor site : Site) (cell : Cell InkDecimal.limits) :
+    answer.Places cursor site cell ↔
+      (site.2 - cursor.2 = -3 ∧ 0 ≤ site.1 ∧ site.1 < cursor.1 ∧ site.1%4 = 0) ∧
+        cell = digitCell 0 (site.1/4).toNat := by
+  have before : side cursor.1 site.1 = .lt ↔ site.1 < cursor.1 := by
+    unfold side; repeat' split
+    all_goals simp <;> omega
+  constructor
+  · rintro ⟨⟨_ | _, _ | _⟩, placed⟩ <;> simp only [answer, Origin.measure, before] at placed
+    case edge.cursor =>
+      split at placed
+      · next inside => exact ⟨inside, (Option.some.inj placed).symm⟩
+      · cases placed
+    all_goals cases placed
+  · rintro ⟨inside, rfl⟩
+    refine ⟨(.edge, .cursor), ?_⟩
+    simp only [answer, Origin.measure, before]
+    exact ite_eq_left inside
 
 theorem render_eq (input : GcdLcmInput) :
     question.render [[decimal input.1.val], [decimal input.2.val]] = InkLcm.display input := by
@@ -92,13 +113,13 @@ def worksheet : Worksheet task ask reply (fun _ => numerals) (fun _ => numerals)
     have otherPositive := InkMultiply.width_pos input.2.val
     obtain ⟨rfl, which⟩ := pair_glyphs present
     rcases which with ⟨rfl, small⟩ | ⟨rfl, small⟩
-    · refine ⟨(4*(place : Int), -4), some (digitGlyph 0), congrArg some ?_⟩
+    · refine ⟨(4*(place : Int), -4), some (digitGlyph 0), ?_⟩
       simp only [question, sizes, List.map_cons, List.map_nil, decimal_length, List.getD_cons_zero,
         List.getD_cons_succ]
       rw [ite_eq_left ⟨.inl trivial, by omega, by omega, by omega⟩,
         ite_eq_left (by omega), show (4*(place : Int)/4).toNat = place by omega]
       rfl
-    · refine ⟨(4*(place : Int) + 2, -4), some (digitGlyph 0), congrArg some ?_⟩
+    · refine ⟨(4*(place : Int) + 2, -4), some (digitGlyph 0), ?_⟩
       simp only [question, sizes, List.map_cons, List.map_nil, decimal_length, List.getD_cons_zero,
         List.getD_cons_succ]
       rw [ite_eq_left ⟨.inl trivial, by omega, by omega, by omega⟩,
@@ -136,20 +157,15 @@ theorem gives_of_readout {board : Board InkDecimal.limits} {total : Nat}
   have exact := shows_iff answer board total (board.pos.1/4).toNat (by omega) bound
     (by
       intro site cell chosen
-      unfold answer at chosen
-      split at chosen
-      · next inside =>
-        cases chosen
-        refine ⟨(site.1/4).toNat, by omega, rfl, ?_⟩
-        rw [← digits (site.1/4).toNat (by omega)]
-        exact congrArg board.ink (Prod.ext (by simp; omega) inside.2.2.1)
-      · cases chosen)
+      obtain ⟨inside, rfl⟩ := (answer_places _ _ _).mp chosen
+      refine ⟨(site.1/4).toNat, by omega, rfl, ?_⟩
+      rw [← digits (site.1/4).toNat (by omega)]
+      exact congrArg board.ink (Prod.ext (by simp; omega) (by simp; omega)))
     (by
       intro i less
-      refine ⟨(4*(i : Int), board.pos.2 - 3), ?_⟩
-      unfold answer
-      rw [ite_eq_left ⟨grid.1, grid.2, rfl, by dsimp only; omega, by dsimp only; omega, by dsimp only; omega⟩,
-        show (4*(i : Int)/4).toNat = i by omega])
+      refine ⟨(4*(i : Int), board.pos.2 - 3), (answer_places _ _ _).mpr
+        ⟨⟨by dsimp only; omega, by dsimp only; omega, by dsimp only; omega, by dsimp only; omega⟩, ?_⟩⟩
+      rw [show (4*(i : Int)/4).toNat = i by omega])
   refine ⟨⟨[[decimal total]], ⟨rfl, trivial⟩, (exact total).mpr rfl⟩, ?_⟩
   intro other written spelled shows
   cases spelled_single spelled

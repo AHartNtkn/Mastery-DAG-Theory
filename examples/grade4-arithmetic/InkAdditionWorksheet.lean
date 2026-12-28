@@ -29,10 +29,33 @@ def question : QuestionLayout InkDecimal.limits where
   cursor _ := (0,0)
 
 /-- The sum stands in the row below the operands, one digit for each column passed. The carry
-left at the final cursor is its highest digit. Places the sum does not need hold zeros. -/
-def answer : AnswerLayout InkDecimal.limits := fun cursor site =>
-  if cursor.2 = 0 ∧ 0 < cursor.1 ∧ (site.2 = -1 ∧ 0 ≤ site.1 ∧ site.1 < cursor.1 ∨ site = (cursor.1, 2)) then
-    some (digitCell 0 site.1.toNat) else none
+in the cursor's column is its highest digit. Places the sum does not need hold zeros. -/
+def answer : AnswerLayout InkDecimal.limits
+  | (.edge, .edge), site, (across, _) =>
+    if 0 ≤ site.1 ∧ (site.2 = -1 ∧ across = .lt ∨ site.2 = 2 ∧ across = .eq) then
+      some (digitCell 0 site.1.toNat) else none
+  | _, _, _ => none
+
+theorem answer_places (cursor site : Site) (cell : Cell InkDecimal.limits) :
+    answer.Places cursor site cell ↔
+      (0 ≤ site.1 ∧ (site.2 = -1 ∧ site.1 < cursor.1 ∨ site.2 = 2 ∧ site.1 = cursor.1)) ∧
+        cell = digitCell 0 site.1.toNat := by
+  have before : side cursor.1 site.1 = .lt ↔ site.1 < cursor.1 := by
+    unfold side; repeat' split
+    all_goals simp <;> omega
+  have here : side cursor.1 site.1 = .eq ↔ site.1 = cursor.1 := by
+    unfold side; repeat' split
+    all_goals simp <;> omega
+  constructor
+  · rintro ⟨⟨_ | _, _ | _⟩, placed⟩ <;> simp only [answer, Origin.measure, before, here] at placed
+    · split at placed
+      · next inside => exact ⟨inside, (Option.some.inj placed).symm⟩
+      · cases placed
+    all_goals cases placed
+  · rintro ⟨inside, rfl⟩
+    refine ⟨(.edge, .edge), ?_⟩
+    simp only [answer, Origin.measure, before, here]
+    exact ite_eq_left inside
 
 theorem render_eq (input : Nat × Nat) :
     question.render [[decimal input.1], [decimal input.2]] = display input := by
@@ -124,13 +147,13 @@ def worksheet (tag : Unit) : Worksheet (task tag) (content.question tag) (conten
     intro value word place present
     obtain ⟨rfl, which⟩ := pair_glyphs present
     rcases which with ⟨rfl, small⟩ | ⟨rfl, small⟩
-    · refine ⟨((place : Int), 0), some (digitGlyph 0), congrArg some ?_⟩
+    · refine ⟨((place : Int), 0), some (digitGlyph 0), ?_⟩
       have inside : place < max (InkMultiply.width input.1) (InkMultiply.width input.2) := by omega
       have right : ¬ (place : Int) < 0 := by omega
       simp only [question, sizes, List.map_cons, List.map_nil, decimal_length, List.getD_cons_zero,
         List.getD_cons_succ, Int.toNat_natCast, right, inside, ite_true, ite_false]
       rfl
-    · refine ⟨((place : Int), 1), some (digitGlyph 0), congrArg some ?_⟩
+    · refine ⟨((place : Int), 1), some (digitGlyph 0), ?_⟩
       have inside : place < max (InkMultiply.width input.1) (InkMultiply.width input.2) := by omega
       have right : ¬ (place : Int) < 0 := by omega
       simp only [question, sizes, List.map_cons, List.map_nil, decimal_length, List.getD_cons_zero,
@@ -163,26 +186,20 @@ theorem gives_of_readout (tag : Unit) {board : Board InkDecimal.limits} {total :
   have exact := shows_iff answer board total (board.pos.1.toNat + 1) (Nat.succ_pos _) bound
     (by
       intro site cell chosen
-      unfold answer at chosen
-      split at chosen
-      · next inside =>
-        cases chosen
-        refine ⟨site.1.toNat, by
-          rcases inside.2.2 with inRow | rfl
-          · omega
-          · exact Nat.lt_succ_self _, rfl, ?_⟩
-        rcases inside.2.2 with inRow | rfl
-        · rw [← digits site.1.toNat (by omega)]
-          exact congrArg board.ink (Prod.ext (by simp; omega) inRow.1)
-        · rw [← top]
-          exact congrArg board.ink (Prod.ext (by simp; omega) rfl)
-      · cases chosen)
+      obtain ⟨⟨positive, inside⟩, rfl⟩ := (answer_places _ _ _).mp chosen
+      refine ⟨site.1.toNat, by omega, rfl, ?_⟩
+      rcases inside with inRow | onTop
+      · rw [← digits site.1.toNat (by omega)]
+        exact congrArg board.ink (Prod.ext (by simp; omega) inRow.1)
+      · rw [show site.1.toNat = board.pos.1.toNat by omega, ← top]
+        exact congrArg board.ink (Prod.ext (by simp; omega) onTop.1))
     (by
       intro i less
       by_cases inRow : i < board.pos.1.toNat
-      · exact ⟨((i : Int), -1), ite_eq_left ⟨exited.1, exited.2, .inl ⟨rfl, by dsimp only; omega, by dsimp only; omega⟩⟩⟩
+      · exact ⟨((i : Int), -1), (answer_places _ _ _).mpr
+          ⟨⟨by dsimp only; omega, .inl ⟨rfl, by dsimp only; omega⟩⟩, rfl⟩⟩
       · obtain rfl : i = board.pos.1.toNat := by omega
-        exact ⟨(board.pos.1, 2), ite_eq_left ⟨exited.1, exited.2, .inr rfl⟩⟩)
+        exact ⟨(board.pos.1, 2), (answer_places _ _ _).mpr ⟨⟨by dsimp only; omega, .inr ⟨rfl, rfl⟩⟩, rfl⟩⟩)
   refine ⟨⟨[[decimal total]], ⟨rfl, trivial⟩, (exact total).mpr rfl⟩, ?_⟩
   intro other written spelled shows
   cases spelled_single spelled

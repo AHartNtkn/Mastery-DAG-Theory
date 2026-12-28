@@ -32,8 +32,22 @@ def firstSize (measured : Sizes) : Nat := (measured.getD 0 []).getD 0 0
 def secondSize (measured : Sizes) : Nat := (measured.getD 1 []).getD 0 0
 
 /-- The answer is the run of marks that starts at the left edge of the given row. -/
-def alongRow (row : Int) : AnswerLayout limits := fun _ site =>
-  if site.2 = row ∧ 0 ≤ site.1 then some (.glyph 0 0 site.1.toNat none) else none
+def alongRow (row : Int) : AnswerLayout limits
+  | (.edge, .edge), site, _ =>
+    if site.2 = row ∧ 0 ≤ site.1 then some (.glyph 0 0 site.1.toNat none) else none
+  | _, _, _ => none
+
+theorem alongRow_places (row : Int) (cursor site : Site) (cell : Cell limits) :
+    (alongRow row).Places cursor site cell ↔
+      (site.2 = row ∧ 0 ≤ site.1) ∧ cell = .glyph 0 0 site.1.toNat none := by
+  constructor
+  · rintro ⟨⟨_ | _, _ | _⟩, placed⟩ <;> simp only [alongRow, Origin.measure] at placed
+    · by_cases inside : site.2 = row ∧ 0 ≤ site.1
+      · exact ⟨inside, (Option.some.inj ((ite_eq_left inside).symm.trans placed)).symm⟩
+      · cases (ite_eq_right inside).symm.trans placed
+    all_goals cases placed
+  · rintro ⟨inside, rfl⟩
+    exact ⟨(.edge, .edge), ite_eq_left inside⟩
 
 theorem spelled_pair {input : Nat × Nat} {written : List (Words limits)}
     (spelled : Spells (fun _ => tallies mark) (content.question () input) written) :
@@ -58,24 +72,19 @@ theorem alongRow_shows (row : Int) (board : Board limits) (n m : Nat)
       simp [Cell.shown, glyphAt, first, second]
   constructor
   · rintro ⟨agrees, _⟩
-    have same (x : Nat) := (row_cell x).mp (agrees ((x : Int), row) _ (by simp [alongRow]))
+    have same (x : Nat) := (row_cell x).mp (agrees ((x : Int), row) _ ((alongRow_places _ _ _ _).mpr ⟨⟨rfl, Int.natCast_nonneg x⟩, rfl⟩))
     have := same n
     have := same m
     omega
   · rintro rfl
     constructor
     · rintro ⟨x, y⟩ cell chosen
-      simp only [alongRow] at chosen
-      split at chosen
-      · next inRow =>
-        cases chosen
-        obtain ⟨rfl, positive⟩ := inRow
-        have place : ((x, y) : Site) = ((x.toNat : Int), y) := by simp; omega
-        exact (congrArg board.ink place).trans ((row_cell x.toNat).mpr Iff.rfl)
-      · cases chosen
+      obtain ⟨⟨rfl, positive⟩, rfl⟩ := (alongRow_places _ _ _ _).mp chosen
+      have place : ((x, y) : Site) = ((x.toNat : Int), y) := by simp; omega
+      exact (congrArg board.ink place).trans ((row_cell x.toNat).mpr Iff.rfl)
     · intro value word place present
       match value, word with
-      | 0, 0 => exact ⟨((place : Int), row), none, by simp [alongRow]⟩
+      | 0, 0 => exact ⟨((place : Int), row), none, (alongRow_places _ _ _ _).mpr ⟨⟨rfl, Int.natCast_nonneg place⟩, rfl⟩⟩
       | 0, _ + 1 => simp [glyphAt] at present
       | _ + 1, _ => simp [glyphAt] at present
 
@@ -211,5 +220,70 @@ theorem sheet_can_do_the_work (solution : Nat → Nat → Nat) (input : Nat × N
   obtain ⟨_, spelled, rfl⟩ := sets
   cases spelled_pair mark spelled
   exact gives_row mark fun x => (filled_in_ink mark solution input x).2.2
+
+/-- What is left when the learner has walked along one tally and then along another at right
+angles to it, and written nothing. The rows below are ruled with marks, as on every such sheet. -/
+def walked (a b : Nat) : Board limits where
+  ink site :=
+    if site.2 < 0 ∨ site.1 = -1 ∧ site.2 < b ∨ 0 ≤ site.1 ∧ site.1 < a then some mark else none
+  pos := (a, b)
+
+/-- The final cursor now holds both numbers. A layout that could compute with its position would
+answer any question about them. One that measures from it cannot pick out even the single case
+where both numbers are two. -/
+theorem layout_cannot_compute (answer : AnswerLayout limits) :
+    ¬ ∀ a b n : Nat, answer.Shows [[List.replicate n mark]] (walked mark a b) ↔
+      n = if a = 2 ∧ b = 2 then 1 else 0 := by
+  intro picks
+  have shown := (picks 2 2 1).mpr rfl
+  have differs : ∃ site cell, answer.Places (2, 2) site cell ∧
+      cell.shown [[List.replicate 1 mark]] = some mark ∧ cell.shown [[List.replicate 0 mark]] ≠ some mark := by
+    refine Classical.byContradiction fun none => ?_
+    have same : ∀ site cell, answer.Places (2, 2) site cell →
+        cell.shown [[List.replicate 1 mark]] = cell.shown [[List.replicate 0 mark]] := by
+      intro site cell placed
+      match cell with
+      | .mark _ => rfl
+      | .glyph 0 0 0 filler =>
+        exact (Classical.byContradiction fun other => none ⟨site, _, placed, rfl, fun same => other same.symm⟩)
+      | .glyph 0 0 (_ + 1) _ => simp [Cell.shown, glyphAt]
+      | .glyph 0 (_ + 1) _ _ => simp [Cell.shown, glyphAt]
+      | .glyph (_ + 1) _ _ _ => simp [Cell.shown, glyphAt]
+    have zero := (picks 2 2 0).mp ⟨fun site cell placed => (shown.1 site cell placed).trans (same site cell placed), by
+      intro value word place present
+      match value, word with
+      | 0, 0 => simp [glyphAt] at present
+      | 0, _ + 1 => simp [glyphAt] at present
+      | _ + 1, _ => simp [glyphAt] at present⟩
+    simp at zero
+  obtain ⟨⟨x, y⟩, cell, placed, one, zero⟩ := differs
+  have inked := (shown.1 _ _ placed).trans one
+  obtain ⟨⟨across, up⟩, entry⟩ := placed
+  /- The same entry of the layout meets a mark for some other pair of numbers. -/
+  have elsewhere : ∃ (a b : Nat) (x' y' : Int), ¬ (a = 2 ∧ b = 2) ∧
+      across.measure a x' = across.measure 2 x ∧ up.measure b y' = up.measure 2 y ∧
+      side a x' = side 2 x ∧ side b y' = side 2 y ∧ (walked mark a b).ink (x', y') = some mark := by
+    have place : y < 0 ∨ x = -1 ∧ y < 2 ∨ 0 ≤ x ∧ x < 2 := by
+      refine Classical.byContradiction fun outside => ?_
+      cases (ite_eq_right outside).symm.trans inked
+    by_cases ruled : y < 0
+    · refine ⟨2, 1, x, match up with | .edge => y | .cursor => y - 1, by omega, rfl, ?_, rfl, ?_, ?_⟩ <;>
+        cases up <;> simp only [Origin.measure, side, walked]
+      all_goals repeat' split
+      all_goals first | rfl | omega
+    · rcases place with below | ⟨rfl, less⟩ | inRow
+      · exact absurd below ruled
+      · refine ⟨2, 3, -1, match up with | .edge => y | .cursor => y + 1, by omega, rfl, ?_, rfl, ?_, ?_⟩ <;>
+          cases up <;> simp only [Origin.measure, side, walked]
+        all_goals repeat' split
+        all_goals first | rfl | omega | (simp only [true_and] at *; omega)
+      · refine ⟨3, 2, match across with | .edge => x | .cursor => x + 1, y, by omega, ?_, rfl, ?_, rfl, ?_⟩ <;>
+          cases across <;> simp only [Origin.measure, side, walked]
+        all_goals repeat' split
+        all_goals first | rfl | omega
+  obtain ⟨a, b, x', y', other, mx, my, sx, sy, marked⟩ := elsewhere
+  have there := ((picks a b 0).mpr (ite_eq_right other).symm).1 (x', y') cell
+    ⟨(across, up), by simpa only [walked, mx, my, sx, sy] using entry⟩
+  exact zero (there.symm.trans marked)
 
 end Ink.WorksheetExamples

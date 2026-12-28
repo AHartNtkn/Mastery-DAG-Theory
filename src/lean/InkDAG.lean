@@ -159,8 +159,9 @@ variable (baselinePresentation : Presentation limits tasks content)
 
 /-- The candidate achieves every budget that the baseline achieves for the same tasks.
 Each side has its own notations and layouts, so a verdict can favour a notation. It is
-only as good as the case for the two question layouts, since a sheet that prints the answers
-would let a DAG that teaches nothing dominate. A baseline that achieves none makes this vacuous. -/
+only as good as the case for both presentations. A question layout that prints the answers, or a
+notation that writes each question together with its answer, would let a DAG that teaches nothing
+dominate. A baseline that achieves none makes this vacuous. -/
 def DominatesAt (prices : Weights) (capacity : Nat)
     (candidate baseline : Organization limits) : Prop :=
   ∀ budget, Achieves baselinePresentation prices capacity baseline budget →

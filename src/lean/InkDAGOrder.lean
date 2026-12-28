@@ -151,11 +151,20 @@ theorem Teaches.of_same_vertices (teaches : Teaches representations baseline)
     congrArg (fun terms => (⟨terms, some entry⟩ : Memory limits)) sameVertices
   exact ⟨entry, sameVertices ▸ known, sameMemory ▸ performs⟩
 
+variable {content : Content Input Output} {presentation : Presentation limits tasks content}
+
+theorem TeachesIn.of_same_vertices (teaches : TeachesIn presentation baseline)
+    (sameVertices : candidate.vertices = baseline.vertices) :
+    TeachesIn presentation candidate :=
+  ⟨teaches.1.of_same_vertices sameVertices, fun kind other different =>
+    ⟨(teaches.2 kind other different).1.of_same_vertices sameVertices,
+      (teaches.2 kind other different).2.of_same_vertices sameVertices⟩⟩
+
 /-- On the same skills, stronger prerequisites weakly dominate. The verdict therefore does not
 show that an added prerequisite is worth requiring, which is what `Justified` asks. -/
 theorem dominates_of_stronger_order (sameVertices : candidate.vertices = baseline.vertices)
     (strengthens : ∀ ⦃earlier later⦄, baseline.before earlier later → candidate.before earlier later) :
-    Dominates representations representations capacity candidate baseline := by
+    Dominates presentation presentation capacity candidate baseline := by
   rintro prices budget ⟨teaches, preparation, prepared, within⟩
   obtain ⟨replacement, replacementPrepared, below⟩ := prepared.of_stronger_order sameVertices strengthens
   exact ⟨teaches.of_same_vertices sameVertices, replacement, replacementPrepared,

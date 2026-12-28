@@ -2,13 +2,13 @@
 
 The signed presentation covers all 22 tasks in `Suite.lean` with their existing input domains and acceptance contracts. Each sheet adds a printed two-glyph operation sign. The learner reads both cells in a paid branch, walks three unit steps to the original worksheet cursor, and runs the selected procedure. The task's readout interprets the returned worksheet with the sign cells reserved for the header.
 
-`Grade4.Standing.teaches` in `InkStandingSuite.lean` proves that the same standing controller finishes and returns an accepted readout for every valid signed worksheet. `Grade4.Standing.achieves` adds the cold acquisition of that one written procedure at arbitrary prices. The capacity witness is the length of the organization memory's address list.
+`Grade4.Standing.teaches` in `InkStandingSuite.lean` proves that the same standing controller finishes and returns an accepted readout for every valid signed worksheet. `Grade4.Standing.teaches_and_prepares` adds the cold acquisition of that one written procedure at arbitrary prices. The capacity witness is the length of the organization memory's address list.
 
 From the repository root, run `bash examples/grade4-arithmetic/build-ink.sh` with Lean on `PATH`. The script compiles `InkStandingSuite`, `InkStandingAddition`, and `InkStandingProduct` with their imports alongside the original worksheet checks.
 
 ## Addition on the aligned decimal worksheet
 
-Four organizations use the same written addition sweep to perform the task. The comparison covers the canonical aligned-decimal displays for pairs of natural numbers at unit prices. Lean proves that every valid display gets an accepted sum and that the efforts below are the least attainable. [`teaches` and `least`](InkStandingAddition.lean)
+Four organizations use the same written addition sweep to perform the task. The comparison covers the canonical aligned-decimal displays for pairs of natural numbers at unit prices, set out as [decimal numerals in a layout](InkAdditionWorksheet.lean). Lean proves that every valid display gets an accepted sum and that the efforts below are the least attainable. [`teaches` and `least`](InkStandingAddition.lean)
 
 | Organization | Total effort | Greatest effort of one skill |
 | --- | ---: | ---: |

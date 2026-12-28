@@ -38,3 +38,4 @@ compile "$project_dir" InkStandingAddition
 compile "$project_dir" InkTallyAddition
 compile "$project_dir" InkStandingProduct
 compile "$project_dir" InkLcmWorksheet
+compile "$project_dir" InkSuiteSheets

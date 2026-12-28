@@ -63,7 +63,7 @@ theorem teaches : DAG.Teaches representations organization := by
   exact ⟨finishes, fun trace output submitted => correct trace output submitted⟩
 
 /-- One organization teaches every signed Grade 4 worksheet and can be prepared in full. A
-verdict on it would also need a presentation, which these worksheets do not all have yet. -/
+verdict on it would also need a presentation of these worksheets. -/
 theorem teaches_and_prepares :
     DAG.Teaches representations organization ∧ ∃ learning, DAG.Prepares organization learning :=
   ⟨teaches, prepares⟩

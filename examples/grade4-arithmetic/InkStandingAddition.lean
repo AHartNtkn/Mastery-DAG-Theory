@@ -277,18 +277,16 @@ theorem solves (plan : Plan) (law : Overlap.Law) :
     exact ((InkAdditionRepresentation.canonical tag).accepts_readout_iff displayed board).mpr
       ⟨input.1 + input.2, answer, rfl⟩
 
-/-- Addition with no demand on performance. The four plans perform it with the same procedure. -/
-private def anyPerformance : DAG.Standard fun _ : Unit => Nat × Nat := fun _ _ _ => True
-
+/-- Every plan teaches addition, and performs it with the same procedure. -/
 theorem teaches (plan : Plan) :
-    DAG.Teaches InkAdditionRepresentation.canonical anyPerformance (organization plan) := by
+    DAG.Teaches InkAdditionRepresentation.canonical (organization plan) := by
   refine fun tag => ⟨sweepTerm, entry_learned plan, fun displayed => ?_⟩
   obtain ⟨⟨entry, _, standing, finishes⟩, correct⟩ := solves plan Overlap.zeroLaw tag displayed
   obtain rfl := Option.some.inj standing
-  exact ⟨finishes, fun trace output submitted => ⟨correct trace output submitted, True.intro⟩⟩
+  exact ⟨finishes, fun trace output submitted => correct trace output submitted⟩
 
 private theorem dominates_iff (candidate baseline : Plan) :
-    DAG.DominatesAt InkAdditionRepresentation.canonical InkAdditionRepresentation.canonical anyPerformance
+    DAG.DominatesAt InkAdditionRepresentation.canonical InkAdditionRepresentation.canonical
         weights capacity (organization candidate) (organization baseline) ↔
       (cost candidate).investment ≤ (cost baseline).investment ∧ (cost candidate).peak ≤ (cost baseline).peak :=
   DAG.dominatesAt_iff_least (teaches candidate) (teaches baseline) (least candidate) (least baseline)
@@ -302,13 +300,13 @@ theorem facts_first_is_a_tradeoff : DAG.TradesOff weights capacity (organization
 step. Facts first is better on both axes. -/
 theorem facts_better_than_column :
     DAG.StrictlyDominatesAt InkAdditionRepresentation.canonical InkAdditionRepresentation.canonical
-      anyPerformance weights capacity (organization .facts) (organization .column) :=
+      weights capacity (organization .facts) (organization .column) :=
   ⟨(dominates_iff _ _).mpr (by decide), fun reverse => absurd ((dominates_iff _ _).mp reverse) (by decide)⟩
 
 /-- Once the facts come first, a separate column adds its own work and lightens no harder step. -/
 theorem column_adds_nothing_after_facts :
     DAG.StrictlyDominatesAt InkAdditionRepresentation.canonical InkAdditionRepresentation.canonical
-      anyPerformance weights capacity (organization .facts) (organization .factsColumn) :=
+      weights capacity (organization .facts) (organization .factsColumn) :=
   ⟨(dominates_iff _ _).mpr (by decide), fun reverse => absurd ((dominates_iff _ _).mp reverse) (by decide)⟩
 
 private theorem facts_cover : Cover (organization .facts) factTerm sweepTerm :=
@@ -376,7 +374,7 @@ def sweepFirst : DAG.Organization limits where
 hardest step is almost twice as hard. -/
 theorem facts_first_beats_facts_last :
     DAG.StrictlyDominatesAt InkAdditionRepresentation.canonical InkAdditionRepresentation.canonical
-      anyPerformance weights capacity (organization .facts) sweepFirst := by
+      weights capacity (organization .facts) sweepFirst := by
   have bounds : ∀ paid, DAG.Prepares weights capacity sweepFirst paid →
       201 ≤ paid.investment ∧ 197 ≤ paid.peak := by
     rintro _ ⟨_, effort, learned, rfl⟩

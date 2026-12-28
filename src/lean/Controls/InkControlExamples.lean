@@ -410,14 +410,11 @@ private theorem baseline_preparable : ∃ cost, DAG.Prepares prices capacity bas
   have known : term ∈ ambiguous.procedures := List.mem_cons_of_mem _ member
   simpa only [baselineDAG, no_ancestors, effort, dite_eq_left known] using (cold_learns term known).choose_spec
 
-/-- The task sets no performance standard. -/
-private def anyPerformance : DAG.Standard fun _ : Unit => Unit := fun _ _ _ => True
-
 private theorem teaches_red (entry : Term limits) {organization : DAG.Organization limits}
     {calibration : Overlap.Law} {effort : Effort} (known : entry ∈ organization.vertices)
     (correct : Guarantees prices calibration (organization.memory entry) redBoard
       (fun output measured => output = redBoard ∧ measured = effort)) :
-    DAG.Teaches redFamily anyPerformance organization := by
+    DAG.Teaches redFamily organization := by
   refine fun tag => ⟨entry, known, fun display => ?_⟩
   have same : display.val = redBoard := by
     obtain ⟨_, same⟩ := display.property
@@ -426,7 +423,7 @@ private theorem teaches_red (entry : Term limits) {organization : DAG.Organizati
   obtain ⟨⟨selected, _, standing, finishes⟩, submissions⟩ := correct
   obtain rfl := Option.some.inj standing
   exact ⟨finishes, fun trace output submitted =>
-    ⟨⟨output, rfl, (submissions trace output submitted).1⟩, True.intro⟩⟩
+    ⟨output, rfl, (submissions trace output submitted).1⟩⟩
 
 /-- Learning a rival that declines on red makes open recall unsafe as a way of starting the task.
 The red check still performs it with the whole repertoire mastered. -/
@@ -439,10 +436,10 @@ theorem rival_blocks_recall_only (calibration : Overlap.Law) :
 /-- The two organizations teach the same task. The one with the extra skill is strictly worse,
 because learning that skill takes effort and no task calls for it. -/
 theorem red_rival_strictly_worsens_dag :
-    DAG.StrictlyDominatesAt redFamily redFamily anyPerformance prices capacity baselineDAG rivalDAG := by
-  have baselineTeaches : DAG.Teaches redFamily anyPerformance baselineDAG :=
+    DAG.StrictlyDominatesAt redFamily redFamily prices capacity baselineDAG rivalDAG := by
+  have baselineTeaches : DAG.Teaches redFamily baselineDAG :=
     teaches_red openEntry List.mem_cons_self (successful_recall law)
-  have rivalTeaches : DAG.Teaches redFamily anyPerformance rivalDAG :=
+  have rivalTeaches : DAG.Teaches redFamily rivalDAG :=
     teaches_red succeeds (by simp [rivalDAG, edgeless, ambiguous, install, unambiguous])
       (directed_entry_pays_for_red_rival law)
   have lighter : ∀ cost, DAG.Prepares prices capacity rivalDAG cost →

@@ -8,7 +8,7 @@ This note consolidates the negative and boundary results established during the 
   *Sources:* [B1-skill-coverage.md](../responses/archive/B1-skill-coverage.md), [B1-math-academy-granularity.md](../responses/archive/B1-math-academy-granularity.md).
 - **Encoding universality.** Choosing an arbitrary faithful encoding of even a single supplied Boolean premise can inject an arbitrary Boolean recognition problem into using that premise. Consequently, claims about what is easy or hard to recognize are meaningful only relative to a fixed presentation and access interface.  
   *Sources:* [A1-independent-grounding.md](../responses/archive/A1-independent-grounding.md) (§§5–6), [A1-candidate-uses-review.md](../responses/archive/A1-candidate-uses-review.md).
-- **Implication for constructions:** A mastery DAG construction must take `(Theory, Representation/Access Interface, Target Task Family)` explicitly as input—or fix a well-defined canonical interface for the class of theories under study.
+- **Implication for comparisons:** State the representation each DAG uses, because effort is meaningful only relative to it. The task itself does not fix one. Two DAGs for the same task may use different notations, and a change of notation can be what makes one of them easier to learn.
 
 ## 2. Correctness and symmetry do not determine automaticity or transfer
 

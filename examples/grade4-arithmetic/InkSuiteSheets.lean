@@ -4,9 +4,8 @@ import InkSuiteAnswers
 /-! The Grade 4 tasks on worksheets that anyone can read. A sheet says what is printed and where the
 answer goes. It says nothing about how the work is done.
 
-Finding all factors of a number is left out. Its written procedure marks the factors where it meets
-them among the trial divisions, in rows that are not evenly spaced, and never lists them. A sheet
-would need a last step that writes the list. -/
+Finding all factors of a number is not among them. An answer has to be written out in one place, and
+the factors worksheet only marks each factor where it turns up among the trial divisions. -/
 
 set_option autoImplicit false
 

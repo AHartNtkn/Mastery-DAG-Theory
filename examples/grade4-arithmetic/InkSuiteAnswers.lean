@@ -218,7 +218,7 @@ def answered : Suite.Tag → (kind : Kind) → Style kind
   | .isPrime, .truth => true
   | _, kind => homeStyle kind
 
-/-- Where the answer to a task stands on the finished sheet. The checked reader of the old worksheet
+/-- Where the answer to a task stands on the finished sheet. The checked reader of the worksheet
 and this layout agree on every board on which the reader finds an answer and the cells that end the
 answer are blank. Nothing is said about how the board came to look that way. -/
 structure Answered (tag : Suite.Tag) where
@@ -835,7 +835,7 @@ theorem prime_mark {board : Board limits} {answer : Bool} (found : InkFactors.re
       · exact .inr rfl
     · cases found
 
-/-- A board on which the old reader finds yes or no shows that answer, in the marks of the search. -/
+/-- A board on which the checked reader finds yes or no shows that answer, in the marks of the search. -/
 theorem prime_shown {board : Board limits} {answer : Bool} (found : InkFactors.readPrime board = some answer)
     (blank : sample board InkDivide.unread = none) :
     (∃ words, workedTruth.writes answer words ∧ primeTracks.Shows [words] board) ∧
@@ -862,8 +862,8 @@ theorem prime_shown {board : Board limits} {answer : Bool} (found : InkFactors.r
   exact workedTruth.readable spelled writes
 
 /-- The decimal places stand in one row from the edge, and the whole number in the row below them,
-back from the cursor. On the old worksheet the two ran together in one row, and nothing but the
-printed denominator told them apart. No written procedure fills in this layout yet. -/
+back from the cursor. If the two ran together in one row, the reader would have to
+find the decimal point for the learner. -/
 def decimalTracks : AnswerLayout limits :=
   tracks [digitTrack (.cursor, .edge) (-1, 7) (-2, 7) (-1, 0) true, wordTrack (.edge, .edge) (0, 8) (1, 8) (1, 0)]
 

@@ -1,4 +1,4 @@
-import InkMachine
+import Board
 import TaskContract
 
 /-! How a mastery DAG writes the questions and answers of a task.

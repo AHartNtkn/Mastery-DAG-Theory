@@ -1,21 +1,22 @@
 import InkDAGOrder
+import Order
 
 /-! Preparation-preserving rearrangements of Ink prerequisite orders. -/
 
 set_option autoImplicit false
 
-namespace Ink.Control.DAG
+namespace Ink.DAG
 
-open SkillModel Contracts Study
+open SkillModel Contracts
 
-variable {limits : Limits} {candidate middle baseline : Organization limits}
+variable {limits : Limits} {Skill : Type} [Skills Skill limits] {candidate middle baseline : Organization Skill}
 
 /-- Every old preparation has a replacement that takes no more effort. -/
-def PreservesPreparation (candidate baseline : Organization limits) : Prop :=
+def PreservesPreparation (candidate baseline : Organization Skill) : Prop :=
   ∀ learning, Prepares baseline learning →
     ∃ replacement, Prepares candidate replacement ∧ replacement.le learning
 
-theorem PreservesPreparation.refl (organization : Organization limits) :
+theorem PreservesPreparation.refl (organization : Organization Skill) :
     PreservesPreparation organization organization :=
   fun learning prepared => ⟨learning, prepared, learning.le_refl⟩
 
@@ -29,12 +30,12 @@ theorem PreservesPreparation.trans (first : PreservesPreparation candidate middl
 /-- Preparation equivalence fixes the skills and preserves all
 preparation budgets in both directions. It allows arbitrary changes to the
 prerequisite order. -/
-structure PreparationEquivalent (candidate baseline : Organization limits) : Prop where
+structure PreparationEquivalent (candidate baseline : Organization Skill) : Prop where
   sameVertices : candidate.vertices = baseline.vertices
   candidatePreserves : PreservesPreparation candidate baseline
   baselinePreserves : PreservesPreparation baseline candidate
 
-theorem PreparationEquivalent.refl (organization : Organization limits) :
+theorem PreparationEquivalent.refl (organization : Organization Skill) :
     PreparationEquivalent organization organization :=
   ⟨rfl, PreservesPreparation.refl organization, PreservesPreparation.refl organization⟩
 
@@ -49,13 +50,13 @@ theorem PreparationEquivalent.trans (first : PreparationEquivalent candidate mid
 
 /-- A weaker organization keeps the skills and uses a suborder of
 the original strict ancestry relation. -/
-structure OrderWeakening (candidate baseline : Organization limits) : Prop where
+structure OrderWeakening (candidate baseline : Organization Skill) : Prop where
   sameVertices : candidate.vertices = baseline.vertices
   included : ∀ ⦃earlier later⦄, candidate.before earlier later → baseline.before earlier later
 
 /-- To justify a weakening it suffices to match preparations of the original
 order. The reverse match can reuse the same study derivations. -/
-structure EquivalentWeakening (candidate baseline : Organization limits) : Prop where
+structure EquivalentWeakening (candidate baseline : Organization Skill) : Prop where
   weaker : OrderWeakening candidate baseline
   preserves : PreservesPreparation candidate baseline
 
@@ -64,7 +65,7 @@ theorem EquivalentWeakening.equivalent (step : EquivalentWeakening candidate bas
   ⟨step.weaker.sameVertices, step.preserves, fun learning prepared =>
     ⟨learning, prepared.of_stronger_order step.weaker.sameVertices.symm step.weaker.included, learning.le_refl⟩⟩
 
-theorem EquivalentWeakening.refl (organization : Organization limits) :
+theorem EquivalentWeakening.refl (organization : Organization Skill) :
     EquivalentWeakening organization organization :=
   ⟨⟨rfl, fun {_ _} known => known⟩, PreservesPreparation.refl organization⟩
 
@@ -75,7 +76,7 @@ theorem EquivalentWeakening.trans (first : EquivalentWeakening candidate middle)
 
 /-- A removal step strictly reduces the ancestry relation. Both endpoints are
 strict orders, so a step may remove several ancestry pairs together. -/
-def NormalizationStep (baseline candidate : Organization limits) : Prop :=
+def NormalizationStep (baseline candidate : Organization Skill) : Prop :=
   EquivalentWeakening candidate baseline ∧
     ∃ earlier later, baseline.before earlier later ∧ ¬ candidate.before earlier later
 
@@ -109,14 +110,14 @@ theorem PreparationEquivalent.mutually_dominates (equivalent : PreparationEquiva
 
 end Comparison
 
-private noncomputable def ancestryPairs (organization : Organization limits) :
-    List (Term limits × Term limits) := by
+private noncomputable def ancestryPairs (organization : Organization Skill) :
+    List (Skill × Skill) := by
   classical
   exact (organization.vertices.flatMap fun earlier =>
     organization.vertices.map fun later => (earlier, later)).filter
     (fun pair => decide (organization.before pair.1 pair.2))
 
-private theorem mem_ancestryPairs (organization : Organization limits) (earlier later : Term limits) :
+private theorem mem_ancestryPairs (organization : Organization Skill) (earlier later : Skill) :
     (earlier, later) ∈ ancestryPairs organization ↔ organization.before earlier later := by
   classical
   simp only [ancestryPairs, List.mem_filter, decide_eq_true_eq]
@@ -135,8 +136,8 @@ private theorem normalizationStep_decreases (step : NormalizationStep baseline c
     rw [sameVertices]
     let pairs := baseline.vertices.flatMap fun earlier =>
       baseline.vertices.map fun later => (earlier, later)
-    let old := fun pair : Term limits × Term limits => decide (baseline.before pair.1 pair.2)
-    let new := fun pair : Term limits × Term limits => decide (candidate.before pair.1 pair.2)
+    let old := fun pair : Skill × Skill => decide (baseline.before pair.1 pair.2)
+    let new := fun pair : Skill × Skill => decide (candidate.before pair.1 pair.2)
     change List.Sublist (pairs.filter new) (pairs.filter old)
     have absorbed : (fun pair => new pair && old pair) = new := by
       funext pair
@@ -154,7 +155,7 @@ private theorem normalizationStep_decreases (step : NormalizationStep baseline c
 
 /-- Successive justified removals can reach an inclusion-minimal equivalent
 weakening. -/
-theorem exists_normalization (organization : Organization limits) :
+theorem exists_normalization (organization : Organization Skill) :
     ∃ normalized, Order.ReachFrom NormalizationStep organization normalized ∧
       ∀ weaker, ¬ NormalizationStep normalized weaker := by
   classical
@@ -173,4 +174,4 @@ theorem exists_normalization (organization : Organization limits) :
       | step _ later path => exact .step path later
     · exact ⟨organization, .start, fun weaker step => next ⟨weaker, step⟩⟩
 
-end Ink.Control.DAG
+end Ink.DAG

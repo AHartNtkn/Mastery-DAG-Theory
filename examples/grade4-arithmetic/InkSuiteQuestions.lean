@@ -10,7 +10,7 @@ namespace Grade4.InkSuite
 
 open Ink Contracts InkDecimal InkDecimalNotation
 
-/-- A question sheet that prints exactly the board which the written procedure was proved on. -/
+/-- A question layout that prints the board of `Joint.display`. -/
 structure Asked (tag : Suite.Tag) where
   layout : QuestionLayout limits
   prints : ∀ input, layout.render ((ask tag input).map write) = Joint.display tag input
@@ -155,7 +155,7 @@ def Questions.compare : Asked .compare where
   prints input := subtractRows_prints _ _
   displays _ := pairRows_displays (by decide) _ _
 
-/-- The two rows of the place sheets, whose lower corner holds a first carry that nobody uses. -/
+/-- The two rows of the place sheets, with a zero below the first column. -/
 def placeRows : QuestionLayout limits :=
   pairRows 1 0 (fun length site => if site = (0, 2) then some (carryGlyph 0) else endMark length site) (0, 4)
 

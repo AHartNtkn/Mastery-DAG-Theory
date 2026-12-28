@@ -4,16 +4,16 @@ import InkDAGNormalization
 
 set_option autoImplicit false
 
-namespace Ink.Control.DAG
+namespace Ink.DAG
 
-open SkillModel Study
+open SkillModel
 
-variable {limits : Limits} {candidate baseline : Organization limits}
-  {first second : Term limits}
+variable {limits : Limits} {Skill : Type} [Skills Skill limits] {candidate baseline : Organization Skill}
+  {first second : Skill}
 
 /-- Remove just one cover pair, retaining all other strict prerequisites. -/
-def deleteCover (baseline : Organization limits) (first second : Term limits)
-    (cover : Cover baseline first second) : Organization limits where
+def deleteCover (baseline : Organization Skill) (first second : Skill)
+    (cover : Cover baseline first second) : Organization Skill where
   vertices := baseline.vertices
   nodup := baseline.nodup
   before := fun earlier later =>
@@ -47,7 +47,7 @@ private theorem exists_missing_cover
     apply Classical.byContradiction
     intro absent
     exact missing ⟨earlier, later, cover, absent⟩
-  have retainPath {earlier later : Term limits} (path : CoverPath baseline earlier later) :
+  have retainPath {earlier later : Skill} (path : CoverPath baseline earlier later) :
       candidate.before earlier later := by
     induction path with
     | single cover => exact retain _ _ cover
@@ -78,7 +78,7 @@ theorem NormalizationStep.exists_safe_cover (step : NormalizationStep baseline c
 
 /-- Checking single cover deletions suffices to recognize inclusion-minimality
 among equivalent weakenings. -/
-theorem no_safe_cover_iff_minimal (baseline : Organization limits) :
+theorem no_safe_cover_iff_minimal (baseline : Organization Skill) :
     (∀ first second, ∀ cover : Cover baseline first second,
       ¬ PreservesPreparation (deleteCover baseline first second cover) baseline) ↔
     ∀ candidate, ¬ NormalizationStep baseline candidate := by
@@ -90,22 +90,22 @@ theorem no_safe_cover_iff_minimal (baseline : Organization limits) :
     exact minimal _ (deleteCover_step cover preserves)
 
 /-- Deleting a cover takes the prerequisite away from its own target. -/
-private theorem deleteCover_target_ancestors (cover : Cover baseline first second) (prior : Term limits) :
+private theorem deleteCover_target_ancestors (cover : Cover baseline first second) (prior : Skill) :
     prior ∈ ((deleteCover baseline first second cover).ancestors second) ↔
       prior ∈ baseline.otherAncestors first second := by
   rw [Organization.mem_ancestors, Organization.mem_otherAncestors]
   simp [deleteCover]
 
 /-- Deleting a cover leaves the ancestors of every other skill alone. -/
-private theorem deleteCover_other_ancestors (cover : Cover baseline first second) {term : Term limits}
-    (different : term ≠ second) (prior : Term limits) :
+private theorem deleteCover_other_ancestors (cover : Cover baseline first second) {term : Skill}
+    (different : term ≠ second) (prior : Skill) :
     prior ∈ ((deleteCover baseline first second cover).ancestors term) ↔
       prior ∈ baseline.ancestors term := by
   rw [Organization.mem_ancestors, Organization.mem_ancestors]
   simp [deleteCover, different]
 
 /-- The other ancestors together with the prerequisite are all the ancestors. -/
-theorem install_otherAncestors (cover : Cover baseline first second) (prior : Term limits) :
+theorem install_otherAncestors (cover : Cover baseline first second) (prior : Skill) :
     prior ∈ first :: baseline.otherAncestors first second ↔
       prior ∈ baseline.ancestors second := by
   classical
@@ -129,7 +129,7 @@ theorem deleteCover_preserves_of_not_eases (cover : Cover baseline first second)
   by_cases target : term = second
   · subst target
     obtain ⟨other, otherLearns, noMore⟩ :
-        ∃ other, LearnsAt (baseline.otherAncestors first term) term other ∧ other ≤ effort :=
+        ∃ other, Skills.LearnsAt (baseline.otherAncestors first term) term other ∧ other ≤ effort :=
       Classical.byContradiction fun unmatched => pointless ⟨effort,
         learns.of_same_members fun prior => (install_otherAncestors cover prior).symm,
         fun other otherLearns => Nat.lt_of_not_le fun below => unmatched ⟨other, otherLearns, below⟩⟩
@@ -149,7 +149,7 @@ theorem Eases.deletion_costs {learning : Learning}
   have learns := installed.of_same_members (install_otherAncestors cover)
   obtain ⟨others, learned, rfl⟩ := prepared
   have known : second ∈ baseline.vertices := (baseline.ends _ _ cover.1).2
-  let chosen (term : Term limits) : Nat := if term = second then effort else others term
+  let chosen (term : Skill) : Nat := if term = second then effort else others term
   have target : effort < others second := cheaper _ ((learned second known).of_same_members
     (deleteCover_target_ancestors cover))
   have below : ∀ term ∈ baseline.vertices, chosen term ≤ others term := by
@@ -196,4 +196,4 @@ theorem justified_of_minimal (minimal : ∀ candidate, ¬ NormalizationStep base
     (no_safe_cover_iff_minimal baseline).mpr minimal first second cover
       (deleteCover_preserves_of_not_eases cover fun eases => pointless ⟨_, eases⟩)
 
-end Ink.Control.DAG
+end Ink.DAG

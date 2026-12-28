@@ -1,6 +1,4 @@
-import Joint
 import InkDecimalNotation
-import InkExprDisplay
 
 /-! What the Grade 4 questions and answers are about, and how this DAG writes each kind of value.
 The task family fixes the kinds. The notations are the DAG's own. -/

@@ -1,6 +1,6 @@
 # M4a-auto. Automatic discovery of progressive difficulty classes
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 **Draft mathematical response** · [baseline `32c1b55`](https://github.com/AHartNtkn/Mastery-DAG-Theory/tree/32c1b55) · [M4a §1](results/progressive-and-cross-representation-extensions.md) · [M5 §§2–3](results/unified-completion-theorem.md)
 

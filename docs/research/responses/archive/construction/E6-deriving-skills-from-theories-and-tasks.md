@@ -1,6 +1,6 @@
 # Draft — E6 literature and paradigm dossier
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 **Question.** Which published methods can turn a theory, a public representation, and target tasks into reusable, checked partial moves? This survey uses the tentative R0 contract at repository revision `8be871c`. The domain supplies finite declarations `(T,R,Q)` and the solver gets R0's explicit read, construction, and inference actions. A finite request signature can describe infinitely many instances. A corpus, sample policy, reduction order, search budget, or compression cost has to be accounted for separately. A corpus or proof engine can be generated inside the constructor. Providing worked procedures, hidden observations, or a domain-specific verdict operation would change the contract. [R0](R0-non-cheating-theory-input.md) · [R1](../briefs/R1-deriving-skills-from-theory.md) · [Charter](../../../charter.md)
 

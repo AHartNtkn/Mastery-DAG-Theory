@@ -2,7 +2,7 @@
 
 # R3. Back-end audit and reintegration
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 **Claim.** Bare declarations and explicit experiment parameters determine a finite dictionary, then a unique least-key
 compulsory DAG or a checkable infeasibility proof on §6's class. Optimality is conditional on discovery and search.

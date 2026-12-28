@@ -1,6 +1,6 @@
 # I10 Rev 3 · Sparse samples and compositional I9 synthesis
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 **Astra · Research draft.** [I9 Rev 4](I9-generalizing-rules-and-compositional-paper-skills.md) fixes the language, execution, evidence, transfer and objective. This is an executable experiment on its exact-answer subdomain. The main result is an exact choice of lessons and covers **given a library**. The program search has a fast, incomplete first proposal and an exhaustive residual. Only the four tiny searches closed.
 

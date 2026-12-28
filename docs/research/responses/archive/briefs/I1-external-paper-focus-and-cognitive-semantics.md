@@ -1,6 +1,6 @@
 # I1. External Paper Focus, Incremental Writing, and Cognitive Cost Semantics
 
-> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written.
+> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written.
 
 **Status when written:** Open research brief (strictly domain-agnostic; builds on settled [H1](../construction/H1-weak-constraint-relational-language.md) and [H3](../construction/H3-coupled-mastery-dag-over-h1-h2.md)).
 

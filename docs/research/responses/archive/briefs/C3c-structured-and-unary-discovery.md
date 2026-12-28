@@ -1,6 +1,6 @@
 # C3c. Generalized k-state transducers and structured multi-field/tree composition
 
-> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written.
+> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written.
 
 **Tentative baseline · Truth-vs-Cognition Track, Step 3c.** Working [tentative C3c baseline](../construction/C3c-structured-and-unary-discovery.md) (Revision 1, audited by orchestrator) is in place. Driven by the [S1 Grade 4 probe](../construction/S1-c123-grade4-probe.md), which showed 14 of 22 blocked Grade 4 families fail strictly because [C3a](../construction/C3-finite-slice-skill-discovery.md) is restricted to 2-word, 2-state, word-only transducers and has no multi-field or tree composition over discovered `C2` skills.
 

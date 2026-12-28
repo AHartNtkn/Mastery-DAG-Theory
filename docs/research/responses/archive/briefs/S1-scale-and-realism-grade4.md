@@ -1,6 +1,6 @@
 # S1. Scale and realism stress-test: Full Grade 4 mathematics
 
-> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written.
+> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written.
 
 **Front-end scope caveat.** The finite symbolic Grade 4 run passed only relative to M1–M5's hand-authored `Production`/`Call` input. [grade4_full.py](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/61445e4e259e61e1f628b701e826f179c541b26d/scripts/reference_grade4/grade4_full.py) hand-factored 90 procedures and their `Call` links. The [S1 audit](../construction/S1-scale-and-realism-grade4.md) validated the back-end optimizer and certification scoping on that input. It did not derive Grade 4's skills or their decomposition from raw arithmetic axioms.
 

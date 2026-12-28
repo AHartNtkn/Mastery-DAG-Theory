@@ -1,8 +1,6 @@
 # Preparation derived from Ink study costs
 
-> **Do not extend the Ink machine.** It departs from the approved model of a skill. [This model is being replaced](../results/ink-cognitive-control.md#this-model-is-being-replaced).
-
-> **Partly about an earlier comparison.** Links to [61445e4](https://github.com/AHartNtkn/Mastery-DAG-Theory/tree/61445e4) go to Lean definitions that have since been removed. The present comparison is in [InkDAG.lean](../../../src/lean/InkDAG.lean).
+> **Partly about an earlier comparison.** Links to [61445e4](https://github.com/AHartNtkn/Mastery-DAG-Theory/tree/61445e4) go to Lean definitions that have since been removed.
 
 **Draft technical note.** A mastery graph can make a program unavailable. Ink study costs can also explain why an available program would exceed the peak limit. The same repertoire can give different answers to these two questions.
 

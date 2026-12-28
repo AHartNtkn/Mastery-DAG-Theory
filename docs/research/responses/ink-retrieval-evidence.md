@@ -1,7 +1,5 @@
 # Incidental cues and retrieval of actions
 
-> **Do not extend the Ink machine.** It departs from the approved model of a skill. [This model is being replaced](../results/ink-cognitive-control.md#this-model-is-being-replaced).
-
 **Draft research note**
 
 ## Immediate episodic retrieval

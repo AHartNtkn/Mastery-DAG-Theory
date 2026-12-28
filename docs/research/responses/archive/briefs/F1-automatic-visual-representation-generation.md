@@ -1,6 +1,6 @@
 # F1. Automatic generation of visual and diagrammatic representations from a domain
 
-> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written.
+> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written.
 
 **Deferred follow-up.** Start after [R0](R0-non-cheating-theory-input.md) through [R3](R3-backend-audit-and-reintegration.md) close, the theory-derived [S1](S1-scale-and-realism-grade4.md) and [S2](S2-adversarial-domain-boundaries.md) testbeds pass, and [S3](S3-approximability-and-realistic-tractability.md) closes.
 

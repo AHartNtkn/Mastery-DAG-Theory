@@ -2,7 +2,7 @@
 
 # H3. Revision 3 — Choosing a library and its mastery order together
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 A lesson teaches a structural case of a computation. Its price depends on the hardest occurrence **after** the work made easy by its ancestors. A library that exposes a reusable computation can therefore earn its extra calls. The output is one executable image, one partial order of lessons and a replay certificate. All guarantees below concern a fixed finite training problem.
 

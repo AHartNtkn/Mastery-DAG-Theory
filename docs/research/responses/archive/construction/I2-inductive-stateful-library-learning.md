@@ -2,7 +2,7 @@
 
 # I2. Induction at a typed wire boundary
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 Learn a relation at the point where its inputs and demanded outputs meet. A recursive call is a possible wiring back to that boundary. Infer missing finite information by asking which visits to the boundary could share the same local decisions. Compile the result entirely into [H1](H1-weak-constraint-relational-language.md), with the additional primitives and prices of [I1](I1-external-paper-focus-and-cognitive-semantics.md) only in that dialect.
 

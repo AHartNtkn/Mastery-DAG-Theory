@@ -2,7 +2,7 @@
 
 # C3. Discovering skills by factoring finite relations
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 [Question](../briefs/C3-finite-slice-skill-discovery.md) · [C1](C1-semantic-relational-input.md) · [C2](C2-bounded-cognitive-machine-and-skills.md) · [Reconnaissance §5A](R0-relational-cognition-recon.md)
 

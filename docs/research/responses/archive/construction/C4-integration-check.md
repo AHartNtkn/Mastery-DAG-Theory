@@ -2,7 +2,7 @@
 
 # C4 production integration
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 The production module implements the finite searches and lowering in
 [C4 Revision 1](C4-symbolic-factorization-and-schedules.md). Discovery is offline.

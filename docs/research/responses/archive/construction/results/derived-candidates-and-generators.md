@@ -1,6 +1,6 @@
 # Settled Constructions of Candidate Methods and Minimal Generators
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 This note collects the positive mathematical constructions already proved and verified in prior responses, stating the exact input class and scope of each result.
 

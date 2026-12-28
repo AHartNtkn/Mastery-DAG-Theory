@@ -1,6 +1,6 @@
 # R1b Rev 7 Wake + R1a Rev 5 Sleep
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 **Draft experiment.** Production Wake and Sleep match the held-out and nested trace checks at specification commits `5867eeb` and `c9993d7`. All 13 manifest runs and the separate nested dispatch produced checked slices at the budget of 1,048,576 ticks per prompt. The learned arm gained reach on each of the three held-out prompts at lower caps. [R1b §1 manifest](R1b-cold-start-discovery.md#1-contract-and-experiment) · [R1b Rev 7 trace checks](R1b-cold-start-discovery.md#6-trace-checks-for-sol)
 

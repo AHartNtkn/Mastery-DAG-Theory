@@ -1,8 +1,6 @@
 # Draft: Improvement by extension in Ink
 
-> **Do not extend the Ink machine.** It departs from the approved model of a skill. [This model is being replaced](../results/ink-cognitive-control.md#this-model-is-being-replaced).
-
-> **About an earlier comparison.** This analyzes Lean definitions that have since been removed or cut down. The present comparison is in [InkDAG.lean](../../../src/lean/InkDAG.lean). “Current” and “existing” below refer to the earlier definitions, so check a claim against the present ones before relying on it.
+> **About an earlier comparison.** This analyzes Lean definitions that have since been removed or cut down. “Current” and “existing” below refer to those definitions.
 
 Adding programs can preserve every passing test even when mastering those programs would make retrieval more expensive. In one fixed Ink task family, every finite curriculum admits a strict improvement of this kind, including curricula that already solve every task in the family.
 

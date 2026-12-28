@@ -2,7 +2,7 @@
 
 # C3c. Discovering word scans and compositions over public structure
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 [Brief](../briefs/C3c-structured-and-unary-discovery.md) · [C1](C1-semantic-relational-input.md) · [C2](C2-bounded-cognitive-machine-and-skills.md) · [C3a](C3-finite-slice-skill-discovery.md) · [C3b](C3b-compositional-skill-discovery.md)
 

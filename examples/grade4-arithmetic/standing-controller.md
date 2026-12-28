@@ -1,7 +1,5 @@
 # Standing controller for the signed Grade 4 worksheets
 
-> **Do not add Ink programs or proofs here.** Ink departs from the approved model of a skill. [This model is being replaced](../../docs/research/results/ink-cognitive-control.md#this-model-is-being-replaced).
-
 The signed presentation covers all 22 tasks in `Suite.lean` with their existing input domains and acceptance contracts. Each sheet adds a printed two-glyph operation sign. The learner reads both cells in a paid branch, walks three unit steps to the original worksheet cursor, and runs the selected procedure. The task's readout interprets the returned worksheet with the sign cells reserved for the header.
 
 `Grade4.Standing.teaches` in `InkStandingSuite.lean` proves that the same standing controller finishes and returns an accepted readout for every valid signed worksheet. `Grade4.Standing.teaches_and_prepares` adds that this one written procedure can be learned from nothing.

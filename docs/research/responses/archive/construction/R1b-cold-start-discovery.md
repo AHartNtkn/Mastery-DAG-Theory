@@ -2,7 +2,7 @@
 
 # R1b. Cold-start discovery with one proof-producing chase
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 A spelling is a way to reach a value in the same graph in which we prove the request.
 Compile the meanings in $R$ twice. Reading an occurrence supplies an equation. Running the constructor patterns as joins finds ways to write a value already in the graph.

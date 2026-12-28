@@ -1,6 +1,6 @@
 # S2. Adversarial domain boundaries: Non-arithmetic and incompatible subjects
 
-> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written.
+> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written.
 
 **Paused gate.** [E5](../../E5-euclid-zx-and-adversarial-domains.md) exposed the `Production`/`Call` loophole. The foundational questions are now gated separately in [R0](R0-non-cheating-theory-input.md), [R1](R1-deriving-skills-from-theory.md), [R2a](R2a-peer-reversible-moves.md), [R2b](R2b-mastery-dependent-search.md), and [R2c](R2c-propositions-vs-skills.md). Run the full executable Euclid and ZX testbeds from R0 inputs once R0–R2 and [R3](R3-backend-audit-and-reintegration.md) close.
 

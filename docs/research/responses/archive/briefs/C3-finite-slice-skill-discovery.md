@@ -1,6 +1,6 @@
 # C3. Skill discovery and library compression on finite size-bounded slices
 
-> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written.
+> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written.
 
 **Stage-1 tentative baseline (C3a) · Truth-vs-Cognition Track, Step 3.** [C3a direct relational quotient discovery](../construction/C3-finite-slice-skill-discovery.md) is audited as Stage 1 (passing the 2-digit → 3-digit `Add` generalization falsifier and `Prime ≤ 100` budget shift, hitting an explicit horizon at $N=101$); non-regular compositional discovery is split into [C3b](C3b-compositional-skill-discovery.md). Gated on [C1](C1-semantic-relational-input.md) and [C2](C2-bounded-cognitive-machine-and-skills.md).
 

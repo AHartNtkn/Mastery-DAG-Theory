@@ -1,8 +1,6 @@
 # Who takes the next step in Ink?
 
-> **Do not extend the Ink machine.** It departs from the approved model of a skill. [This model is being replaced](../results/ink-cognitive-control.md#this-model-is-being-replaced).
-
-> **About an earlier study rule.** The learning efforts, prices, binding keys and address capacity discussed here belong to a study rule that has since been replaced. The present one counts steps to learn and steps to carry out, as described in the [settled results](../results/ink-cognitive-control.md). Links to files that no longer exist show their last version.
+> **About an earlier study rule.** The learning efforts, prices, binding keys and address capacity discussed here belong to a study rule that has since been replaced. Links to files that no longer exist show their last version.
 
 **Draft research note.** Keep Ink's learned procedures. Give the learner a place in one of them, including at the start of a problem. Treat remembering where to look next, when to try another procedure and when to finish as part of memorization. The proposal below changes assessment and preparation. The Lean model and its checked scope are recorded in the [settled results](../results/ink-cognitive-control.md). Study schedules and paid standing links in this proposal have since been removed from Lean, because they modeled a learning order separate from the DAG.
 

@@ -1,6 +1,6 @@
 # R2c. Propositions, tasks, and skills
 
-> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written.
+> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written.
 
 **Tentative baseline · Layer 1, Step 3.** Working [R2c solution](../construction/R2c-propositions-vs-skills.md) is in place (unapproved; audited by orchestrator, ready for R3 integration).
 

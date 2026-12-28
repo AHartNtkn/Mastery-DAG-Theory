@@ -1,6 +1,6 @@
 # C4. Symbolic relational factorization and mode-schedule synthesis
 
-> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written.
+> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written.
 
 **Tentative baseline · Truth-vs-Cognition Track, Step 4.** Working [tentative C4 baseline](../construction/C4-symbolic-factorization-and-schedules.md) (Revision 1, audited by orchestrator) is in place. Gated on [C1](C1-semantic-relational-input.md) and [C2](C2-bounded-cognitive-machine-and-skills.md).
 

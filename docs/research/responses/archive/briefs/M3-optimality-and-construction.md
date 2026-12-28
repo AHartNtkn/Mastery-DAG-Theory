@@ -1,6 +1,6 @@
 # M3. Optimality criterion, construction algorithm, proof, and prototype
 
-> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written.
+> **Archived. Nothing here is open work.** This brief comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written.
 
 **Milestone goal:** Complete the first vertical slice of the **general theory** by defining a justified **optimality criterion** over the admissible finite mastery DAGs $\mathcal{F}(\mathcal{S}, \theta, \tau)$ from [M2](M2-skills-prerequisites-and-dag.md), giving a **general construction algorithm**, and proving its **optimality, complexity, and scope** over the M1 class. Running the constructor on concrete probes (Grade 4 arithmetic and control instances) serves strictly to test, falsify, and clarify the general theorem—never to build a subject-specific DAG for its own sake.
 

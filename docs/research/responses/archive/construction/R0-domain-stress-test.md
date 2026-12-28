@@ -1,6 +1,6 @@
 # R0 clean-slate redesign verification audit (Tentative baseline)
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 **Tentative baseline for R1.** The [R0 solution](R0-non-cheating-theory-input.md) now incorporates the three precision fixes on variable-leaf emission and pointer identity, embedded word formats and monomial descent, and irredundancy comparisons. All seven domain families have realizations in the model. The three concrete attacks named in the brief fail the formal checks. A packaged cross-domain witness, an exceptional extra given, and a calculation packed into one essential test atom still pass those checks and require provenance rejection.
 

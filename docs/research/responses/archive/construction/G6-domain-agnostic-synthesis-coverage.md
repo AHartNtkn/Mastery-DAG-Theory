@@ -1,6 +1,6 @@
 # G6 · What broadens coverage and gives isolated skills something to call?
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 **Draft comparative evidence for [G6](../briefs/G6-domain-agnostic-synthesis-coverage.md).** The combined search passed **71/93** on [G3](G3-apex-grade4-vs-math-academy.md). Two gains failed fresh challenges. I credit **69/93**, a gain of eleven, and **9/9** symbolic controls. Word operations added five, sequence generation three and wider search three. Only DecimalHundredths gained a checked calling alternative among [G4’s seven](G4-reuse-duplication-and-identity.md). These are available programs. [G5](G5-acquisition-load-and-granularity.md) shows why lesson cost and actual prerequisites still require a separate decision.
 

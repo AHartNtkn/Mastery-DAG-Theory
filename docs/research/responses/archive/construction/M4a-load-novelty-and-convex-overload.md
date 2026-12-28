@@ -1,6 +1,6 @@
 # M4a-load. Acquisition novelty and convex overload
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 **Draft mathematical response** · [baseline `19c7639`](https://github.com/AHartNtkn/Mastery-DAG-Theory/tree/19c7639) · [S1 revisions §§1–3](S1-revisions-dag-structure-and-scoping.md) · [M4a-transfer §§1–4](M4a-transfer-parameterized-and-coordination.md) · [Unified Completion Theorem](results/unified-completion-theorem.md)
 

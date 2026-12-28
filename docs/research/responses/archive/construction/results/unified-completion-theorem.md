@@ -1,6 +1,6 @@
 # Settled Results for the Unified Completion Theorem
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 The revised Unified Completion Theorem constructs an optimal finite mastery DAG for finite amalgamated representational move specifications with scoped certifications, diagrammatic views and cross-representation preparation, or certifies that their learning and target budgets are infeasible.
 

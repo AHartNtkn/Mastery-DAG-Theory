@@ -2,7 +2,7 @@
 
 # I5 · One sheet, reversible facts and joint skill invention · Revision 5
 
-> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. The project now compares supplied DAGs. Status labels below are as originally written, and results hold only under their stated hypotheses.
+> **Archived.** This comes from the earlier attempt to generate mastery DAGs automatically, whose code has been removed. Status labels below are as originally written, and results hold only under their stated hypotheses.
 
 **Proposal.** Search for a teachable decomposition of the whole workload. Opening a practice changes which marks it is worth writing. Changing those marks changes which practice can be taught. In §5 the best separate decisions both skip scratch work. A joint cost bound predicts the benefit of a common relation before fitting its rows. In §6 the search also chooses where to walk and which port to fill.
 

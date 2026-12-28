@@ -1,6 +1,6 @@
 # Comparing supplied mastery DAGs
 
-DAGs are compared by the effort of learning them, in total and in the hardest skill, as the [charter](../charter.md) says. Two DAGs can be compared when they cover the same tasks. The [attention](#paper-and-mind) that a problem takes once everything has been learned is not an axis, because it says how hard the finished skills are to use, not how hard they were to learn.
+DAGs are compared by the effort of learning them, in total and in the hardest skill, as the [charter](../charter.md) says. Two DAGs can be compared when they cover the same tasks.
 
 ## What a judgment may depend on
 
@@ -12,26 +12,27 @@ The requirement comes before any definition of effort or of a helpful edge, and 
 
 Some judgments are about a whole DAG, and the requirement does not apply to them. One example is interference. A later skill can get in the way of an earlier one once both are mastered, because their cues fit the same situation. That does not make the earlier skill or its edges any worse. When the skill that interferes comes before the other one, it is part of what that skill is judged on.
 
-## What learning effort and helpful edges must respect
+## Learning effort and helpful edges
 
-How to measure the effort of learning a skill, and how to prove that an edge helps, are [open questions](../questions.md#preparation-and-comparison). An answer has to respect the following.
+How to measure the effort of learning a skill, and how to prove that an edge helps, are [open questions](../questions.md#preparation-and-comparison). The points below guide the answer. They are meant in their ordinary sense, and none of them is a definition.
 
-- **What is mastered is automatic.** While B is being learned, everything before B is already automatic, and what B adds is still new.
-- **A skill's problems are the ones that it solves** together with everything before it. The author of a DAG does not choose them, and they do not come from the tasks. An author who could choose them would choose ones that flatter the DAG.
-- **Effort is compared problem by problem, by dominance.** Less effort means no more on any problem and less on at least one. No problem counts for more because it is easy, hard or typical, and no single problem stands in for the others. Dominance is not enough by itself, as the unrelated prerequisites below show.
-- **The author proves that an edge helps.** It does not have to help on every problem, and nothing in general decides whether it does.
-- **More steps are more effort.** A slow method takes more effort than a fast one on the same problem. Learning an easy, slow method first can still be a good order.
-- **Getting stuck is infinite effort.** A learner who can get stuck before a right answer has not found an easy way.
-- **Unrelated prerequisites must not win.** Suppose that a learner first memorizes which floor each friend lives on. "Bob's floor plus 7" can then be solved, and it could not be before. That must not make the floors a helpful prerequisite of adding digits. Ideally a prerequisite solves no more than the skill that it leads to. When it does, the two probably share a smaller skill that should come before both.
+- **Authors prove, they don't declare.** An author who says what a skill is good for, or that an edge helps, has to prove it. For an edge, the author proves that adding it improves things in the sense of the comparison below. This is a weak requirement, because the prerequisite does not have to help on every problem.
+- **The author does not pick the problems that a skill is judged on.** A simple way to get them is to take the problems that the skill solves together with everything before it.
+- **The comparison should be simple, like a dominance measure.** It should not rest on a few chosen test problems, and help that shows up only on harder problems counts. It has to allow for what a new heuristic costs, because the learner now sometimes has to ask whether to use it. That cost is constant, and there are standard ways to weigh it.
+- **Slow methods take more effort**, because they take more steps. It can still be better to learn a slow, easy method first and a faster, more complex one later.
+- **Getting stuck is not easy learning.** In principle, getting stuck before a right answer counts as infinite effort.
+- **Unrelated prerequisites must not win by letting new, unrelated problems be solved.** Ideally a prerequisite solves no more than the skill that it leads to. When it does, that points to an undiscovered smaller skill that both share.
+- **What is said about prerequisites has to be true of real learning.** If it is plainly false of real students, it is the wrong description.
 
-Counting how much a skill contains does not measure the effort of learning it. The count is the same whatever comes before the skill, so a DAG with no edges would tie with the same skills in a good order.
+A tentative argument is that counting how much a skill contains cannot measure the effort of learning it by itself. The count is the same whatever comes before the skill, so a DAG with no edges would tie with the same skills in a good order.
 
-**What stays the same when an edge is judged?** An edge from A to B helps when learning A first can reduce the effort of learning B. This can be read in two ways, and which one is right is open.
+**What stays the same when an edge is judged?** An edge from A to B helps when learning A first can reduce the effort of learning B. This can be read in more than one way, and which one is right is open.
 
 - **The same skill B, learned with and without A.** B contains the same steps either way. What can differ is how hard they are to learn, and what the learner can do with them.
 - **The same ability, reached with and without A.** Without A, the learner needs another skill that also does A's part, so two different skills are compared. An example is column addition that uses digit sums learned before, against column addition that has its own digit sums built in.
+- **B learned after A, against both learned together.** The same two skills are learned either way.
 
-A gain found under the second reading does not show a gain under the first.
+A gain found under one reading may not be a gain under another.
 
 ## What a DAG says
 
@@ -55,9 +56,9 @@ The model of computation is supplied to the DAG layer, which does not say how a 
 
 A skill contributes steps of the form "in this situation, do this". The situation is the step's cue: marks and blanks at places on the page, and marks held in mind. A step writes one mark or takes one mark into mind. Marks are never erased, so the page only fills up. No step says what comes next. The learner may take any step whose cue is there, and the work is over when no step fits.
 
-**Attention** is what it takes to do one problem with the skills that a program contains. It is not the effort of learning them. Taking a step costs one for what it does, one for each mark held in mind, and one for each other option that it rules out. A step that is not yet automatic also costs one for each place that its cue looks at. The attention of a problem is the sum over the work, averaged over the learner's choices as if every option were equally likely. For one problem on which the work is sure to end, it can be calculated. Whether and how the effort of learning a skill follows from attention is part of the open question above.
+**Attention** is what it takes to do one problem with the skills that a program contains. Taking a step costs one for what it does, one for each mark held in mind, and one for each other option that it rules out. A step that is not yet automatic also costs one for each place that its cue looks at. The attention of a problem is the sum over the work, averaged over the learner's choices as if every option were equally likely. For one problem on which the work is sure to end, it can be calculated. Whether and how the effort of learning a skill follows from attention is part of the open question above.
 
-Options that stay open cost nothing, because the learner loses nothing by taking one of them first. An option that is ruled out had to be weighed. When twenty skills can each start on the same question and rule each other out, the first step costs nineteen more than with one of them. Cues that tell them apart remove that cost and are themselves something to learn. [Small examples](../../../src/lean/Controls/AttentionExamples.lean)
+Options that stay open cost nothing here, because the learner loses nothing by taking one of them first. This may miss the cost of asking whether to use a heuristic. An option that is ruled out had to be weighed. When twenty skills can each start on the same question and rule each other out, the first step costs nineteen more than with one of them. Cues that tell them apart remove that cost and are themselves something to learn. [Small examples](../../../src/lean/Controls/AttentionExamples.lean)
 
 **What the Lean model leaves out.** The model is meant to work like a constraint solver. There, what has been written says something about the problem, each step narrows down what the answer can still be, and no step rules out every right answer. In Lean, marks say nothing. A step may write any mark in a blank place, so a wrong digit is as good a step as a right one. Only the answer at the end is checked. A page that fills up is therefore not a narrowing of the possible answers. What a mark says, and which steps are sound because of it, are open questions. A result about skills, effort or edges that depends on steps being allowed to write anything is a result about the Lean model, and says little about learning.
 
@@ -66,22 +67,23 @@ Options that stay open cost nothing, because the learner loses nothing by taking
 These are decisions about how to model mastery DAGs. The project's goal does not require them. The tentative ones may turn out to be wrong, and nothing should be rejected only for departing from them.
 
 - **An anchor for each task (tentative).** An anchor only serves to say whether the DAG covers the task. Skills that would solve a task only together do not count unless some skill comes after all of them. Whether a set of unconnected skills that add up to a whole is really worse is an open question. Practising parts long before they are seen to belong together may be good teaching.
-- **What is mastered when a task is done.** Every skill in the DAG. Teaching several ways to do the same task can help, but many of them may interfere with each other.
+- **What is mastered when a task is done (tentative).** Every skill in the DAG. Teaching several ways to do the same task can help, but many of them may interfere with each other.
 - **What a DAG must solve.** A DAG that covers its tasks solves all of them. A single skill may fail to produce an answer, or make only partial progress, and still be a valid skill and a valid prerequisite.
+- **Whatever the learner chooses (tentative).** A task counts as solved only if every way of doing the work ends with a right answer. A weaker rule, such as ending with a right answer sooner or later, may also be reasonable.
 - **The model of computation (tentative).** It is meant to work like a constraint solver or propagator system, with a state that mimics pen and paper together with a mental workspace. The Lean model has the state but [not the constraints](#paper-and-mind). A skill is not, in general, a deterministic algorithm or a list of instructions carried out in a fixed order.
-- **Independence from that model.** What a DAG, a prerequisite and a better DAG are means the same for a model of computation that has no notion of steps. The model supplies what a skill can contribute and when a program solves a problem.
+- **Independence from that model.** What a DAG and a prerequisite are means the same for a model of computation that has no notion of steps. The model supplies what a skill can contribute and when a program solves a problem.
 - **A step does one thing.** It writes one mark or takes one into mind. Without this, a step could be split or joined and the attention would change with no change in the work.
 - **Averaging over choices (tentative).** The quickest way would assume a learner who always picks well, and the slowest one who never does. The average charges for both the number of ways and how long they take. Equal chances assume nothing about preferences.
 - **What counts as attention (tentative).** One for each thing attended to, with equal weights. The weights are the simplest choice.
 - **Cues.** Many alternatives at the same point cost attention. More specific cues leave fewer alternatives, but give more to learn. So there are many reasonable choices, each better in one way and worse in the other, and no single best one. A cue can include that work on a question has begun, or that a place is still blank.
-- **Choices that nothing distinguishes.** Remembering one of eight marks with no cue takes less attention as three arbitrary either-or choices, with more to learn. This is allowed, because mnemonics work that way.
-- **Chunks.** A chunk is a mark that stands for several others, such as one mark for the shared start of five phone numbers. Learning the shared start once leaves less to learn than learning it five times, and each use costs one more mark. A chunk pays only when its structure is reused. There is no separate kind of thing for it in the model.
+- **Choices that nothing distinguishes (tentative).** Remembering one of eight marks with no cue takes less attention as three arbitrary either-or choices, with more to learn. Mnemonics help in a similar way, so this is not ruled out, but it is unclear whether it is the same thing.
+- **Chunks (tentative).** A chunk is a mark that stands for several others, such as one mark for the shared start of five phone numbers. Learning the shared start once leaves less to learn than learning it five times, and each use costs one more mark. A chunk pays only when its structure is reused. There is no separate kind of thing for it in the model.
 - **No limits.** The core has no limit on the size of a step, on what can be held in mind or on attention. Limits can be stated separately as preferences.
 - **Tiny skills.** A skill has no minimum size, so a DAG cut into very small skills may do well on both axes. The number of skills and the depth show how finely it is cut, and someone who prefers fewer, larger skills can compare DAGs on those.
 - **Recall.** Recalling that 7 times 8 is 56 works like the rest of what a skill contributes: a cue, and what to write when it appears. Knowing a multiplication table is knowing many of these. How they are arranged in a table is not part of the model.
 
 ## Who chooses and stops?
 
-Give a learner one mastered step east. An author who specifies how often to repeat it can supply the answer to every displacement problem, even if every step is charged. So choosing, continuing and stopping belong to the skill, and any choice left open must be safe under every permitted resolution for a guarantee to hold. [Choice and composition](../responses/ink-choice-and-composition.md)
+Give a learner one mastered step east. An author who specifies how often to repeat it can supply the answer to every displacement problem, even if every step is charged. So choosing, continuing and stopping belong to the skill, and a guarantee that holds whatever the learner chooses needs every choice left open to be safe. [Choice and composition](../responses/ink-choice-and-composition.md)
 
 In a paper example, a routine takes $n ≥ 1$ steps in a fixed order. Even the ability to run the whole routine automatically leaves all $2^{n-1}$ patterns of restarting it from the middle possible. So how hard a routine is before it is learned, and how easy it is once mastered, do not settle how much a learner saves on a second routine that begins or ends the same way. [Decomposition and transfer](../responses/ink-compound-mastery.md)

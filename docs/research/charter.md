@@ -26,7 +26,7 @@ Task correctness, the computational and effort model of skills, the structure of
 
 Proving that one DAG is better only means something if effort is measured sensibly. So the project must explain why its measure of effort is a reasonable account of how hard a skill is to learn. If which DAG is better depends on a choice made in the model, such as how much each step counts, the result must say so.
 
-Our primary goal is a general, domain-agnostic framework—formalized and machine-checked in Lean—for comparing supplied mastery DAGs and certifying genuine improvements, with explicit mathematical statements of scope, assumptions, and impossibility limits. Automation tools built on top of this certified judge—such as mechanically checking proposed edits, certifying local improvements, surfacing bottlenecks or counterexamples, and assisting with targeted local refinements—are part of the long-term goals.
+Tools that use the project's Lean definitions are a long-term goal. A tool could help prove that a proposed change makes a DAG better, point out which skills take the most effort, or suggest changes that might make it better.
 
 Concrete reference domains—such as elementary arithmetic alongside non-arithmetic controls (for example, language or construction tasks)—may be used to test definitions, run prototypes, and uncover modeling failures where formal verdicts disagree with sound curriculum judgment. Reference domains validate and stress-test the theory; they never justify subject-specific rules or exceptions in the judge.
 

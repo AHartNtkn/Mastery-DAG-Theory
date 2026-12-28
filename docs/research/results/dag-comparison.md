@@ -31,6 +31,7 @@ These are decisions about how to model mastery DAGs. The project's goal does not
 - **The model of computation (tentative).** It works like a constraint solver or propagator system, with a state that mimics pen and paper together with a mental workspace. A skill is not, in general, a deterministic algorithm or a list of instructions carried out in a fixed order.
 - **Independence from that model.** What a DAG, a prerequisite and a better DAG are should mean the same for a model of computation that has no notion of steps. Effort is supplied by the model.
 - **Cues.** Many alternatives at the same point cost effort. More specific cues leave fewer alternatives, but may need more skills. This is a tradeoff with a Pareto frontier, not a question with one best answer.
+- **Tiny skills.** Cutting a DAG into tiny skills is a deliberate tradeoff, and it is fine if tiny skills win on the main axes. The preference against them can be purely aesthetic. It is enough that the number of skills and the depth measure the tradeoff formally.
 - **Recall.** There is no separate kind of thing called a fact. Lookup tables, and how a set of recalled things is organized, stay out of the core.
 
 ## Who chooses and stops?

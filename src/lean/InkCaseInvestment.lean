@@ -1,6 +1,6 @@
-import InkDAG
+import InkInvestmentBound
 
-/-! A preparation lower bound for distinct multisite cues exposed by acquired code. -/
+/-! A lower bound on total effort from the distinct multisite cues that a repertoire exposes. -/
 
 set_option autoImplicit false
 
@@ -53,6 +53,10 @@ private theorem lookup_cue_iff {table : Table limits} {rest : Term limits}
       exact ⟨.deposit table.target glyph rest,
         List.mem_filterMap.mpr ⟨row, member, by simp [resolved]⟩⟩
 
+/-- A procedure exposes the learned cues of all its instructions. -/
+def Exposes (term : Term limits) (cue : Observation limits) : Prop :=
+  ∃ instruction ∈ instructions term, RootCue instruction cue
+
 /-- The observations priced by lookup rows and branch cases. -/
 private def rowObservations : Installation.Key limits → List (Observation limits)
   | .lookup table => (casesAt (.inferAt table .stop)).map Prod.fst
@@ -92,6 +96,24 @@ private theorem cue_has_key {term : Term limits} {cue : Observation limits}
     omega
   | _ => simp [RootCue, casesAt] at exposed
 
+private theorem branch_cue_iff {field : Field limits} {cases : Cases field}
+    {arms : {sample // sample ∈ cases.samples} → Term limits} {cue : Observation limits} :
+    RootCue (.branch field cases arms) cue ↔ ∃ sample ∈ cases.samples, sample.facts = cue := by
+  constructor
+  · rintro ⟨_, stored⟩
+    obtain ⟨entry, _, association⟩ := List.mem_map.mp stored
+    exact ⟨entry.val, entry.property, congrArg Prod.fst association⟩
+  · rintro ⟨sample, member, rfl⟩
+    exact ⟨_, List.mem_map.mpr ⟨⟨sample, member⟩, List.mem_attach _ _, rfl⟩⟩
+
+private theorem rowObservations_withoutDestinations {key : Installation.Key limits} {cue : Observation limits}
+    (observed : cue ∈ rowObservations key) : cue ∈ rowObservations key.withoutDestinations := by
+  cases key with
+  | branch field cases arms =>
+    obtain ⟨⟨_, response⟩, stored, rfl⟩ := List.mem_map.mp observed
+    exact mem_case_observations (branch_cue_iff.mpr (branch_cue_iff.mp ⟨response, stored⟩))
+  | _ => exact observed
+
 private theorem rowObservations_total (keys : List (Installation.Key limits)) :
     (keys.flatMap rowObservations).length ≤ (keys.map Installation.Key.weight).sum := by
   induction keys with
@@ -102,45 +124,31 @@ private theorem rowObservations_total (keys : List (Installation.Key limits)) :
 
 namespace DAG
 
-private theorem investment_eq_sum (effort : Term limits → Effort) (vertices : List (Term limits))
-    (base : SkillCost) :
-    (vertices.foldr (fun term total => (SkillCost.studyCharge (effort term)).add total)
-      base).investment = (vertices.map (fun term => (effort term).work)).sum + base.investment := by
-  induction vertices with
-  | nil => simp
-  | cons vertex vertices ih =>
-    simp only [List.foldr_cons, List.map_cons, List.sum_cons]
-    change (effort vertex).work + _ = _
-    rw [ih, Nat.add_assoc]
-
-/-- Every DAG preparation pays one binding for each distinct multisite observation
-exposed by an acquired instruction, plus the compulsory standing link. -/
+/-- The total effort pays one binding for each distinct multisite observation exposed by a
+mastered instruction, however the skills share them. -/
 theorem Prepares.multisite_cues_investment {prices : Weights} {capacity : Nat}
     {organization : Organization limits} {preparation : SkillCost}
     (prepared : Prepares prices capacity organization preparation)
     (cues : List (Observation limits)) (distinct : cues.Nodup)
     (twoSites : ∀ cue ∈ cues, 2 ≤ cue.length)
-    (covered : ∀ cue ∈ cues, ∃ reply, (cue, reply) ∈ organization.memory.associations) :
-    prices.bind * cues.length + (prices.tick + prices.bind) ≤ preparation.investment := by
-  obtain ⟨_, _, effort, _, rfl⟩ := prepared
-  have included : cues ⊆ (Installation.installed organization.dag.vertices).flatMap rowObservations := by
+    (covered : ∀ cue ∈ cues, ∃ term ∈ organization.vertices, Exposes term cue) :
+    prices.bind * cues.length ≤ preparation.investment := by
+  let decisions := Installation.distinct
+    ((organization.vertices.flatMap Installation.keys).map Installation.Key.withoutDestinations)
+  have included : cues ⊆ decisions.flatMap rowObservations := by
     intro cue member
-    obtain ⟨reply, association⟩ := covered cue member
-    obtain ⟨term, vertex, localCase⟩ := List.mem_flatMap.mp association
-    obtain ⟨instruction, localInstruction, stored⟩ := List.mem_flatMap.mp localCase
-    obtain ⟨key, instructionKey, observed⟩ := cue_has_key ⟨reply, stored⟩ (twoSites cue member)
-    exact List.mem_flatMap.mpr ⟨key, Installation.mem_installed.mpr
-      (List.mem_flatMap.mpr ⟨term, vertex, List.mem_filterMap.mpr
-        ⟨instruction, localInstruction, instructionKey⟩⟩), observed⟩
-  have count : cues.length ≤ Installation.weight organization.dag.vertices :=
-    Nat.le_trans (distinct.length_le_of_subset included)
-      (rowObservations_total (Installation.installed organization.dag.vertices))
-  have paid := Nat.mul_le_mul_left prices.bind count
-  unfold preparationCharge
-  rw [investment_eq_sum]
-  change prices.bind * cues.length + (prices.tick + prices.bind) ≤
-    _ + ((prices.tick + prices.bind) + prices.bind * Installation.weight organization.dag.vertices)
-  omega
+    obtain ⟨term, vertex, instruction, listed, exposed⟩ := covered cue member
+    obtain ⟨key, keyed, observed⟩ := cue_has_key exposed (twoSites cue member)
+    refine List.mem_flatMap.mpr ⟨key.withoutDestinations, ?_, rowObservations_withoutDestinations observed⟩
+    exact Installation.mem_distinct.mpr (List.mem_map.mpr ⟨key, List.mem_flatMap.mpr
+      ⟨term, vertex, List.mem_filterMap.mpr ⟨instruction, listed, keyed⟩⟩, rfl⟩)
+  have paid := prepared.investment_ge_decisions decisions (Installation.nodup_distinct _) (by
+    intro decision member
+    obtain ⟨key, listed, same⟩ := List.mem_map.mp (Installation.mem_distinct.mp member)
+    obtain ⟨term, vertex, keyed⟩ := List.mem_flatMap.mp listed
+    exact ⟨term, vertex, key, keyed, same⟩)
+  exact Nat.le_trans (Nat.mul_le_mul_left _
+    (Nat.le_trans (distinct.length_le_of_subset included) (rowObservations_total decisions))) paid
 
 end DAG
 

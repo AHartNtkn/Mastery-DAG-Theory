@@ -29,17 +29,17 @@ theorem paired_branch_weight
     (secondOutside : Key.branch field₂ cases₂ arms₂ ∉ body.flatMap keys)
     (bodyCoverage : ∀ key, key ∈ body.flatMap keys ↔
       (∃ sample, key ∈ keys (arms₁ sample)) ∨ (∃ sample, key ∈ keys (arms₂ sample))) :
-    weight [.branch field₁ cases₁ arms₁, .branch field₂ cases₂ arms₂] =
-      max 1 cases₁.samples.length + max 1 cases₂.samples.length + weight body := by
+    weight ([Term.branch field₁ cases₁ arms₁, .branch field₂ cases₂ arms₂].flatMap keys) =
+      max 1 cases₁.samples.length + max 1 cases₂.samples.length + weight (body.flatMap keys) := by
   let header₁ := Key.branch field₁ cases₁ arms₁
   let header₂ := Key.branch field₂ cases₂ arms₂
-  have distinctKeys : (header₁ :: header₂ :: installed body).Nodup := by
-    simp [header₁, header₂, List.nodup_cons, different, firstOutside, secondOutside, installed_nodup]
+  have distinctKeys : (header₁ :: header₂ :: distinct (body.flatMap keys)).Nodup := by
+    simp [header₁, header₂, List.nodup_cons, different, firstOutside, secondOutside, nodup_distinct]
   have covers (key : Key limits) : key ∈
         ([Term.branch field₁ cases₁ arms₁, .branch field₂ cases₂ arms₂].flatMap keys) ↔
-      key ∈ header₁ :: header₂ :: installed body := by
+      key ∈ header₁ :: header₂ :: distinct (body.flatMap keys) := by
     simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, keys_branch, List.cons_append,
-      List.mem_cons, List.mem_append, mem_installed, bodyCoverage, List.mem_flatMap, List.mem_attach,
+      List.mem_cons, List.mem_append, mem_distinct, bodyCoverage, List.mem_flatMap, List.mem_attach,
       true_and, header₁, header₂]
     exact or_congr Iff.rfl or_left_comm
   rw [weight_eq_sum distinctKeys covers]
@@ -68,16 +68,16 @@ theorem paired_lookup_dispatch_weight
       .branch field₂ cases₂ (lookupArm first second ∘ route₂))
     (bothTablesUsed : ∀ choice : Bool,
       (∃ sample, (route₁ sample).2 = choice) ∨ (∃ sample, (route₂ sample).2 = choice)) :
-    weight [.branch field₁ cases₁ (lookupArm first second ∘ route₁),
-        .branch field₂ cases₂ (lookupArm first second ∘ route₂)] =
+    weight ([Term.branch field₁ cases₁ (lookupArm first second ∘ route₁),
+        .branch field₂ cases₂ (lookupArm first second ∘ route₂)].flatMap keys) =
       max 1 cases₁.samples.length + max 1 cases₂.samples.length +
         (max 1 first.rows.length + max 1 second.rows.length) := by
   let body := [Term.inferAt first .stop, .inferAt second .stop]
   have bodyKeys : body.flatMap keys = [.lookup first, .lookup second] := rfl
   have distinctBody : (body.flatMap keys).Nodup := by
     simp [bodyKeys, List.nodup_cons, differentTables]
-  have bodyWeight : weight body = max 1 first.rows.length + max 1 second.rows.length := by
-    rw [weight_of_nodup_keys distinctBody, bodyKeys]
+  have bodyWeight : weight (body.flatMap keys) = max 1 first.rows.length + max 1 second.rows.length := by
+    rw [weight_of_nodup distinctBody, bodyKeys]
     simp [Key.weight]
   rw [← bodyWeight]
   apply paired_branch_weight _ _ body differentHeaders
@@ -105,14 +105,14 @@ of its entire row list, even when every new row occurs in a supplied table. -/
 theorem lookup_selection_increment {first second selected : Table limits}
     (distinctConstants : first ≠ second)
     (newFirst : selected ≠ first) (newSecond : selected ≠ second) :
-    weight [.inferAt selected .stop, .inferAt first .stop, .inferAt second .stop] =
-      weight [.inferAt first .stop, .inferAt second .stop] + max 1 selected.rows.length := by
+    weight ([Term.inferAt selected .stop, .inferAt first .stop, .inferAt second .stop].flatMap keys) =
+      weight ([Term.inferAt first .stop, .inferAt second .stop].flatMap keys) + max 1 selected.rows.length := by
   have constants : (([Term.inferAt first .stop, .inferAt second .stop]).flatMap keys).Nodup := by
     simpa [List.nodup_cons] using distinctConstants
   have withSelection :
       (([Term.inferAt selected .stop, .inferAt first .stop, .inferAt second .stop]).flatMap keys).Nodup := by
     simp [List.nodup_cons, distinctConstants, newFirst, newSecond]
-  rw [weight_of_nodup_keys constants, weight_of_nodup_keys withSelection]
+  rw [weight_of_nodup constants, weight_of_nodup withSelection]
   simp [Key.weight, Nat.add_comm, Nat.add_assoc]
 
 /-- A lookup that uses both Boolean outputs incurs its whole row count
@@ -124,8 +124,8 @@ theorem mixed_boolean_lookup_increment {constantFalse constantTrue mixed : Table
     (someConstantFalse : constantFalse.rows ≠ [])
     (writesFalse : ∃ operands, (falseGlyph, operands) ∈ mixed.rows)
     (writesTrue : ∃ operands, (trueGlyph, operands) ∈ mixed.rows) :
-    weight [.inferAt mixed .stop, .inferAt constantFalse .stop, .inferAt constantTrue .stop] =
-      weight [.inferAt constantFalse .stop, .inferAt constantTrue .stop] + mixed.rows.length := by
+    weight ([Term.inferAt mixed .stop, .inferAt constantFalse .stop, .inferAt constantTrue .stop].flatMap keys) =
+      weight ([Term.inferAt constantFalse .stop, .inferAt constantTrue .stop].flatMap keys) + mixed.rows.length := by
   obtain ⟨falseOperands, falseRow⟩ := writesFalse
   obtain ⟨trueOperands, trueRow⟩ := writesTrue
   have constantsDiffer : constantFalse ≠ constantTrue := by

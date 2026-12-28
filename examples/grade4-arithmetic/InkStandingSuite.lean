@@ -51,15 +51,23 @@ theorem solves (prices : Weights) (law : Overlap.Law) :
 /-- The single-vertex organization for the signed worksheet family. -/
 def organization : DAG.Organization limits := organizationFor Joint.program
 
-theorem prepares (prices : Weights) :
-    ∃ charge, DAG.Prepares prices organization.memory.addresses.length organization charge :=
+private noncomputable abbrev capacity : Nat := (organization.memory (controller Joint.program)).addresses.length
+
+theorem prepares (prices : Weights) : ∃ cost, DAG.Prepares prices capacity organization cost :=
   prepares_controller prices Joint.program
 
-/-- One finite prepared organization serves every signed Grade 4 worksheet. -/
-theorem feasible (prices : Weights) (law : Overlap.Law) :
-    ∃ footprint, DAG.Feasible representations prices law organization.memory.addresses.length
-      organization footprint := by
-  obtain ⟨charge, paid⟩ := prepares prices
-  exact ⟨_, charge, paid, solves prices law, rfl⟩
+/-- The controller performs every signed Grade 4 task, with no demand on performance. -/
+theorem teaches : DAG.Teaches representations (fun _ _ _ => True) organization := by
+  refine fun tag => ⟨controller Joint.program, List.mem_singleton_self _, fun display => ?_⟩
+  obtain ⟨⟨entry, _, standing, finishes⟩, correct⟩ :=
+    solves ⟨1, 1, 1, 1, by decide⟩ Overlap.zeroLaw tag display
+  obtain rfl := Option.some.inj standing
+  exact ⟨finishes, fun trace output submitted => ⟨correct trace output submitted, True.intro⟩⟩
+
+/-- One prepared organization teaches every signed Grade 4 worksheet within a finite budget. -/
+theorem achieves (prices : Weights) :
+    ∃ budget, DAG.Achieves representations (fun _ _ _ => True) prices capacity organization budget := by
+  obtain ⟨cost, prepared⟩ := prepares prices
+  exact ⟨cost, teaches, cost, prepared, SkillCost.orderedCost.le_refl cost⟩
 
 end Grade4.Standing

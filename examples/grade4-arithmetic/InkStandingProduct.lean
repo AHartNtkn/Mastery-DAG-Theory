@@ -52,20 +52,18 @@ private theorem products_distinct : specialTerm ≠ remainingTerm := by
 /-- The two product procedures and the recall instruction are studied independently.
 The acquired products supply the recall responses during execution. -/
 def organization : DAG.Organization limits where
-  entry := entry
-  dag :=
-    { vertices := [entry, specialTerm, remainingTerm]
-      nodup := by
-        have first : entry ≠ specialTerm := by intro same; cases same
-        have second : entry ≠ remainingTerm := by intro same; cases same
-        simp [first, second, products_distinct]
-      before := fun _ _ => False
-      ends := fun _ _ absent => absent.elim
-      irrefl := fun _ absent => absent
-      trans := fun _ _ _ absent _ => absent }
+  vertices := [entry, specialTerm, remainingTerm]
+  nodup := by
+    have first : entry ≠ specialTerm := by intro same; cases same
+    have second : entry ≠ remainingTerm := by intro same; cases same
+    simp [first, second, products_distinct]
+  before := fun _ _ => False
+  ends := fun _ _ absent => absent.elim
+  irrefl := fun _ absent => absent
+  trans := fun _ _ _ absent _ => absent
 
 /-- Both product procedures are acquired, with the operand recall as standing entry. -/
-def memory : Memory limits := organization.memory
+def memory : Memory limits := organization.memory entry
 
 private theorem fits : Fits memory.addresses.length memory := by
   classical
@@ -80,28 +78,23 @@ private theorem fits : Fits memory.addresses.length memory := by
   have foundSecond := List.getElem_idxOf (List.idxOf_lt_length_iff.mpr second.property)
   simpa only [indices, foundSecond] using foundFirst.symm
 
-/-- The actual three-vertex memory has a finite preparation including its standing link. -/
+/-- The three skills can be learned independently at a finite effort. -/
 theorem prepares (prices : Weights) :
-    ∃ charge, DAG.Prepares prices memory.addresses.length organization charge := by
+    ∃ cost, DAG.Prepares prices memory.addresses.length organization cost := by
   classical
-  have acquires (term : Term limits) (inDAG : term ∈ organization.dag.vertices) :
-      ∃ work peak,
-        let earlier := organization.ancestors term
-        let resulting := Study.install earlier term
-        Study.Derives prices earlier resulting .study (Study.Completed resulting term) term work peak := by
+  have acquires (term : Term limits) (inDAG : term ∈ organization.vertices) :
+      ∃ effort, Study.LearnsAt prices (organization.ancestors term) term effort := by
     change term ∈ [entry, specialTerm, remainingTerm] at inDAG
     simp only [List.mem_cons, List.not_mem_nil, or_false] at inDAG
     rcases inDAG with rfl | rfl | rfl
-    · exact ⟨_, _, .recall (by decide)⟩
-    · exact ⟨_, _, .lookup (.lookup .stop)⟩
-    · exact ⟨_, _, .lookup (.lookup .stop)⟩
-  let cost (term : Term limits) : Effort :=
-    if member : term ∈ organization.dag.vertices then
-      ⟨(acquires term member).choose, (acquires term member).choose_spec.choose, 0⟩
-    else ⟨0, 0, 0⟩
-  refine ⟨DAG.preparationCharge prices organization cost, by simp [organization], fits, cost, ?_, rfl⟩
+    · exact ⟨_, _, _, _, .recall (by decide), rfl⟩
+    · exact ⟨_, _, _, _, .lookup (.lookup .stop), rfl⟩
+    · exact ⟨_, _, _, _, .lookup (.lookup .stop), rfl⟩
+  let effort (term : Term limits) : Nat :=
+    if member : term ∈ organization.vertices then (acquires term member).choose else 0
+  refine ⟨DAG.preparationCharge organization effort, fits, effort, ?_, rfl⟩
   intro term member
-  simpa only [cost, dite_eq_left member] using (acquires term member).choose_spec.choose_spec
+  simpa only [effort, dite_eq_left member] using (acquires term member).choose_spec
 
 private def tensTerm (first second : Digit) : Term limits :=
   if first = 7 ∧ second = 5 then
@@ -274,16 +267,16 @@ private def multiplicationDecisionSite : Installation.Key limits →
   | _ => none
 
 /-- The written multiplication routine takes 67 outline ticks and installs 540
-binding units. The standing link is charged separately. -/
+binding units. -/
 theorem inline_multiplication_work :
     Preparation.physicalWork weights InkMultiply.program = 67 ∧
-    Installation.weight [Term.ofCode InkMultiply.program] = 540 := by
+    Installation.weight (Installation.keys (Term.ofCode InkMultiply.program)) = 540 := by
   refine ⟨by decide +kernel, ?_⟩
-  have unique : ([Term.ofCode InkMultiply.program].flatMap Installation.keys).Nodup := by
+  have unique : (Installation.keys (Term.ofCode InkMultiply.program)).Nodup := by
     apply List.Pairwise.of_map (S := (· ≠ ·)) multiplicationDecisionSite
       (fun _ _ different same => different (congrArg multiplicationDecisionSite same))
     decide
-  rw [Installation.weight_of_nodup_keys unique]
+  rw [Installation.weight_of_nodup unique]
   decide +kernel
 
 /-- The fixed 77 × 55 worksheet exercises the inline program in 468 ticks with

@@ -1,4 +1,4 @@
-import InkDAGSchedule
+import InkDAGOrder
 
 /-! Preparation-preserving rearrangements of Ink prerequisite orders. -/
 
@@ -26,11 +26,11 @@ theorem PreservesPreparation.trans (first : PreservesPreparation candidate middl
   obtain ⟨replacement, replacementPrepared, replacementLe⟩ := first prices capacity interim interimPrepared
   exact ⟨replacement, replacementPrepared, SkillCost.orderedCost.le_trans replacementLe interimLe⟩
 
-/-- Preparation equivalence fixes the assessment memory and preserves all
+/-- Preparation equivalence fixes the skills and preserves all
 preparation budgets in both directions. It allows arbitrary changes to the
 prerequisite order. -/
 structure PreparationEquivalent (candidate baseline : Organization limits) : Prop where
-  sameMemory : candidate.memory = baseline.memory
+  sameVertices : candidate.vertices = baseline.vertices
   candidatePreserves : PreservesPreparation candidate baseline
   baselinePreserves : PreservesPreparation baseline candidate
 
@@ -40,18 +40,18 @@ theorem PreparationEquivalent.refl (organization : Organization limits) :
 
 theorem PreparationEquivalent.symm (same : PreparationEquivalent candidate baseline) :
     PreparationEquivalent baseline candidate :=
-  ⟨same.sameMemory.symm, same.baselinePreserves, same.candidatePreserves⟩
+  ⟨same.sameVertices.symm, same.baselinePreserves, same.candidatePreserves⟩
 
 theorem PreparationEquivalent.trans (first : PreparationEquivalent candidate middle)
     (second : PreparationEquivalent middle baseline) : PreparationEquivalent candidate baseline :=
-  ⟨first.sameMemory.trans second.sameMemory, first.candidatePreserves.trans second.candidatePreserves,
+  ⟨first.sameVertices.trans second.sameVertices, first.candidatePreserves.trans second.candidatePreserves,
     second.baselinePreserves.trans first.baselinePreserves⟩
 
-/-- A weaker organization keeps the assessment memory and uses a suborder of
+/-- A weaker organization keeps the skills and uses a suborder of
 the original strict ancestry relation. -/
 structure OrderWeakening (candidate baseline : Organization limits) : Prop where
-  sameMemory : candidate.memory = baseline.memory
-  included : ∀ ⦃earlier later⦄, candidate.dag.before earlier later → baseline.dag.before earlier later
+  sameVertices : candidate.vertices = baseline.vertices
+  included : ∀ ⦃earlier later⦄, candidate.before earlier later → baseline.before earlier later
 
 /-- To justify a weakening it suffices to match preparations of the original
 order. The reverse match can reuse the same study derivations. -/
@@ -61,9 +61,8 @@ structure EquivalentWeakening (candidate baseline : Organization limits) : Prop 
 
 theorem EquivalentWeakening.equivalent (step : EquivalentWeakening candidate baseline) :
     PreparationEquivalent candidate baseline :=
-  ⟨step.weaker.sameMemory, step.preserves, fun _ _ preparation prepared =>
-    ⟨preparation, prepared.of_stronger_order step.weaker.sameMemory step.weaker.included,
-      SkillCost.orderedCost.le_refl preparation⟩⟩
+  ⟨step.weaker.sameVertices, step.preserves, fun _ _ _ prepared =>
+    prepared.of_stronger_order step.weaker.sameVertices.symm step.weaker.included⟩
 
 theorem EquivalentWeakening.refl (organization : Organization limits) :
     EquivalentWeakening organization organization :=
@@ -71,14 +70,14 @@ theorem EquivalentWeakening.refl (organization : Organization limits) :
 
 theorem EquivalentWeakening.trans (first : EquivalentWeakening candidate middle)
     (second : EquivalentWeakening middle baseline) : EquivalentWeakening candidate baseline :=
-  ⟨⟨first.weaker.sameMemory.trans second.weaker.sameMemory,
+  ⟨⟨first.weaker.sameVertices.trans second.weaker.sameVertices,
     fun {_ _} known => second.weaker.included (first.weaker.included known)⟩, first.preserves.trans second.preserves⟩
 
 /-- A removal step strictly reduces the ancestry relation. Both endpoints are
 strict orders, so a step may remove several ancestry pairs together. -/
 def NormalizationStep (baseline candidate : Organization limits) : Prop :=
   EquivalentWeakening candidate baseline ∧
-    ∃ earlier later, baseline.dag.before earlier later ∧ ¬ candidate.dag.before earlier later
+    ∃ earlier later, baseline.before earlier later ∧ ¬ candidate.before earlier later
 
 theorem equivalentWeakening_of_reachable (path : Order.ReachFrom NormalizationStep baseline candidate) :
     EquivalentWeakening candidate baseline := by
@@ -91,69 +90,59 @@ section Comparison
 variable {Tag : Type} {Input Output : Tag → Type}
   {tasks : ∀ tag, Task (Input tag) (Output tag)}
   {representations : ∀ tag, Representation (tasks tag) (Board limits) (Board limits)}
-  {capacity : Nat}
+  {standard : Standard Input} {capacity : Nat}
 
-private theorem dominates_of_preserves (sameMemory : candidate.memory = baseline.memory)
+private theorem dominates_of_preserves (sameVertices : candidate.vertices = baseline.vertices)
     (preserves : PreservesPreparation candidate baseline) :
-    Dominates representations representations capacity candidate baseline := by
-  intro prices law footprint feasible
-  obtain ⟨preparation, prepared, solves, rfl⟩ := feasible
+    Dominates representations representations standard capacity candidate baseline := by
+  rintro prices budget ⟨teaches, preparation, prepared, within⟩
   obtain ⟨replacement, replacementPrepared, replacementLe⟩ :=
     preserves prices capacity preparation prepared
-  refine ⟨checks representations prices law candidate.memory replacement,
-    ⟨replacement, replacementPrepared, sameMemory.symm ▸ solves, rfl⟩, ?_⟩
-  rintro ⟨⟨tag, input⟩, actual⟩ ⟨display, trace, output, abstracts, submitted, rfl⟩
-  rw [sameMemory] at submitted
-  let execution := charge prices law trace
-  let assessment : SkillCost := ⟨0, 0, execution.work, execution.live, execution.marks⟩
-  exact ⟨⟨⟨tag, input⟩, preparation.add assessment⟩,
-    ⟨display, trace, output, abstracts, submitted, rfl⟩,
-    rfl, SkillCost.orderedCost.add_le_add replacementLe
-      (SkillCost.orderedCost.le_refl assessment)⟩
+  exact ⟨teaches.of_same_vertices sameVertices, replacement, replacementPrepared,
+    SkillCost.orderedCost.le_trans replacementLe within⟩
 
-/-- Either equivalent organization covers every footprint of the other under
-the same representations, at all common calibrations. -/
+/-- Either equivalent organization achieves every budget of the other under
+the same representations and standard, at all common prices. -/
 theorem PreparationEquivalent.mutually_dominates (equivalent : PreparationEquivalent candidate baseline) :
-    Dominates representations representations capacity candidate baseline ∧
-    Dominates representations representations capacity baseline candidate :=
-  ⟨dominates_of_preserves equivalent.sameMemory equivalent.candidatePreserves,
-    dominates_of_preserves equivalent.sameMemory.symm equivalent.baselinePreserves⟩
+    Dominates representations representations standard capacity candidate baseline ∧
+    Dominates representations representations standard capacity baseline candidate :=
+  ⟨dominates_of_preserves equivalent.sameVertices equivalent.candidatePreserves,
+    dominates_of_preserves equivalent.sameVertices.symm equivalent.baselinePreserves⟩
 
 end Comparison
 
 private noncomputable def ancestryPairs (organization : Organization limits) :
     List (Term limits × Term limits) := by
   classical
-  exact (organization.dag.vertices.flatMap fun earlier =>
-    organization.dag.vertices.map fun later => (earlier, later)).filter
-    (fun pair => decide (organization.dag.before pair.1 pair.2))
+  exact (organization.vertices.flatMap fun earlier =>
+    organization.vertices.map fun later => (earlier, later)).filter
+    (fun pair => decide (organization.before pair.1 pair.2))
 
 private theorem mem_ancestryPairs (organization : Organization limits) (earlier later : Term limits) :
-    (earlier, later) ∈ ancestryPairs organization ↔ organization.dag.before earlier later := by
+    (earlier, later) ∈ ancestryPairs organization ↔ organization.before earlier later := by
   classical
   simp only [ancestryPairs, List.mem_filter, decide_eq_true_eq]
   constructor
   · exact And.right
   · intro known
-    obtain ⟨first, second⟩ := organization.dag.ends earlier later known
+    obtain ⟨first, second⟩ := organization.ends earlier later known
     exact ⟨List.mem_flatMap.mpr ⟨earlier, first, List.mem_map.mpr ⟨later, second, rfl⟩⟩, known⟩
 
 private theorem normalizationStep_decreases (step : NormalizationStep baseline candidate) :
     (ancestryPairs candidate).length < (ancestryPairs baseline).length := by
   classical
-  have sameVertices := congrArg Memory.procedures step.1.weaker.sameMemory
-  change candidate.dag.vertices = baseline.dag.vertices at sameVertices
+  have sameVertices := step.1.weaker.sameVertices
   have sublist : List.Sublist (ancestryPairs candidate) (ancestryPairs baseline) := by
     unfold ancestryPairs
     rw [sameVertices]
-    let pairs := baseline.dag.vertices.flatMap fun earlier =>
-      baseline.dag.vertices.map fun later => (earlier, later)
-    let old := fun pair : Term limits × Term limits => decide (baseline.dag.before pair.1 pair.2)
-    let new := fun pair : Term limits × Term limits => decide (candidate.dag.before pair.1 pair.2)
+    let pairs := baseline.vertices.flatMap fun earlier =>
+      baseline.vertices.map fun later => (earlier, later)
+    let old := fun pair : Term limits × Term limits => decide (baseline.before pair.1 pair.2)
+    let new := fun pair : Term limits × Term limits => decide (candidate.before pair.1 pair.2)
     change List.Sublist (pairs.filter new) (pairs.filter old)
     have absorbed : (fun pair => new pair && old pair) = new := by
       funext pair
-      by_cases kept : candidate.dag.before pair.1 pair.2
+      by_cases kept : candidate.before pair.1 pair.2
       · simp [old, new, kept, step.1.weaker.included kept]
       · simp [new, kept]
     have filtered := List.filter_sublist (p := new) (l := pairs.filter old)

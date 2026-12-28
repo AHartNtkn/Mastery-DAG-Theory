@@ -38,7 +38,7 @@ If the result must go straight back into the same operation under the same bijec
 
 The learner sees only the page. Tasks are done with every skill mastered, and nothing on the side says which task is meant. If two tasks can set the same page, some finished page has to give a right answer to both. If each question has only one right answer, that means that questions with different answers must look different. A sheet that shows \(1/2\) and \(1/2\) for adding and shows the same for subtracting has no such page, so the sheets of a valid DAG have to show which is asked. The learner's cues can then tell the two apart. [Shared pages](../../../src/lean/Controls/PaperReadout.lean) · [Single-port controls](../../../src/lean/Controls/TaskContractControls.lean) · [Distinctions required by use](../responses/ink-observable-distinction.md)
 
-At a given observation, an advice alphabet of a given size suffices exactly when a set of at most that many choices hits all acceptable request sets. Requests with disjoint acceptable choices at the same observation require distinct symbols. [Advice](../../../src/lean/Advice.lean)
+Suppose that several questions look the same to the learner, and a hint is added to tell them apart. A given number of different hints is enough exactly when that many answers, or fewer, include a right answer to every one of the questions. Two questions with no right answer in common need different hints. [Advice](../../../src/lean/Advice.lean)
 
 ## What a later user can do with the result
 

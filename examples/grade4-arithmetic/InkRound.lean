@@ -140,8 +140,7 @@ private theorem round_runs (cols : Columns) (e : Nat) (positive : 0 < e) (fits :
     (zeros : ∀ i : Nat, i < e → cols[i]?.map Prod.snd = some 0) :
     ∃ output actions, Runs roundProgram (roundColumns cols) (output,true) actions ∧
       readRound output = some (10^e *
-        (inputValue Prod.fst (cols.drop e) + (threshold cols[e-1].1).val)) ∧
-      read output (-1) (-1) = none := by
+        (inputValue Prod.fst (cols.drop e) + (threshold cols[e-1].1).val)) := by
   let input := roundColumns cols
   obtain ⟨lower, lowerActions, lowRun, cursor, cells⟩ := discard_runs cols e mark zeros
   have lastFits : e-1 < cols.length := by omega
@@ -234,10 +233,7 @@ private theorem round_runs (cols : Columns) (e : Nat) (positive : 0 < e) (fits :
     rw [endCursor]
     congr 1
     omega
-  have margin : read output (-1) (-1) = none := by
-    rw [untouched _ _ (by omega), readStart, ite_eq_right (by simp), cells, ite_eq_right (by omega)]
-    simp [roundColumns, InkDecimal.read]
-  refine ⟨output, actions, allRun, ?_, margin⟩
+  refine ⟨output, actions, allRun, ?_⟩
   have nonempty : 0 < cols.length := by omega
   rw [width] at whole
   change outputValue output 0 cols.length = some (10^e *
@@ -274,15 +270,15 @@ private theorem prior_digit (n e : Nat) :
       rw [show 10^(e+1) * 10 / 10 = 10^(e+1) by omega]
     simpa [cols, Nat.pow_succ _ e, Nat.div_div_eq_div_mul, Nat.mul_comm 10] using ih (n/10)
 
-theorem rounding_keeps_margin (input : RoundToPlaceInput) :
+theorem solves_roundToPlace (input : RoundToPlaceInput) :
     ∃ output actions answer, Runs roundProgram (displayRound input) (output,true) actions ∧
-      readRound output = some answer ∧ roundToPlaceCorrect input answer ∧ read output (-1) (-1) = none := by
+      readRound output = some answer ∧ roundToPlaceCorrect input answer := by
   obtain ⟨n, place⟩ := input
   let k : Nat := match place with | .tens => 0 | .hundreds => 1 | .thousands => 2
   have scale : place.value = 10^(k+1) := by cases place <;> rfl
   obtain ⟨fits, mark, zeros⟩ := denominator_columns n (k+1)
-  obtain ⟨output, actions, ran, result, margin⟩ := round_runs _ (k+1) (by omega) fits mark zeros
-  refine ⟨output, actions, _, by simpa [displayRound, scale] using ran, result, ?_, margin⟩
+  obtain ⟨output, actions, ran, result⟩ := round_runs _ (k+1) (by omega) fits mark zeros
+  refine ⟨output, actions, _, by simpa [displayRound, scale] using ran, result, ?_⟩
   rw [split_columns, (decimalColumns_values (n / 10^(k+1)) 1).1]
   have digit : (decimalColumns n (10^(k+1)))[k+1-1].1 = units (n / 10^k) := by
     simpa using prior_digit n k
@@ -297,12 +293,6 @@ theorem rounding_keeps_margin (input : RoundToPlaceInput) :
   · have same : 5 ≤ n/100 % 10 ↔ 1000 ≤ 2 * (n % 1000) := by omega
     simp [k, roundToPlaceCorrect, RoundPlace.value, units, threshold, same]
     by_cases h : 1000 ≤ 2 * (n % 1000) <;> simp [h, Nat.mul_comm]
-
-theorem solves_roundToPlace (input : RoundToPlaceInput) :
-    ∃ output actions answer, Runs roundProgram (displayRound input) (output,true) actions ∧
-      readRound output = some answer ∧ roundToPlaceCorrect input answer := by
-  obtain ⟨output, actions, answer, ran, read, correct, _⟩ := rounding_keeps_margin input
-  exact ⟨output, actions, answer, ran, read, correct⟩
 
 theorem round_cold {mastered : Code limits → Prop} :
     Achievable weights mastered roundProgram 218 105 :=

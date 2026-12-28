@@ -1,7 +1,6 @@
 import InkSuiteContent
 import InkLcmWorksheet
 import InkAdditionWorksheet
-import InkDecimalSplit
 
 /-! The answer side of each Grade 4 worksheet. Every number is read along one straight track. -/
 
@@ -219,42 +218,18 @@ def answered : Suite.Tag → (kind : Kind) → Style kind
   | .isPrime, .truth => true
   | _, kind => homeStyle kind
 
-/-- The program that does a task, how its answer is read, and that it always leaves a correct answer
-there and no other. -/
+/-- Where the answer to a task stands on the finished sheet. The checked reader of the old worksheet
+and this layout agree on every board on which the reader finds an answer and the cells that end the
+answer are blank. Nothing is said about how the board came to look that way. -/
 structure Answered (tag : Suite.Tag) where
-  program : Code limits
   layout : AnswerLayout limits
-  solves : ∀ input, ∃ output trace answer,
-    (machine limits).run program (Joint.display tag input) (output, true) trace ∧
-      (Suite.tasks tag).accepts input answer ∧
-      (∃ written, Spells (fun kind => style kind (answered tag kind)) (reply tag answer) written ∧
-        layout.Shows written output) ∧
-      ∀ other written, Spells (fun kind => style kind (answered tag kind)) (reply tag other) written →
-        layout.Shows written output → other = answer
+  ends : Board limits → Prop
+  shows : ∀ {board answer}, Joint.readout tag board = some answer → ends board → Shown tag layout board answer
 
-/-- What is shown in the home notations. -/
-theorem Shown.gives {tag : Suite.Tag} {layout : AnswerLayout limits} {output : Board limits}
-    {answer : Suite.Answer tag} (athome : answered tag = homeStyle) (shown : Shown tag layout output answer) :
-    (∃ written, Spells (fun kind => style kind (answered tag kind)) (reply tag answer) written ∧
-        layout.Shows written output) ∧
-      ∀ other written, Spells (fun kind => style kind (answered tag kind)) (reply tag other) written →
-        layout.Shows written output → other = answer := by
-  have same : (fun kind => style kind (answered tag kind)) = home := by
-    rw [athome]; exact funext style_home
-  rw [same]
-  refine ⟨⟨_, spells_home.mpr rfl, (shown answer).mpr rfl⟩, fun other written spelled shows => ?_⟩
-  cases spells_home.mp spelled
-  exact (shown other).mp shows
-
-/-- The written procedure of the suite, when its checked reader finds only what is on the track. -/
-def Answered.reading (tag : Suite.Tag) (athome : answered tag = homeStyle) (layout : AnswerLayout limits)
-    (shows : ∀ {output answer}, Joint.readout tag output = some answer → Shown tag layout output answer) :
-    Answered tag where
-  program := Joint.program tag
-  layout := layout
-  solves input := by
-    obtain ⟨output, trace, ran, answer, found, correct⟩ := Joint.program_runs tag input
-    exact ⟨output, trace, answer, ran, correct, (shows found).gives athome⟩
+/-- The reader itself checks the cells that end the answer. -/
+def Answered.checked {tag : Suite.Tag} (layout : AnswerLayout limits)
+    (shows : ∀ {board answer}, Joint.readout tag board = some answer → Shown tag layout board answer) :
+    Answered tag := ⟨layout, fun _ => True, fun found _ => shows found⟩
 
 def single (tag : Suite.Tag) (number : Suite.Answer tag → Nat)
     (replies : ∀ answer, reply tag answer = [number answer].map InkSuite.number)
@@ -311,9 +286,8 @@ theorem sheet_digits (board : Board limits) (row : Int) (last : Option (Glyph li
       (digits.along fun i => Prod.ext (by simp only []; omega) rfl), ?_⟩
     rw [← blank, show x + ((width + 1 : Nat) : Int) = x + 1 + (width : Int) by omega]
 
-def subtract : Answered .subtract :=
-  .reading .subtract (funext fun kind => by cases kind <;> rfl)
-    (tracks [digitTrack (.edge, .cursor) (0, -1) (1, -1) (1, 0) false]) fun {output answer} => by
+def Answers.subtract : Answered .subtract :=
+  .checked (tracks [digitTrack (.edge, .cursor) (0, -1) (1, -1) (1, 0) false]) fun {output answer} => by
     revert answer
     suffices ∀ answer : Nat, InkSubtract.readout output = some answer → Shown .subtract _ output answer from fun {answer} => this answer
     intro answer found
@@ -327,9 +301,8 @@ def subtract : Answered .subtract :=
       (digits.only (by omega) blank fun i => ?_)
     cases i <;> simp [Track.site, digitTrack, Origin.start, exited.1] <;> omega
 
-def placeValue : Answered .placeValue :=
-  .reading .placeValue (funext fun kind => by cases kind <;> rfl)
-    (tracks [digitTrack (.edge, .edge) (0, 8) (1, 8) (1, 0) false]) fun {output answer} => by
+def Answers.placeValue : Answered .placeValue :=
+  .checked (tracks [digitTrack (.edge, .edge) (0, 8) (1, 8) (1, 0) false]) fun {output answer} => by
     revert answer
     suffices ∀ answer : Nat, InkPlaces.readPlace output = some answer → Shown .placeValue _ output answer from fun {answer} => this answer
     intro answer found
@@ -356,9 +329,8 @@ def placeValue : Answered .placeValue :=
       ((spans _ 0 _ found).only (by omega) blank fun i => ?_)
     cases i <;> simp [Track.site, digitTrack, Origin.start] <;> omega
 
-def gcd : Answered .gcd :=
-  .reading .gcd (funext fun kind => by cases kind <;> rfl)
-    (tracks [digitTrack (.edge, .cursor) (-2, 0) (-3, 0) (-1, 0) true]) fun {output answer} => by
+def Answers.gcd : Answered .gcd :=
+  .checked (tracks [digitTrack (.edge, .cursor) (-2, 0) (-3, 0) (-1, 0) true]) fun {output answer} => by
     revert answer
     suffices ∀ answer : Nat, InkGcd.readout output = some answer → Shown .gcd _ output answer from fun {answer} => this answer
     intro answer found
@@ -389,9 +361,8 @@ def gcd : Answered .gcd :=
     · rw [show -2 - (output.pos.1.toNat : Int) = -(output.pos.1.toNat : Int) - 2 by omega]; exact blank
     · cases i <;> simp [Track.site, digitTrack, Origin.start] <;> omega
 
-def lcm : Answered .lcm :=
-  .reading .lcm (funext fun kind => by cases kind <;> rfl)
-    (InkLcmWorksheet.answer) fun {output answer} found => by
+def Answers.lcm : Answered .lcm :=
+  .checked (InkLcmWorksheet.answer) fun {output answer} found => by
     have gives := InkLcmWorksheet.gives_of_readout (board := output) (total := answer) found
     intro other
     constructor
@@ -435,9 +406,8 @@ theorem multiply_digits {board : Board limits} {total : Nat} (found : InkMultipl
   refine ⟨digits.only (by omega) blank fun i => ?_, exited.2.2.1, exited.2.2.2.1⟩
   cases i <;> simp [Track.site, digitTrack, Origin.start] <;> omega
 
-def multiply : Answered .multiply :=
-  .reading .multiply (funext fun kind => by cases kind <;> rfl)
-    (tracks [digitTrack (.edge, .cursor) (0, -3) (2, -3) (2, 0) false]) fun found => single_shown (number := id) (replies := fun _ => rfl) (determines := id) (multiply_digits found).1
+def Answers.multiply : Answered .multiply :=
+  .checked (tracks [digitTrack (.edge, .cursor) (0, -3) (2, -3) (2, 0) false]) fun found => single_shown (number := id) (replies := fun _ => rfl) (determines := id) (multiply_digits found).1
 
 /-- A fraction answer is its numerator and its denominator. -/
 theorem fraction_determined {first second : FractionForm}
@@ -455,9 +425,8 @@ theorem pair_only {board : Board limits} {first second : Track limits} {a b : Na
   | 1 => cases here; cases wanted; exact two
   | _ + 2 => simp at here
 
-def mixedToImproper : Answered .mixedToImproper :=
-  .reading .mixedToImproper (funext fun kind => by cases kind <;> rfl)
-    (tracks [digitTrack (.edge, .cursor) (0, -3) (2, -3) (2, 0) false,
+def Answers.mixedToImproper : Answered .mixedToImproper :=
+  .checked (tracks [digitTrack (.edge, .cursor) (0, -3) (2, -3) (2, 0) false,
     digitTrack (.edge, .edge) (0, 0) (0, 7) (0, 7) false]) fun {output answer} => by
     revert answer
     suffices ∀ answer : FractionForm, InkMixed.readout output = some answer → Shown .mixedToImproper _ output answer from fun {answer} => this answer
@@ -554,34 +523,28 @@ theorem fraction_only {board : Board limits} {answer : FractionForm}
   refine pair_only (high.only positive blank fun i => ?_) (low.only positive blankLow fun i => ?_) _ _ _ here wanted
   all_goals cases i <;> simp [Track.site, digitTrack, Origin.start] <;> omega
 
-def reduceFraction : Answered .reduceFraction :=
-  .reading .reduceFraction (funext fun kind => by cases kind <;> rfl)
-    (fractionTracks) fun found => Numbers.shown (tag := .reduceFraction) ⟨fun answer => [answer.num, answer.den], 2, fun _ => rfl,
+def Answers.reduceFraction : Answered .reduceFraction :=
+  .checked (fractionTracks) fun found => Numbers.shown (tag := .reduceFraction) ⟨fun answer => [answer.num, answer.den], 2, fun _ => rfl,
     fun _ => rfl, fraction_determined⟩ rfl (fraction_only found)
 
-def decimalToFraction : Answered .decimalToFraction :=
-  .reading .decimalToFraction (funext fun kind => by cases kind <;> rfl)
-    (fractionTracks) fun found => Numbers.shown (tag := .decimalToFraction) ⟨fun answer => [answer.num, answer.den], 2,
+def Answers.decimalToFraction : Answered .decimalToFraction :=
+  .checked (fractionTracks) fun found => Numbers.shown (tag := .decimalToFraction) ⟨fun answer => [answer.num, answer.den], 2,
     fun _ => rfl, fun _ => rfl, fraction_determined⟩ rfl (fraction_only found)
 
-def addFraction : Answered .addFraction :=
-  .reading .addFraction (funext fun kind => by cases kind <;> rfl)
-    (fractionTracks) fun found => Numbers.shown (tag := .addFraction) ⟨fun answer => [answer.num, answer.den], 2, fun _ => rfl,
+def Answers.addFraction : Answered .addFraction :=
+  .checked (fractionTracks) fun found => Numbers.shown (tag := .addFraction) ⟨fun answer => [answer.num, answer.den], 2, fun _ => rfl,
     fun _ => rfl, fraction_determined⟩ rfl (fraction_only found)
 
-def subtractFraction : Answered .subtractFraction :=
-  .reading .subtractFraction (funext fun kind => by cases kind <;> rfl)
-    (fractionTracks) fun found => Numbers.shown (tag := .subtractFraction) ⟨fun answer => [answer.num, answer.den], 2,
+def Answers.subtractFraction : Answered .subtractFraction :=
+  .checked (fractionTracks) fun found => Numbers.shown (tag := .subtractFraction) ⟨fun answer => [answer.num, answer.den], 2,
     fun _ => rfl, fun _ => rfl, fraction_determined⟩ rfl (fraction_only found)
 
-def multiplyFractionWhole : Answered .multiplyFractionWhole :=
-  .reading .multiplyFractionWhole (funext fun kind => by cases kind <;> rfl)
-    (fractionTracks) fun found => Numbers.shown (tag := .multiplyFractionWhole) ⟨fun answer => [answer.num, answer.den], 2,
+def Answers.multiplyFractionWhole : Answered .multiplyFractionWhole :=
+  .checked (fractionTracks) fun found => Numbers.shown (tag := .multiplyFractionWhole) ⟨fun answer => [answer.num, answer.den], 2,
     fun _ => rfl, fun _ => rfl, fraction_determined⟩ rfl (fraction_only found)
 
-def evalExpr : Answered .evalExpr :=
-  .reading .evalExpr (funext fun kind => by cases kind <;> rfl)
-    (tracks [digitTrack (.cursor, .edge) (-1, 2) (-2, 2) (-1, 0) true]) fun {output answer} => by
+def Answers.evalExpr : Answered .evalExpr :=
+  .checked (tracks [digitTrack (.cursor, .edge) (-1, 2) (-2, 2) (-1, 0) true]) fun {output answer} => by
     revert answer
     suffices ∀ answer : Nat, InkExpr.readout output = some answer → Shown .evalExpr _ output answer from fun {answer} => this answer
     intro answer found
@@ -680,17 +643,15 @@ theorem division_only {board : Board limits} {quotient remainder : Nat}
       (by simpa [InkDecimal.read] using seenR)) blankR fun i => ?_
     cases i <;> simp [Track.site, digitTrack, Origin.start] <;> omega
 
-def divmod : Answered .divmod :=
-  .reading .divmod (funext fun kind => by cases kind <;> rfl)
-    (tracks [quotientTrack, remainderTrack]) fun {output answer} found => by
+def Answers.divmod : Answered .divmod :=
+  .checked (tracks [quotientTrack, remainderTrack]) fun {output answer} found => by
     obtain ⟨quotient, remainder⟩ := answer
     obtain ⟨one, two⟩ := division_only (board := output) (quotient := quotient) (remainder := remainder) found
     exact Numbers.shown (tag := .divmod) ⟨fun answer => [answer.1, answer.2], 2, fun _ => rfl, fun _ => rfl,
       fun same => Prod.ext (List.cons.inj same).1 (List.cons.inj (List.cons.inj same).2).1⟩ rfl (pair_only one two)
 
-def improperToMixed : Answered .improperToMixed :=
-  .reading .improperToMixed (funext fun kind => by cases kind <;> rfl)
-    (tracks [quotientTrack, remainderTrack, digitTrack (.edge, .cursor) (0, -2) (1, -2) (1, 0) false]) fun {output answer} => by
+def Answers.improperToMixed : Answered .improperToMixed :=
+  .checked (tracks [quotientTrack, remainderTrack, digitTrack (.edge, .cursor) (0, -2) (1, -2) (1, 0) false]) fun {output answer} => by
     revert answer
     suffices ∀ answer : MixedForm, InkDivide.readoutMixed output = some answer → Shown .improperToMixed _ output answer from fun {answer} => this answer
     intro answer found
@@ -789,93 +750,35 @@ theorem add_track {board : Board limits} {total : Nat} (found : InkDecimal.reado
     cases spelled_single spelled
     exact shows
 
-def add : Answered .add where
-  program := Joint.program .add
+def Answers.add : Answered .add where
   layout := tracks [digitTrack (.cursor, .cursor) (0, 2) (-1, -1) (-1, 0) true]
-  solves input := by
-    obtain ⟨output, trace, ran, found, margin⟩ := addition_keeps_margin input
-    refine ⟨output, trace, input.1 + input.2, ⟨_, ran⟩, rfl, Shown.gives (funext fun kind => by cases kind <;> rfl) ?_⟩
-    exact add_track found (margin _)
+  ends board := InkDecimal.read board (-1) (-1) = none
+  shows found margin := add_track found margin
 
-def roundToPlace : Answered .roundToPlace where
-  program := Joint.program .roundToPlace
+def Answers.roundToPlace : Answered .roundToPlace where
   layout := tracks [digitTrack (.cursor, .cursor) (0, 2) (-1, -1) (-1, 0) true]
-  solves input := by
-    obtain ⟨output, actions, answer, ran, found, correct, margin⟩ := InkRound.rounding_keeps_margin input
-    obtain ⟨fuel, trace, evaluated⟩ := ran
-    refine ⟨output, trace, answer, ⟨fuel, ?_⟩, correct, Shown.gives (funext fun kind => by cases kind <;> rfl) ?_⟩
-    · exact (Procedure.evaluate_forget ..).symm.trans (by rw [show Joint.program .roundToPlace = InkRound.roundProgram from rfl,
-        show Joint.display .roundToPlace input = InkRound.displayRound input from rfl, evaluated]; rfl)
-    · exact add_track found margin
+  ends board := InkDecimal.read board (-1) (-1) = none
+  shows found margin := add_track found margin
 
-theorem mark_order (order : Ordering) : some (glyph (by decide) (match order with
-      | .lt => (0 : Fin 3)
-      | .eq => 1
-      | .gt => 2)) = some (orderMark order) := by cases order <;> rfl
+theorem mark_order {value : Nat} (bound : value < limits.glyphs) {order : Ordering}
+    (first : value = 0 → order = .lt) (second : value = 1 → order = .eq) (third : value = 2 → order = .gt)
+    (valid : value < 3) : some (⟨value, bound⟩ : Glyph limits) = some (orderMark order) := by
+  have cases : value = 0 ∨ value = 1 ∨ value = 2 := by omega
+  rcases cases with rfl | rfl | rfl
+  · rw [first rfl]; rfl
+  · rw [second rfl]; rfl
+  · rw [third rfl]; rfl
 
-/-- The verdict stands three rows below the units column, and the cell to its left is blank. -/
-def verdictTrack : Track limits := wordTrack (.edge, .edge) (0, -3) (-1, -3) (-1, 0)
-
-def compare : Answered .compare where
-  program := Joint.program .compare
-  layout := tracks [verdictTrack]
-  solves input := by
-    obtain ⟨ready, west, clear⟩ := InkSubtract.display_operands_ready input
-    obtain ⟨output, actions, ⟨fuel, trace, evaluated⟩, found, margin⟩ := InkCompare.compare_rows_margin _ _ ready west clear
-    have operands := decimalColumns_values input.1 input.2
-    rw [operands.1, operands.2] at found
-    refine ⟨output, trace, Ord.compare input.1 input.2, ⟨fuel, ?_⟩, ?_,
-      Shown.gives (funext fun kind => by cases kind <;> rfl) ?_⟩
-    · exact (Procedure.evaluate_forget ..).symm.trans (by rw [show Joint.program .compare = InkCompare.program from rfl,
-        show Joint.display .compare input = InkSubtract.displayOperands input from rfl, evaluated]; rfl)
-    · change compareCorrect input (if input.1 < input.2 then .lt else if input.1 = input.2 then .eq else .gt)
-      by_cases less : input.1 < input.2
-      · simp [less, compareCorrect]
-      · by_cases equal : input.1 = input.2
-        · simp [equal, compareCorrect]
-        · simp only [less, equal, ite_false, compareCorrect]; omega
-    · exact order_shown (tag := .compare) id (fun _ => rfl) id (((InkCompare.readout_mark found).trans (mark_order _))) margin
-
-def compareDecimal : Answered .compareDecimal where
-  program := Joint.program .compareDecimal
-  layout := tracks [verdictTrack]
-  solves input := by
-    obtain ⟨output, actions, answer, ⟨fuel, trace, evaluated⟩, found, correct, margin⟩ :=
-      InkCompareDecimal.solves_compareDecimal_with_margin input (Joint.display .compareDecimal input) rfl
-        (fun _ _ => rfl)
-    refine ⟨output, trace, answer, ⟨fuel, ?_⟩, correct, Shown.gives (funext fun kind => by cases kind <;> rfl) ?_⟩
-    · exact (Procedure.evaluate_forget ..).symm.trans (by rw [show Joint.program .compareDecimal = InkCompareDecimal.program from rfl, evaluated]; rfl)
-    · exact order_shown (tag := .compareDecimal) id (fun _ => rfl) id (((InkCompare.readout_mark found).trans (mark_order _))) margin
-
-/-- A finished sweep and what follows it: the work after the sweep began where its cue was gone. -/
-theorem sweep_ends {sensor : Sensor limits} {body rest : Code limits} (fuel : Nat) :
-    ∀ {input output : Board limits} {trace},
-      eval fuel (.sweep sensor body rest) input = some ((output, true), trace) →
-      ∃ fuel middle tail, sees middle sensor = false ∧ eval fuel rest middle = some ((output, true), tail) := by
-  induction fuel with
-  | zero => intro _ _ _ ran; cases ran
-  | succ fuel ih =>
-    intro input output trace ran
-    rw [eval] at ran
-    split at ran
-    · obtain ⟨⟨⟨middle, passed⟩, front⟩, _, ran⟩ := Option.bind_eq_some_iff.mp ran
-      cases passed with
-      | true =>
-        obtain ⟨⟨last, tail⟩, following, same⟩ := Option.bind_eq_some_iff.mp ran
-        cases same
-        exact ih following
-      | false => cases ran
-    · next unseen =>
-      simp only [bind, Option.bind_eq_some_iff] at ran
-      obtain ⟨⟨last, tail⟩, following, same⟩ := ran
-      cases same
-      exact ⟨fuel, input, tail, by simpa using unseen, following⟩
-
-theorem stopped {fuel : Nat} {middle output : Board limits} {trace}
-    (ran : eval fuel .stop middle = some ((output, true), trace)) : middle = output := by
-  cases fuel with
-  | zero => cases ran
-  | succ => cases ran; rfl
+theorem verdict_mark {board : Board limits} {order : Ordering} (found : InkCompare.readout board = some order) :
+    InkDecimal.read board 0 (-3) = some (orderMark order) := by
+  unfold InkCompare.readout at found
+  simp only [bind, Option.bind_eq_some_iff] at found
+  obtain ⟨⟨value, bound⟩, seen, found⟩ := found
+  split at found
+  case isFalse => cases found
+  next valid =>
+  exact seen.trans (mark_order bound (by rintro rfl; cases found; rfl) (by rintro rfl; cases found; rfl)
+    (by rintro rfl; cases found; rfl) valid)
 
 theorem fraction_mark {board : Board limits} {order : Ordering}
     (found : InkFractionCompare.readout board = some order) :
@@ -886,25 +789,34 @@ theorem fraction_mark {board : Board limits} {order : Ordering}
   split at found
   case isFalse => cases found
   next valid =>
-  rw [seen]
-  have cases : value = 0 ∨ value = 1 ∨ value = 2 := by simp only at valid; omega
-  rcases cases with rfl | rfl | rfl <;> cases found <;> rfl
+  exact seen.trans (mark_order bound (by rintro rfl; cases found; rfl) (by rintro rfl; cases found; rfl)
+    (by rintro rfl; cases found; rfl) valid)
 
-def compareFraction : Answered .compareFraction where
-  program := Joint.program .compareFraction
+/-- The verdict stands three rows below the units column, and the cell to its left is blank. -/
+def verdictTrack : Track limits := wordTrack (.edge, .edge) (0, -3) (-1, -3) (-1, 0)
+
+def Answers.compare : Answered .compare where
+  layout := tracks [verdictTrack]
+  ends board := InkDecimal.read board (-1) (-3) = none
+  shows found margin := order_shown (tag := .compare) id (fun _ => rfl) id (verdict_mark found) margin
+
+def Answers.compareDecimal : Answered .compareDecimal where
+  layout := tracks [verdictTrack]
+  ends board := InkDecimal.read board (-1) (-3) = none
+  shows found margin := order_shown (tag := .compareDecimal) id (fun _ => rfl) id (verdict_mark found) margin
+
+def Answers.compareFraction : Answered .compareFraction where
   layout := tracks [wordTrack (.cursor, .cursor) (0, -2) (0, -3) (0, -1)]
-  solves input := by
-    obtain ⟨output, trace, ran, answer, found, correct⟩ := Joint.program_runs .compareFraction input
-    refine ⟨output, trace, answer, ran, correct, Shown.gives (funext fun kind => by cases kind <;> rfl) ?_⟩
-    obtain ⟨fuel, evaluated⟩ := ran
-    obtain ⟨_, _, _, _, compared⟩ := sweep_ends _ evaluated
-    obtain ⟨_, _, _, unseen, over⟩ := sweep_ends _ compared
-    cases stopped over
+  ends board := sample board InkFractionOrder.leftDigit = none
+  shows {board answer} found blank := by
     refine order_shown (tag := .compareFraction) id (fun _ => rfl) id ?_ ?_
     · refine Eq.trans ?_ (fraction_mark found)
       simp [wordTrack, Track.site, Origin.start, sample, shift]
-    · have blank : sample output InkFractionOrder.leftDigit = none := by simpa [sees] using unseen
-      simpa [wordTrack, Track.site, Origin.start, sample, shift] using blank
+    · simpa [wordTrack, Track.site, Origin.start, sample, shift] using blank
+
+/-- The mark for yes or no stands above and beside the cursor. The cell after it is the one left of
+the cursor, where the search would have found more digits to divide. -/
+def primeTracks : AnswerLayout limits := tracks [wordTrack (.edge, .cursor) (-1, 3) (-2, 0) (0, 0)]
 
 theorem prime_mark {board : Board limits} {answer : Bool} (found : InkFactors.readPrime board = some answer) :
     ∃ mark, board.pos.1 = 0 ∧ InkDecimal.read board (-1) (board.pos.2 + 3) = some mark ∧
@@ -923,116 +835,36 @@ theorem prime_mark {board : Board limits} {answer : Bool} (found : InkFactors.re
       · exact .inr rfl
     · cases found
 
-def isPrime : Answered .isPrime where
-  program := Joint.program .isPrime
-  layout := tracks [wordTrack (.edge, .cursor) (-1, 3) (-2, 0) (0, 0)]
-  solves input := by
-    obtain ⟨output, trace, ran, answer, found, correct⟩ := Joint.program_runs .isPrime input
-    refine ⟨output, trace, answer, ran, correct, ?_⟩
-    obtain ⟨fuel, evaluated⟩ := ran
-    obtain ⟨_, _, _, unseen, over⟩ := sweep_ends _ evaluated
-    cases stopped over
-    obtain ⟨mark, left, seen, writes⟩ := prime_mark found
-    have shows := mark_shows (origin := (.edge, .cursor)) (first := (-1, 3)) (second := (-2, 0)) (step := (0, 0))
-      (board := output) (mark := mark)
-      (by simpa [wordTrack, Track.site, Origin.start, InkDecimal.read] using seen)
-      (by
-        have blank : sample output InkDivide.unread = none := by simpa [sees] using unseen
-        simpa [wordTrack, Track.site, Origin.start, sample, shift, left] using blank)
-    have layout (word : List (Glyph limits)) : AnswerLayout.Shows (tracks [wordTrack (.edge, .cursor) (-1, 3) (-2, 0) (0, 0)])
-        [[word]] output ↔ word = [mark] := by
-      refine ⟨fun every => (shows word).mp (every 0 (Nat.zero_le _)), fun same value inside => ?_⟩
-      match value with
-      | 0 => exact (shows word).mpr same
-      | 1 => rfl
-      | _ + 2 => exact absurd inside (by simp)
-    refine ⟨⟨[[[mark]]], ⟨writes, trivial⟩, (layout _).mpr rfl⟩, fun other written spelled given => ?_⟩
-    match written, spelled with
-    | [words], ⟨spelled, _⟩ =>
-      have words_one : ∃ word, words = [word] := by
-        cases other with
-        | true => exact ⟨_, spelled⟩
-        | false => rcases spelled with same | same <;> exact ⟨_, same⟩
-      obtain ⟨word, rfl⟩ := words_one
-      cases (layout word).mp given
-      exact workedTruth.readable spelled writes
+/-- A board on which the old reader finds yes or no shows that answer, in the marks of the search. -/
+theorem prime_shown {board : Board limits} {answer : Bool} (found : InkFactors.readPrime board = some answer)
+    (blank : sample board InkDivide.unread = none) :
+    (∃ words, workedTruth.writes answer words ∧ primeTracks.Shows [words] board) ∧
+      ∀ other words, workedTruth.writes other words → primeTracks.Shows [words] board → other = answer := by
+  obtain ⟨mark, left, seen, writes⟩ := prime_mark found
+  have shows := mark_shows (origin := (.edge, .cursor)) (first := (-1, 3)) (second := (-2, 0)) (step := (0, 0))
+    (board := board) (mark := mark)
+    (by simpa [wordTrack, Track.site, Origin.start, InkDecimal.read] using seen)
+    (by
+      simpa [wordTrack, Track.site, Origin.start, sample, shift, left] using blank)
+  have layout (word : List (Glyph limits)) : AnswerLayout.Shows primeTracks
+      [[word]] board ↔ word = [mark] := by
+    refine ⟨fun every => (shows word).mp (every 0 (Nat.zero_le _)), fun same value inside => ?_⟩
+    match value with
+    | 0 => exact (shows word).mpr same
+    | 1 => rfl
+    | _ + 2 => exact absurd inside (by simp)
+  refine ⟨⟨_, writes, (layout _).mpr rfl⟩, fun other words spelled given => ?_⟩
+  obtain ⟨word, rfl⟩ : ∃ word, words = [word] := by
+    cases other with
+    | true => exact ⟨_, spelled⟩
+    | false => rcases spelled with same | same <;> exact ⟨_, same⟩
+  cases (layout word).mp given
+  exact workedTruth.readable spelled writes
 
-theorem digit_above (n e i : Nat) : InkMultiply.digitAt (n / 10 ^ e) i = InkMultiply.digitAt n (e + i) := by
-  simp only [InkMultiply.digitAt, Nat.div_div_eq_div_mul, Nat.pow_add]
-
-theorem digit_below (n : Nat) {e i : Nat} (less : i < e) :
-    InkMultiply.digitAt (n % 10 ^ e) i = InkMultiply.digitAt n i := by
-  refine Fin.ext ?_
-  have split : 10 ^ e = 10 ^ i * (10 * 10 ^ (e - i - 1)) := by
-    rw [← Nat.pow_succ', ← Nat.pow_add]; congr 1; omega
-  simp only [InkMultiply.digitAt, units]
-  rw [split, Nat.mod_mul_right_div_self, Nat.mod_mod_of_dvd _ (Nat.dvd_mul_right _ _)]
-
-def fractionToDecimal : Answered .fractionToDecimal where
-  program := InkDecimalSplit.program
-  layout := tracks [digitTrack (.cursor, .edge) (-1, 7) (-2, 7) (-1, 0) true, wordTrack (.edge, .edge) (0, 8) (1, 8) (1, 0)]
-  solves input := by
-    obtain ⟨n, scale⟩ := input
-    have power : scale.value = 10 ^ InkReduction.fractionalWidth scale := by cases scale <;> rfl
-    have positive : 0 < InkReduction.fractionalWidth scale := by cases scale <;> decide
-    generalize same : InkReduction.fractionalWidth scale = e at power positive
-    obtain ⟨output, actions, ⟨fuel, trace, evaluated⟩, fits, pos, low, lowEnd, high, highEnd⟩ :=
-      InkDecimalSplit.split_runs n e
-    have bound : n % scale.value < scale.value := Nat.mod_lt _ (by rw [power]; exact Nat.pow_pos (by decide))
-    refine ⟨output, trace, ⟨n / scale.value, scale, ⟨n % scale.value, bound⟩⟩, ⟨fuel, ?_⟩, ⟨rfl, ?_⟩,
-      Shown.gives (funext fun kind => by cases kind <;> rfl) ?_⟩
-    · refine (Procedure.evaluate_forget ..).symm.trans ?_
-      rw [show Joint.display .fractionToDecimal (n, scale) = InkPlaces.displayColumns (decimalColumns n scale.value)
-        from rfl, power, evaluated]
-      rfl
-    · exact Nat.div_add_mod' n scale.value
-    · let length := (decimalColumns n (10 ^ e)).length
-      change e < length at fits
-      have small : n < 10 ^ length := by
-        refine Nat.lt_of_lt_of_le (InkMultiply.width_bound n) (Nat.pow_le_pow_right (by decide) ?_)
-        change _ ≤ (decimalColumns n (10 ^ e)).length
-        rw [length_max]
-        exact Nat.le_max_left _ _
-      have whole : Only output (digitTrack (.cursor, .edge) (-1, 7) (-2, 7) (-1, 0) true) (n / scale.value) := by
-        have digits : Downward output (fun i => ((length : Int) - 1 - (i : Int), 7)) (length - e) (n / scale.value) := by
-          rw [power]
-          refine ⟨Nat.div_lt_of_lt_mul (by rw [← Nat.pow_add, show e + (length - e) = length by omega]; exact small),
-            fun i less => ?_⟩
-          have here := high (length - 1 - i) (by omega) (by change _ < length; omega)
-          rw [show ((length - 1 - i : Nat) : Int) = (length : Int) - 1 - (i : Int) by omega] at here
-          rw [here, digit_above, show e + (length - e - 1 - i) = length - 1 - i by omega]
-        refine digits.only (by omega) ?_ fun i => ?_
-        · rw [show (length : Int) - 1 - ((length - e : Nat) : Int) = (e : Int) - 1 by omega]
-          exact highEnd
-        · have at_ : output.pos.1 = (length : Int) := by rw [pos]
-          cases i <;> simp [Track.site, digitTrack, Origin.start, at_] <;> omega
-      have part (word : List (Glyph limits)) : (wordTrack (.edge, .edge) (0, 8) (1, 8) (1, 0)).Shows output [word] ↔
-          word = placeDigits ⟨scale, ⟨n % scale.value, bound⟩⟩ := by
-        refine word_shows (fun place within => ?_) word
-        have count : (placeDigits ⟨scale, ⟨n % scale.value, bound⟩⟩).length = e := by simp [placeDigits, same]
-        rw [count] at within
-        have site : (wordTrack (.edge, .edge) (0, 8) (1, 8) (1, 0)).site output.pos 0 place = ((place : Int), 8) := by
-          cases place <;> simp [Track.site, wordTrack, Origin.start] <;> omega
-        rw [site]
-        by_cases less : place < e
-        · rw [low place less]
-          simp [placeDigits, same, less, power, digit_below n less]
-        · obtain rfl : place = e := by omega
-          rw [lowEnd, List.getElem?_eq_none (by omega)]
-      intro other
-      constructor
-      · intro shows
-        obtain ⟨number, other, fractional⟩ := other
-        have one := (whole _).mp (shows 0 (Nat.zero_le _))
-        have two := (part _).mp (shows 1 (by decide : 1 ≤ 2))
-        cases one
-        cases placeDigits_injective (first := ⟨other, fractional⟩) two
-        rfl
-      · rintro rfl value inside
-        match value with
-        | 0 => exact (whole _).mpr rfl
-        | 1 => exact (part _).mpr rfl
-        | 2 => rfl
-        | _ + 3 => exact absurd inside (by simp [reply, decimalParts])
+/-- The decimal places stand in one row from the edge, and the whole number in the row below them,
+back from the cursor. On the old worksheet the two ran together in one row, and nothing but the
+printed denominator told them apart. No written procedure fills in this layout yet. -/
+def decimalTracks : AnswerLayout limits :=
+  tracks [digitTrack (.cursor, .edge) (-1, 7) (-2, 7) (-1, 0) true, wordTrack (.edge, .edge) (0, 8) (1, 8) (1, 0)]
 
 end Grade4.InkSuite

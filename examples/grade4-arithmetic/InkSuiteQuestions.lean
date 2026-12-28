@@ -148,12 +148,12 @@ theorem subtractRows_prints (a b : Nat) :
   repeat' split
   all_goals first | rfl | omega | (simp_all; done) | (exfalso; simp_all; omega)
 
-def subtract : Asked .subtract where
+def Questions.subtract : Asked .subtract where
   layout := subtractRows
   prints input := subtractRows_prints _ _
   displays _ := pairRows_displays (by decide) _ _
 
-def compare : Asked .compare where
+def Questions.compare : Asked .compare where
   layout := subtractRows
   prints input := subtractRows_prints _ _
   displays _ := pairRows_displays (by decide) _ _
@@ -171,17 +171,17 @@ theorem placeRows_prints (a b : Nat) : placeRows.render (([a, b].map number).map
   repeat' split
   all_goals first | rfl | omega | (simp_all; done) | (exfalso; simp_all; omega)
 
-def placeValue : Asked .placeValue where
+def Questions.placeValue : Asked .placeValue where
   layout := placeRows
   prints input := placeRows_prints _ _
   displays _ := pairRows_displays (by decide) _ _
 
-def fractionToDecimal : Asked .fractionToDecimal where
+def Questions.fractionToDecimal : Asked .fractionToDecimal where
   layout := placeRows
   prints input := placeRows_prints _ _
   displays _ := pairRows_displays (by decide) _ _
 
-def roundToPlace : Asked .roundToPlace where
+def Questions.roundToPlace : Asked .roundToPlace where
   layout := pairRows (-2) 0 (fun length site =>
     if site.2 = 1 ∧ 0 ≤ site.1 ∧ site.1.toNat < length then some (digitGlyph 0) else endMark length site) (0, 0)
   prints input := by
@@ -201,7 +201,7 @@ theorem size_numbers (numbers : List Nat) (value : Nat) :
   | none => simp [size, sizes, found]
   | some n => simp [size, sizes, found, write, decimal_length]
 
-def reduceFraction : Asked .reduceFraction where
+def Questions.reduceFraction : Asked .reduceFraction where
   layout := {
     cell := fun measured site =>
       let length := max (size measured 0) (size measured 1) + 1
@@ -311,7 +311,7 @@ theorem divisionPair_displays (a b : Nat) : Displays
     exact divisionCell_second.trans (inRow_natCast (by omega))
   | _ + 2 => simp at found
 
-def gcd : Asked .gcd where
+def Questions.gcd : Asked .gcd where
   layout := divisionPair spareLength
   prints input := by
     refine board_eq (fun x y => ?_) rfl
@@ -353,12 +353,12 @@ theorem trialLayout_displays (start n : Nat) : Displays
     exact divisionCell_first (by omega)
   | _ + 1 => simp at found
 
-def factors : Asked .factors where
+def Questions.factors : Asked .factors where
   layout := trialLayout 1
   prints input := trialLayout_prints 1 _ (by decide)
   displays _ := trialLayout_displays 1 _
 
-def isPrime : Asked .isPrime where
+def Questions.isPrime : Asked .isPrime where
   layout := trialLayout 2
   prints input := trialLayout_prints 2 _ (by decide)
   displays _ := trialLayout_displays 2 _
@@ -468,12 +468,12 @@ theorem longDivision_displays (a b : Nat) : Displays
     exact inRow_natCast (by omega)
   | _ + 2 => simp at found
 
-def divmod : Asked .divmod where
+def Questions.divmod : Asked .divmod where
   layout := longDivisionLayout
   prints input := longDivision_prints input
   displays _ := longDivision_displays _ _
 
-def improperToMixed : Asked .improperToMixed where
+def Questions.improperToMixed : Asked .improperToMixed where
   layout := longDivisionLayout
   prints input := longDivision_prints (InkDivide.asDivisionInput input)
   displays _ := longDivision_displays _ _
@@ -528,7 +528,7 @@ theorem digit_shown {written : List (Words limits)} {value n : Nat} (spelled : w
 theorem zero_digit (i : Nat) : InkMultiply.digitAt 0 i = 0 := by
   simp [InkMultiply.digitAt, units]
 
-def multiply : Asked .multiply where
+def Questions.multiply : Asked .multiply where
   layout := {
     cell := fun measured => multiplicationCell (size measured 0 + size measured 1) (size measured 1)
       (digitCell 0) (fun _ => .mark (some (digitGlyph 0))) (digitCell 1)
@@ -564,7 +564,7 @@ theorem size_three (a b c : Nat) : size (sizes (([a, b, c].map number).map write
     size (sizes (([a, b, c].map number).map write)) 2 = InkMultiply.width c :=
   ⟨size_numbers [a, b, c] 0, size_numbers [a, b, c] 1, size_numbers [a, b, c] 2⟩
 
-def mixedToImproper : Asked .mixedToImproper where
+def Questions.mixedToImproper : Asked .mixedToImproper where
   layout := {
     cell := fun measured => multiplicationCell (size measured 0 + size measured 2) (size measured 2)
       (digitCell 0) (digitCell 1) (digitCell 2)
@@ -706,7 +706,7 @@ theorem fraction_displays {holds : Site → Cell limits → Prop} (input : Fract
     exact ⟨_, _, contains _ _ (by unfold InkFractionCompare.columns; omega) _ _ (fractionCell_den less).2⟩
   | _ + 4 => simp at found
 
-def compareFraction : Asked .compareFraction where
+def Questions.compareFraction : Asked .compareFraction where
   layout := ⟨fun measured => fractionCell (columnsOf measured) (bandsOf measured), fun _ => (0, 0)⟩
   prints input := by
     refine board_eq (fun x y => ?_) rfl
@@ -784,12 +784,12 @@ theorem panelLayout_displays (input : FractionForm × FractionForm) : Displays
   rw [ite_eq_right (by omega), Int.add_sub_cancel, same]
   rfl
 
-def addFraction : Asked .addFraction where
+def Questions.addFraction : Asked .addFraction where
   layout := panelLayout
   prints input := panelLayout_prints input
   displays input := panelLayout_displays input
 
-def subtractFraction : Asked .subtractFraction where
+def Questions.subtractFraction : Asked .subtractFraction where
   layout := panelLayout
   prints input := panelLayout_prints input.val
   displays input := panelLayout_displays input.val
@@ -803,7 +803,7 @@ theorem multiplicationCell_filled (width bands : Nat) (site : Site) (value word 
   all_goals first | (cases same; done) | (cases same; simp)
 
 /-- The sheet for a fraction times a whole number. The denominator waits above the multiplication. -/
-def multiplyFractionWhole : Asked .multiplyFractionWhole where
+def Questions.multiplyFractionWhole : Asked .multiplyFractionWhole where
   layout := {
     cell := fun measured site =>
       let width := size measured 0 + size measured 2 + size measured 1
@@ -885,7 +885,7 @@ theorem shown_place {written : List (Words limits)} {index place : Nat} {value :
 
 /-- The sheet that turns a decimal into a fraction. The digits after the point come first, and a row of
 zeros elsewhere counts them. -/
-def decimalToFraction : Asked .decimalToFraction where
+def Questions.decimalToFraction : Asked .decimalToFraction where
   layout := {
     cell := fun measured site =>
       let places := size measured 1
@@ -991,7 +991,7 @@ theorem decimalRow_shown {written : List (Words limits)} (value : DecimalForm) (
     · rfl
 
 /-- The sheet that compares two decimals. Whole parts line up, and so do tenths and hundredths. -/
-def compareDecimal : Asked .compareDecimal where
+def Questions.compareDecimal : Asked .compareDecimal where
   layout := {
     cell := fun measured site =>
       let length := max (size measured 0) (size measured 2)
@@ -1162,7 +1162,7 @@ theorem expressionCell_shown (tokens : List InkExpr.Token) (x y : Int) :
 theorem expression_sizes (tree : Expr) :
     (sizes [write ⟨.expression, tree⟩]).getD 0 [] = ((InkExpr.postorder tree).map tokenWord).map List.length := rfl
 
-def evalExpr : Asked .evalExpr where
+def Questions.evalExpr : Asked .evalExpr where
   layout := ⟨fun measured => expressionCell (measured.getD 0 []), fun _ => (0, 0)⟩
   prints input := by
     refine board_eq (fun x y => ?_) rfl
@@ -1208,38 +1208,38 @@ def evalExpr : Asked .evalExpr where
               tokenWord, List.length_cons, decimal_length, Int.toNat_natCast]
             rw [ite_eq_left (by omega)]
 
-def add : Asked .add where
+def Questions.add : Asked .add where
   layout := InkAdditionWorksheet.question
   prints input := InkAdditionWorksheet.render_eq input
   displays input := (InkAdditionWorksheet.worksheet ()).displays (input := input) ⟨rfl, rfl, trivial⟩
 
-def lcm : Asked .lcm where
+def Questions.lcm : Asked .lcm where
   layout := InkLcmWorksheet.question
   prints input := InkLcmWorksheet.render_eq input
   displays input := InkLcmWorksheet.worksheet.displays (input := input) ⟨rfl, rfl, trivial⟩
 
 def asked : (tag : Suite.Tag) → Asked tag
-  | .add => add
-  | .subtract => subtract
-  | .multiply => multiply
-  | .divmod => divmod
-  | .compare => compare
-  | .roundToPlace => roundToPlace
-  | .evalExpr => evalExpr
-  | .isPrime => isPrime
-  | .gcd => gcd
-  | .lcm => lcm
-  | .reduceFraction => reduceFraction
-  | .compareFraction => compareFraction
-  | .addFraction => addFraction
-  | .subtractFraction => subtractFraction
-  | .multiplyFractionWhole => multiplyFractionWhole
-  | .improperToMixed => improperToMixed
-  | .mixedToImproper => mixedToImproper
-  | .fractionToDecimal => fractionToDecimal
-  | .decimalToFraction => decimalToFraction
-  | .compareDecimal => compareDecimal
-  | .factors => factors
-  | .placeValue => placeValue
+  | .add => Questions.add
+  | .subtract => Questions.subtract
+  | .multiply => Questions.multiply
+  | .divmod => Questions.divmod
+  | .compare => Questions.compare
+  | .roundToPlace => Questions.roundToPlace
+  | .evalExpr => Questions.evalExpr
+  | .isPrime => Questions.isPrime
+  | .gcd => Questions.gcd
+  | .lcm => Questions.lcm
+  | .reduceFraction => Questions.reduceFraction
+  | .compareFraction => Questions.compareFraction
+  | .addFraction => Questions.addFraction
+  | .subtractFraction => Questions.subtractFraction
+  | .multiplyFractionWhole => Questions.multiplyFractionWhole
+  | .improperToMixed => Questions.improperToMixed
+  | .mixedToImproper => Questions.mixedToImproper
+  | .fractionToDecimal => Questions.fractionToDecimal
+  | .decimalToFraction => Questions.decimalToFraction
+  | .compareDecimal => Questions.compareDecimal
+  | .factors => Questions.factors
+  | .placeValue => Questions.placeValue
 
 end Grade4.InkSuite

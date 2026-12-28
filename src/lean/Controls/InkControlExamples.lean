@@ -375,14 +375,25 @@ private theorem cold_learns (term : Term limits) (member : term ∈ ambiguous.pr
   · exact require_outline origin red Derives.stop
   · exact require_outline origin blue Derives.decline
 
-private def redTask (_ : Unit) : Task Unit (Board limits) :=
-  ⟨⟨()⟩, fun _ board => board = redBoard, fun _ => ⟨redBoard, rfl⟩⟩
+private def redTask (_ : Unit) : Task Unit Unit := ⟨⟨()⟩, fun _ _ => True, fun _ => ⟨(), trivial⟩⟩
 
-private noncomputable def redFamily (tag : Unit) : Representation (redTask tag) (Board limits) (Board limits) :=
-  .ofDisplay (redTask tag) (fun _ => redBoard) (fun {_ _} _ => Subsingleton.elim _ _) some
+/-- The question and the answer hold no values. The sheet itself says what to leave behind. -/
+private def noContent : Content (fun _ : Unit => Unit) (fun _ => Unit) :=
+  ⟨Empty, fun _ => Unit, fun _ _ => [], fun _ _ => []⟩
 
-private noncomputable def redDisplay : (redFamily ()).ValidDisplay :=
-  ⟨redBoard, ⟨(), rfl⟩⟩
+private def redSheet (tag : Unit) : Worksheet (redTask tag) (noContent.question tag)
+    (noContent.answer tag) (fun kind : Empty => nomatch kind)
+    (fun kind : Empty => nomatch kind) (limits := limits) where
+  question := ⟨fun _ site => .mark (redBoard.ink site), fun _ => redBoard.pos⟩
+  answer := fun _ _ site => some (.mark (redBoard.ink site))
+  legible _ _ _ := rfl
+
+private theorem red_given : (redSheet ()).Gives redBoard () :=
+  ⟨⟨[], trivial, fun _ _ chosen => by cases chosen; rfl, fun _ _ _ found => by simp [glyphAt] at found⟩,
+    fun _ _ _ _ => rfl⟩
+
+private def redPresentation : Presentation limits redTask noContent :=
+  .single (fun kind : Empty => nomatch kind) redSheet
 
 private def edgeless (vertices : List (Term limits)) (unique : vertices.Nodup) : DAG.Organization limits :=
   ⟨vertices, unique, fun _ _ => False, fun _ _ impossible => impossible.elim,
@@ -417,16 +428,18 @@ private theorem teaches_red (entry : Term limits) {organization : DAG.Organizati
     {calibration : Overlap.Law} {effort : Effort} (known : entry ∈ organization.vertices)
     (correct : Guarantees prices calibration (organization.memory entry) redBoard
       (fun output measured => output = redBoard ∧ measured = effort)) :
-    DAG.Teaches redFamily anyPerformance organization := by
-  refine fun tag => ⟨entry, known, fun display => ?_⟩
+    DAG.TeachesIn redPresentation anyPerformance organization := by
+  refine DAG.teachesIn_single fun tag => ⟨entry, known, fun display => ?_⟩
   have same : display.val = redBoard := by
-    obtain ⟨_, same⟩ := display.property
-    exact same.symm
+    obtain ⟨_, _, _, rendered⟩ := display.property
+    exact rendered.symm
   rw [same]
   obtain ⟨⟨selected, _, standing, finishes⟩, submissions⟩ := correct
   obtain rfl := Option.some.inj standing
   exact ⟨finishes, fun trace output submitted =>
-    ⟨⟨output, rfl, (submissions trace output submitted).1⟩, True.intro⟩⟩
+    by
+      obtain rfl := (submissions trace output submitted).1
+      exact ⟨⟨(), (redSheet ()).abstractOutput_eq red_given, trivial⟩, True.intro⟩⟩
 
 /-- Learning a rival that declines on red makes open recall unsafe as a way of starting the task.
 The red check still performs it with the whole repertoire mastered. -/
@@ -439,10 +452,10 @@ theorem rival_blocks_recall_only (calibration : Overlap.Law) :
 /-- The two organizations teach the same task. The one with the extra skill is strictly worse,
 because learning that skill takes effort and no task calls for it. -/
 theorem red_rival_strictly_worsens_dag :
-    DAG.StrictlyDominatesAt redFamily redFamily anyPerformance prices capacity baselineDAG rivalDAG := by
-  have baselineTeaches : DAG.Teaches redFamily anyPerformance baselineDAG :=
+    DAG.StrictlyDominatesAt redPresentation redPresentation anyPerformance prices capacity baselineDAG rivalDAG := by
+  have baselineTeaches : DAG.TeachesIn redPresentation anyPerformance baselineDAG :=
     teaches_red openEntry List.mem_cons_self (successful_recall law)
-  have rivalTeaches : DAG.Teaches redFamily anyPerformance rivalDAG :=
+  have rivalTeaches : DAG.TeachesIn redPresentation anyPerformance rivalDAG :=
     teaches_red succeeds (by simp [rivalDAG, edgeless, ambiguous, install, unambiguous])
       (directed_entry_pays_for_red_rival law)
   have lighter : ∀ cost, DAG.Prepares prices capacity rivalDAG cost →

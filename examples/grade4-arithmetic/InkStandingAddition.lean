@@ -1,4 +1,4 @@
-import InkAdditionRepresentation
+import InkAdditionWorksheet
 import InkCodeExecution
 import InkDAGPercolation
 
@@ -281,14 +281,24 @@ theorem solves (plan : Plan) (law : Overlap.Law) :
 private def anyPerformance : DAG.Standard fun _ : Unit => Nat × Nat := fun _ _ _ => True
 
 theorem teaches (plan : Plan) :
-    DAG.Teaches InkAdditionRepresentation.canonical anyPerformance (organization plan) := by
-  refine fun tag => ⟨sweepTerm, entry_learned plan, fun displayed => ?_⟩
-  obtain ⟨⟨entry, _, standing, finishes⟩, correct⟩ := solves plan Overlap.zeroLaw tag displayed
+    DAG.TeachesIn InkAdditionWorksheet.presentation anyPerformance (organization plan) := by
+  refine DAG.teachesIn_single fun tag => ⟨sweepTerm, entry_learned plan, fun displayed => ?_⟩
+  obtain ⟨input, sets⟩ := displayed.property
+  have shown := (InkAdditionWorksheet.sets_iff tag input _).mp sets
+  let board : (InkAdditionRepresentation.canonical tag).ValidDisplay := ⟨displayed.val, input, shown⟩
+  have asked : (InkAdditionRepresentation.canonical tag).abstractInput board = input :=
+    display_injective ((congrArg Subtype.val (Representation.encode_abstractInput board)).trans shown.symm)
+  obtain ⟨⟨entry, _, standing, finishes⟩, correct⟩ := solves plan Overlap.zeroLaw tag board
   obtain rfl := Option.some.inj standing
-  exact ⟨finishes, fun trace output submitted => ⟨correct trace output submitted, True.intro⟩⟩
+  refine ⟨finishes, fun trace output submitted => ⟨?_, True.intro⟩⟩
+  obtain ⟨total, read, accepted⟩ := correct trace output submitted
+  refine ⟨total, (InkAdditionWorksheet.worksheet tag).abstractOutput_eq
+    (InkAdditionWorksheet.gives_of_readout tag read), ?_⟩
+  rw [(InkAdditionWorksheet.worksheet tag).abstractInput_eq displayed sets, ← asked]
+  exact accepted
 
 private theorem dominates_iff (candidate baseline : Plan) :
-    DAG.DominatesAt InkAdditionRepresentation.canonical InkAdditionRepresentation.canonical anyPerformance
+    DAG.DominatesAt InkAdditionWorksheet.presentation InkAdditionWorksheet.presentation anyPerformance
         weights capacity (organization candidate) (organization baseline) ↔
       (cost candidate).investment ≤ (cost baseline).investment ∧ (cost candidate).peak ≤ (cost baseline).peak :=
   DAG.dominatesAt_iff_least (teaches candidate) (teaches baseline) (least candidate) (least baseline)
@@ -301,13 +311,13 @@ theorem facts_first_is_a_tradeoff : DAG.TradesOff weights capacity (organization
 /-- With the whole column as the only stepping stone, almost everything is still learned in one
 step. Facts first is better on both axes. -/
 theorem facts_better_than_column :
-    DAG.StrictlyDominatesAt InkAdditionRepresentation.canonical InkAdditionRepresentation.canonical
+    DAG.StrictlyDominatesAt InkAdditionWorksheet.presentation InkAdditionWorksheet.presentation
       anyPerformance weights capacity (organization .facts) (organization .column) :=
   ⟨(dominates_iff _ _).mpr (by decide), fun reverse => absurd ((dominates_iff _ _).mp reverse) (by decide)⟩
 
 /-- Once the facts come first, a separate column adds its own work and lightens no harder step. -/
 theorem column_adds_nothing_after_facts :
-    DAG.StrictlyDominatesAt InkAdditionRepresentation.canonical InkAdditionRepresentation.canonical
+    DAG.StrictlyDominatesAt InkAdditionWorksheet.presentation InkAdditionWorksheet.presentation
       anyPerformance weights capacity (organization .facts) (organization .factsColumn) :=
   ⟨(dominates_iff _ _).mpr (by decide), fun reverse => absurd ((dominates_iff _ _).mp reverse) (by decide)⟩
 
@@ -375,7 +385,7 @@ def sweepFirst : DAG.Organization limits where
 /-- Postponing the facts leaves them to be learned inside the sweep. The total is no lower, and the
 hardest step is almost twice as hard. -/
 theorem facts_first_beats_facts_last :
-    DAG.StrictlyDominatesAt InkAdditionRepresentation.canonical InkAdditionRepresentation.canonical
+    DAG.StrictlyDominatesAt InkAdditionWorksheet.presentation InkAdditionWorksheet.presentation
       anyPerformance weights capacity (organization .facts) sweepFirst := by
   have bounds : ∀ paid, DAG.Prepares weights capacity sweepFirst paid →
       201 ≤ paid.investment ∧ 197 ≤ paid.peak := by

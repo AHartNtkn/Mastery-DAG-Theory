@@ -2,7 +2,7 @@
 
 # Which procedure earned this successful call?
 
-> **Standing.** The reasoning here about meaning, observations and access is part of the main account of [who performs the computation](../results/ink-mastery-and-comparison.md#who-performs-the-computation). That account has not been integrated into the comparison or fully scrutinized. The single frozen port that this document requires of both DAGs is too strict, because DAGs for the same task may use different notations. The Lean definitions discussed here have since been removed or cut down, so check a claim about them against [InkDAG.lean](../../../src/lean/InkDAG.lean) and [TaskContract.lean](../../../src/lean/TaskContract.lean).
+> **Standing.** The reasoning here about meaning, observations and access is part of the main account of [who performs the computation](../results/ink-mastery-and-comparison.md#who-performs-the-computation). That account is now part of the comparison, which lets each DAG bring its own notations and layouts and accepts no answer reader. The single frozen port that this document requires of both DAGs is too strict, because DAGs for the same task may use different notations. The Lean definitions discussed here have since been removed or cut down, so check a claim about them against [InkDAG.lean](../../../src/lean/InkDAG.lean) and [TaskContract.lean](../../../src/lean/TaskContract.lean).
 
 ## 1. Intended distinctions
 

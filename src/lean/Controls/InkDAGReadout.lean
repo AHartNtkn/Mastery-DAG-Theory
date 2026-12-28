@@ -1,6 +1,7 @@
 import InkDAG
 
-/-! Freely chosen readouts let a repertoire of `stop` alone teach any tasks at no effort. -/
+/-! Why a verdict asks for worksheets and accepts no reader. A freely chosen reader lets a
+repertoire of `stop` alone teach any tasks at no effort. -/
 
 set_option autoImplicit false
 
@@ -60,36 +61,42 @@ private theorem only_stop_submission {board output : Board limits} {trace : Trac
 
 variable (inputs : ∀ tag, DataRepresentation (Input tag) (Board limits))
 
-/-- For any semantic family and supplied input representations, a choice of readouts retaining
-all input representations lets the stop organization teach the family at no effort, whenever one
-slot fits and the standard admits an empty execution. The same readouts robustly dominate every
-organization under every representation of the same tasks. -/
-theorem answer_readouts_make_stop_least (standard : Standard Input)
+/-- For any tasks and any way of setting the questions, some reader lets the stop organization
+teach them all at no effort, under any standard that accepts doing nothing. -/
+theorem free_reader_lets_stop_teach (standard : Standard Input)
     (admits : ∀ tag input, standard tag input []) :
     ∃ representations : ∀ tag, Representation (tasks tag) (Board limits) (Board limits),
       (∀ tag, (representations tag).toDataRepresentation = inputs tag) ∧
-      ∀ capacity, 1 ≤ capacity →
-        (∀ prices, Achieves representations standard prices capacity (stopOrganization limits)
-          SkillCost.zero) ∧
-        ∀ (baselineRepresentations : ∀ tag,
-            Representation (tasks tag) (Board limits) (Board limits))
-          (baseline : Organization limits),
-          Dominates representations baselineRepresentations standard capacity
-            (stopOrganization limits) baseline := by
-  refine ⟨fun tag => answerReadout (tasks tag) (inputs tag), fun _ => rfl, ?_⟩
-  intro capacity fits
-  have teaches : Teaches (fun tag => answerReadout (tasks tag) (inputs tag)) standard
-      (stopOrganization limits) := by
-    refine fun tag => ⟨.stop, List.mem_cons_self, fun display => ⟨.submit _, ?_⟩⟩
-    intro trace output submitted
-    obtain ⟨rfl, rfl⟩ := only_stop_submission submitted
-    refine ⟨?_, admits tag _⟩
-    apply ((answerReadout (tasks tag) (inputs tag)).accepts_readout_iff display display.val).2
-    refine ⟨(tasks tag |>.total ((inputs tag).abstractInput display)).choose, ?_,
-      (tasks tag |>.total ((inputs tag).abstractInput display)).choose_spec⟩
-    unfold answerReadout
-    exact dite_eq_left display.property
-  exact ⟨fun prices => ⟨teaches, _, prepares_stop prices fits, SkillCost.orderedCost.le_refl _⟩,
-    fun _ _ prices budget _ => ⟨teaches, _, prepares_stop prices fits, SkillCost.orderedCost.zero_le budget⟩⟩
+      Teaches representations standard (stopOrganization limits) ∧
+      ∀ prices capacity, 1 ≤ capacity →
+        Prepares prices capacity (stopOrganization limits) SkillCost.zero := by
+  refine ⟨fun tag => answerReadout (tasks tag) (inputs tag), fun _ => rfl, ?_,
+    fun prices _ fits => prepares_stop prices fits⟩
+  refine fun tag => ⟨.stop, List.mem_cons_self, fun display => ⟨.submit _, ?_⟩⟩
+  intro trace output submitted
+  obtain ⟨rfl, rfl⟩ := only_stop_submission submitted
+  refine ⟨?_, admits tag _⟩
+  apply ((answerReadout (tasks tag) (inputs tag)).accepts_readout_iff display display.val).2
+  refine ⟨(tasks tag |>.total ((inputs tag).abstractInput display)).choose, ?_,
+    (tasks tag |>.total ((inputs tag).abstractInput display)).choose_spec⟩
+  unfold answerReadout
+  exact dite_eq_left display.property
+
+/-- On a worksheet the stop organization teaches a task only when every sheet already gives a
+right answer as it is set. -/
+theorem stop_teaches_only {content : Content Input Output}
+    {presentation : Presentation limits tasks content} {standard : Standard Input}
+    (teaches : TeachesIn presentation standard (stopOrganization limits)) (tag : Tag)
+    {input : Input tag} {board : Board limits} (sets : (presentation.sheet tag).Sets input board) :
+    ∃ output, (tasks tag).accepts input output ∧ (presentation.sheet tag).Gives board output := by
+  obtain ⟨entry, member, performs⟩ := teaches.1 tag
+  obtain rfl : entry = .stop := by simpa [stopOrganization] using member
+  let display : (presentation.sheet tag).representation.ValidDisplay := ⟨board, input, sets⟩
+  obtain ⟨output, read, accepted⟩ := ((performs display).2 [] board
+    ⟨.stop, List.mem_cons_self, rfl, .refl _⟩).1
+  have means : (presentation.sheet tag).representation.abstractInput display = input :=
+    (presentation.sheet tag).abstractInput_eq display sets
+  change (tasks tag).accepts ((presentation.sheet tag).representation.abstractInput display) output at accepted
+  exact ⟨output, means ▸ accepted, (presentation.sheet tag).gives_of_abstractOutput read⟩
 
 end Ink.Control.DAG.ReadoutControl

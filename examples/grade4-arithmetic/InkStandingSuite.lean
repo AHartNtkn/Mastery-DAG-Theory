@@ -64,10 +64,11 @@ theorem teaches : DAG.Teaches representations (fun _ _ _ => True) organization :
   obtain rfl := Option.some.inj standing
   exact ⟨finishes, fun trace output submitted => ⟨correct trace output submitted, True.intro⟩⟩
 
-/-- One prepared organization teaches every signed Grade 4 worksheet within a finite budget. -/
-theorem achieves (prices : Weights) :
-    ∃ budget, DAG.Achieves representations (fun _ _ _ => True) prices capacity organization budget := by
-  obtain ⟨cost, prepared⟩ := prepares prices
-  exact ⟨cost, teaches, cost, prepared, SkillCost.orderedCost.le_refl cost⟩
+/-- One organization teaches every signed Grade 4 worksheet and can be prepared in full. A
+verdict on it would also need each worksheet set out as a `Worksheet`. -/
+theorem teaches_and_prepares (prices : Weights) :
+    DAG.Teaches representations (fun _ _ _ => True) organization ∧
+      ∃ cost, DAG.Prepares prices capacity organization cost :=
+  ⟨teaches, prepares prices⟩
 
 end Grade4.Standing

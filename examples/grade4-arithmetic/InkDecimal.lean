@@ -271,7 +271,7 @@ def outputValueWith (rightRow : Int) (terminal : Option (Glyph limits) → Optio
     let higher ← outputValueWith rightRow terminal board (x + 1) n
     pure (digit.val + 10 * higher)
 
-private def decodeAdditionCarry : Option (Glyph limits) → Option Nat
+def decodeAdditionCarry : Option (Glyph limits) → Option Nat
   | none => none
   | some carry => if carry.val < 2 then some carry.val else none
 

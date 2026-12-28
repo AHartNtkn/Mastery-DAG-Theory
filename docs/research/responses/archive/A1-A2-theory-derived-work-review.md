@@ -1,5 +1,7 @@
 # Review of the fourth A1–A2 response
 
+> **Archived.** This comes from the first investigations into deriving skills from bare theories. The parts that were settled are summarized in [modeling boundaries](../../results/modeling-boundaries.md) and [preservation and prerequisites](../../results/preservation-and-prerequisites.md). Do not resume the investigation from this file.
+
 **Accept A1 for essential one-conclusion inferences on the stated finite sources. Accept A2’s conditional prerequisite decisions and its recovery theorem for the stated tasks. The A layer remains open on which distinctions mastery requires even on those sources.** The response answers the versions of A1 and A2 issued at `017f2a6`. Those questions allow restricted source classes and provisional definitions. [Issued A1](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/017f2a6/docs/research/open/A1-source-equivalence.md) · [Issued A2](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/017f2a6/docs/research/open/A2-required-distinctions.md) · [Submission](A1-A2-theory-derived-work.md)
 
 ## What the next stage can use

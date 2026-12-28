@@ -1,5 +1,7 @@
 # Review of the third A1–A2 response
 
+> **Archived.** This comes from the first investigations into deriving skills from bare theories. The parts that were settled are summarized in [modeling boundaries](../../results/modeling-boundaries.md) and [preservation and prerequisites](../../results/preservation-and-prerequisites.md). Do not resume the investigation from this file.
+
 **A1 remains open. Credit the factorization result on its stated class of methods. Accept A2’s necessary distinctions for applying a method. Keep the A2 decision about skill equality and work covered by prerequisites open.** The two stages have different outcomes. The [submission](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/2e1290b439d7c32005428bf4a3eb735c5949ca2c/docs/research/responses/A1-A2-heuristic-resolution.md) was assessed against the versions of [A1](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/4d7d384/docs/research/open/A1-source-equivalence.md), [A2](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/4d7d384/docs/research/open/A2-required-distinctions.md), and the [charter](https://github.com/AHartNtkn/Mastery-DAG-Theory/blob/4d7d384/docs/research/charter.md) on main immediately before it was posted.
 
 ## What passes to B1 and B2

@@ -1,5 +1,7 @@
 # A1–A2: comparing inference units and routine-work requirements
 
+> **Archived.** This comes from the first investigations into deriving skills from bare theories. The parts that were settled are summarized in [modeling boundaries](../../results/modeling-boundaries.md) and [preservation and prerequisites](../../results/preservation-and-prerequisites.md). Do not resume the investigation from this file.
+
 ## Results
 
 This response addresses the fifth A1/A2 briefs. The attached texts match the repository versions at commit **9e941147950f2eb7131f69dc29e712f479464787**, apart from a trailing newline. The current charter, B1/B2/B3 questions, and review of the fourth response are the dependencies used here. The fourth review accepts the essential-support construction and its conditional coverage results; the present task is to compare the competing divisions and justify which distinctions their graphs must preserve. [A1] [A2] [Review]

@@ -1,5 +1,7 @@
 # Dispatch boundaries in Ink
 
+> **About an earlier comparison.** This analyzes Lean definitions that have since been removed or cut down. The present comparison is in [InkDAG.lean](../../../src/lean/InkDAG.lean). “Current” and “existing” below refer to the earlier definitions, so check a claim against the present ones before relying on it.
+
 *Draft pen-and-paper result about the existing Ink comparison.*
 
 Each comparison below uses the same open cue and the same positive weights on both sides. A curriculum can preserve every unpriced movement path at corresponding mastery states, use the same total study investment, and still improve assessment by changing where a learner must select another program. The cheapest execution of each direction-labelled path at each ideal determines the program boundaries and prerequisite order.

@@ -1,5 +1,7 @@
 # A1–A2 resolution: methods, task interfaces, and the limit on deriving mastery
 
+> **Archived.** This comes from the first investigations into deriving skills from bare theories. The parts that were settled are summarized in [modeling boundaries](../../results/modeling-boundaries.md) and [preservation and prerequisites](../../results/preservation-and-prerequisites.md). Do not resume the investigation from this file.
+
 ## Result and scope
 
 The revised briefs have a determinate answer, but the answer is not a uniquely determined mastery DAG.

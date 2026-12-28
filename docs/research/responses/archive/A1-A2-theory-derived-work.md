@@ -1,5 +1,7 @@
 # A1–A2: deriving moves and accounting for the work before selection
 
+> **Archived.** This comes from the first investigations into deriving skills from bare theories. The parts that were settled are summarized in [modeling boundaries](../../results/modeling-boundaries.md) and [preservation and prerequisites](../../results/preservation-and-prerequisites.md). Do not resume the investigation from this file.
+
 ## 1. Results and the revised scope
 
 This response uses the attached fourth versions of A1 and A2 and the current charter, B1, B2, B3, and third-response review at commit 017f2a6ddf1c49223521f23d94370f90496c4f98. The attached texts were checked against that commit and match it.

@@ -12,12 +12,12 @@ Four organizations use the same written addition sweep as their standing entry. 
 
 | Organization | Preparation investment | Study peak |
 | --- | ---: | ---: |
-| Direct | 199 | 105 |
-| Digit facts, then sweep | 203 | 103 |
-| Column, then sweep | 214 | 103 |
-| Digit facts, then column, then sweep | 218 | 103 |
+| Direct | 199 | 6 |
+| Digit facts, then sweep | 203 | 6 |
+| Column, then sweep | 214 | 5 |
+| Digit facts, then column, then sweep | 218 | 5 |
 
-The column organization passes a study-peak limit of 103 under every overlap law. Every preparation of the direct organization fails that limit. The direct organization passes an investment limit of 199, while every preparation of the column organization fails it. These opposing tests prove that neither dominates the other at this interface for any overlap law. At the zero overlap law, the actual execution charges agree on each input across all four organizations. The added column alone preserves the response profiles, both with and without the separate digit facts. Adding the digit facts weakly increases the price at a fixed read for any overlap law and adds a compatible rival at the first sum read on the zero worksheet. [Opposing limits and recognition results](InkStandingAddition.lean) · [Verified addition run](https://github.com/AHartNtkn/Mastery-DAG-Theory/actions/runs/52172470450)
+The column organization passes a study-peak limit of 5 under every overlap law. Every preparation of the direct organization fails that limit. The direct organization passes an investment limit of 199, while every preparation of the column organization fails it. These opposing tests prove that neither dominates the other at this interface for any overlap law. At the zero overlap law, the actual execution charges agree on each input across all four organizations. The added column alone preserves the response profiles, both with and without the separate digit facts. Adding the digit facts weakly increases the price at a fixed read for any overlap law and adds a compatible rival at the first sum read on the zero worksheet. [Opposing limits and recognition results](InkStandingAddition.lean) · [Verified addition run](https://github.com/AHartNtkn/Mastery-DAG-Theory/actions/runs/52172470450)
 
 ## Elementary product recall
 

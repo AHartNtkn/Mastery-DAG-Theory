@@ -6,6 +6,8 @@ Expression inputs are supplied as parsed, ordered syntax trees. Their shape reta
 
 The [method call DAG](DAG.md) records calls found in Lean definitions. The [method diagrams](diagrams/README.md) visualize those calls by task family. The Ink results below concern study and assessment of written arithmetic procedures on a board.
 
+**Which effort rule.** The work and peak figures on this page come from the earlier study rule in [InkPreparation.lean](../../src/lean/InkPreparation.lean), under which mastered procedures lower the work of learning a larger one. The [DAG comparison](../../src/lean/InkDAG.lean) uses the study rule in [InkControlStudy.lean](../../src/lean/InkControlStudy.lean), so these figures cannot be compared with its totals. The [standing controller](standing-controller.md) page uses the comparison's rule.
+
 ## Ink addition preparation
 
 [InkDecimal.lean](InkDecimal.lean) proves that the same carrying sweep solves addition for every pair of natural numbers. It displays aligned decimal rows, starts with carry zero, and uses a partial readout that checks the output digits. The carrying column invokes the complete ordered digit lookup, and the sweep invokes the complete carrying column. Either can be mastered separately and recalled in the larger procedure at the same worksheet ports.
@@ -29,22 +31,9 @@ The checked preparation witnesses charge 104 work at peak 103 for the ordered di
 
 On the ordinary adjacent multiplication worksheet, the two-write skill for 7 × 5 writes 5 in the units site and 3 in the tens site, exactly as the full digit-product procedure does. Mastering that skill alone leaves every attainable preparation work and peak pair for the full procedure unchanged. On 0 × 0, the learned procedure cannot complete before either write or after both writes. Every equivalent realization has that same execution, so the preparation rule cannot reuse the learned procedure anywhere in the full procedure. [InkProductReuse.lean](InkProductReuse.lean)
 
-### Proposed digit-product recall trial
+### Standing-entry results
 
-Acquire two two-write terms at the same relative worksheet ports. Restrict both lookups of `sevenFive` to the ordered pair `7 × 5`, and restrict both lookups of the other term to the remaining 99 pairs. Use a standing recall that samples both operand sites. Across all 100 pairs with fresh units and tens cells, the prediction is one matching root per pair. Its first deposit carries the high-digit lookup as the continuation. The predicted submission takes eight physical ticks and makes two marks, with recognition work charged separately. Prefixing `sevenFive` with east then west should retain its internal associations while removing its direct recall case. An occupied tens cell should prevent submission. These are unproved predictions. Any study or assessment gain needs a separate comparison. [Product control](InkProductReuse.lean) · [Controller](../../src/lean/InkControl.lean) · [Paid execution](../../src/lean/InkExecution.lean)
-
-### Proposed standing-entry addition trial
-
-Use the same aligned decimal worksheet, written-sum readout, and standing sweep entry for all pairs of natural numbers. Compare four organizations under common address capacity and charges.
-
-| Acquired terms | Prerequisites for the sweep |
-| --- | --- |
-| Sweep | None |
-| Standalone ordered digit lookup and sweep | Digit lookup before sweep |
-| Carrying column and sweep | Carrying column before sweep |
-| Standalone ordered digit lookup, carrying column, and sweep | Digit lookup before carrying column before sweep |
-
-Check the full-domain guarantee for each organization before comparing preparation work, study peak, and execution charges. The standing sweep uses directed instructions and has no open recalls. Test whether the standalone lookup adds a competing response that writes the intended digit but carries a different continuation. This can increase recognition work. The directed sweep still follows its fixed instructions. The standing-entry verdicts for this trial are open. [DAG model](../../src/lean/InkDAG.lean) · [Recognition law](../../src/lean/InkOverlap.lean)
+The digit-product recall and standing addition trials have been carried out in Lean. [Standing controller](standing-controller.md) gives the results and [acquisition controls](acquisition-controls.md) explains what they charge for.
 
 ## Comparing addition worksheet conventions
 

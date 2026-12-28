@@ -1,5 +1,7 @@
 # Structural symmetries of Ink
 
+> **About an earlier comparison.** This analyzes Lean definitions that have since been removed or cut down. The present comparison is in [InkDAG.lean](../../../src/lean/InkDAG.lean). “Current” and “existing” below refer to the earlier definitions, so check a claim against the present ones before relying on it.
+
 *Draft pen-and-paper result for the existing Ink definitions.*
 
 ## Which transformations qualify?

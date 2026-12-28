@@ -1,5 +1,7 @@
 # F2 — Representation, table skills and written ink
 
+> **About an earlier comparison.** This analyzes Lean definitions that have since been removed or cut down. The present comparison is in [InkDAG.lean](../../../src/lean/InkDAG.lean). “Current” and “existing” below refer to the earlier definitions, so check a claim against the present ones before relying on it.
+
 **Draft · revision 2**
 
 A decimal addition table for one output with 200 rows costs 200 deliberate units cold, two after learning its two carry cases, and 200 after learning every row separately. The carry can sit on either side of the sheet. The proposal charges for each piece coordinated at a single site. A whole familiar relation can serve as one piece.

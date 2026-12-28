@@ -1,6 +1,6 @@
 # Research agenda
 
-The [charter](charter.md) asks when one supplied mastery DAG improves on another. A DAG is learned, so the answer turns on the effort of learning. Distinguish the work that mastery makes automatic from the effort of choosing and combining skills.
+The [charter](charter.md) asks when one supplied mastery DAG improves on another. A DAG is learned, so the answer turns on the effort of learning.
 
 ## Preparation and comparison
 

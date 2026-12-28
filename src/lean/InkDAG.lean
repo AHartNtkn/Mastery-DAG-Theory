@@ -1,33 +1,51 @@
-import InkControlStudy
+import SkillModel
 import InkWorksheet
 
-/-! Comparison of finite prerequisite organizations for the Ink controller. Learning is judged by
+/-! Comparison of finite prerequisite organizations of skills. Learning is judged by
 the total effort over all skills and the greatest effort of any one skill. Carrying out is judged
 problem by problem, by the number of steps. -/
 
 set_option autoImplicit false
 
-namespace Ink.Control.DAG
+namespace Ink.DAG
 
-open SkillModel Contracts Study
+open SkillModel Contracts
 
-variable {limits : Limits}
+/-- What the comparison needs to know about skills. How hard a skill is to learn depends on which others are
+mastered, and mastering more never makes it harder. Working with a skill on a sheet may come to an end in
+several ways, or may not be sure to. What the learner can do on the sheet may depend on everything mastered. -/
+class Skills (Skill : Type) (limits : outParam Limits) where
+  LearnsAt : List Skill → Skill → Nat → Prop
+  mono : ∀ {fewer more skill effort}, LearnsAt fewer skill effort → fewer ⊆ more → LearnsAt more skill effort
+  /-- With these skills mastered, the work on this sheet comes to an end whatever the learner chooses. -/
+  Ends : List Skill → Skill → Board limits → Prop
+  /-- With these skills mastered, the work on the first sheet can end after this many steps, leaving the second. -/
+  Finishes : List Skill → Skill → Board limits → Nat → Board limits → Prop
+  /-- Work that is sure to come to an end leaves some sheet behind. -/
+  leaves : ∀ {mastered skill board}, Ends mastered skill board → ∃ steps after, Finishes mastered skill board steps after
+
+theorem Skills.LearnsAt.mono {limits : Limits} {Skill : Type} [Skills Skill limits] {fewer more : List Skill}
+    {skill : Skill} {effort : Nat} (learns : Skills.LearnsAt fewer skill effort) (included : fewer ⊆ more) :
+    Skills.LearnsAt more skill effort := Skills.mono learns included
+
+theorem Skills.LearnsAt.of_same_members {limits : Limits} {Skill : Type} [Skills Skill limits]
+    {first second : List Skill} {skill : Skill} {effort : Nat} (learns : Skills.LearnsAt first skill effort)
+    (same : ∀ prior, prior ∈ first ↔ prior ∈ second) : Skills.LearnsAt second skill effort :=
+  learns.mono fun prior => (same prior).mp
+
+variable {limits : Limits} {Skill : Type} [Skills Skill limits]
 
 /-- An organization is a finite strict prerequisite order on skills. A skill is
 learned once all its strict ancestors are mastered. -/
-abbrev Organization (limits : Limits) := MasteryDAG (Term limits)
-
-/-- The memory of a learner who has mastered every vertex and starts work from `entry`. -/
-def Organization.memory (organization : Organization limits) (entry : Term limits) : Memory limits :=
-  ⟨organization.vertices, some entry⟩
+abbrev Organization (Skill : Type) := MasteryDAG Skill
 
 open Classical in
 /-- The skills mastered before a skill is learned. -/
-noncomputable def Organization.ancestors (organization : Organization limits) (term : Term limits) :
-    List (Term limits) :=
+noncomputable def Organization.ancestors (organization : Organization Skill) (term : Skill) :
+    List Skill :=
   organization.vertices.filter (fun prior => decide (organization.before prior term))
 
-@[simp] theorem Organization.mem_ancestors (organization : Organization limits) (prior term : Term limits) :
+@[simp] theorem Organization.mem_ancestors (organization : Organization Skill) (prior term : Skill) :
     prior ∈ organization.ancestors term ↔ organization.before prior term := by
   classical
   simp only [Organization.ancestors, List.mem_filter, decide_eq_true_eq]
@@ -49,45 +67,45 @@ theorem Learning.le_trans {first middle last : Learning} (lower : first.le middl
     first.le last := ⟨Nat.le_trans lower.1 upper.1, Nat.le_trans lower.2 upper.2⟩
 
 /-- What learning takes when each skill takes the given effort. -/
-def Organization.learning (organization : Organization limits) (effort : Term limits → Nat) : Learning :=
+def Organization.learning (organization : Organization Skill) (effort : Skill → Nat) : Learning :=
   ⟨(organization.vertices.map effort).sum, organization.vertices.foldr (fun term most => max (effort term) most) 0⟩
 
 /-- Every skill can be learned from its strict ancestors at the effort counted for it. Only the
 ancestors are mastered, because the order promises nothing else. When one of two unordered skills
 would help with the other, an edge between them says so and earns the saving. -/
-def Prepares (organization : Organization limits) (learning : Learning) : Prop :=
-  ∃ effort : Term limits → Nat,
-    (∀ term ∈ organization.vertices, LearnsAt (organization.ancestors term) term (effort term)) ∧
+def Prepares (organization : Organization Skill) (learning : Learning) : Prop :=
+  ∃ effort : Skill → Nat,
+    (∀ term ∈ organization.vertices, Skills.LearnsAt (organization.ancestors term) term (effort term)) ∧
     learning = organization.learning effort
 
 section Benefit
 
 open Classical in
 /-- The ancestors of `second` apart from `first`. -/
-noncomputable def Organization.otherAncestors (organization : Organization limits)
-    (first second : Term limits) : List (Term limits) :=
+noncomputable def Organization.otherAncestors (organization : Organization Skill)
+    (first second : Skill) : List Skill :=
   (organization.ancestors second).filter (fun prior => decide (prior ≠ first))
 
-@[simp] theorem Organization.mem_otherAncestors (organization : Organization limits)
-    (first second prior : Term limits) :
+@[simp] theorem Organization.mem_otherAncestors (organization : Organization Skill)
+    (first second prior : Skill) :
     prior ∈ organization.otherAncestors first second ↔ organization.before prior second ∧ prior ≠ first := by
   classical
   simp only [Organization.otherAncestors, List.mem_filter, decide_eq_true_eq, Organization.mem_ancestors]
 
 /-- For a learner who has mastered `others`, mastering `first` as well makes `second` take less
 effort than every way of learning it without `first`. It holds in particular when `second`
-cannot be learned at all without `first`, as when it calls it. -/
-def Eases (others : List (Term limits)) (first second : Term limits) : Prop :=
-  ∃ effort, LearnsAt (first :: others) second effort ∧ ∀ other, LearnsAt others second other → effort < other
+cannot be learned at all without `first`. -/
+def Eases (others : List Skill) (first second : Skill) : Prop :=
+  ∃ effort, Skills.LearnsAt (first :: others) second effort ∧ ∀ other, Skills.LearnsAt others second other → effort < other
 
 /-- Mastering `first` can reduce the effort of learning `second`. This relates the two skills
 alone, so it mentions no organization, and it asks only that `first` help some learner. Two
 prerequisites that teach the same thing are both beneficial. Whether an organization needs both
 is the separate question of whether dropping one costs effort. The author supplies the proof. -/
-def Beneficial (first second : Term limits) : Prop := ∃ others, Eases others first second
+def Beneficial (first second : Skill) : Prop := ∃ others, Eases others first second
 
 /-- Every direct prerequisite is there because it can help the skill it leads to. -/
-def Justified (organization : Organization limits) : Prop :=
+def Justified (organization : Organization Skill) : Prop :=
   ∀ first second, Cover organization first second → Beneficial first second
 
 end Benefit
@@ -95,21 +113,20 @@ end Benefit
 section Task
 
 variable {Input Output : Type} {task : Task Input Output}
-  (representation : Representation task (Board limits) (Board limits)) (organization : Organization limits)
+  (representation : Representation task (Board limits) (Board limits)) (organization : Organization Skill)
 
-/-- The skill performs the task. The learner starts from it with the whole repertoire mastered.
-On every valid display the work must finish and every submission must be correct. -/
-def Performs (entry : Term limits) : Prop :=
+/-- The skill performs the task. On every legal sheet the work comes to an end, and only correct answers
+are left on the sheet. -/
+def Performs (entry : Skill) : Prop :=
   entry ∈ organization.vertices ∧ ∀ display : representation.ValidDisplay,
-    Finishes (organization.memory entry) (State.start entry display.val) ∧
-    ∀ trace output, Submitted (organization.memory entry) display.val trace output →
-      representation.concreteTask.accepts display (representation.abstractOutput output)
+    Skills.Ends organization.vertices entry display.val ∧
+    ∀ steps board, Skills.Finishes organization.vertices entry display.val steps board →
+      representation.concreteTask.accepts display (representation.abstractOutput board)
 
-/-- Starting from the skill, the problem can take this many steps and end in this answer. -/
-def Takes (entry : Term limits) (input : Input) (output : Output) (steps : Nat) : Prop :=
-  ∃ display : representation.ValidDisplay, representation.abstractInput display = input ∧
-    ∃ trace board, Submitted (organization.memory entry) display.val trace board ∧
-      representation.abstractOutput board = some output ∧ steps = carryingOut trace
+/-- Working with the skill, the problem can take this many steps and end in this answer. -/
+def Takes (entry : Skill) (input : Input) (output : Output) (steps : Nat) : Prop :=
+  entry ∈ organization.vertices ∧ ∃ display : representation.ValidDisplay, representation.abstractInput display = input ∧
+    ∃ board, Skills.Finishes organization.vertices entry display.val steps board ∧ representation.abstractOutput board = some output
 
 end Task
 
@@ -122,17 +139,17 @@ variable {Tag : Type} {Input Output : Tag → Type}
 task the learner is told to do. Telling several kinds of problem apart is part of the skill only
 when they form one task. -/
 def Teaches (representations : ∀ tag, Representation (tasks tag) (Board limits) (Board limits))
-    (organization : Organization limits) : Prop :=
+    (organization : Organization Skill) : Prop :=
   ∀ tag, ∃ entry, Performs (representations tag) organization entry
 
 variable {content : Content Input Output}
 
 /-- Which skill does each task, and which skills rewrite between the notations of the presentation. -/
-structure Method (presentation : Presentation limits tasks content) (organization : Organization limits) where
-  solve : Tag → Term limits
+structure Method (presentation : Presentation limits tasks content) (organization : Organization Skill) where
+  solve : Tag → Skill
   solves : ∀ tag, Performs (presentation.representations tag) organization (solve tag)
-  fromHome : ∀ kind, presentation.Style kind → Term limits
-  toHome : ∀ kind, presentation.Style kind → Term limits
+  fromHome : ∀ kind, presentation.Style kind → Skill
+  toHome : ∀ kind, presentation.Style kind → Skill
   leavesHome : ∀ kind other different used,
     Performs (presentation.fromHome kind other different used).representation organization (fromHome kind other)
   returns : ∀ kind other different used,
@@ -140,7 +157,7 @@ structure Method (presentation : Presentation limits tasks content) (organizatio
 
 /-- An organization teaches the tasks as it presents them, along with rewriting into each further
 notation that its questions use and out of each one that its answers use. -/
-def TeachesIn (presentation : Presentation limits tasks content) (organization : Organization limits) : Prop :=
+def TeachesIn (presentation : Presentation limits tasks content) (organization : Organization Skill) : Prop :=
   Nonempty (Method presentation organization)
 
 /-- The number is a sum of one possible cost for each item. -/
@@ -150,7 +167,7 @@ def Totals {Item : Type} (costs : Item → Nat → Prop) : List Item → Nat →
 
 namespace Method
 
-variable {presentation : Presentation limits tasks content} {organization : Organization limits}
+variable {presentation : Presentation limits tasks content} {organization : Organization Skill}
   (method : Method presentation organization)
 
 /-- The steps of bringing a given value from its home notation into the notation of the question. -/
@@ -179,27 +196,27 @@ end Method
 abbrev Allowance (Input : Tag → Type) := ∀ tag, Input tag → Option Nat
 
 /-- The organization teaches the tasks and can always do so within the steps allowed. -/
-def CarriesOut (presentation : Presentation limits tasks content) (organization : Organization limits)
+def CarriesOut (presentation : Presentation limits tasks content) (organization : Organization Skill)
     (allowance : Allowance Input) : Prop :=
   ∃ method : Method presentation organization, ∀ tag input steps, method.Carries tag input steps →
     ∀ most ∈ allowance tag input, steps ≤ most
 
-theorem CarriesOut.teaches {presentation : Presentation limits tasks content} {organization : Organization limits}
+theorem CarriesOut.teaches {presentation : Presentation limits tasks content} {organization : Organization Skill}
     {allowance : Allowance Input} (carries : CarriesOut presentation organization allowance) :
     TeachesIn presentation organization := ⟨carries.choose⟩
 
-theorem TeachesIn.carriesOut {presentation : Presentation limits tasks content} {organization : Organization limits}
+theorem TeachesIn.carriesOut {presentation : Presentation limits tasks content} {organization : Organization Skill}
     (teaches : TeachesIn presentation organization) :
     CarriesOut presentation organization fun _ _ => none :=
   ⟨Classical.choice teaches, fun _ _ _ _ _ impossible => by cases impossible⟩
 
 /-- With one notation for each kind of value there is no rewriting, so each task is judged on its
 own sheet. -/
-theorem carriesOut_single {notations : ∀ kind, Notation limits (content.Value kind)}
+theorem carriesOut_single [Nonempty Skill] {notations : ∀ kind, Notation limits (content.Value kind)}
     {definite : ∀ kind {value first second}, (notations kind).writes value first →
       (notations kind).writes value second → first = second}
     {sheet : ∀ tag, Worksheet (tasks tag) (content.question tag) (content.answer tag) notations notations}
-    {organization : Organization limits} {allowance : Allowance Input} :
+    {organization : Organization Skill} {allowance : Allowance Input} :
     CarriesOut (Presentation.single notations definite sheet) organization allowance ↔
       ∀ tag, ∃ entry, Performs (sheet tag).representation organization entry ∧
         ∀ input output steps, Takes (sheet tag).representation organization entry input output steps →
@@ -224,7 +241,7 @@ theorem carriesOut_single {notations : ∀ kind, Notation limits (content.Value 
       | cons value values ih =>
         rintro _ ⟨first, rest, cost, later, rfl⟩
         rw [none _ _ cost, ih _ later]
-    refine ⟨⟨fun tag => (each tag).choose, fun tag => (each tag).choose_spec.1, fun _ _ => .stop, fun _ _ => .stop,
+    refine ⟨⟨fun tag => (each tag).choose, fun tag => (each tag).choose_spec.1, fun _ _ => Classical.ofNonempty, fun _ _ => Classical.ofNonempty,
       fun _ _ different => (different rfl).elim, fun _ _ different => (different rfl).elim⟩, ?_⟩
     rintro tag input _ ⟨output, before, during, after, arrives, solved, departs, rfl⟩ most allowed
     rw [only (fun _ _ => fun | .inl held => held.2 | .inr ⟨different, _⟩ => (different rfl).elim) _ _ arrives,
@@ -233,11 +250,11 @@ theorem carriesOut_single {notations : ∀ kind, Notation limits (content.Value 
     exact (each tag).choose_spec.2 input output during solved most allowed
 
 /-- With one notation for each kind of value, teaching the tasks is enough. -/
-theorem teachesIn_single {notations : ∀ kind, Notation limits (content.Value kind)}
+theorem teachesIn_single [Nonempty Skill] {notations : ∀ kind, Notation limits (content.Value kind)}
     {definite : ∀ kind {value first second}, (notations kind).writes value first →
       (notations kind).writes value second → first = second}
     {sheet : ∀ tag, Worksheet (tasks tag) (content.question tag) (content.answer tag) notations notations}
-    {organization : Organization limits}
+    {organization : Organization Skill}
     (teaches : Teaches (fun tag => (sheet tag).representation) organization) :
     TeachesIn (Presentation.single notations definite sheet) organization :=
   CarriesOut.teaches (allowance := fun _ _ => none) (carriesOut_single.mpr fun tag =>
@@ -258,7 +275,7 @@ structure Budget (Input : Tag → Type) where
 variable (presentation : Presentation limits tasks content)
 
 /-- The organization teaches the tasks within the budget. -/
-def Achieves (organization : Organization limits) (budget : Budget Input) : Prop :=
+def Achieves (organization : Organization Skill) (budget : Budget Input) : Prop :=
   (∃ learning, Prepares organization learning ∧ learning.le budget.learning) ∧
   CarriesOut presentation organization budget.allowance
 
@@ -269,18 +286,17 @@ worse at learning, in total or at its hardest skill, and no worse at carrying ou
 Each side has its own notations and layouts, so a verdict can favour a notation. It is
 only as good as the case for both presentations. If question layouts print
 the answers to every task, or notations write them into the questions, a DAG that teaches nothing
-dominates. Cutting skills into tiny pieces eases the hardest one and adds to the total unless pieces repeat, so
-against a plan with a lower total it can win a tradeoff but not dominance. A baseline that achieves none makes this vacuous. -/
-def Dominates (candidate baseline : Organization limits) : Prop :=
+dominates. Against a plan with a lower total, cutting skills into tiny pieces can win a tradeoff but not dominance. A baseline that achieves none makes this vacuous. -/
+def Dominates (candidate baseline : Organization Skill) : Prop :=
   ∀ budget, Achieves baselinePresentation baseline budget → Achieves presentation candidate budget
 
 /-- Some budget is achieved by the candidate alone, in addition to dominance. -/
-def StrictlyDominates (candidate baseline : Organization limits) : Prop :=
+def StrictlyDominates (candidate baseline : Organization Skill) : Prop :=
   Dominates presentation baselinePresentation candidate baseline ∧
   ¬ Dominates baselinePresentation presentation baseline candidate
 
 /-- Both teach the tasks and neither dominates, so each is better at something. -/
-def TradesOff (first second : Organization limits) : Prop :=
+def TradesOff (first second : Organization Skill) : Prop :=
   (∃ budget, Achieves presentation first budget) ∧ (∃ budget, Achieves baselinePresentation second budget) ∧
   ¬ Dominates presentation baselinePresentation first second ∧
   ¬ Dominates baselinePresentation presentation second first
@@ -288,7 +304,7 @@ def TradesOff (first second : Organization limits) : Prop :=
 /-- The verdict on all large enough problems. Both teach the tasks, there are infinitely many problems,
 and for any lead the candidate saves at least that many steps on all but finitely many of them. A
 constant saving is a win on those problems too, but it need not repay harder learning. -/
-def Outpaces (candidate baseline : Organization limits) : Prop :=
+def Outpaces (candidate baseline : Organization Skill) : Prop :=
   TeachesIn presentation candidate ∧ TeachesIn baselinePresentation baseline ∧
   (∀ few : List (Sigma Input), ∃ problem, problem ∉ few) ∧
   ∀ lead, ∃ few : List (Sigma Input), ∀ allowance, CarriesOut baselinePresentation baseline allowance →
@@ -296,7 +312,7 @@ def Outpaces (candidate baseline : Organization limits) : Prop :=
       ∀ tag input, ⟨tag, input⟩ ∉ few → ∀ most ∈ allowance tag input,
         ∃ fewer ∈ saved tag input, fewer + lead ≤ most
 
-variable {presentation baselinePresentation} {candidate baseline : Organization limits}
+variable {presentation baselinePresentation} {candidate baseline : Organization Skill}
 
 /-- However much a step of learning is worth beside a step of carrying out, the savings on any one of
 all but finitely many problems repay any extra learning. -/
@@ -316,14 +332,14 @@ end Verdict
 
 section Least
 
-variable {organization : Organization limits}
+variable {organization : Organization Skill}
 
 /-- The total effort and greatest single effort that no way of learning the organization improves on. -/
-def Least (organization : Organization limits) (learning : Learning) : Prop :=
+def Least (organization : Organization Skill) (learning : Learning) : Prop :=
   Prepares organization learning ∧ ∀ other, Prepares organization other → learning.le other
 
 /-- Lower efforts at every vertex lower both the total and the greatest. -/
-theorem learning_le {effort other : Term limits → Nat}
+theorem learning_le {effort other : Skill → Nat}
     (below : ∀ term ∈ organization.vertices, effort term ≤ other term) :
     (organization.learning effort).le (organization.learning other) := by
   unfold Organization.learning
@@ -353,12 +369,12 @@ theorem Prepares.exists_least {learning : Learning} (prepared : Prepares organiz
     ∃ least, Least organization least := by
   classical
   obtain ⟨effort, learned, _⟩ := prepared
-  let least (term : Term limits) : Nat :=
+  let least (term : Skill) : Nat :=
     if member : term ∈ organization.vertices then
       (exists_least_effort (effort term) (learned term member)).choose else 0
-  have spec (term : Term limits) (member : term ∈ organization.vertices) :
-      LearnsAt (organization.ancestors term) term (least term) ∧
-        ∀ other, LearnsAt (organization.ancestors term) term other → least term ≤ other := by
+  have spec (term : Skill) (member : term ∈ organization.vertices) :
+      Skills.LearnsAt (organization.ancestors term) term (least term) ∧
+        ∀ other, Skills.LearnsAt (organization.ancestors term) term other → least term ≤ other := by
     simpa only [least, dite_eq_left member] using
       (exists_least_effort (effort term) (learned term member)).choose_spec
   refine ⟨_, ⟨least, fun term member => (spec term member).1, rfl⟩, ?_⟩
@@ -368,7 +384,7 @@ theorem Prepares.exists_least {learning : Learning} (prepared : Prepares organiz
 variable {Tag : Type} {Input Output : Tag → Type}
   {tasks : ∀ tag, Task (Input tag) (Output tag)} {content : Content Input Output}
   {presentation baselinePresentation : Presentation limits tasks content}
-  {candidate baseline : Organization limits} {candidateLearning baselineLearning : Learning}
+  {candidate baseline : Organization Skill} {candidateLearning baselineLearning : Learning}
 
 /-- Dominance compares the least efforts of learning and, on each problem, the steps of carrying out. -/
 theorem dominates_iff
@@ -406,16 +422,16 @@ end Least
 section Shape
 
 /-- The skills can be mastered one after another in a chain of this many prerequisites. -/
-inductive Chain (organization : Organization limits) : Term limits → Nat → Prop where
+inductive Chain (organization : Organization Skill) : Skill → Nat → Prop where
   | single {term} (known : term ∈ organization.vertices) : Chain organization term 1
   | step {first second length} (chain : Chain organization first length)
       (before : organization.before first second) : Chain organization second (length + 1)
 
 /-- The number of skills on a longest chain of prerequisites. This and the number of skills are
 shown beside the two axes and decide nothing. Cutting a skill into tiny pieces shows up here. -/
-def HasDepth (organization : Organization limits) (depth : Nat) : Prop :=
+def HasDepth (organization : Organization Skill) (depth : Nat) : Prop :=
   (depth = 0 ∨ ∃ term, Chain organization term depth) ∧ ∀ term length, Chain organization term length → length ≤ depth
 
 end Shape
 
-end Ink.Control.DAG
+end Ink.DAG

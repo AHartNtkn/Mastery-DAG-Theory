@@ -1,13 +1,15 @@
-import InkAdditionRepresentation
 import InkDecimalNotation
 
-/-! The canonical addition worksheet as a layout of decimal numerals. -/
+/-! Addition set and answered in decimal numerals. -/
 
 set_option autoImplicit false
 
 namespace Grade4.InkAdditionWorksheet
 
-open Ink Contracts InkDecimal InkDecimalNotation InkAdditionRepresentation
+open Ink Contracts InkDecimal InkDecimalNotation
+
+/-- Addition of natural numbers. -/
+def task (_ : Unit) : Task (Nat × Nat) Nat := Suite.tasks .add
 
 /-- Addition gives two numbers and asks for one. -/
 def content : Content (fun _ : Unit => Nat × Nat) (fun _ => Nat) where
@@ -28,9 +30,9 @@ def question : QuestionLayout InkDecimal.limits where
     if site.2 = 5 ∧ site.1.toNat = max first second then .mark (some 19) else .mark none
   cursor _ := (0,0)
 
-/-- The sum is read back from the cursor, highest digit first. That digit is the last carry, two
-rows above the cursor. The others stand in the row below, back to the margin. Places that the sum
-does not need hold zeros. -/
+/-- The sum is read back from the cursor, highest digit first. That digit stands two rows above the
+cursor. The others stand in the row below the cursor, back to the margin. Places that the sum does
+not need may hold zeros. -/
 def answer : AnswerLayout InkDecimal.limits := fun value =>
   if value = 0 then some (digitTrack (.cursor, .cursor) (0, 2) (-1, -1) (-1, 0) true) else none
 
@@ -55,64 +57,6 @@ theorem render_eq (input : Nat × Nat) :
     simp only [out, inside, Option.map_none, ite_false]
     repeat' split
     all_goals rfl
-
-/-- The digits that the reader adds up are the digits of the number it returns. -/
-private theorem outputValue_digits (board : Board InkDecimal.limits) (width : Nat) :
-    ∀ (x : Int) (total : Nat), outputValue board x width = some total →
-      total < 10 ^ (width + 1) ∧
-      (∀ i < width, read board (x + (i : Int)) (-1) = some (digitGlyph (InkMultiply.digitAt total i))) ∧
-      read board (x + (width : Int)) 2 = some (digitGlyph (InkMultiply.digitAt total width)) := by
-  induction width with
-  | zero =>
-    intro x total found
-    unfold outputValue outputValueWith at found
-    simp only [bind, Option.bind_eq_some_iff] at found
-    obtain ⟨_, _, _, _, found⟩ := found
-    cases carried : read board x 2 with
-    | none => rw [carried] at found; cases found
-    | some carry =>
-      rw [carried] at found
-      unfold decodeAdditionCarry at found
-      split at found
-      · cases found
-      · next same =>
-        cases same
-        split at found
-        · next small =>
-          cases found
-          refine ⟨by omega, fun _ less => absurd less (Nat.not_lt_zero _), ?_⟩
-          rw [Int.natCast_zero, Int.add_zero, carried]
-          refine congrArg some (Fin.ext ?_)
-          simp [InkMultiply.digitAt, units, glyph]
-          omega
-        · cases found
-  | succ width ih =>
-    intro x total found
-    unfold outputValue outputValueWith at found
-    simp only [bind, Option.bind_eq_some_iff] at found
-    obtain ⟨_, _, _, _, _, _, digit, digitRead, _, valid, higher, rest, same⟩ := found
-    obtain ⟨bound, digits, top⟩ := ih (x + 1) higher rest
-    have small : digit.val < 10 := by
-      simp only [guard] at valid
-      split at valid
-      · next holds => simp at holds; omega
-      · cases valid
-    obtain rfl : digit.val + 10 * higher = total := Option.some.inj same
-    refine ⟨by rw [Nat.pow_succ]; omega, ?_, ?_⟩
-    · intro i less
-      cases i with
-      | zero =>
-        rw [Int.natCast_zero, Int.add_zero, digitRead]
-        refine congrArg some (Fin.ext ?_)
-        simp [InkMultiply.digitAt, units, glyph]
-        omega
-      | succ i =>
-        rw [digitAt_add _ small, ← digits i (by omega)]
-        congr 1
-        omega
-    · rw [digitAt_add _ small, ← top]
-      congr 1
-      omega
 
 /-- The canonical worksheet writes its operands and its sum in decimal numerals. -/
 def worksheet (tag : Unit) : Worksheet (task tag) (content.question tag) (content.answer tag)
@@ -140,61 +84,6 @@ def worksheet (tag : Unit) : Worksheet (task tag) (content.question tag) (conten
     cases spelled_pair first
     cases spelled_pair second
     exact display_injective ((render_eq _).symm.trans (same.trans (render_eq _)))
-
-/-- The sheets are exactly the canonical ones. -/
-theorem sets_iff (tag : Unit) (input : Nat × Nat) (board : Board InkDecimal.limits) :
-    (worksheet tag).Sets input board ↔ display input = board := by
-  constructor
-  · rintro ⟨written, spelled, rfl⟩
-    cases spelled_pair spelled
-    exact (render_eq input).symm
-  · rintro rfl
-    exact ⟨[[decimal input.1], [decimal input.2]], ⟨rfl, rfl, trivial⟩, render_eq input⟩
-
-/-- What the checked reader of the canonical worksheet returns is written on the board, as long as
-the margin is still clear. -/
-theorem gives_of_readout (tag : Unit) {board : Board InkDecimal.limits} {total : Nat}
-    (found : readout board = some total) (margin : read board (-1) (-1) = none) :
-    (worksheet tag).Gives board total := by
-  unfold readout at found
-  by_cases exited : board.pos.2 = 0 ∧ 0 < board.pos.1
-  case neg => rw [ite_eq_right exited] at found; cases found
-  rw [ite_eq_left exited] at found
-  obtain ⟨bound, digits, top⟩ := outputValue_digits board _ 0 total found
-  have exact := shows_iff (origin := (.cursor, .cursor)) (first := (0, 2)) (second := (-1, -1))
-    (step := (-1, 0)) (backward := true) (board := board) (Nat.succ_pos _) bound (by
-      intro i within
-      simp only [digitsOf, ite_true, List.length_reverse, List.length_map, List.length_range] at within ⊢
-      cases i with
-      | zero =>
-        have place : (digitTrack (.cursor, .cursor) (0, 2) (-1, -1) (-1, 0) true).site board.pos 0 0 =
-            (0 + (board.pos.1.toNat : Int), 2) := by
-          simp [Track.site, digitTrack, Origin.start]; omega
-        rw [place]
-        refine Eq.trans top ?_
-        rw [List.getElem?_reverse (by simp)]
-        simp
-      | succ i =>
-        have place : (digitTrack (.cursor, .cursor) (0, 2) (-1, -1) (-1, 0) true).site board.pos 0 (i + 1) =
-            (board.pos.1 - 1 - i, -1) := by
-          simp [Track.site, digitTrack, Origin.start]; omega
-        rw [place]
-        by_cases less : i < board.pos.1.toNat
-        · rw [List.getElem?_reverse (by simp; omega)]
-          have here := digits (board.pos.1.toNat - 1 - i) (by omega)
-          rw [show (0 : Int) + ((board.pos.1.toNat - 1 - i : Nat) : Int) = board.pos.1 - 1 - i by omega] at here
-          refine Eq.trans here ?_
-          simp only [List.length_map, List.length_range, List.getElem?_map]
-          rw [List.getElem?_range (by omega)]
-          simp only [Option.map_some]
-          congr 3
-          omega
-        · rw [List.getElem?_eq_none (by simp; omega), show board.pos.1 - 1 - (i : Int) = -1 by omega]
-          exact margin)
-  refine ⟨⟨[[decimal total]], ⟨rfl, trivial⟩, (exact total).mpr rfl⟩, ?_⟩
-  intro other written spelled shows
-  cases spelled_single spelled
-  exact (exact other).mp shows
 
 private theorem padding_get (filler : Option (Glyph InkDecimal.limits)) (count i : Nat) (mark : Glyph InkDecimal.limits)
     (here : (padding filler count)[i]? = some mark) : filler = some mark := by

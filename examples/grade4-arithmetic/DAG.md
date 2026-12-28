@@ -1,6 +1,6 @@
 # Grade 4 arithmetic method call DAG
 
-An edge from a method to another method means that the first method calls the second. These edges record method composition. The Ink preparation experiment measures changes in residual work under mastery and reports that measurement separately.
+An edge from a method to another method means that the first method calls the second. These edges record method composition. They are not mastery prerequisites.
 
 | Task | Method | Operation | Direct calls | Recursive |
 |---|---|---|---|---|

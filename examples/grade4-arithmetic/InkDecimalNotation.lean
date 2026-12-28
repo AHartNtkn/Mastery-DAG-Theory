@@ -1,4 +1,4 @@
-import InkDisplayDigits
+import Displays
 import InkWorksheet
 
 /-! Ordinary decimal numerals as a notation for natural numbers. -/
@@ -50,12 +50,6 @@ theorem length_max (a b : Nat) :
     · have := width_small (show b / 10 < 10 by omega)
       rw [width_large sa, width_small sb]; omega
     · rw [width_large sa, width_large sb]; omega
-
-theorem digitAt_add (digit : Nat) (small : digit < 10) (higher i : Nat) :
-    InkMultiply.digitAt (digit + 10 * higher) (i + 1) = InkMultiply.digitAt higher i := by
-  rw [InkMultiply.digitAt_succ]
-  congr 1
-  omega
 
 /-- Ordinary decimal digits, units first. -/
 def decimal (n : Nat) : List (Glyph InkDecimal.limits) :=

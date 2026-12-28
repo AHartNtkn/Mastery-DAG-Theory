@@ -5,25 +5,25 @@ no greater effort, so strengthening a prerequisite order costs nothing. -/
 
 set_option autoImplicit false
 
-namespace Ink.Control.DAG
+namespace Ink.DAG
 
-open SkillModel Contracts Study
+open SkillModel Contracts
 
-variable {limits : Limits} {baseline candidate : Organization limits}
+variable {limits : Limits} {Skill : Type} [Skills Skill limits] {baseline candidate : Organization Skill}
 
 /-- A way of learning can be matched skill by skill in another organization of the same vertices. -/
 theorem Prepares.of_efforts {learning : Learning} (prepared : Prepares baseline learning)
     (sameVertices : candidate.vertices = baseline.vertices)
-    (matched : ∀ term ∈ baseline.vertices, ∀ effort, LearnsAt (baseline.ancestors term) term effort →
-      ∃ lower, LearnsAt (candidate.ancestors term) term lower ∧ lower ≤ effort) :
+    (matched : ∀ term ∈ baseline.vertices, ∀ effort, Skills.LearnsAt (baseline.ancestors term) term effort →
+      ∃ lower, Skills.LearnsAt (candidate.ancestors term) term lower ∧ lower ≤ effort) :
     ∃ replacement, Prepares candidate replacement ∧ replacement.le learning := by
   classical
   obtain ⟨effort, learned, rfl⟩ := prepared
-  let lower (term : Term limits) : Nat :=
+  let lower (term : Skill) : Nat :=
     if member : term ∈ baseline.vertices then
       (matched term member _ (learned term member)).choose else 0
-  have spec (term : Term limits) (member : term ∈ baseline.vertices) :
-      LearnsAt (candidate.ancestors term) term (lower term) ∧ lower term ≤ effort term := by
+  have spec (term : Skill) (member : term ∈ baseline.vertices) :
+      Skills.LearnsAt (candidate.ancestors term) term (lower term) ∧ lower term ≤ effort term := by
     simpa only [lower, dite_eq_left member] using (matched term member _ (learned term member)).choose_spec
   refine ⟨_, ⟨lower, fun term member => (spec term (sameVertices ▸ member)).1, rfl⟩, ?_⟩
   have below := learning_le (organization := baseline) (effort := lower) (other := effort)
@@ -50,18 +50,19 @@ theorem CarriesOut.of_same_vertices {allowance : Allowance Input}
     (carries : CarriesOut presentation baseline allowance)
     (sameVertices : candidate.vertices = baseline.vertices) :
     CarriesOut presentation candidate allowance := by
-  have sameMemory (entry : Term limits) : candidate.memory entry = baseline.memory entry :=
-    congrArg (fun terms => (⟨terms, some entry⟩ : Memory limits)) sameVertices
   have performs {Given Answer : Type} {task : Task Given Answer}
-      {representation : Representation task (Board limits) (Board limits)} {entry : Term limits}
+      {representation : Representation task (Board limits) (Board limits)} {entry : Skill}
       (done : Performs representation baseline entry) : Performs representation candidate entry :=
-    ⟨sameVertices ▸ done.1, sameMemory entry ▸ done.2⟩
+    by
+    unfold Performs at done ⊢
+    rwa [sameVertices]
   have takes {Given Answer : Type} {task : Task Given Answer}
-      {representation : Representation task (Board limits) (Board limits)} {entry : Term limits}
+      {representation : Representation task (Board limits) (Board limits)} {entry : Skill}
       {input : Given} {output : Answer} {steps : Nat}
       (taken : Takes representation candidate entry input output steps) :
       Takes representation baseline entry input output steps := by
-    simpa only [Takes, sameMemory] using taken
+    unfold Takes at taken ⊢
+    rwa [← sameVertices]
   have totals {Item : Type} {first second : Item → Nat → Prop}
       (each : ∀ item steps, first item steps → second item steps) :
       ∀ items total, Totals first items total → Totals second items total := by
@@ -89,4 +90,4 @@ theorem dominates_of_stronger_order (sameVertices : candidate.vertices = baselin
   exact ⟨⟨learning, prepared.of_stronger_order sameVertices strengthens, within⟩,
     carries.of_same_vertices sameVertices⟩
 
-end Ink.Control.DAG
+end Ink.DAG

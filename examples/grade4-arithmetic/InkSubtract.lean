@@ -44,7 +44,7 @@ def displayOperands (input : Nat × Nat) : Board limits :=
 
 def display (input : SubtractInput) : Board limits := displayOperands input.val
 
-private def terminal (_ : Option (Glyph limits)) : Option Nat := some 0
+def terminal (_ : Option (Glyph limits)) : Option Nat := some 0
 
 /-- Decode the aligned decimal result digits. -/
 def readout (output : Board limits) : Option Nat :=

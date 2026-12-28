@@ -125,7 +125,7 @@ def display (input : DivmodInput) : Board limits :=
     else none, (0,0)⟩
 
 /-- Read a contiguous little-endian row in the indicated horizontal direction. -/
-private def readRow (exactWidth : Bool) (board : Board limits) (x y direction : Int) (fuel : Nat) : Option Nat :=
+def readRow (exactWidth : Bool) (board : Board limits) (x y direction : Int) (fuel : Nat) : Option Nat :=
   match fuel with
   | 0 => if InkDecimal.read board x y = none then some 0 else none
   | fuel + 1 =>

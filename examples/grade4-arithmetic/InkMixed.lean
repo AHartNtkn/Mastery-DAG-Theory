@@ -15,7 +15,7 @@ def display (input : MixedForm) : Board limits :=
   displayOperands input.whole input.den input.rem (responseWidth input) (width input.den)
 
 /-- Read the original decimal digits of the denominator from the multiplier header. -/
-private def readHeader (board : Board limits) : Nat → Nat → Option Nat
+def readHeader (board : Board limits) : Nat → Nat → Option Nat
   | j, 0 => if InkDecimal.read board 0 (height j) = none then some 0 else none
   | j, count+1 => do
     let digit ← InkDecimal.read board 0 (height j)

@@ -142,7 +142,10 @@ theorem Valid.alone (valid : course.Valid) (none_ : ∀ first second, ¬ course.
 
 end One
 
-/-! Comparing two DAGs for the same tasks, within one model. They may differ in everything else, including how things are written. -/
+/-! Comparing two DAGs for the same tasks, within one model. They may differ in everything else, including how things are written.
+
+The two axes for judging a DAG are the total effort of learning its skills and the effort of the hardest one. What is compared here
+is something else: content, and the attention that the tasks' problems take. So none of it settles which DAG is better. -/
 
 section Two
 

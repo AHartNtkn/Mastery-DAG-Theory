@@ -4,7 +4,7 @@ import TaskContract
 
 /-! Mastery DAGs of skills on paper and in mind, and how they compare.
 
-Each task has one skill in the DAG that solves it, using its own steps and the skills that those steps use. The order
+Each task has one skill in the DAG that solves it, using its own steps and the skills that it uses. The order
 says which skills are mastered before another is learned. -/
 
 set_option autoImplicit false
@@ -13,7 +13,7 @@ namespace Ink
 
 open Contracts SkillModel
 
-variable {Mark Name : Type} [DecidableEq Mark] [DecidableEq Name]
+variable {Mark Name : Type} [DecidableEq Mark]
 
 /-- The skill is the first one, or is used by it, directly or not. -/
 inductive Library.Within (skills : Library Mark Name) (part : Name) : Name → Prop where
@@ -45,6 +45,8 @@ structure Course (tasks : Tasks) (Mark Name : Type) where
   dag : MasteryDAG Name
   solver : tasks.Tag → Name
   taught : ∀ tag, solver tag ∈ dag.vertices
+  /-- Whatever a skill in the DAG uses is in the DAG too. -/
+  within : ∀ name ∈ dag.vertices, ∀ step ∈ skills name, ∀ other, step.does = .use other → other ∈ dag.vertices
   shows : ∀ tag, tasks.Problem tag → Page Mark
   reads : ∀ tag, (Site → Option Mark) → Option (tasks.Answer tag)
 
@@ -53,39 +55,45 @@ namespace Course
 variable {tasks : Tasks} (course : Course tasks Mark Name)
 
 /-- Work on one problem, before anything has been done. -/
-def start (tag : tasks.Tag) (problem : tasks.Problem tag) : Work Mark Name :=
-  ⟨course.shows tag problem, [], [course.solver tag]⟩
+def start (tag : tasks.Tag) (problem : tasks.Problem tag) : Work Mark := ⟨course.shows tag problem, []⟩
+
+/-- Every step that the DAG brings to a task: those of the skill that solves it, and of the skills that it uses. -/
+def steps (tag : tasks.Tag) : List (Route Mark Name) := routes course.skills course.dag.vertices.length (course.solver tag)
 
 /-- The DAG solves all its tasks: on every problem the average effort is finite, and whenever the work is over, the
 answer on the page is right. -/
-def Solves : Prop := ∀ tag problem, (∃ effort, Does course.skills (fun _ => true) (course.start tag problem) effort) ∧
-  ∀ last, Reaches course.skills (course.start tag problem) last → options course.skills last = [] →
+def Solves : Prop := ∀ tag problem, (∃ effort, Does (course.steps tag) (fun _ => true) (course.start tag problem) effort) ∧
+  ∀ last, Reaches (course.steps tag) (course.start tag problem) last → options (course.steps tag) last = [] →
     ∃ answer, course.reads tag last.page.at = some answer ∧ (tasks.task tag).accepts problem answer
 
-/-- Where the learner starts using a skill: on the problems of the tasks that it solves, and wherever the work on some
-problem takes it up. -/
-inductive Meets (name : Name) : Work Mark Name → Prop where
-  | problem {tag problem} (solves : course.solver tag = name) : Meets name (course.start tag problem)
-  | taken {tag problem work act} (reaches : Reaches course.skills (course.start tag problem) work)
-      (can : act ∈ options course.skills work) (starts : act.done = .started name) :
-      Meets name { work.after act with inUse := [name] }
-
 open Classical in
-/-- Which skills someone has mastered who has mastered these. -/
-noncomputable def known (mastered : List Name) (name : Name) : Bool := course.skills.Mastered mastered name
+/-- The steps that come from this skill, wherever it applies. -/
+noncomputable def through (tag : tasks.Tag) (name : Name) : List (Route Mark Name) :=
+  (course.steps tag).filter fun route => ∃ part ∈ route, part.1 = name
 
-/-- The skill can be learned with this effort by someone who has mastered these others. Each new step counts once, at
-the most attention it takes when the learner works with the skill where the DAG has a use for it. -/
+/-- What a learner of this skill practices on: any work that comes about on some problem of the task, carried on with only
+the steps that come from this skill. -/
+def Practice (tag : tasks.Tag) (name : Name) (work : Work Mark) : Prop := ∃ problem first,
+  Reaches (course.steps tag) (course.start tag problem) first ∧ Reaches (course.through tag name) first work
+
+/-- While someone learns the skill `name`, this part of it, or of a skill that it uses, takes at most this much attention
+whenever a step is taken by way of that part. If that never happens, only its size counts. -/
+def Costs (name part : Name) (step : Step Mark Name) (effort : Nat) : Prop := step.size ≤ effort ∧
+  ∀ tag work act, course.Practice tag name work → act ∈ options (course.through tag name) work →
+    (∃ route ∈ course.through tag name, (part, step) ∈ route ∧ act ∈ route.acts work) →
+      load (course.through tag name) work act + step.cue ≤ effort
+
+/-- The skill can be learned with this effort by someone who has mastered these others. Each new part counts once. -/
 def Learns (mastered : List Name) (name : Name) (effort : Nat) : Prop :=
   ∃ (new : List Name) (cost : Name → Step Mark Name → Nat), new.Nodup ∧ (∀ part, course.skills.Needs mastered name part → part ∈ new) ∧
-    (∀ part ∈ new, ∀ step ∈ course.skills part, Costs course.skills (course.known mastered) (course.Meets name) part step (cost part step)) ∧
+    (∀ part ∈ new, ∀ step ∈ course.skills part, course.Costs name part step (cost part step)) ∧
     (new.map fun part => ((course.skills part).map (cost part)).sum).sum ≤ effort
 
 open Classical in
 /-- The prerequisites of a skill. -/
 noncomputable def before (name : Name) : List Name := course.dag.vertices.filter fun prior => course.dag.before prior name
 
-omit [DecidableEq Mark] [DecidableEq Name] in
+omit [DecidableEq Mark] in
 theorem mem_before {prior name : Name} : prior ∈ course.before name ↔ course.dag.before prior name := by
   simp only [before, List.mem_filter, decide_eq_true_eq]
   exact ⟨And.right, fun earlier => ⟨(course.dag.ends _ _ earlier).1, earlier⟩⟩
@@ -98,29 +106,33 @@ def LearnsAll (effort : Nat) : Prop := ∃ share : Name → Nat,
 /-- Each skill can be learned with this effort. -/
 def LearnsEach (effort : Nat) : Prop := ∀ name ∈ course.dag.vertices, course.Learns (course.before name) name effort
 
+/-- On some problem, a step of the first skill is taken by way of the second. -/
+def Uses (second first : Name) : Prop := ∃ tag problem work, Reaches (course.steps tag) (course.start tag problem) work ∧
+  ∃ act ∈ options (course.steps tag) work, ∃ route ∈ course.steps tag, act ∈ route.acts work ∧ [second, first].Sublist (route.map (·.1))
+
 open Classical in
-/-- An edge helps when the second skill takes less effort to learn with the first one mastered than without it. -/
-def Helps (first second : Name) : Prop := ∃ effort, course.Learns (course.before second) second effort ∧
+/-- An edge helps when the second skill uses the first, and takes less effort to learn with it mastered than without. -/
+def Helps (first second : Name) : Prop := course.Uses second first ∧ ∃ effort, course.Learns (course.before second) second effort ∧
   ¬ course.Learns ((course.before second).filter (· ≠ first)) second effort
 
 /-- Every edge helps. -/
 def Useful : Prop := ∀ first second, Cover course.dag first second → course.Helps first second
 
-variable {Other Third OtherName ThirdName : Type} [DecidableEq Other] [DecidableEq Third] [DecidableEq OtherName] [DecidableEq ThirdName]
+variable {Other Third OtherName ThirdName : Type} [DecidableEq Other] [DecidableEq Third]
 
 /-- No worse at learning, in total and for the hardest skill, and no worse at doing any problem once everything is
 mastered. The two may use different marks and different skills. -/
 def NoWorse (one : Course tasks Mark Name) (other : Course tasks Other OtherName) : Prop :=
   (∀ effort, other.LearnsAll effort → one.LearnsAll effort) ∧
   (∀ effort, other.LearnsEach effort → one.LearnsEach effort) ∧
-  ∀ tag problem effort, Does other.skills (fun _ => true) (other.start tag problem) effort →
-    Does one.skills (fun _ => true) (one.start tag problem) effort
+  ∀ tag problem effort, Does (other.steps tag) (fun _ => true) (other.start tag problem) effort →
+    Does (one.steps tag) (fun _ => true) (one.start tag problem) effort
 
 /-- Better at something and no worse at anything. If the two are equal, better is the one where every edge helps. -/
 def Better (one : Course tasks Mark Name) (other : Course tasks Other OtherName) : Prop :=
   one.Solves ∧ other.Solves ∧ one.NoWorse other ∧ (other.NoWorse one → one.Useful ∧ ¬ other.Useful)
 
-omit [DecidableEq Third] [DecidableEq ThirdName] in
+omit [DecidableEq Third] in
 theorem NoWorse.refl : course.NoWorse course := ⟨fun _ => id, fun _ => id, fun _ _ _ => id⟩
 
 theorem NoWorse.trans {one : Course tasks Mark Name} {other : Course tasks Other OtherName} {third : Course tasks Third ThirdName}

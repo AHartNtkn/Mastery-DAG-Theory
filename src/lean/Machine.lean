@@ -2,9 +2,10 @@ import Board
 
 /-! The learner's paper and mind, and the effort of working on them.
 
-A step says what to do in a situation. It does exactly one thing: it writes a mark, holds a mark in mind, starts using
-another skill, or stops using it. Nothing says which step comes next, so the learner may take any step that fits. Effort
-is read off the work: it is the number of things that each step makes the learner attend to. -/
+A skill has steps, which say what to do in a situation, and uses, which say in which situation another skill applies.
+Nothing is started or stopped, and nothing says which step comes next: the learner may take any step whose situation
+holds, in a skill that applies there. Effort is read off the work. It is the number of things that each step makes the
+learner attend to. -/
 
 set_option autoImplicit false
 
@@ -12,19 +13,17 @@ namespace Ink
 
 section Definitions
 
-variable {Mark Name : Type} [DecidableEq Mark] [DecidableEq Name]
+variable {Mark Name : Type} [DecidableEq Mark]
 
 /-- Marks at places. Marks are never erased. -/
 abbrev Page (Mark : Type) := List (Site × Mark)
 
 def Page.at (page : Page Mark) (site : Site) : Option Mark := (page.find? (·.1 = site)).map (·.2)
 
-/-- The paper, the marks held in mind, and the skills in use. The first skill in use is the one that the learner works on
-the problem with, and each one after it is used by the one before. -/
-structure Work (Mark Name : Type) where
+/-- The paper, and the marks held in mind. -/
+structure Work (Mark : Type) where
   page : Page Mark
-  mind : List Mark
-  inUse : List Name
+  mind : List Mark := []
 deriving DecidableEq
 
 /-- A particular mark, or whichever mark goes by this name in the step. Using a name twice means the same mark. -/
@@ -33,23 +32,23 @@ inductive Sign (Mark : Type) where
   | name (name : Nat)
 deriving DecidableEq
 
-/-- The one thing that a step does. Places are given relative to the place where the step is used. -/
+/-- What happens in the situation. Places are given relative to the place where the step is used. -/
 inductive Doing (Mark Name : Type) where
   | write (place : Site) (sign : Sign Mark)
   | hold (sign : Sign Mark)
-  /-- Start using another skill. -/
+  /-- Another skill applies here. This is not something that the learner does. -/
   | use (name : Name)
-  /-- Stop using the skill that this one is using. -/
-  | stop
 deriving DecidableEq
 
-/-- In this situation, do this. -/
+/-- One part of a skill. It is a step, “in this situation, do this”, or a use, “in this situation, this skill applies”. -/
 structure Step (Mark Name : Type) where
   /-- Marks seen at places, and places seen to be blank. -/
-  sees : List (Site × Option (Sign Mark))
-  /-- Marks held in mind that the step uses, and whether they stay in mind. -/
+  sees : List (Site × Option (Sign Mark)) := []
+  /-- Marks that have to be somewhere on the page, wherever that is. -/
+  shows : List Mark := []
+  /-- Marks held in mind, and whether they stay in mind. -/
   uses : List (Sign Mark × Bool) := []
-  /-- Whether the step is only for when nothing else fits. -/
+  /-- Whether this is only for when nothing else fits. -/
   stuck : Bool := false
   does : Doing Mark Name
 deriving DecidableEq
@@ -86,132 +85,150 @@ def finds : List (Sign Mark × Bool) → List Mark → Names Mark → List (Name
     | some names => (finds rest (mind.erase mark) names).map fun found =>
         (found.1, if stays then found.2 else mark :: found.2)
 
-/-- What has been done by taking a step. The number says which of the skills in use has stopped using the next. -/
-inductive Done (Mark Name : Type) where
+/-- What has been done by taking a step. -/
+inductive Done (Mark : Type) where
   | written (site : Site) (mark : Mark)
   | held (mark : Mark)
-  | started (name : Name)
-  | stopped (level : Nat)
 deriving DecidableEq
 
-structure Act (Mark Name : Type) where
+structure Act (Mark : Type) where
   drops : List Mark
-  done : Done Mark Name
+  done : Done Mark
 deriving DecidableEq
 
-/-- Where a step could be used: wherever the first mark it looks for is on the page. A step that writes has to look for a
-mark, and a step that looks for nothing on the page can be used anywhere, to the same effect. -/
-def Step.places (step : Step Mark Name) (page : Page Mark) : List Site :=
-  match step.sees.find? (·.2.isSome), step.does with
-  | some look, _ => page.map fun mark => (mark.1.1 - look.1.1, mark.1.2 - look.1.2)
-  | none, .write _ _ => []
-  | none, _ => if step.sees = [] then [(0, 0)] else []
+/-- Whether the situation holds when the step is used at this place: each way that it does, with what the names stand for
+and the marks let go of. -/
+def Step.fits (step : Step Mark Name) (work : Work Mark) (place : Site) : List (Names Mark × List Mark) :=
+  if ∀ mark ∈ step.shows, ∃ seen ∈ work.page, seen.2 = mark then
+    match looks work.page place step.sees fun _ => none with
+    | none => []
+    | some names => finds step.uses work.mind names
+  else []
 
-/-- What the step does here, if it is something new. A skill uses one other skill at a time. -/
-def Doing.here (work : Work Mark Name) (level : Nat) (place : Site) (names : Names Mark) : Doing Mark Name → Option (Done Mark Name)
+/-- What the step does here, if it is something new. -/
+def Doing.here (work : Work Mark) (place : Site) (names : Names Mark) : Doing Mark Name → Option (Done Mark)
   | .write far sign => (sign.value names).bind fun mark =>
       if work.page.at (shift place far) = none then some (.written (shift place far) mark) else none
   | .hold sign => (sign.value names).bind fun mark => if mark ∈ work.mind then none else some (.held mark)
-  | .use name => if level + 1 = work.inUse.length then some (.started name) else none
-  | .stop => if level + 1 < work.inUse.length then some (.stopped level) else none
+  | .use _ => none
 
-/-- Everything that a step offers to do, when it belongs to the skill in use at this level. -/
-def Step.ways (step : Step Mark Name) (work : Work Mark Name) (level : Nat) : List (Act Mark Name) :=
-  (step.places work.page).flatMap fun place =>
-    match looks work.page place step.sees fun _ => none with
-    | none => []
-    | some names => (finds step.uses work.mind names).filterMap fun found =>
-        (step.does.here work level place found.1).map fun done =>
-          ⟨work.mind.filter (· ∈ found.2), done⟩
+def Doing.writes : Doing Mark Name → Bool
+  | .write _ _ => true
+  | _ => false
 
-/-- The steps of each skill. -/
+/-- The skills by name. -/
 abbrev Library (Mark Name : Type) := Name → List (Step Mark Name)
 
-/-- What one of the skills in use offers, either by its ordinary steps or by those for when the learner is stuck. -/
-def offers (skills : Library Mark Name) (work : Work Mark Name) (stuck : Bool) (skill : Name × Nat) : List (Act Mark Name) :=
-  ((skills skill.1).filter (·.stuck = stuck)).flatMap (·.ways work skill.2)
+/-- A step together with the uses that lead to it, each with the name of the skill that it belongs to. -/
+abbrev Route (Mark Name : Type) := List (Name × Step Mark Name)
 
-/-- Everything that fits, whether or not something else comes first. -/
-def fitting (skills : Library Mark Name) (work : Work Mark Name) : List (Act Mark Name) :=
-  work.inUse.zipIdx.flatMap fun skill => offers skills work false skill ++ offers skills work true skill
+/-- Every step that a skill brings to bear, through at most this many uses. All the uses along a route have to hold at the
+same place as the step, so a route that comes back to the same skill adds nothing. -/
+def routes (skills : Library Mark Name) : Nat → Name → List (Route Mark Name)
+  | 0, name => (skills name).flatMap fun step => match step.does with
+    | .use _ => []
+    | _ => [[(name, step)]]
+  | count + 1, name => (skills name).flatMap fun step => match step.does with
+    | .use other => (routes skills count other).map ((name, step) :: ·)
+    | _ => [[(name, step)]]
 
-/-- What the learner can do now. A skill keeps watch over the one that it uses, so its own steps come first. Steps for when
-the learner is stuck come after all the others, starting with the skill used last. -/
-def options (skills : Library Mark Name) (work : Work Mark Name) : List (Act Mark Name) :=
-  let turns := work.inUse.zipIdx.map (offers skills work false) ++ work.inUse.zipIdx.reverse.map (offers skills work true)
-  ((turns.find? (· ≠ [])).getD []).eraseDups
+omit [DecidableEq Mark] in
+/-- A route is either a step of the skill itself, or a use followed by a route of the skill used. -/
+theorem mem_routes {skills : Library Mark Name} {count : Nat} {name : Name} {route : Route Mark Name} : route ∈ routes skills count name ↔
+    ∃ step ∈ skills name, ((∀ other, step.does ≠ .use other) ∧ route = [(name, step)]) ∨
+      ∃ fewer other, count = fewer + 1 ∧ step.does = .use other ∧ ∃ rest ∈ routes skills fewer other, route = (name, step) :: rest := by
+  cases count <;> simp only [routes, List.mem_flatMap] <;>
+    refine exists_congr fun step => and_congr_right fun _ => ?_ <;> cases step.does <;> simp [eq_comm]
 
-def Work.after (work : Work Mark Name) (act : Act Mark Name) : Work Mark Name :=
+/-- What can be done at this place by a route. -/
+def Route.here (work : Work Mark) (place : Site) : Route Mark Name → List (Act Mark)
+  | [] => []
+  | [(_, step)] => (step.fits work place).filterMap fun found =>
+      (step.does.here work place found.1).map fun done => ⟨work.mind.filter (· ∈ found.2), done⟩
+  | (_, step) :: rest => if step.fits work place = [] then [] else Route.here work place rest
+
+/-- Where a route could be used: wherever the first mark that it looks for at a place is on the page. If it looks at no
+place, it can only hold something in mind. -/
+def Route.places (route : Route Mark Name) (page : Page Mark) : List Site :=
+  match (route.flatMap (·.2.sees)).find? (·.2.isSome) with
+  | some look => page.map fun mark => (mark.1.1 - look.1.1, mark.1.2 - look.1.2)
+  | none => if route.all fun part => part.2.sees = [] && !part.2.does.writes then [(0, 0)] else []
+
+/-- Everything that a route offers to do. -/
+def Route.acts (route : Route Mark Name) (work : Work Mark) : List (Act Mark) :=
+  (route.places work.page).flatMap fun place => route.here work place
+
+def Route.stuck (route : Route Mark Name) : Bool := route.any (·.2.stuck)
+
+/-- Everything that fits, including what is only for when the learner is stuck. -/
+def fitting (all : List (Route Mark Name)) (work : Work Mark) : List (Act Mark) := all.flatMap (·.acts work)
+
+/-- What the learner can do now. Steps for when the learner is stuck count only if nothing else fits. -/
+def options (all : List (Route Mark Name)) (work : Work Mark) : List (Act Mark) :=
+  let ordinary := fitting (all.filter (!·.stuck)) work
+  (if ordinary = [] then fitting all work else ordinary).eraseDups
+
+def Work.after (work : Work Mark) (act : Act Mark) : Work Mark :=
   let mind := work.mind.filter (· ∉ act.drops)
   match act.done with
-  | .written site mark => ⟨(site, mark) :: work.page, mind, work.inUse⟩
-  | .held mark => ⟨work.page, mind ++ [mark], work.inUse⟩
-  | .started name => ⟨work.page, mind, work.inUse ++ [name]⟩
-  | .stopped level => ⟨work.page, mind, work.inUse.take (level + 1)⟩
+  | .written site mark => ⟨(site, mark) :: work.page, mind⟩
+  | .held mark => ⟨work.page, mind ++ [mark]⟩
 
 /-- Work that can come about. It is over when there are no options. -/
-inductive Reaches (skills : Library Mark Name) : Work Mark Name → Work Mark Name → Prop where
-  | refl {work} : Reaches skills work work
-  | step {work act last} (can : act ∈ options skills work) (rest : Reaches skills (work.after act) last) :
-      Reaches skills work last
+inductive Reaches (all : List (Route Mark Name)) : Work Mark → Work Mark → Prop where
+  | refl {work} : Reaches all work work
+  | step {work act last} (can : act ∈ options all work) (rest : Reaches all (work.after act) last) : Reaches all work last
 
 /-! Effort. -/
 
 /-- The other options that this one rules out: those that no longer fit after it. -/
-def ruledOut (skills : Library Mark Name) (work : Work Mark Name) (act : Act Mark Name) : Nat :=
-  ((options skills work).filter fun other => other ≠ act ∧ other ∉ fitting skills (work.after act)).length
+def ruledOut (all : List (Route Mark Name)) (work : Work Mark) (act : Act Mark) : Nat :=
+  ((options all work).filter fun other => other ≠ act ∧ other ∉ fitting all (work.after act)).length
 
-/-- What a new step goes by: each place looked at, and being stuck. Marks in mind are counted anyway. -/
-def Step.cue (step : Step Mark Name) : Nat := step.sees.length + if step.stuck then 1 else 0
+/-- What a new part of a skill goes by: each mark or blank that it looks for, and being stuck. Marks in mind are counted
+anyway. -/
+def Step.cue (step : Step Mark Name) : Nat := step.sees.length + step.shows.length + if step.stuck then 1 else 0
 
-/-- What a step takes whichever skill it belongs to: the one thing it does, everything held in mind, each skill being used
-that isn't mastered yet, and the options it rules out. -/
-def load (skills : Library Mark Name) (mastered : Name → Bool) (work : Work Mark Name) (act : Act Mark Name) : Nat :=
-  1 + work.mind.length + (work.inUse.tail.filter fun name => !mastered name).length + ruledOut skills work act
+/-- What a step takes however well it is known: the one thing it does, everything held in mind, and the options that it
+rules out. -/
+def load (all : List (Route Mark Name)) (work : Work Mark) (act : Act Mark) : Nat :=
+  1 + work.mind.length + ruledOut all work act
 
 def least : List Nat → Nat
   | [] => 0
   | [one] => one
   | one :: rest => min one (least rest)
 
-/-- The attention that this option takes. If the skill that offers it isn't mastered, that includes what the step goes by. If
-several steps offer it, the easiest counts. -/
-def attention (skills : Library Mark Name) (mastered : Name → Bool) (work : Work Mark Name) (act : Act Mark Name) : Nat :=
-  load skills mastered work act + least (work.inUse.zipIdx.flatMap fun skill =>
-    ((skills skill.1).filter (act ∈ ·.ways work skill.2)).map fun step => if mastered skill.1 then 0 else step.cue)
+/-- The attention that this option takes. That includes what each part of the route goes by, if it belongs to a skill that
+isn't mastered. If several routes offer it, the easiest counts. -/
+def attention (all : List (Route Mark Name)) (mastered : Name → Bool) (work : Work Mark) (act : Act Mark) : Nat :=
+  load all work act + least ((all.filter (act ∈ ·.acts work)).map fun route =>
+    (route.map fun part => if mastered part.1 then 0 else part.2.cue).sum)
 
 /-- The effort of the first `count` steps of the work, on average when each option is equally likely. -/
-def average (skills : Library Mark Name) (mastered : Name → Bool) : Nat → Work Mark Name → Rat
+def average (all : List (Route Mark Name)) (mastered : Name → Bool) : Nat → Work Mark → Rat
   | 0, _ => 0
   | count + 1, work =>
-    let now := options skills work
-    (now.map fun act => (attention skills mastered work act : Rat) + average skills mastered count (work.after act)).sum / now.length
+    let now := options all work
+    (now.map fun act => (attention all mastered work act : Rat) + average all mastered count (work.after act)).sum / now.length
 
 /-- The work takes at most this much effort on average, for someone who has mastered these skills. -/
-def Does (skills : Library Mark Name) (mastered : Name → Bool) (work : Work Mark Name) (effort : Rat) : Prop :=
-  ∀ count, average skills mastered count work ≤ effort
+def Does (all : List (Route Mark Name)) (mastered : Name → Bool) (work : Work Mark) (effort : Rat) : Prop :=
+  ∀ count, average all mastered count work ≤ effort
 
-/-- The least that a step can take while it is new. -/
+/-- The least that a part of a skill can take while it is new. -/
 def Step.size (step : Step Mark Name) : Nat := 1 + step.uses.length + step.cue
 
-/-- While it is new, this step of this skill takes at most this much attention in any work that starts in one of these ways.
-If it never comes up, only its size counts. -/
-def Costs (skills : Library Mark Name) (mastered : Name → Bool) (starts : Work Mark Name → Prop) (name : Name)
-    (step : Step Mark Name) (effort : Nat) : Prop :=
-  step.size ≤ effort ∧ ∀ first work act level, starts first → Reaches skills first work →
-    act ∈ options skills work → work.inUse[level]? = some name → act ∈ step.ways work level →
-      load skills mastered work act + step.cue ≤ effort
-
 /-- Whatever the learner chooses, the work is over within this many steps. -/
-def OverWithin (skills : Library Mark Name) : Nat → Work Mark Name → Prop
-  | 0, work => options skills work = []
-  | count + 1, work => ∀ act ∈ options skills work, OverWithin skills count (work.after act)
+def OverWithin (all : List (Route Mark Name)) : Nat → Work Mark → Prop
+  | 0, work => options all work = []
+  | count + 1, work => ∀ act ∈ options all work, OverWithin all count (work.after act)
 
-instance (skills : Library Mark Name) : ∀ count work, Decidable (OverWithin skills count work)
+instance (all : List (Route Mark Name)) : ∀ count work, Decidable (OverWithin all count work)
   | 0, _ => inferInstanceAs (Decidable (_ = _))
   | count + 1, work =>
-    have := fun act => instDecidableOverWithin skills count (work.after act)
-    inferInstanceAs (Decidable (∀ act ∈ options skills work, OverWithin skills count (work.after act)))
+    have := fun act => instDecidableOverWithin all count (work.after act)
+    inferInstanceAs (Decidable (∀ act ∈ options all work, OverWithin all count (work.after act)))
 
 theorem inv_nonneg (count : Nat) : 0 ≤ (count : Rat)⁻¹ := by
   cases count with
@@ -228,51 +245,51 @@ theorem sum_le_sum {Item : Type} (one other : Item → Rat) : ∀ items : List I
     have rest := sum_le_sum one other items fun item member => all item (by simp [member])
     grind
 
-theorem average_step (skills : Library Mark Name) (mastered : Name → Bool) : ∀ count work, average skills mastered count work ≤ average skills mastered (count + 1) work
+theorem average_step (all : List (Route Mark Name)) (mastered : Name → Bool) : ∀ count work, average all mastered count work ≤ average all mastered (count + 1) work
   | 0, work => by
     simp only [average, Rat.add_zero]
     rw [Rat.div_def]
     refine Rat.mul_nonneg ?_ (inv_nonneg _)
-    have := sum_le_sum (fun _ => 0) (fun act => (attention skills mastered work act : Rat)) (options skills work) fun _ _ => by exact_mod_cast Nat.zero_le _
-    have zero : ∀ list : List (Act Mark Name), (list.map fun _ => (0 : Rat)).sum = 0 := by
+    have := sum_le_sum (fun _ => 0) (fun act => (attention all mastered work act : Rat)) (options all work) fun _ _ => by exact_mod_cast Nat.zero_le _
+    have zero : ∀ list : List (Act Mark), (list.map fun _ => (0 : Rat)).sum = 0 := by
       intro list; induction list with
       | nil => rfl
       | cons _ _ ih => simp only [List.map_cons, List.sum_cons, ih]; exact Rat.add_zero 0
     rwa [zero] at this
   | count + 1, work => by
-    have := sum_le_sum (fun act => (attention skills mastered work act : Rat) + average skills mastered count (work.after act))
-      (fun act => (attention skills mastered work act : Rat) + average skills mastered (count + 1) (work.after act)) (options skills work)
-      fun act _ => by have := average_step skills mastered count (work.after act); grind
+    have := sum_le_sum (fun act => (attention all mastered work act : Rat) + average all mastered count (work.after act))
+      (fun act => (attention all mastered work act : Rat) + average all mastered (count + 1) (work.after act)) (options all work)
+      fun act _ => by have := average_step all mastered count (work.after act); grind
     rw [average, average, Rat.div_def, Rat.div_def]
     refine Rat.mul_le_mul_of_nonneg_right this ?_
     exact inv_nonneg _
 
-theorem average_over (skills : Library Mark Name) (mastered : Name → Bool) : ∀ count work, OverWithin skills count work →
-    average skills mastered (count + 1) work = average skills mastered count work
+theorem average_over (all : List (Route Mark Name)) (mastered : Name → Bool) : ∀ count work, OverWithin all count work →
+    average all mastered (count + 1) work = average all mastered count work
   | 0, work, over => by simp only [OverWithin] at over; simp [average, over, Rat.div_def]
   | count + 1, work, over => by
     rw [average, average]
-    have : ((options skills work).map fun act => (attention skills mastered work act : Rat) + average skills mastered (count + 1) (work.after act)) =
-        (options skills work).map fun act => (attention skills mastered work act : Rat) + average skills mastered count (work.after act) :=
-      List.map_congr_left fun act can => by rw [average_over skills mastered count _ (over act can)]
+    have : ((options all work).map fun act => (attention all mastered work act : Rat) + average all mastered (count + 1) (work.after act)) =
+        (options all work).map fun act => (attention all mastered work act : Rat) + average all mastered count (work.after act) :=
+      List.map_congr_left fun act can => by rw [average_over all mastered count _ (over act can)]
     simp only [this]
 
-theorem OverWithin.more {skills : Library Mark Name} : ∀ {count work}, OverWithin skills count work → OverWithin skills (count + 1) work
+theorem OverWithin.more {all : List (Route Mark Name)} : ∀ {count work}, OverWithin all count work → OverWithin all (count + 1) work
   | 0, work, over => by intro act can; simp only [OverWithin] at over; simp [over] at can
   | _ + 1, _, over => fun act can => (over act can).more
 
 /-- For one problem whose work is sure to end, the effort of doing it is a number that can be computed. -/
-theorem does_iff {skills : Library Mark Name} {mastered : Name → Bool} {count : Nat} {work : Work Mark Name} (over : OverWithin skills count work) (effort : Rat) :
-    Does skills mastered work effort ↔ average skills mastered count work ≤ effort := by
+theorem does_iff {all : List (Route Mark Name)} {mastered : Name → Bool} {count : Nat} {work : Work Mark} (over : OverWithin all count work) (effort : Rat) :
+    Does all mastered work effort ↔ average all mastered count work ≤ effort := by
   refine ⟨fun does => does count, fun enough other => Rat.le_trans ?_ enough⟩
-  have up : ∀ more, OverWithin skills (count + more) work ∧ average skills mastered (count + more) work = average skills mastered count work := by
+  have up : ∀ more, OverWithin all (count + more) work ∧ average all mastered (count + more) work = average all mastered count work := by
     intro more; induction more with
     | zero => exact ⟨over, rfl⟩
-    | succ more ih => exact ⟨ih.1.more, (average_over skills mastered _ work ih.1).trans ih.2⟩
-  have grows : ∀ more, average skills mastered other work ≤ average skills mastered (other + more) work := by
+    | succ more ih => exact ⟨ih.1.more, (average_over all mastered _ work ih.1).trans ih.2⟩
+  have grows : ∀ more, average all mastered other work ≤ average all mastered (other + more) work := by
     intro more; induction more with
     | zero => exact Rat.le_refl
-    | succ more ih => exact Rat.le_trans ih (average_step skills mastered _ work)
+    | succ more ih => exact Rat.le_trans ih (average_step all mastered _ work)
   rw [← (up other).2, Nat.add_comm]
   exact grows count
 

@@ -19,10 +19,10 @@ inductive ColdRun (mastered : Code limits → Prop) : Code limits → Board limi
       (cold : ∀ source, mastered source → ¬ Completed source input)
       (passed : sees input sensor = true) (next : ColdRun mastered rest input) :
       ColdRun mastered (.require sensor rest) input
-  | lookup {table : Table limits} {rest : Code limits} {input updated : Board limits}
+  | lookup {recollection : Recollection limits} {rest : Code limits} {input updated : Board limits}
       (cold : ∀ source, mastered source → ¬ Completed source input)
-      (filled : fill table input = some updated) (next : ColdRun mastered rest updated) :
-      ColdRun mastered (.inferAt table rest) input
+      (filled : fill recollection input = some updated) (next : ColdRun mastered rest updated) :
+      ColdRun mastered (.inferAt recollection rest) input
 
 theorem ColdRun.completed {mastered : Code limits → Prop} {code : Code limits} {board : Board limits}
     (witness : ColdRun mastered code board) : Completed code board := by
@@ -35,10 +35,10 @@ theorem ColdRun.completed {mastered : Code limits → Prop} {code : Code limits}
     obtain ⟨output, actions, fuel, trace, ran⟩ := ih
     exact ⟨output, .require sensor true :: actions, fuel+1, probe sensor :: trace,
       by simp [evaluate, passed, ran]⟩
-  | @lookup table rest input updated _ filled _ ih =>
+  | @lookup recollection rest input updated _ filled _ ih =>
     obtain ⟨output, actions, fuel, trace, ran⟩ := ih
-    exact ⟨output, .lookup table.target table.inputs (sample updated table.target) :: actions,
-      fuel+1, Ink.lookup table :: trace, by simp [evaluate, filled, ran]⟩
+    exact ⟨output, .lookup recollection.target recollection.inputs (sample updated recollection.target) :: actions,
+      fuel+1, Ink.lookup recollection :: trace, by simp [evaluate, filled, ran]⟩
 
 theorem ColdRun.cold {mastered : Code limits → Prop} {code : Code limits} {board : Board limits}
     (witness : ColdRun mastered code board) : ∀ source, mastered source → ¬ Completed source board := by
@@ -119,19 +119,19 @@ private theorem require_of_action {code : Code limits} {board : Board limits}
     obtain ⟨rfl, ⟨⟨rfl, _⟩, rfl⟩, _⟩ := ran
     exact ⟨rest, rfl, fuel, resultTrace, evaluated⟩
 
-private theorem fill_writes_at {table : Table limits} {input updated : Board limits}
-    (filled : fill table input = some updated) :
-    ∃ glyph, sample updated table.target = some glyph ∧
-      updated = {input with ink := fun site => if site = shift input.pos table.target.val then some glyph else input.ink site} := by
+private theorem fill_writes_at {recollection : Recollection limits} {input updated : Board limits}
+    (filled : fill recollection input = some updated) :
+    ∃ glyph, sample updated recollection.target = some glyph ∧
+      updated = {input with ink := fun site => if site = shift input.pos recollection.target.val then some glyph else input.ink site} := by
   simp only [fill, guard, bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at filled
   obtain ⟨_, _, samples, _, glyph, _, rfl⟩ := filled
   exact ⟨glyph, by simp [sample], rfl⟩
 
-private theorem lookup_continues {table : Table limits} {rest : Code limits}
+private theorem lookup_continues {recollection : Recollection limits} {rest : Code limits}
     {board updated : Board limits} {output : Board limits × Bool}
     {first : Action limits} {actions : List (Action limits)}
-    (ran : Runs (.inferAt table rest) board output (first :: actions))
-    (filled : fill table board = some updated) : Runs rest updated output actions := by
+    (ran : Runs (.inferAt recollection rest) board output (first :: actions))
+    (filled : fill recollection board = some updated) : Runs rest updated output actions := by
   obtain ⟨fuel, trace, ran⟩ := ran
   cases fuel with
   | zero => simp [evaluate] at ran
@@ -165,11 +165,11 @@ private theorem ColdRun.identifying_run {mastered : Code limits → Prop}
     intro alternative replay
     obtain ⟨rest, rfl, later⟩ := require_of_action replay
     exact .require cold passed (characterizes rest later)
-  | @lookup table rest input updated cold filled _ ih =>
+  | @lookup recollection rest input updated cold filled _ ih =>
     obtain ⟨output, actions, ⟨fuel, trace, ran⟩, characterizes⟩ := ih
     obtain ⟨glyph, wrote, boardShape⟩ := fill_writes_at filled
-    refine ⟨output, .lookup table.target table.inputs (some glyph) :: actions,
-      ⟨fuel+1, Ink.lookup table :: trace, by simp [evaluate, filled, ran, wrote]⟩, ?_⟩
+    refine ⟨output, .lookup recollection.target recollection.inputs (some glyph) :: actions,
+      ⟨fuel+1, Ink.lookup recollection :: trace, by simp [evaluate, filled, ran, wrote]⟩, ?_⟩
     intro alternative replay
     obtain ⟨otherTable, otherRest, otherUpdated, rfl, samePort, _, otherFill, otherWritten⟩ :=
       first_lookup replay

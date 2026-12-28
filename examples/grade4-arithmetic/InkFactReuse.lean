@@ -1,5 +1,5 @@
 import InkPreparation
-import InkRowSupport
+import InkRecollectionSupport
 
 /-! Recalling 7 × 5 in the units column of multiplying a number ending in 7 by 5.
 A glyph can hold a whole intermediate product or a two-digit count of tens. -/
@@ -9,7 +9,7 @@ set_option autoImplicit false
 namespace Grade4.InkFactReuse
 open Ink Ink.Procedure Ink.Preparation SkillModel
 
-private abbrev limits : Limits := ⟨100, 2, 3, 10⟩
+private abbrev limits : Limits := ⟨100, 2, 3⟩
 private abbrev Digit := Fin 10
 private abbrev prices : Weights := ⟨1, 1, 1, 1, by decide⟩
 
@@ -19,9 +19,9 @@ private abbrev tensPort : Offset limits := ⟨(0, 0), by decide⟩
 private abbrev unitsProductPort : Offset limits := ⟨(1, 0), by decide⟩
 private abbrev answerTensPort : Offset limits := ⟨(2, 0), by decide⟩
 
-private def unitsFact : Table limits :=
+private def unitsFact : Recollection limits :=
   ⟨unitsProductPort, [unitsPort, multiplierPort], by decide, by decide, by decide,
-    [(35, [7, 5])], by decide, by decide⟩
+    [(35, [7, 5])], by decide⟩
 
 /-- The standalone fact writes the product at the same ports used in the worksheet. -/
 def recallFact : Code limits := .inferAt unitsFact .stop
@@ -29,10 +29,10 @@ def recallFact : Code limits := .inferAt unitsFact .stop
 private def tensAnswer (tens : Digit) : Glyph limits :=
   ⟨5 * tens.val + 35 / 10, by change 5 * tens.val + 35 / 10 < 100; omega⟩
 
-private def tensColumn : Table limits :=
+private def tensColumn : Recollection limits :=
   ⟨answerTensPort, [tensPort, unitsProductPort], by decide, by decide, by decide,
     (List.finRange 10).map fun tens => (tensAnswer tens, [⟨tens.val, by change tens.val < 100; omega⟩, 35]),
-    by decide, by decide +kernel⟩
+    by decide +kernel⟩
 
 /-- Multiply the tens digit by five and add the carry from the units product. -/
 def multiply : Code limits := .inferAt unitsFact (.inferAt tensColumn .stop)
@@ -94,7 +94,7 @@ theorem prepared : Achievable prices (· = recallFact) multiply 18 13 := by
 theorem direct : Achievable prices (fun _ => False) multiply 19 13 :=
   ⟨multiply, Equivalent.refl _, .lookup (.lookup .stop)⟩
 
-private theorem lookup_tail {table : Table limits} {rest : Code limits}
+private theorem lookup_tail {table : Recollection limits} {rest : Code limits}
     {input : Board limits} {output : Board limits × Bool}
     {action : Action limits} {actions : List (Action limits)}
     (ran : Runs (.inferAt table rest) input output (action :: actions)) :
@@ -115,19 +115,19 @@ private theorem lookup_tail {table : Table limits} {rest : Code limits}
         obtain ⟨rfl, ⟨_, rfl⟩, _⟩ := ran
         exact ⟨mid, fuel, trace, continued⟩
 
-private theorem written_mem {table : Table limits} {input output : Board limits}
+private theorem written_mem {table : Recollection limits} {input output : Board limits}
     {glyph : Glyph limits} (filled : fill table input = some output)
-    (written : sample output table.target = some glyph) : glyph ∈ table.rows.map Prod.fst := by
+    (written : sample output table.target = some glyph) : glyph ∈ table.items.map Prod.fst := by
   have read := filled
   simp only [fill, guard, bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at read
   obtain ⟨_, _, cues, sampled, _, _, _⟩ := read
   exact List.mem_map.mpr ⟨(glyph, cues),
     observedRow_mem (scope := fun _ => True) ⟨input, output, trivial, sampled, filled, written⟩, rfl⟩
 
-private theorem tens_rows {first second : Table limits} {rest : Code limits}
+private theorem tens_rows {first second : Recollection limits} {rest : Code limits}
     (same : Equivalent (.inferAt first (.inferAt second rest)) multiply) :
-    10 ≤ second.rows.length := by
-  have answers : ∀ tens, tensAnswer tens ∈ second.rows.map Prod.fst := by
+    10 ≤ second.items.length := by
+  have answers : ∀ tens, tensAnswer tens ∈ second.items.map Prod.fst := by
     intro tens
     obtain ⟨mid, ran⟩ := lookup_tail ((same _ _ _).mpr (worksheet_runs tens))
     obtain ⟨table, rest, output, equal, target, _, filled, written⟩ := first_lookup ran
@@ -135,7 +135,7 @@ private theorem tens_rows {first second : Table limits} {rest : Code limits}
     exact written_mem filled written
   let results := (List.finRange 10).map tensAnswer
   have distinct : results.Nodup := by decide
-  have subset : results ⊆ second.rows.map Prod.fst := by
+  have subset : results ⊆ second.items.map Prod.fst := by
     intro answer member
     obtain ⟨tens, _, rfl⟩ := List.mem_map.mp member
     exact answers tens
@@ -144,9 +144,9 @@ private theorem tens_rows {first second : Table limits} {rest : Code limits}
 
 private theorem cold_lookup {scope : Board limits → Prop} {code : Code limits} {work peak : Nat}
     (studied : Derives prices (fun _ => False) scope code work peak)
-    {table : Table limits} {rest : Code limits} (starts : code = .inferAt table rest) :
+    {table : Recollection limits} {rest : Code limits} (starts : code = .inferAt table rest) :
     ∃ tailWork tailPeak nextScope, Derives prices (fun _ => False) nextScope rest tailWork tailPeak ∧
-      work = table.inputs.length + 2 + max 1 table.rows.length + tailWork := by
+      work = table.inputs.length + 2 + max 1 table.items.length + tailWork := by
   cases studied with
   | stop | move | probe | sweep => cases starts
   | lookup tail =>

@@ -33,7 +33,7 @@ private def State.Standalone (state : State limits) : Prop :=
 private theorem standalone_enter {term : Term limits} (standalone : term.Standalone) :
     (enter term).Standalone := by
   cases term with
-  | inferAt table rest =>
+  | inferAt recollection rest =>
     simp only [enter]
     split
     · split <;> exact standalone
@@ -63,9 +63,9 @@ private theorem standalone_finishDeposit {board : Board limits} {stack : List (F
   · exact ⟨True.intro, held⟩
 
 private theorem standalone_lookup {memory : Memory limits} {board : Board limits}
-    {stack : List (Frame limits)} {table : Table limits} {rest : Term limits}
+    {stack : List (Frame limits)} {recollection : Recollection limits} {rest : Term limits}
     (restStandalone : rest.Standalone) (held : ∀ frame ∈ stack, frame.Standalone) :
-    (lookupResult memory table rest board stack).2.Standalone := by
+    (lookupResult memory recollection rest board stack).2.Standalone := by
   unfold lookupResult lookupResponse
   split
   · exact standalone_finishDeposit restStandalone held

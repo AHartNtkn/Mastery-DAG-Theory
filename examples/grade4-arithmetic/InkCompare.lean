@@ -21,14 +21,13 @@ private def start (carry : Carry) : Sign := ⟨carry.val, by omega⟩
 private def inspect (order : Sign) (digit : Digit) : Sign :=
   if order = 1 ∧ digit.val ≠ 0 then 2 else order
 
-private def initialTable : Table limits :=
+private def initialTable : Recollection limits :=
   ⟨orderPort, [carryCue], by decide, by decide, by decide,
-    unaryRows (by decide) (by decide) start, by decide, by decide +kernel⟩
+    unaryRows (by decide) (by decide) start, by decide +kernel⟩
 
-private def inspectTable : Table limits :=
+private def inspectTable : Recollection limits :=
   ⟨previousOrder, [previousDigit, orderPort], by decide, by decide, by decide,
-    binaryRows (by decide) (by decide) (by decide) (fun digit order => inspect order digit),
-    by decide, by decide +kernel⟩
+    binaryRows (by decide) (by decide) (by decide) (fun digit order => inspect order digit), by decide +kernel⟩
 
 private def inspectColumn : Code limits := .inferAt inspectTable (.move back .stop)
 private def scan : Code limits := .sweep (.occupied previousDigit) inspectColumn .stop

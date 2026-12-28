@@ -13,7 +13,7 @@ private abbrev token := digitGlyph 1
 
 private def plant : Code limits :=
   .inferAt ⟨offset 0 0, [], by simp, by simp, by decide,
-    [(token, [])], by decide, by simp⟩ .stop
+    [(token, [])], by simp⟩ .stop
 
 private def senseNear (p : Offset limits) : Code limits :=
   .sweep (.occupied p) (append plant (walkBy east 2)) .stop
@@ -28,8 +28,8 @@ def markNearby (ports : List (Offset limits)) : Code limits :=
 
 private theorem plant_runs (board : Board limits) (blank : sample board (offset 0 0) = none) :
     ∃ actions, Runs plant board (write board (offset 0 0) token,true) actions := by
-  let table : Table limits :=
-    ⟨offset 0 0, [], by simp, by simp, by decide, [(token, [])], by decide, by simp⟩
+  let table : Recollection limits :=
+    ⟨offset 0 0, [], by simp, by simp, by decide, [(token, [])], by simp⟩
   have filled : fill table board = some (write board (offset 0 0) token) := by
     have ok : (guard True : Option Unit) = some () := rfl
     simp [fill, table, blank, unanimous, bind, Option.bind, pure, write, ok]

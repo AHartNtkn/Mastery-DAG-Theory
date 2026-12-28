@@ -17,15 +17,15 @@ private abbrev subtrahendPort := offset 0 (-2)
 def complement (digit : Digit) : Digit := ⟨9 - digit.val, by omega⟩
 
 /-- Write the nine's complement into the right-hand cue of the addition column. -/
-def complementTable : Table limits :=
+def complementTable : Recollection limits :=
   ⟨rightPort, [subtrahendPort], by decide, by decide, by decide,
-    unaryRows (by decide) (by decide) complement, by decide, by decide +kernel⟩
+    unaryRows (by decide) (by decide) complement, by decide +kernel⟩
 
 def complementColumn : Code limits := .inferAt complementTable InkDecimal.column
 
-def initialCarryTable : Table limits :=
+def initialCarryTable : Recollection limits :=
   ⟨offset 0 2, [], by decide, by decide, by decide, [(carryGlyph 1, [])],
-    by decide, by decide +kernel⟩
+    by decide +kernel⟩
 
 def sweep : Code limits := .sweep hasColumn complementColumn .stop
 

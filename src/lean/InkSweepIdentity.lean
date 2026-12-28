@@ -22,7 +22,7 @@ private theorem sweep_body_smaller (sensor : Sensor limits) (body program : Code
     · simp [walk] at direct
     · have smaller := ih moment remaining direct
       simp; omega
-  | inferAt table rest ih =>
+  | inferAt recollection rest ih =>
     rcases List.mem_cons.mp occurs with rfl | remaining
     · simp [lookup] at direct
     · have smaller := ih moment remaining direct

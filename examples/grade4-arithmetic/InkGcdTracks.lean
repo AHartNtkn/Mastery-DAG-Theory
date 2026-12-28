@@ -17,7 +17,7 @@ def copyRightRow (source target : Offset limits) (different : target ≠ source)
 
 def markRail : Code limits :=
   .inferAt ⟨offset 0 (-4), [], by simp, by simp, by decide,
-    [(digitGlyph 0, [])], by decide, by simp⟩ .stop
+    [(digitGlyph 0, [])], by simp⟩ .stop
 
 def seq (steps : List (Code limits)) : Code limits :=
   steps.foldr append .stop

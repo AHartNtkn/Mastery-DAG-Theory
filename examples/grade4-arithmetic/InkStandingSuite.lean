@@ -51,10 +51,8 @@ theorem solves (prices : Weights) (law : Overlap.Law) :
 /-- The single-vertex organization for the signed worksheet family. -/
 def organization : DAG.Organization limits := organizationFor Joint.program
 
-private noncomputable abbrev capacity : Nat := (organization.memory (controller Joint.program)).addresses.length
-
-theorem prepares (prices : Weights) : ∃ cost, DAG.Prepares prices capacity organization cost :=
-  prepares_controller prices Joint.program
+theorem prepares : ∃ learning, DAG.Prepares organization learning :=
+  prepares_controller Joint.program
 
 /-- The controller performs every signed Grade 4 task. -/
 theorem teaches : DAG.Teaches representations organization := by
@@ -66,9 +64,8 @@ theorem teaches : DAG.Teaches representations organization := by
 
 /-- One organization teaches every signed Grade 4 worksheet and can be prepared in full. A
 verdict on it would also need a presentation, which these worksheets do not all have yet. -/
-theorem teaches_and_prepares (prices : Weights) :
-    DAG.Teaches representations organization ∧
-      ∃ cost, DAG.Prepares prices capacity organization cost :=
-  ⟨teaches, prepares prices⟩
+theorem teaches_and_prepares :
+    DAG.Teaches representations organization ∧ ∃ learning, DAG.Prepares organization learning :=
+  ⟨teaches, prepares⟩
 
 end Grade4.Standing

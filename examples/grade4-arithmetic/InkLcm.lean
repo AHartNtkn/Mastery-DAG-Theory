@@ -24,34 +24,34 @@ abbrev nextBase := offset 0 3
 abbrev nextMultiple := offset 0 4
 abbrev order := InkFractionOrder.currentOrder
 
-def carrySeed : Table limits :=
-  ⟨carry,[],by simp,by simp,by decide,[(carryGlyph 0,[])],by decide,by simp⟩
+def carrySeed : Recollection limits :=
+  ⟨carry,[],by simp,by simp,by decide,[(carryGlyph 0,[])], by simp⟩
 
-def compareSeed : Table limits :=
-  ⟨order,[],by simp,by simp,by decide,[(digitGlyph 1,[])],by decide,by simp⟩
+def compareSeed : Recollection limits :=
+  ⟨order,[],by simp,by simp,by decide,[(digitGlyph 1,[])], by simp⟩
 
-def copyBase : Table limits :=
+def copyBase : Recollection limits :=
   ⟨nextBase,[base],by decide,by decide,by decide,
-    unaryRows (by decide) (by decide) (fun d : Digit => d),by decide,by decide +kernel⟩
+    unaryRows (by decide) (by decide) (fun d : Digit => d), by decide +kernel⟩
 
-def copyMultiple : Table limits :=
+def copyMultiple : Recollection limits :=
   ⟨nextMultiple,[multiple],by decide,by decide,by decide,
-    unaryRows (by decide) (by decide) (fun d : Digit => d),by decide,by decide +kernel⟩
+    unaryRows (by decide) (by decide) (fun d : Digit => d), by decide +kernel⟩
 
-def pairFacts : Table limits := InkMultiply.placeTable pairTable pair [base,multiple]
+def pairFacts : Recollection limits := InkMultiply.placeTable pairTable pair [base,multiple]
   (by decide) (by decide) rfl
 
-def totalFacts : Table limits :=
+def totalFacts : Recollection limits :=
   ⟨total,[pair,carry],by decide,by decide,by decide,
-    binaryRows (by decide) (by decide) (by decide) columnSum,by decide,by decide +kernel⟩
+    binaryRows (by decide) (by decide) (by decide) columnSum, by decide +kernel⟩
 
-def digitFacts : Table limits :=
+def digitFacts : Recollection limits :=
   ⟨nextMultiple,[total],by decide,by decide,by decide,
-    unaryRows (by decide) (by decide) lowDigit,by decide,by decide +kernel⟩
+    unaryRows (by decide) (by decide) lowDigit, by decide +kernel⟩
 
-def carryFacts : Table limits :=
+def carryFacts : Recollection limits :=
   ⟨nextCarry,[total],by decide,by decide,by decide,
-    unaryRows (by decide) (by decide) highCarry,by decide,by decide +kernel⟩
+    unaryRows (by decide) (by decide) highCarry, by decide +kernel⟩
 
 def retreat : Code limits := .sweep (.occupied (offset (-4) (-3))) (walkBy west 4) .stop
 

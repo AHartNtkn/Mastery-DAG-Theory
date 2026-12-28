@@ -10,7 +10,7 @@ open Ink
 
 abbrev Digit := Fin 10
 abbrev Carry := Fin 2
-abbrev limits : Limits := ⟨20, 4, 3, 100⟩
+abbrev limits : Limits := ⟨20, 4, 3⟩
 
 abbrev offset (x y : Int) (bound : x.natAbs ≤ 4 ∧ y.natAbs ≤ 4 := by decide) :
     Offset limits := ⟨(x,y), bound⟩
@@ -33,34 +33,33 @@ def lowDigit (s : Fin 20) : Digit := ⟨s.val % 10, by omega⟩
 def highCarry (s : Fin 20) : Carry := ⟨s.val / 10, by omega⟩
 
 def unaryRows {n m : Nat} (hn : n ≤ 20) (hm : m ≤ 20)
-    (apply : Fin n → Fin m) : List (Row limits) :=
+    (apply : Fin n → Fin m) : List (Item limits) :=
   (List.finRange m).flatMap fun output => (List.finRange n).filterMap fun x =>
     if apply x = output then some (glyph hm output, [glyph hn x]) else none
 
 def binaryRows {n m k : Nat} (hn : n ≤ 20) (hm : m ≤ 20) (hk : k ≤ 20)
-    (apply : Fin n → Fin m → Fin k) : List (Row limits) :=
+    (apply : Fin n → Fin m → Fin k) : List (Item limits) :=
   (List.finRange k).flatMap fun output => (List.finRange n).flatMap fun a =>
     (List.finRange m).filterMap fun b =>
       if apply a b = output then some (glyph hk output, [glyph hn a, glyph hm b]) else none
 
 set_option maxRecDepth 10000
 set_option maxHeartbeats 2000000
-def pairTable : Table limits :=
+def pairTable : Recollection limits :=
   ⟨pairPort, [leftPort,rightPort], by decide, by decide, by decide,
-    binaryRows (by decide) (by decide) (by decide) pairSum, by decide, by decide +kernel⟩
+    binaryRows (by decide) (by decide) (by decide) pairSum, by decide +kernel⟩
 
-private def totalTable : Table limits :=
+private def totalTable : Recollection limits :=
   ⟨totalPort, [carryPort,pairPort], by decide, by decide, by decide,
-    binaryRows (by decide) (by decide) (by decide) (fun c p => columnSum p c),
-    by decide, by decide +kernel⟩
+    binaryRows (by decide) (by decide) (by decide) (fun c p => columnSum p c), by decide +kernel⟩
 
-private def digitTable : Table limits :=
+private def digitTable : Recollection limits :=
   ⟨digitPort, [totalPort], by decide, by decide, by decide,
-    unaryRows (by decide) (by decide) lowDigit, by decide, by decide +kernel⟩
+    unaryRows (by decide) (by decide) lowDigit, by decide +kernel⟩
 
-private def carryTable : Table limits :=
+private def carryTable : Recollection limits :=
   ⟨nextCarryPort, [totalPort], by decide, by decide, by decide,
-    unaryRows (by decide) (by decide) highCarry, by decide, by decide +kernel⟩
+    unaryRows (by decide) (by decide) highCarry, by decide +kernel⟩
 
 /-- The ordinary addition facts for two input digits. -/
 def digitFacts : Code limits := .inferAt pairTable .stop
@@ -81,7 +80,7 @@ private theorem glyph_injective {n : Nat} (bound : n ≤ 20) {a b : Fin n}
   Fin.ext (congrArg (fun x : Glyph limits => x.val) equal)
 
 private theorem unary_mem {n m : Nat} {hn : n ≤ 20} {hm : m ≤ 20}
-    {apply : Fin n → Fin m} {row : Row limits} :
+    {apply : Fin n → Fin m} {row : Item limits} :
     row ∈ unaryRows hn hm apply ↔ ∃ a, (glyph hm (apply a), [glyph hn a]) = row := by
   unfold unaryRows
   constructor
@@ -96,7 +95,7 @@ private theorem unary_mem {n m : Nat} {hn : n ≤ 20} {hm : m ≤ 20}
     exact ⟨apply a, a, by simp⟩
 
 theorem binary_mem {n m k : Nat} {hn : n ≤ 20} {hm : m ≤ 20} {hk : k ≤ 20}
-    {apply : Fin n → Fin m → Fin k} {row : Row limits} :
+    {apply : Fin n → Fin m → Fin k} {row : Item limits} :
     row ∈ binaryRows hn hm hk apply ↔
       ∃ a b, (glyph hk (apply a b), [glyph hn a, glyph hm b]) = row := by
   unfold binaryRows
@@ -117,19 +116,19 @@ def write (board : Board limits) (target : Offset limits) (value : Glyph limits)
 
 
 /-- Each ordered pair of decimal digits has exactly its sum row. -/
-theorem pair_mem {row : Row limits} :
-    row ∈ pairTable.rows ↔
+theorem pair_mem {row : Item limits} :
+    row ∈ pairTable.items ↔
       ∃ a b : Digit, (glyph (by decide) (pairSum a b),
         [glyph (by decide) a, glyph (by decide) b]) = row := binary_mem
 
-private theorem fill_of_row {table : Table limits} {board : Board limits}
+private theorem fill_of_row {table : Recollection limits} {board : Board limits}
     {cue : List (Glyph limits)} {value : Glyph limits}
     (fresh : sample board table.target = none)
     (read : table.inputs.mapM (sample board) = some cue)
-    (present : (value, cue) ∈ table.rows)
-    (functional : ∀ other, (other, cue) ∈ table.rows → other = value) :
+    (present : (value, cue) ∈ table.items)
+    (functional : ∀ other, (other, cue) ∈ table.items → other = value) :
     fill table board = some (write board table.target value) := by
-  let matching := (table.rows.filter fun row => cue == row.2).map Prod.fst
+  let matching := (table.items.filter fun row => cue == row.2).map Prod.fst
   have member : value ∈ matching := by
     apply List.mem_map.mpr
     exact ⟨(value,cue), List.mem_filter.mpr ⟨present, by simp⟩, rfl⟩
@@ -149,11 +148,11 @@ private theorem fill_of_row {table : Table limits} {board : Board limits}
       intro a found
       exact unique a (by simp [layout, found])
   simp [fill, fresh, read, guard, bind, pure, Option.bind, write]
-  rw [show unanimous ((table.rows.filter fun row => cue == row.2).map Prod.fst) = some value from agreed]
+  rw [show unanimous ((table.items.filter fun row => cue == row.2).map Prod.fst) = some value from agreed]
 
 theorem unary_fill {n m : Nat} {hn : n ≤ 20} {hm : m ≤ 20} {apply : Fin n → Fin m}
-    {table : Table limits} {board : Board limits} {a : Fin n}
-    (rows : table.rows = unaryRows hn hm apply)
+    {table : Recollection limits} {board : Board limits} {a : Fin n}
+    (rows : table.items = unaryRows hn hm apply)
     (fresh : sample board table.target = none)
     (read : table.inputs.mapM (sample board) = some [glyph hn a]) :
     fill table board = some (write board table.target (glyph hm (apply a))) := by
@@ -167,9 +166,9 @@ theorem unary_fill {n m : Nat} {hn : n ≤ 20} {hm : m ≤ 20} {apply : Fin n �
   rfl
 
 theorem binary_fill {n m k : Nat} {hn : n ≤ 20} {hm : m ≤ 20} {hk : k ≤ 20}
-    {apply : Fin n → Fin m → Fin k} {table : Table limits} {board : Board limits}
+    {apply : Fin n → Fin m → Fin k} {table : Recollection limits} {board : Board limits}
     {a : Fin n} {b : Fin m}
-    (rows : table.rows = binaryRows hn hm hk apply)
+    (rows : table.items = binaryRows hn hm hk apply)
     (fresh : sample board table.target = none)
     (read : table.inputs.mapM (sample board) = some [glyph hn a, glyph hm b]) :
     fill table board = some (write board table.target (glyph hk (apply a b))) := by

@@ -15,7 +15,7 @@ private abbrev fractionalPort := offset (-4) 4
 
 private def stamp (digit : Digit) : Code limits :=
   .inferAt ⟨denominatorPort, [], by simp, by simp, by decide,
-    [(digitGlyph digit, [])], by decide +revert, by simp⟩ .stop
+    [(digitGlyph digit, [])], by simp⟩ .stop
 
 /-- Write a zero for each fractional place, then a one at the first whole place,
 then continue with zeros for the remainder of the workspace. -/
@@ -56,9 +56,8 @@ def loadDecimal : Code limits := append denominatorSweep load
 private theorem stamp_runs (board : Board limits) (digit : Digit)
     (blank : sample board denominatorPort = none) :
     ∃ actions, Runs (stamp digit) board (write board denominatorPort (digitGlyph digit),true) actions := by
-  let table : Table limits :=
-    ⟨denominatorPort, [], by simp, by simp, by decide, [(digitGlyph digit, [])],
-      by decide +revert, by simp⟩
+  let table : Recollection limits :=
+    ⟨denominatorPort, [], by simp, by simp, by decide, [(digitGlyph digit, [])], by simp⟩
 
   have filled : fill table board = some (write board denominatorPort (digitGlyph digit)) := by
     simp [fill, table, blank, unanimous, bind, Option.bind, pure, guard, write]

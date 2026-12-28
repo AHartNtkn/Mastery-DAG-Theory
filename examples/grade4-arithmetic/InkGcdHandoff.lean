@@ -80,8 +80,8 @@ structure ShiftBand (board : Board limits) (y : Int) (shifted : Nat)
 private theorem markRail_runs (board : Board limits)
     (fresh : sample board (offset 0 (-4)) = none) :
     ∃ actions, Runs markRail board (write board (offset 0 (-4)) (digitGlyph 0),true) actions := by
-  let table : Table limits :=
-    ⟨offset 0 (-4), [], by simp, by simp, by decide, [(digitGlyph 0, [])], by decide, by simp⟩
+  let table : Recollection limits :=
+    ⟨offset 0 (-4), [], by simp, by simp, by decide, [(digitGlyph 0, [])], by simp⟩
   have filled : fill table board = some (write board (offset 0 (-4)) (digitGlyph 0)) := by
     simp [fill, table, fresh, unanimous, bind, Option.bind, pure, guard, write]
   exact ⟨[.lookup (offset 0 (-4)) [] (sample (write board (offset 0 (-4)) (digitGlyph 0)) (offset 0 (-4)))], ⟨2, [lookup table], by simp [markRail, evaluate, table, filled, bind, Option.bind, pure]⟩⟩

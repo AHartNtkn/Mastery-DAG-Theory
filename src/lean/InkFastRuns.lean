@@ -245,30 +245,30 @@ private theorem mapM_samples {offsets : List (Offset limits)} {one another : Boa
     simp only [List.mapM_cons, matching head (List.mem_cons_self ..)]
     rw [ih (fun child present => matching child (List.mem_cons_of_mem _ present))]
 
-private theorem lookup_association (table : Table limits) (rest : Term limits) (board : Board limits)
-    (nonempty : table.inputs ≠ []) {glyph : Glyph limits}
-    (resolved : lookupResponse table rest board = .deposit table.target glyph rest) :
-    (operandFacts table board, .deposit table.target glyph rest) ∈ casesAt (.inferAt table rest) := by
+private theorem lookup_association (recollection : Recollection limits) (rest : Term limits) (board : Board limits)
+    (nonempty : recollection.inputs ≠ []) {glyph : Glyph limits}
+    (resolved : lookupResponse recollection rest board = .deposit recollection.target glyph rest) :
+    (operandFacts recollection board, .deposit recollection.target glyph rest) ∈ casesAt (.inferAt recollection rest) := by
   unfold lookupResponse at resolved
-  cases sampled : table.inputs.mapM (sample board) with
+  cases sampled : recollection.inputs.mapM (sample board) with
   | none => simp [sampled, Option.bind] at resolved
   | some values =>
-    have answered : answer table values = some glyph := by
-      cases result : answer table values <;> simp_all [Option.bind]
-    have rowExists : ∃ row ∈ table.rows, row.2 = values := by
+    have answered : answer recollection values = some glyph := by
+      cases result : answer recollection values <;> simp_all [Option.bind]
+    have rowExists : ∃ item ∈ recollection.items, item.2 = values := by
       apply Classical.byContradiction
       intro missing
-      have empty : table.rows.filter (fun row => values == row.2) = [] := by
-        cases filtered : table.rows.filter (fun row => values == row.2) with
+      have empty : recollection.items.filter (fun item => values == item.2) = [] := by
+        cases filtered : recollection.items.filter (fun item => values == item.2) with
         | nil => rfl
-        | cons row tail =>
-          have member : row ∈ table.rows.filter (fun row => values == row.2) := by
+        | cons item tail =>
+          have member : item ∈ recollection.items.filter (fun item => values == item.2) := by
             rw [filtered]
             exact List.mem_cons_self
           have checks := List.mem_filter.mp member
-          exact (missing ⟨row, checks.1, (beq_iff_eq.mp checks.2).symm⟩).elim
+          exact (missing ⟨item, checks.1, (beq_iff_eq.mp checks.2).symm⟩).elim
       simp [answer, empty, unanimous] at answered
-    have observations : operandFacts table board = table.inputs.zip (values.map some) := by
+    have observations : operandFacts recollection board = recollection.inputs.zip (values.map some) := by
       unfold operandFacts
       suffices ∀ (offsets : List (Offset limits)) (seen : List (Glyph limits)),
           offsets.mapM (sample board) = some seen →
@@ -284,11 +284,11 @@ private theorem lookup_association (table : Table limits) (rest : Term limits) (
           simp [first, later, bind, Option.bind, pure] at read
         subst seen
         simp [first, ih _ later]
-    obtain ⟨row, present, equal⟩ := rowExists
-    have hasInputs : table.inputs.isEmpty = false := by cases inputs : table.inputs <;> simp_all
+    obtain ⟨item, present, equal⟩ := rowExists
+    have hasInputs : recollection.inputs.isEmpty = false := by cases inputs : recollection.inputs <;> simp_all
     simp only [casesAt, hasInputs, Bool.false_eq_true, ↓reduceIte]
     apply List.mem_filterMap.mpr
-    exact ⟨row, present, by simp [equal, answered, observations]⟩
+    exact ⟨item, present, by simp [equal, answered, observations]⟩
 
 private theorem field_facts (field : Field limits) (board : Board limits) :
     (field.observe board).facts = field.sites.map (fun offset => (offset, sample board offset)) := by
@@ -327,17 +327,17 @@ private theorem case_nodup {term : Term limits} {cue : Observation limits} {resp
     obtain ⟨value, _, equal⟩ := List.mem_map.mp belongs
     cases equal
     simp [Sample.facts, singletonSample, sensorField]
-  | inferAt table rest =>
+  | inferAt recollection rest =>
     simp only [casesAt] at belongs
     split at belongs
     · simp at belongs
-    · obtain ⟨row, _, result⟩ := List.mem_filterMap.mp belongs
-      cases reply : answer table row.2 with
+    · obtain ⟨item, _, result⟩ := List.mem_filterMap.mp belongs
+      cases reply : answer recollection item.2 with
       | none => simp [reply] at result
       | some glyph =>
         simp only [reply, Option.map_some, Option.some.injEq, Prod.mk.injEq] at result
         obtain ⟨rfl, _⟩ := result
-        exact zip_nodup _ (List.nodup_cons.mp table.distinct).2
+        exact zip_nodup _ (List.nodup_cons.mp recollection.distinct).2
   | _ => simp [casesAt] at belongs
 
 private theorem make_root_case {memory : Memory limits} {x : First} {y : Second}
@@ -398,29 +398,29 @@ private theorem recall_case {memory : Memory limits} (solves : problem.AllSubmis
   rfl
 
 private theorem lookup_case {memory : Memory limits} (solves : problem.AllSubmissionsCorrect memory)
-    {table : Table limits} {x : First} {y : Second} {rest : Term limits}
-    (learned : Term.inferAt table rest ∈ memory.procedures)
-    (standing : memory.entry = some (.inferAt table rest))
+    {recollection : Recollection limits} {x : First} {y : Second} {rest : Term limits}
+    (learned : Term.inferAt recollection rest ∈ memory.procedures)
+    (standing : memory.entry = some (.inferAt recollection rest))
     (stopped : enter rest = .reply true)
-    (target : table.target = problem.target)
-    (resolved : lookupResponse table rest (problem.input x y) =
-      .deposit table.target (problem.result x y) rest)
-    (nonempty : table.inputs ≠ []) (arity : table.inputs.length ≤ 2) :
+    (target : recollection.target = problem.target)
+    (resolved : lookupResponse recollection rest (problem.input x y) =
+      .deposit recollection.target (problem.result x y) rest)
+    (nonempty : recollection.inputs ≠ []) (arity : recollection.inputs.length ≤ 2) :
     ∃ cue, problem.RootCase memory x y cue := by
-  have operands := problem.missing_operand solves (offsets := table.inputs) (x := x) (y := y)
+  have operands := problem.missing_operand solves (offsets := recollection.inputs) (x := x) (y := y)
     (fun x' y' agrees => problem.resubmit_write learned standing stopped x' y' _
-      table.inputs.length table.inputs.length (by
-        have same : lookupResponse table rest (problem.input x' y') =
-            .deposit table.target (problem.result x y) rest := by
+      recollection.inputs.length recollection.inputs.length (by
+        have same : lookupResponse recollection rest (problem.input x' y') =
+            .deposit recollection.target (problem.result x y) rest := by
           unfold lookupResponse at resolved ⊢
           rw [← mapM_samples agrees, resolved]
-        have head := Step.lookup (memory := memory) (problem.input x' y') [] table rest
-        refine ⟨(lookupResult memory table rest (problem.input x' y') []).1, ?_⟩
-        have hasInputs : table.inputs.isEmpty = false := by cases inputs : table.inputs <;> simp_all
+        have head := Step.lookup (memory := memory) (problem.input x' y') [] recollection rest
+        refine ⟨(lookupResult memory recollection rest (problem.input x' y') []).1, ?_⟩
+        have hasInputs : recollection.inputs.isEmpty = false := by cases inputs : recollection.inputs <;> simp_all
         simpa [State.start, enter, hasInputs, lookupResult, same, target] using head))
-  let cue := operandFacts table (problem.input x y)
-  have belongs := lookup_association table rest (problem.input x y) nonempty resolved
-  have mapSites : cue.map Prod.fst = table.inputs := by
+  let cue := operandFacts recollection (problem.input x y)
+  have belongs := lookup_association recollection rest (problem.input x y) nonempty resolved
+  have mapSites : cue.map Prod.fst = recollection.inputs := by
     simp [cue, operandFacts, List.map_map, Function.comp_def]
   refine ⟨cue, problem.make_root_case learned belongs (by simpa [cue, operandFacts] using arity)
     (by simpa only [mapSites] using operands) ?_⟩
@@ -428,9 +428,9 @@ private theorem lookup_case {memory : Memory limits} (solves : problem.AllSubmis
   obtain ⟨offset, _, rfl⟩ := List.mem_map.mp present
   rfl
 
-private theorem enter_inferAt {term : Term limits} {table : Table limits} {rest : Term limits}
-    (active : enter term = .enter (.inferAt table rest)) :
-    term = .inferAt table rest := by
+private theorem enter_inferAt {term : Term limits} {recollection : Recollection limits} {rest : Term limits}
+    (active : enter term = .enter (.inferAt recollection rest)) :
+    term = .inferAt recollection rest := by
   cases term <;> simp only [enter, Consequence.enter.injEq] at active
   case inferAt other tail =>
     split at active
@@ -443,7 +443,7 @@ private theorem enter_inferAt {term : Term limits} {table : Table limits} {rest 
 private theorem enter_recall {term : Term limits} {field : Field limits}
     (active : enter term = .enter (.recall field)) : term = .recall field := by
   cases term <;> simp only [enter, Consequence.enter.injEq] at active
-  case inferAt table rest =>
+  case inferAt recollection rest =>
     split at active
     · split at active <;> cases active
     · cases active
@@ -492,17 +492,17 @@ theorem fast_submission_root_case {memory : Memory limits} (solves : problem.All
   generalize sourceEq : State.start entry (problem.input x y) = source at single
   generalize returnEq : State.returned output true = destination at single
   cases single with
-  | lookup board stack table rest =>
+  | lookup board stack recollection rest =>
     have sameBoard : problem.input x y = board := congrArg State.board sourceEq
     have sameStack : [] = stack := congrArg State.stack sourceEq
     subst board
     subst stack
-    have active : enter entry = .enter (.inferAt table rest) := congrArg State.current sourceEq
+    have active : enter entry = .enter (.inferAt recollection rest) := congrArg State.current sourceEq
     have root := enter_inferAt active
     subst entry
-    have picked : ∃ glyph, lookupResponse table rest (problem.input x y) =
-        .deposit table.target glyph rest := by
-      cases result : ((table.inputs.mapM (sample (problem.input x y))).bind (answer table)) with
+    have picked : ∃ glyph, lookupResponse recollection rest (problem.input x y) =
+        .deposit recollection.target glyph rest := by
+      cases result : ((recollection.inputs.mapM (sample (problem.input x y))).bind (answer recollection)) with
       | some glyph => exact ⟨glyph, by simp [lookupResponse, result]⟩
       | none =>
         have impossible := congrArg State.current returnEq
@@ -510,14 +510,14 @@ theorem fast_submission_root_case {memory : Memory limits} (solves : problem.All
     obtain ⟨glyph, picked⟩ := picked
     have finished := check_deposit (by simpa [lookupResult, picked] using returnEq.symm)
     obtain ⟨target, value⟩ := problem.deposit_target x y correct finished.2.2
-    have nonempty : table.inputs ≠ [] := by
+    have nonempty : recollection.inputs ≠ [] := by
       intro empty
-      have answered : answer table [] = some glyph := by
-        cases result : answer table [] <;> simp [lookupResponse, empty, result, Option.bind] at picked ⊢
+      have answered : answer recollection [] = some glyph := by
+        cases result : answer recollection [] <;> simp [lookupResponse, empty, result, Option.bind] at picked ⊢
         exact picked
       simp [enter, empty, answered] at active
-    have exactTicks : (lookupResult memory table rest (problem.input x y) []).1.ticks =
-        table.inputs.length + 2 := by
+    have exactTicks : (lookupResult memory recollection rest (problem.input x y) []).1.ticks =
+        recollection.inputs.length + 2 := by
       simp only [lookupResult, picked]
       split <;> simpa [readMoment] using finished.1
     exact problem.lookup_case solves learned standing finished.2.1 target
@@ -564,17 +564,16 @@ theorem fast_submission_root_case {memory : Memory limits} (solves : problem.All
     exact atEnd.trans atStart.symm
 
 
-/-- Every distinct operand pair with a fast submission pays for one binding.
+/-- Every distinct operand pair with a fast submission takes at least one step of learning.
 The finite list states the portion of the task family to be charged. -/
-theorem fast_pairs_investment {prices : SkillModel.Weights} {capacity : Nat}
-    {organization : DAG.Organization limits} {entry : Term limits} {preparation : SkillModel.SkillCost}
-    (prepared : DAG.Prepares prices capacity organization preparation)
+theorem fast_pairs_learned {organization : DAG.Organization limits} {entry : Term limits} {learning : DAG.Learning}
+    (prepared : DAG.Prepares organization learning)
     (solves : problem.AllSubmissionsCorrect (organization.memory entry))
     (pairs : List (First × Second)) (distinct : pairs.Nodup)
     (fast : ∀ pair ∈ pairs, ∃ trace output,
       Submitted (organization.memory entry) (problem.input pair.1 pair.2) trace output ∧
         (trace.map Interval.ticks).sum ≤ 4) :
-    prices.bind * pairs.length ≤ preparation.investment := by
+    pairs.length ≤ learning.total := by
   classical
   have covered : ∀ pair : { pair // pair ∈ pairs }, ∃ cue,
       problem.RootCase (organization.memory entry) pair.val.1 pair.val.2 cue := by
@@ -603,7 +602,7 @@ theorem fast_pairs_investment {prices : SkillModel.Weights} {capacity : Nat}
   have cueDistinct : (pairs.attach.map cue).Nodup :=
     List.nodup_iff_pairwise_ne.mpr (List.Pairwise.map cue (fun _ _ unequal equal => unequal (injective equal))
       (List.nodup_iff_pairwise_ne.mp attachedDistinct))
-  have bound := DAG.Prepares.multisite_cues_investment prepared (pairs.attach.map cue) cueDistinct
+  have bound := DAG.Prepares.total_ge_cues prepared (pairs.attach.map cue) cueDistinct
     (fun _ member => by
       obtain ⟨pair, _, rfl⟩ := List.mem_map.mp member
       exact Nat.le_of_eq (witnesses pair).1.symm)

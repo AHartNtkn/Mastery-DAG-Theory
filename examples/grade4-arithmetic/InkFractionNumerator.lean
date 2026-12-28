@@ -21,33 +21,31 @@ abbrev carry := offset 0 2
 abbrev digit := offset 0 3
 abbrev nextCarry := offset 4 2
 
-def seed (operation : Operation) : Table limits :=
+def seed (operation : Operation) : Recollection limits :=
   match operation with
   | .add =>
     ⟨carry,[InkFractionOrder.currentOrder],by decide,by decide,by decide,
-      unaryRows (by decide) (by decide) (fun _ : InkFractionOrder.OrderMark => (0 : Carry)),
-      by decide,by decide +kernel⟩
+      unaryRows (by decide) (by decide) (fun _ : InkFractionOrder.OrderMark => (0 : Carry)), by decide +kernel⟩
   | .subtract =>
     ⟨carry,[InkFractionOrder.currentOrder],by decide,by decide,by decide,
-      unaryRows (by decide) (by decide) (fun _ : InkFractionOrder.OrderMark => (1 : Carry)),
-      by decide,by decide +kernel⟩
+      unaryRows (by decide) (by decide) (fun _ : InkFractionOrder.OrderMark => (1 : Carry)), by decide +kernel⟩
 
-def pairFacts (operation : Operation) : Table limits :=
+def pairFacts (operation : Operation) : Recollection limits :=
   match operation with
   | .add => InkMultiply.placeTable pairTable pair [left,right] (by decide) (by decide) rfl
   | .subtract => InkMultiply.placeTable pairTable pair [left,complement] (by decide) (by decide) rfl
 
-def totalFacts : Table limits :=
+def totalFacts : Recollection limits :=
   ⟨total,[pair,carry],by decide,by decide,by decide,
-    binaryRows (by decide) (by decide) (by decide) columnSum,by decide,by decide +kernel⟩
+    binaryRows (by decide) (by decide) (by decide) columnSum, by decide +kernel⟩
 
-def digitFacts : Table limits :=
+def digitFacts : Recollection limits :=
   ⟨digit,[total],by decide,by decide,by decide,
-    unaryRows (by decide) (by decide) lowDigit,by decide,by decide +kernel⟩
+    unaryRows (by decide) (by decide) lowDigit, by decide +kernel⟩
 
-def carryFacts : Table limits :=
+def carryFacts : Recollection limits :=
   ⟨nextCarry,[total],by decide,by decide,by decide,
-    unaryRows (by decide) (by decide) highCarry,by decide,by decide +kernel⟩
+    unaryRows (by decide) (by decide) highCarry, by decide +kernel⟩
 
 def column (operation : Operation) : Code limits :=
   let add := .inferAt (pairFacts operation) (.inferAt totalFacts (.inferAt digitFacts
@@ -61,14 +59,14 @@ private def highDigit (operation : Operation) (c : Carry) : Digit :=
   | .add => ⟨c.val, by have := c.isLt; omega⟩
   | .subtract => 0
 
-def finish (operation : Operation) : Table limits :=
+def finish (operation : Operation) : Recollection limits :=
   match operation with
   | .add =>
     ⟨digit,[carry],by decide,by decide,by decide,
-      unaryRows (by decide) (by decide) (highDigit .add),by decide,by decide +kernel⟩
+      unaryRows (by decide) (by decide) (highDigit .add), by decide +kernel⟩
   | .subtract =>
     ⟨digit,[carry],by decide,by decide,by decide,
-      unaryRows (by decide) (by decide) (highDigit .subtract),by decide,by decide +kernel⟩
+      unaryRows (by decide) (by decide) (highDigit .subtract), by decide +kernel⟩
 
 /-- Read the interleaved product lanes, leaving the result above them at stride four. -/
 def combine (operation : Operation) : Code limits :=

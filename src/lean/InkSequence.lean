@@ -65,8 +65,8 @@ private theorem append_split {fuel : Nat} {first suffix : Code limits} {input : 
     · rename_i step rest _ _ result child
       exact split_prepend (leading := [.move step]) (ih (show _ = some (_, _, _) from child))
         (fun _ _ ⟨budget, _, ran⟩ => ⟨budget + 1, _, by simp [evaluate, ran] <;> rfl⟩)
-    · rename_i table rest _ _ updated written _ _ result child
-      exact split_prepend (leading := [.lookup table.target table.inputs (sample updated table.target)])
+    · rename_i recollection rest _ _ updated written _ _ result child
+      exact split_prepend (leading := [.lookup recollection.target recollection.inputs (sample updated recollection.target)])
         (ih (show _ = some (_, _, _) from child))
         (fun _ _ ⟨budget, _, ran⟩ => ⟨budget + 1, _, by simp [evaluate, written, ran] <;> rfl⟩)
     · rename_i sensor rest visible _ _ result child
@@ -114,7 +114,7 @@ private theorem append_evaluate {fuel extra : Nat} {first suffix : Code limits} 
     · rename_i step rest _ _ result child
       rw [ih (show _ = some (_, _, _) from child) following]
       by_cases committed : result.1.2 = true <;> simp [committed]
-    · rename_i table rest _ _ updated written _ _ result child
+    · rename_i recollection rest _ _ updated written _ _ result child
       simp only [written]
       rw [ih (show _ = some (_, _, _) from child) following]
       by_cases committed : result.1.2 = true <;> simp [committed]
@@ -229,9 +229,9 @@ private theorem completed_probe {sensor : Sensor limits} {rest : Code limits} {i
     · rename_i child childRan
       exact ⟨child.1, child.2.1, fuel, child.2.2, childRan⟩
 
-private theorem completed_lookup {table : Table limits} {rest : Code limits}
-    {input updated : Board limits} (done : Completed (.inferAt table rest) input)
-    (written : fill table input = some updated) : Completed rest updated := by
+private theorem completed_lookup {recollection : Recollection limits} {rest : Code limits}
+    {input updated : Board limits} (done : Completed (.inferAt recollection rest) input)
+    (written : fill recollection input = some updated) : Completed rest updated := by
   obtain ⟨output, actions, fuel, trace, ran⟩ := done
   cases fuel with
   | zero => simp [evaluate] at ran

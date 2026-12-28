@@ -132,12 +132,17 @@ variable {Answer History Prompt Public : Type}
   (client : Client limits Answer History Prompt Public)
   (prices : Weights) (law : Overlap.Law)
 
+/-- The effort of learning an organization, as a charge to add to those of its use. -/
+def Studied (organization : DAG.Organization limits) (preparation : SkillCost) : Prop :=
+  ∃ learning, DAG.Prepares organization learning ∧
+    preparation = ⟨learning.total, learning.hardest, 0, 0, 0⟩
+
 /-- The same acquired signalling repertoire is used throughout the session.
-Every signal entry is covered by the study derivation and memory capacity. -/
-def SignalPrepared (capacity : Nat) (preparation : SkillCost) : Prop :=
+Every signal entry is a skill that has been learned. -/
+def SignalPrepared (preparation : SkillCost) : Prop :=
   ∃ (organization : DAG.Organization limits) (entry : Term limits),
     organization.memory entry = client.signalMemory ∧
-    DAG.Prepares prices capacity organization preparation ∧
+    Studied organization preparation ∧
     ∀ prompt, client.signal prompt ∈ organization.vertices
 
 /-- An actual round, with the physical delivery and actual reply both charged. -/
@@ -164,13 +169,13 @@ inductive ClientRun (memory : Memory limits) :
 
 /-- The initial charge pays for both preparations once and records the actual
 initial standing run. Subsequent rounds incur only their actual execution. -/
-def PreparedClientRun (capacity : Nat) (learner : DAG.Organization limits) (entry : Term limits)
+def PreparedClientRun (learner : DAG.Organization limits) (entry : Term limits)
     (signalPreparation learnerPreparation : SkillCost)
     (decode : Board limits → Option Answer) (answer : Answer)
     (history : History) (input : Board limits) (initialView : Public)
     (transcript : List (Prompt × Public)) (total : SkillCost) : Prop :=
-  SignalPrepared client prices capacity signalPreparation ∧
-  DAG.Prepares prices capacity learner learnerPreparation ∧
+  SignalPrepared client signalPreparation ∧
+  Studied learner learnerPreparation ∧
   ∃ trace returned,
     Submitted (learner.memory entry) input trace returned ∧
     decode returned = some answer ∧
@@ -233,9 +238,9 @@ transcripts and makes no claim about unaided retrieval. -/
 theorem preparedClientRun_match {Input : Type} {task : Task Input Answer}
     (candidateRepresentation baselineRepresentation :
       Representation task (Board limits) (Board limits))
-    {capacity : Nat} {candidate baseline : DAG.Organization limits}
+    {candidate baseline : DAG.Organization limits}
     {candidateEntry baselineEntry : Term limits} {signalPreparation candidatePreparation baselinePreparation : SkillCost}
-    (baselinePrepared : DAG.Prepares prices capacity baseline baselinePreparation)
+    (baselinePrepared : Studied baseline baselinePreparation)
     {related : Board limits → Board limits → Prop}
     (simulation : Simulates client prices law (candidate.memory candidateEntry)
       (baseline.memory baselineEntry) related)
@@ -257,14 +262,14 @@ theorem preparedClientRun_match {Input : Type} {task : Task Input Answer}
     (display : candidateRepresentation.ValidDisplay)
     {answer : Answer} {history : History} {initialView : Public}
     {transcript : List (Prompt × Public)} {candidateTotal : SkillCost}
-    (actual : PreparedClientRun client prices law capacity candidate candidateEntry
+    (actual : PreparedClientRun client prices law candidate candidateEntry
       signalPreparation candidatePreparation candidateRepresentation.abstractOutput answer
       history display.val initialView transcript candidateTotal) :
     task.accepts (candidateRepresentation.abstractInput display) answer ∧
     ∃ (baselineDisplay : baselineRepresentation.ValidDisplay) (baselineTotal : SkillCost),
       baselineRepresentation.abstractInput baselineDisplay =
         candidateRepresentation.abstractInput display ∧
-      PreparedClientRun client prices law capacity baseline baselineEntry
+      PreparedClientRun client prices law baseline baselineEntry
         signalPreparation baselinePreparation baselineRepresentation.abstractOutput answer
         history baselineDisplay.val initialView transcript baselineTotal ∧
       SkillCost.le candidateTotal baselineTotal := by
@@ -346,7 +351,7 @@ variable {Tag : Type} {Input Output : Tag → Type} {InputView ReturnView : Type
   (representations : ∀ tag, Representation (tasks tag) (Board limits) (Board limits))
   (observeInput : (tag : Tag) → (representations tag).ValidDisplay → InputView)
   (observeReturn : Board limits → ReturnView)
-  (prices : Weights) (law : Overlap.Law) (capacity : Nat)
+  (prices : Weights) (law : Overlap.Law)
 
 /-- All actual runs for a fixed preparation, paired with the observations an
 isolated client receives at its interface. -/
@@ -359,12 +364,12 @@ def checks (organization : DAG.Organization limits) (entry : Term limits) (prepa
 
 /-- The study derivation and standing guarantee hold for one entire organization. -/
 def Prepared (organization : DAG.Organization limits) (entry : Term limits) (preparation : SkillCost) : Prop :=
-  DAG.Prepares prices capacity organization preparation ∧
+  Studied organization preparation ∧
     Study.Solves representations prices law (organization.memory entry)
 
 /-- A limit tests all isolated runs of a single successful preparation. -/
 def Passes (organization : DAG.Organization limits) (entry : Term limits) (limit : Check InputView ReturnView → Prop) : Prop :=
-  ∃ preparation, Prepared representations prices law capacity organization entry preparation ∧
+  ∃ preparation, Prepared representations prices law organization entry preparation ∧
     Order.Includes limit (checks representations observeInput observeReturn prices law organization entry preparation)
 
 /-- Preserving passage for every downward limit is equivalent to finding one
@@ -376,10 +381,10 @@ theorem passes_downward_iff
     (observeBaselineReturn : Board limits → ReturnView)
     (candidate baseline : DAG.Organization limits) (candidateEntry baselineEntry : Term limits) :
     (∀ limit : Check InputView ReturnView → Prop, Order.Lower CheckLe limit →
-      Passes baselineRepresentations observeBaselineInput observeBaselineReturn prices law capacity baseline baselineEntry limit →
-      Passes representations observeInput observeReturn prices law capacity candidate candidateEntry limit) ↔
-    ∀ baselinePreparation, Prepared baselineRepresentations prices law capacity baseline baselineEntry baselinePreparation →
-      ∃ candidatePreparation, Prepared representations prices law capacity candidate candidateEntry candidatePreparation ∧
+      Passes baselineRepresentations observeBaselineInput observeBaselineReturn prices law baseline baselineEntry limit →
+      Passes representations observeInput observeReturn prices law candidate candidateEntry limit) ↔
+    ∀ baselinePreparation, Prepared baselineRepresentations prices law baseline baselineEntry baselinePreparation →
+      ∃ candidatePreparation, Prepared representations prices law candidate candidateEntry candidatePreparation ∧
         ∀ candidateCheck,
           checks representations observeInput observeReturn prices law candidate
             candidateEntry candidatePreparation candidateCheck →
@@ -394,7 +399,7 @@ theorem passes_downward_iff
       rintro point upper below ⟨matchCheck, isRun, matched⟩
       exact ⟨matchCheck, isRun, CheckLe.trans below matched⟩
     have baselinePasses :
-        Passes baselineRepresentations observeBaselineInput observeBaselineReturn prices law capacity baseline baselineEntry
+        Passes baselineRepresentations observeBaselineInput observeBaselineReturn prices law baseline baselineEntry
           (Order.Hull CheckLe (baselineChecks baselinePreparation)) :=
       ⟨baselinePreparation, prepared, fun check isRun => ⟨check, isRun, CheckLe.refl check⟩⟩
     exact preserves _ lower baselinePasses

@@ -40,13 +40,13 @@ theorem finishDeposit_append (board : Board limits) (stack : List (Frame limits)
        (finishDeposit board stack target glyph rest ticks slots).2.withSuffix suffix) := by
   cases outcome : depositAt target glyph board <;> simp [finishDeposit, outcome, State.withSuffix]
 
-theorem lookupResult_append (table : Table limits) (rest : Term limits)
+theorem lookupResult_append (recollection : Recollection limits) (rest : Term limits)
     (board : Board limits) (stack : List (Frame limits)) :
-    lookupResult memory table rest board (stack ++ suffix) =
-      ((lookupResult memory table rest board stack).1.withSuspended suffix.length,
-       (lookupResult memory table rest board stack).2.withSuffix suffix) := by
-  cases result : lookupResponse table rest board <;>
-    cases empty : table.inputs.isEmpty <;>
+    lookupResult memory recollection rest board (stack ++ suffix) =
+      ((lookupResult memory recollection rest board stack).1.withSuspended suffix.length,
+       (lookupResult memory recollection rest board stack).2.withSuffix suffix) := by
+  cases result : lookupResponse recollection rest board <;>
+    cases empty : recollection.inputs.isEmpty <;>
     simp [lookupResult, result, empty, finishDeposit_append]
 
 theorem recallResult_append (field : Field limits) (board : Board limits)
@@ -66,9 +66,9 @@ theorem step_withSuffix (stepped : Step memory state interval next) :
     simpa [State.withSuffix] using Step.move (memory := memory) board (stack ++ suffix) step rest
   | decline board stack =>
     simpa [State.withSuffix] using Step.decline (memory := memory) board (stack ++ suffix)
-  | lookup board stack table rest =>
+  | lookup board stack recollection rest =>
     simpa [State.withSuffix, lookupResult_append] using
-      Step.lookup (memory := memory) board (stack ++ suffix) table rest
+      Step.lookup (memory := memory) board (stack ++ suffix) recollection rest
   | deposit board stack target glyph rest =>
     simpa [State.withSuffix, finishDeposit_append] using
       Step.deposit (memory := memory) board (stack ++ suffix) target glyph rest
@@ -124,11 +124,11 @@ theorem step_of_withSuffix {source : State limits} (stepped : Step memory source
     subst stack
     refine ⟨_, _, Step.decline _ localStack , ?_, ?_⟩ <;>
       simp [State.withSuffix]
-  | lookup board stack table rest =>
+  | lookup board stack recollection rest =>
     simp only [State.withSuffix, State.mk.injEq] at aligned
     obtain ⟨rfl, rfl, frames⟩ := aligned
     subst stack
-    refine ⟨_, _, Step.lookup _ localStack table rest, ?_, ?_⟩ <;>
+    refine ⟨_, _, Step.lookup _ localStack recollection rest, ?_, ?_⟩ <;>
       simp [State.withSuffix, lookupResult_append]
   | deposit board stack target glyph rest =>
     simp only [State.withSuffix, State.mk.injEq] at aligned

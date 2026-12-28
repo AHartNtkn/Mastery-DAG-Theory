@@ -37,81 +37,75 @@ def sumHigh (a b : Digit) : Carry := highCarry ⟨a.val + b.val, by omega⟩
 def bump (a : Carry) (b : Digit) : Digit := units (a.val + b.val)
 
 private def unaryTable {n m : Nat} (hn : n ≤ 20) (hm : m ≤ 20)
-    (target source : Offset limits) (distinct : target ≠ source)
-    (fact : Fin n → Fin m) (bound : (unaryRows hn hm fact).length ≤ 100)
-    (proper : (unaryRows hn hm fact).Pairwise (fun a b => (a.1 :: a.2) < (b.1 :: b.2)) ∧
-      ∀ row ∈ unaryRows hn hm fact, row.2.length = 1) : Table limits :=
+    (target source : Offset limits) (distinct : target ≠ source) (fact : Fin n → Fin m) :
+    Recollection limits :=
   ⟨target, [source], by simp, by simpa using distinct, by change 2 ≤ 3; decide, unaryRows hn hm fact,
-    bound, proper⟩
+    by simp [unaryRows]; grind⟩
 
 private def binaryTable {n m k : Nat} (hn : n ≤ 20) (hm : m ≤ 20) (hk : k ≤ 20)
     (target first second : Offset limits)
     (ordered : first.val.1 < second.val.1 ∨
       (first.val.1 = second.val.1 ∧ first.val.2 < second.val.2))
-    (distinct : ([target, first, second]).Nodup)
-    (fact : Fin n → Fin m → Fin k) (bound : (binaryRows hn hm hk fact).length ≤ 100)
-    (proper : (binaryRows hn hm hk fact).Pairwise (fun a b => (a.1 :: a.2) < (b.1 :: b.2)) ∧
-      ∀ row ∈ binaryRows hn hm hk fact, row.2.length = 2) : Table limits :=
+    (distinct : ([target, first, second]).Nodup) (fact : Fin n → Fin m → Fin k) :
+    Recollection limits :=
   ⟨target, [first, second], by simpa using ordered, distinct, by change 3 ≤ 3; decide,
-    binaryRows hn hm hk fact, bound, proper⟩
+    binaryRows hn hm hk fact, by simp [binaryRows]; grind⟩
 
-def productLowFacts : Table limits :=
+def productLowFacts : Recollection limits :=
   binaryTable (by decide) (by decide) (by decide) productLowPort multiplicandPort multiplierPort
-    (by decide) (by decide) productLow (by decide) (by decide +kernel)
+    (by decide) (by decide) productLow
 
-def productHighFacts : Table limits :=
+def productHighFacts : Recollection limits :=
   binaryTable (by decide) (by decide) (by decide) productHighPort multiplicandPort multiplierPort
-    (by decide) (by decide) productHigh (by decide) (by decide +kernel)
+    (by decide) (by decide) productHigh
 
-def partialSumFacts : Table limits :=
+def partialSumFacts : Recollection limits :=
   binaryTable (by decide) (by decide) (by decide) partialSumPort accumulatorPort productLowPort
-    (by decide) (by decide) pairSum (by decide) (by decide +kernel)
+    (by decide) (by decide) pairSum
 
-def finalSumFacts : Table limits :=
+def finalSumFacts : Recollection limits :=
   binaryTable (by decide) (by decide) (by decide) finalSumPort carryPort partialLowPort
-    (by decide) (by decide) pairSum (by decide) (by decide +kernel)
+    (by decide) (by decide) pairSum
 
 private def sumUnits (sum : Fin 19) : Digit := units sum.val
 private def sumTens (sum : Fin 19) : Carry := ⟨sum.val/10, by omega⟩
 
-def partialLowFacts : Table limits :=
+def partialLowFacts : Recollection limits :=
   unaryTable (by decide) (by decide) partialLowPort partialSumPort
-    (by decide) sumUnits (by decide) (by decide +kernel)
+    (by decide) sumUnits
 
-def partialCarryFacts : Table limits :=
+def partialCarryFacts : Recollection limits :=
   unaryTable (by decide) (by decide) partialCarryPort partialSumPort
-    (by decide) sumTens (by decide) (by decide +kernel)
+    (by decide) sumTens
 
-def resultFacts : Table limits :=
+def resultFacts : Recollection limits :=
   unaryTable (by decide) (by decide) resultPort finalSumPort
-    (by decide) sumUnits (by decide) (by decide +kernel)
+    (by decide) sumUnits
 
-def finalCarryFacts : Table limits :=
+def finalCarryFacts : Recollection limits :=
   unaryTable (by decide) (by decide) finalCarryPort finalSumPort
-    (by decide) sumTens (by decide) (by decide +kernel)
+    (by decide) sumTens
 
-def highFacts : Table limits :=
+def highFacts : Recollection limits :=
   binaryTable (by decide) (by decide) (by decide) highPort productHighPort partialCarryPort
-    (by decide) (by decide) (fun a b => bump b a) (by decide) (by decide +kernel)
+    (by decide) (by decide) (fun a b => bump b a)
 
-def carryFacts : Table limits :=
+def carryFacts : Recollection limits :=
   binaryTable (by decide) (by decide) (by decide) nextCarryPort finalCarryPort highPort
-    (by decide) (by decide) bump (by decide) (by decide +kernel)
+    (by decide) (by decide) bump
 
-def shiftedCopy : Table limits :=
+def shiftedCopy : Recollection limits :=
   unaryTable (by decide) (by decide) shiftedPort multiplicandPort (by decide) (id : Digit → Digit)
-    (by decide) (by decide +kernel)
 
-def multiplierCopy : Table limits :=
+def multiplierCopy : Recollection limits :=
   unaryTable (by decide) (by decide) nextMultiplierPort multiplierPort (by decide) (id : Digit → Digit)
-    (by decide) (by decide +kernel)
 
-def placeTable (table : Table limits) (target : Offset limits) (inputs : List (Offset limits))
+def placeTable (table : Recollection limits) (target : Offset limits) (inputs : List (Offset limits))
     (order : inputs.Pairwise (fun a b => a.val.1 < b.val.1 ∨ (a.val.1 = b.val.1 ∧ a.val.2 < b.val.2)))
     (distinct : (target :: inputs).Nodup) (widthEq : inputs.length = table.inputs.length) :
-    Table limits :=
-  ⟨target, inputs, order, distinct, widthEq ▸ table.small, table.rows, table.bounded,
-    ⟨table.proper.1, fun row member => (table.proper.2 row member).trans widthEq.symm⟩⟩
+    Recollection limits :=
+  ⟨target, inputs, order, distinct, widthEq ▸ table.small, table.items,
+    fun row member => (table.cued row member).trans widthEq.symm⟩
 
 inductive ColumnSpacing where
   | adjacent
@@ -141,27 +135,27 @@ def ColumnSpacing.echoPort : ColumnSpacing → Offset limits
   | .adjacent => nextMultiplierPort
   | .interleaved => offset 4 2
 
-def ColumnSpacing.lowTable : ColumnSpacing → Table limits
+def ColumnSpacing.lowTable : ColumnSpacing → Recollection limits
   | .adjacent => productLowFacts
   | .interleaved => placeTable productLowFacts productLowPort [multiplicandPort,offset 0 2]
       (by decide) (by decide) rfl
 
-def ColumnSpacing.highTable : ColumnSpacing → Table limits
+def ColumnSpacing.highTable : ColumnSpacing → Recollection limits
   | .adjacent => productHighFacts
   | .interleaved => placeTable productHighFacts productHighPort [multiplicandPort,offset 0 2]
       (by decide) (by decide) rfl
 
-def ColumnSpacing.carryTable : ColumnSpacing → Table limits
+def ColumnSpacing.carryTable : ColumnSpacing → Recollection limits
   | .adjacent => carryFacts
   | .interleaved => placeTable carryFacts (offset 4 (-2)) [finalCarryPort,highPort]
       (by decide) (by decide) rfl
 
-def ColumnSpacing.shiftTable : ColumnSpacing → Table limits
+def ColumnSpacing.shiftTable : ColumnSpacing → Recollection limits
   | .adjacent => shiftedCopy
   | .interleaved => placeTable shiftedCopy (offset 4 3) [multiplicandPort]
       (by decide) (by decide) rfl
 
-def ColumnSpacing.echoTable : ColumnSpacing → Table limits
+def ColumnSpacing.echoTable : ColumnSpacing → Recollection limits
   | .adjacent => multiplierCopy
   | .interleaved => placeTable multiplierCopy (offset 4 2) [offset 0 2]
       (by decide) (by decide) rfl

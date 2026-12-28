@@ -184,8 +184,8 @@ theorem retreat_runs (b : Board limits) (x y : Int) (w : Nat)
 def touchedByLane (x y : Int) (w : Nat) (u v : Int) : Prop :=
   (u,v) = (x,y+2) ∨ laneWrites x y w u v
 
-theorem seed_probe {b : Board limits} {table : Table limits} {d : Glyph limits}
-    (one : table.rows = [(d,[])]) (noInputs : table.inputs = [])
+theorem seed_probe {b : Board limits} {table : Recollection limits} {d : Glyph limits}
+    (one : table.items = [(d,[])]) (noInputs : table.inputs = [])
     (fresh : sample b table.target = none) :
     fill table b = some (write b table.target d) := by
   simp [fill, fresh, guard, bind, Option.bind, pure, unanimous, write,one,noInputs]

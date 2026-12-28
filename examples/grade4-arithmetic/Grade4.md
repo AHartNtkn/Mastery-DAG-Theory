@@ -6,7 +6,7 @@ Expression inputs are supplied as parsed, ordered syntax trees. Their shape reta
 
 The [method call DAG](DAG.md) records calls found in Lean definitions. The [method diagrams](diagrams/README.md) visualize those calls by task family. The Ink results below concern study and assessment of written arithmetic procedures on a board.
 
-**Which effort rule.** The work and peak figures on this page come from the earlier study rule in [InkPreparation.lean](../../src/lean/InkPreparation.lean), where peak is the largest momentary load. The [DAG comparison](../../src/lean/InkDAG.lean) uses the study rule in [InkControlStudy.lean](../../src/lean/InkControlStudy.lean) and compares total effort with the greatest effort of a single skill. Under both rules a mastered procedure lowers the effort of learning a larger one, but the figures cannot be compared. The [standing controller](standing-controller.md) page uses the comparison's rule.
+**Which effort rule.** The work and peak figures on this page come from the earlier study rule in [InkPreparation.lean](../../src/lean/InkPreparation.lean), where peak is the largest momentary load. The [DAG comparison](../../src/lean/InkDAG.lean) uses the study rule in [InkControlStudy.lean](../../src/lean/InkControlStudy.lean) and compares the total effort, the greatest effort of a single skill, and the steps of carrying out each problem. Under both rules a mastered procedure lowers the effort of learning a larger one, but the figures cannot be compared. The [standing controller](standing-controller.md) page uses the comparison's rule.
 
 ## Ink addition preparation
 

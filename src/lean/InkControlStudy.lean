@@ -1,10 +1,8 @@
 import InkExecution
-import InkInstallation
 
-/-! Acquisition and family assessment for the controller in
-`docs/research/responses/ink-cognitive-control.md`. Ordinary Ink intervals and
-whole-prefix preparation follow `InkMachine` and `InkPreparation`. The
-recognition law supplies execution rivalry prices. -/
+/-! The effort of a skill has two parts. Learning it takes each new step once, and using a
+mastered skill is one new step. Carrying it out takes every step of the work on the problem,
+mastered or not. -/
 
 set_option autoImplicit false
 
@@ -14,184 +12,117 @@ open SkillModel Contracts
 
 variable {limits : Limits}
 
-/-- A study outline tracks attention to decisions as well as physical activity.
-A physical outline tracks physical activity alone. -/
-inductive Mode where
-  | study
-  | physical
+/-- One thing to recall: on these glyphs at these sites, write this glyph there. -/
+abbrev Pairing (limits : Limits) := Offset limits × List (Offset limits) × Item limits
 
-/-- The focus charge is attention to a local decision within a new study outline.
-Rows and cases can be inscribed serially. A sweep or call holds its control in
-focus during the child outline. A repeated installed key still requires focus
-in study mode. Intact reused code uses its physical outline even if splicing
-changes an installation key. -/
-def decisionFocus (prices : Weights) (mode : Mode) : Nat :=
-  match mode with
-  | .study => prices.focus
-  | .physical => 0
+/-- The things recalled at one place, as separate steps. -/
+def pairings (recollection : Recollection limits) : List (Pairing limits) :=
+  recollection.items.map fun item => (recollection.target, recollection.inputs, item)
 
-/-- The decision a new instruction asks the learner to learn. Physical practice of
-a mastered procedure asks for none. -/
-def decision (mode : Mode) (key : Installation.Key limits) : List (Installation.Key limits) :=
-  match mode with
-  | .study => [key]
-  | .physical => []
+/-- The sets of things that a procedure recalls, one for each place where it recalls something. -/
+def recollections (term : Term limits) : List (Recollection limits) :=
+  (instructions term).filterMap fun
+    | .inferAt recollection _ => some recollection
+    | _ => none
 
-open Classical in
-/-- The distinct continuations written in a branch. -/
-noncomputable def distinctArms {field : Field limits} (cases : Cases field)
-    (arms : {observed // observed ∈ cases.samples} → Term limits) : List (Term limits) :=
-  (cases.samples.attach.map arms).eraseDups
+/-- One thing to learn: in this situation, do this. -/
+inductive NewStep (limits : Limits) where
+  /-- Having got this far, with this much of the procedure left, do what comes next. -/
+  | next (rest : Term limits)
+  /-- At this branch, having seen this, go on in the way written for it. -/
+  | case (branch : Term limits) (seen : Observation limits)
+  /-- On these glyphs at these sites, write this glyph there. -/
+  | recall (pairing : Pairing limits)
+  /-- Where these things are called for, use a mastered skill that recalls them all. -/
+  | use (recollection : Recollection limits)
 
-/-- A scope is the set of boards on entry to a piece of a procedure. -/
-abbrev Scope (limits : Limits) := Board limits → Prop
+/-- The `new` steps are enough to learn the procedure when the `known` procedures are mastered.
 
-/-- Boards at the next instruction after a given reply to the current procedure. -/
-def After (memory : Memory limits) (scope : Scope limits) (term : Term limits)
-    (reply : Bool) : Scope limits :=
-  fun board => ∃ input, scope input ∧ Runs memory term input board reply
+Being told what comes next is a step, and so is each case of a branch and each thing recalled that no
+mastered procedure supplies. Using a mastered procedure is one step: for all that it recalls at some
+place, for calling it, or for running it here and carrying on from its successful end.
 
-/-- A sweep head is reached on entry or after successive committing iterations. -/
-inductive SweepHead (memory : Memory limits) (scope : Scope limits)
-    (sensor : Sensor limits) (body : Term limits) : Scope limits where
-  | entry {board} : scope board → SweepHead memory scope sensor body board
-  | advance {board next} : SweepHead memory scope sensor body board →
-      sees board sensor = true → Runs memory body board next true →
-      SweepHead memory scope sensor body next
+A mastered procedure helps by being used. Steps inside it that the new one happens to share, such as
+a common ending, are new again unless that part is a mastered skill of its own. Within one procedure a
+repeated ending is learned once, because the same things are left to do, and a repeated beginning is not.
 
-/-- Boards entering a distinct, explicitly written arm. -/
-def ArmScope (scope : Scope limits) {field : Field limits} (cases : Cases field)
-    (arms : {observed // observed ∈ cases.samples} → Term limits)
-    (arm : Term limits) : Scope limits :=
-  fun board => scope board ∧
-    ∃ observed, field.observe board = observed.val ∧ arms observed = arm
-
-/-- Entry boards of finite completed executions, on either reply. -/
-def Completed (memory : Memory limits) (term : Term limits) : Scope limits :=
-  fun input => ∃ board reply, Runs memory term input board reply
-
-/-- A preparation derivation is one way of studying a term from its entry scope.
-It lists the decisions the learner still has to learn, the physical work of the
-outline and its peak momentary load. Earlier mastery licenses calls and intact
-reuse, whose decisions are not learned again. The resulting mastery determines
-the boards reached during the term's use. -/
-inductive Derives (prices : Weights) (earlier resulting : Memory limits) :
-    Mode → Scope limits → Term limits → List (Installation.Key limits) → Nat → Nat → Prop where
-  | stop {mode scope} : Derives prices earlier resulting mode scope .stop [] 0 0
-  | decline {mode scope} :
-      Derives prices earlier resulting mode scope .decline [] prices.tick 0
-  | move {mode scope step rest learned work peak}
-      (tail : Derives prices earlier resulting mode
-        (fun board => ∃ input, scope input ∧ board = { input with pos := shift input.pos step.val })
-        rest learned work peak) :
-      Derives prices earlier resulting mode scope (.move step rest) learned
-        (prices.tick * (Ink.walk (limits := limits)).ticks + work) peak
-  | lookup {mode scope table rest learned work peak}
-      (tail : Derives prices earlier resulting mode
-        (fun board => ∃ input, scope input ∧ fill table input = some board) rest learned work peak) :
-      Derives prices earlier resulting mode scope (.inferAt table rest)
-        (decision mode (.lookup table) ++ learned)
-        (prices.tick * (Ink.lookup table).ticks + work)
-        (max (prices.slot * (Ink.lookup table).shared + decisionFocus prices mode) peak)
-  | occupied {mode scope offset rest learned work peak}
-      (tail : Derives prices earlier resulting mode
-        (fun board => scope board ∧ sees board (.occupied offset) = true) rest learned work peak) :
-      Derives prices earlier resulting mode scope (.occupied offset rest)
-        (decision mode (.occupied offset rest) ++ learned)
-        (prices.tick * 2 + work)
-        (max (prices.slot + decisionFocus prices mode) peak)
-  | branch {mode scope} {field : Field limits} {cases : Cases field}
+A `recall` instruction responds with any mastered procedure and names none, so nothing has to be
+mastered to learn it. No prerequisite of a skill that consists of it can be shown to help. -/
+inductive Learns (known : List (Term limits)) (new : List (NewStep limits)) : Term limits → Prop where
+  | stop : Learns known new .stop
+  | decline (told : .next .decline ∈ new) : Learns known new .decline
+  | move {step rest} (told : .next (.move step rest) ∈ new) (tail : Learns known new rest) :
+      Learns known new (.move step rest)
+  | recollect {recollection rest} (told : .next (.inferAt recollection rest) ∈ new)
+      (sources : List (Recollection limits))
+      (mastered : ∀ source ∈ sources, .use source ∈ new ∧ ∃ term ∈ known, source ∈ recollections term)
+      (part : ∀ source ∈ sources, pairings source ⊆ pairings recollection)
+      (covered : ∀ pairing ∈ pairings recollection,
+        .recall pairing ∈ new ∨ ∃ source ∈ sources, pairing ∈ pairings source)
+      (tail : Learns known new rest) :
+      Learns known new (.inferAt recollection rest)
+  | occupied {offset rest} (told : .next (.occupied offset rest) ∈ new) (tail : Learns known new rest) :
+      Learns known new (.occupied offset rest)
+  | branch {field : Field limits} {cases : Cases field}
       {arms : {observed // observed ∈ cases.samples} → Term limits}
-      {learned : Term limits → List (Installation.Key limits)} {work peak : Term limits → Nat}
       (allowed : BranchAllowed field cases arms)
-      (armPreparation : ∀ arm ∈ distinctArms cases arms, Derives prices earlier resulting mode
-        (ArmScope scope cases arms arm) arm (learned arm) (work arm) (peak arm)) :
-      Derives prices earlier resulting mode scope (.branch field cases arms)
-        (decision mode (.branch field cases arms) ++ (distinctArms cases arms).flatMap learned)
-        (prices.tick * (field.sites.length + 1) +
-          ((distinctArms cases arms).map work).sum)
-        (max (prices.slot * field.sites.length +
-          decisionFocus prices mode)
-          ((distinctArms cases arms).foldr (fun arm load => max (peak arm) load) 0))
-  | sweep {mode scope sensor body rest bodyLearned bodyWork bodyPeak restLearned restWork restPeak}
-      (child : Derives prices earlier resulting mode
-        (fun board => SweepHead resulting scope sensor body board ∧ sees board sensor = true)
-        body bodyLearned bodyWork bodyPeak)
-      (tail : Derives prices earlier resulting mode
-        (fun board => SweepHead resulting scope sensor body board ∧ sees board sensor = false)
-        rest restLearned restWork restPeak) :
-      Derives prices earlier resulting mode scope (.sweep sensor body rest)
-        (decision mode (.sweep sensor body rest) ++ (bodyLearned ++ restLearned))
-        (prices.tick * ((Ink.test sensor .stop).ticks + (Ink.resumeAt sensor .stop).ticks) +
-          bodyWork + restWork)
-        (max (prices.slot + decisionFocus prices mode + bodyPeak) restPeak)
-  | recall {mode scope field}
-      (allowed : field.sites.length ≤ limits.arity) :
-      Derives prices earlier resulting mode scope (.recall field) (decision mode (.recall field))
-        (prices.tick * (field.sites.length + 1))
-        (prices.slot * field.sites.length + decisionFocus prices mode)
-  | call {mode scope target onSuccess onDecline targetWork targetPeak successLearned successWork
-      successPeak declineLearned declineWork declinePeak}
-      (known : target ∈ earlier.procedures)
-      (callee : Derives prices earlier resulting .physical scope target [] targetWork targetPeak)
-      (success : Derives prices earlier resulting mode (After resulting scope target true)
-        onSuccess successLearned successWork successPeak)
-      (decline : Derives prices earlier resulting mode (After resulting scope target false)
-        onDecline declineLearned declineWork declinePeak) :
-      Derives prices earlier resulting mode scope (.call target onSuccess onDecline)
-        (decision mode (.call target onSuccess onDecline) ++ (successLearned ++ declineLearned))
-        (prices.tick * 2 + targetWork + successWork + declineWork)
-        (max (prices.slot + decisionFocus prices mode + targetPeak) (max successPeak declinePeak))
-  | reuse {scope} {source : Ink.Code limits} {rest sourceWork sourcePeak learned work peak}
-      (invoked : ∃ board, scope board)
-      (known : Term.ofCode source ∈ earlier.procedures)
-      (outline : Derives prices earlier resulting .physical scope (Term.ofCode source)
-        [] sourceWork sourcePeak)
-      (tail : Derives prices earlier resulting .study
-        (After resulting scope (Term.ofCode source) true) rest learned work peak) :
-      Derives prices earlier resulting .study scope (Term.splice source rest) learned
-        (sourceWork + work) (max sourcePeak peak)
+      (told : cases.samples = [] → .next (.branch field cases arms) ∈ new)
+      (cased : ∀ entry ∈ cases.samples, .case (.branch field cases arms) entry.facts ∈ new)
+      (each : ∀ entry, Learns known new (arms entry)) :
+      Learns known new (.branch field cases arms)
+  | sweep {sensor body rest} (told : .next (.sweep sensor body rest) ∈ new)
+      (child : Learns known new body) (tail : Learns known new rest) :
+      Learns known new (.sweep sensor body rest)
+  | recall {field} (told : .next (.recall field) ∈ new) (allowed : field.sites.length ≤ limits.arity) :
+      Learns known new (.recall field)
+  | call {target onSuccess onDecline} (told : .next (.call target onSuccess onDecline) ∈ new)
+      (mastered : target ∈ known) (success : Learns known new onSuccess) (decline : Learns known new onDecline) :
+      Learns known new (.call target onSuccess onDecline)
+  | reuse {source : Code limits} {rest} (told : .next (Term.splice source rest) ∈ new)
+      (mastered : Term.ofCode source ∈ known) (tail : Learns known new rest) :
+      Learns known new (Term.splice source rest)
 
-/-- Installing an acquired term leaves existing procedures and the entry available. -/
-def install (memory : Memory limits) (term : Term limits) : Memory limits :=
-  { memory with procedures := term :: memory.procedures }
+/-- The effort of learning one skill when the `known` skills are mastered: the number of new steps.
+Each counts once, however often the skill comes back to the same situation. A learner may leave a
+mastered skill unused, so a skill can be learned at several efforts. -/
+def LearnsAt (known : List (Term limits)) (term : Term limits) (effort : Nat) : Prop :=
+  ∃ new, Learns known new term ∧ effort = new.length
 
-/-- The memory before any study. -/
-def empty : Memory limits := ⟨[], none⟩
+/-- More mastery and more new steps leave every way of learning open. -/
+theorem Learns.mono {known more : List (Term limits)} {new larger : List (NewStep limits)}
+    {term : Term limits} (learns : Learns known new term)
+    (included : known ⊆ more) (retained : new ⊆ larger) : Learns more larger term := by
+  induction learns with
+  | stop => exact .stop
+  | decline told => exact .decline (retained told)
+  | move told _ tail => exact .move (retained told) tail
+  | recollect told sources mastered part covered _ tail =>
+    exact .recollect (retained told) sources
+      (fun source member => ⟨retained (mastered source member).1,
+        (mastered source member).2.imp fun _ held => ⟨included held.1, held.2⟩⟩) part
+      (fun pairing member => (covered pairing member).imp_left fun held => retained held) tail
+  | occupied told _ tail => exact .occupied (retained told) tail
+  | branch allowed told cased _ arms =>
+    exact .branch allowed (fun none => retained (told none)) (fun entry member => retained (cased entry member)) arms
+  | sweep told _ _ child tail => exact .sweep (retained told) child tail
+  | «recall» told allowed => exact .recall (retained told) allowed
+  | call told mastered _ _ success decline => exact .call (retained told) (included mastered) success decline
+  | reuse told mastered _ tail => exact .reuse (retained told) (included mastered) tail
 
-/-- The effort of learning one skill when `earlier` is mastered. The learner works
-through the physical outline and binds each distinct decision that is new to the
-skill and absent from every mastered procedure. Different ways of studying the
-skill can take different efforts, including those that make no use of mastery. -/
-def LearnsAt (prices : Weights) (earlier : Memory limits) (term : Term limits) (effort : Nat) : Prop :=
-  ∃ learned work peak,
-    Derives prices earlier (install earlier term) .study (Completed (install earlier term) term)
-      term learned work peak ∧
-    effort = work + prices.bind *
-      Installation.weight (Installation.unmastered earlier.procedures learned)
+/-- More mastery never forces more effort on a learner, who may leave it unused. -/
+theorem LearnsAt.mono {fewer more : List (Term limits)} {term : Term limits} {effort : Nat}
+    (learns : LearnsAt fewer term effort) (included : fewer ⊆ more) : LearnsAt more term effort := by
+  obtain ⟨new, learns, total⟩ := learns
+  exact ⟨new, learns.mono included (List.Subset.refl _), total⟩
 
-/-- Altering the alternatives of a local lookup cannot change its inscription
-peak when the number of read ports and the continuation peak agree. The two
-continuation derivations are required separately, since changing the lookup
-can change the boards that reach them. The number of rows is paid for as learning effort. -/
-theorem Derives.lookup_peak_eq {prices : Weights} {earlier resulting : Memory limits}
-    {mode : Mode} {firstScope secondScope : Scope limits} {first second : Table limits}
-    {firstRest secondRest : Term limits}
-    {firstLearned secondLearned : List (Installation.Key limits)} {firstWork secondWork peak : Nat}
-    (sameWidth : first.inputs.length = second.inputs.length)
-    (firstTail : Derives prices earlier resulting mode
-      (fun board => ∃ input, firstScope input ∧ fill first input = some board) firstRest firstLearned firstWork peak)
-    (secondTail : Derives prices earlier resulting mode
-      (fun board => ∃ input, secondScope input ∧ fill second input = some board) secondRest secondLearned secondWork peak) :
-    ∃ firstDecisions secondDecisions firstTotal secondTotal commonPeak,
-      Derives prices earlier resulting mode firstScope (.inferAt first firstRest) firstDecisions firstTotal commonPeak ∧
-        Derives prices earlier resulting mode secondScope (.inferAt second secondRest) secondDecisions secondTotal commonPeak := by
-  have sameLoad : (Ink.lookup first).shared = (Ink.lookup second).shared := by
-    simp only [Ink.lookup, sameWidth]
-  have firstOutline := Derives.lookup (table := first) firstTail
-  have secondOutline := Derives.lookup (table := second) secondTail
-  rw [← sameLoad] at secondOutline
-  exact ⟨_, _, _, _, _, firstOutline, secondOutline⟩
+/-- Only the set of mastered procedures matters to the effort of learning. -/
+theorem LearnsAt.of_same_members {first second : List (Term limits)} {term : Term limits} {effort : Nat}
+    (learns : LearnsAt first term effort) (same : ∀ prior, prior ∈ first ↔ prior ∈ second) :
+    LearnsAt second term effort :=
+  learns.mono fun prior => (same prior).mp
+
+/-- The steps of carrying out a run. Every step counts, whatever has been mastered. -/
+def carryingOut (trace : Trace) : Nat := (trace.map Interval.ticks).sum
 
 section Family
 

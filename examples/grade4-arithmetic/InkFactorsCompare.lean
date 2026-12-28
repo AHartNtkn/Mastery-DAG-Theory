@@ -29,28 +29,26 @@ private abbrev quotientUnits := offset (-2) 1
 private abbrev divisorUnits := offset 0 (-2)
 
 def stampSign (target : Offset limits) (value : Sign) : Code limits :=
-  .inferAt ⟨target, [], by simp, by simp, by decide, [(glyph (by decide) value, [])],
-    by decide +revert, by simp⟩ .stop
+  .inferAt ⟨target, [], by simp, by simp, by decide, [(glyph (by decide) value, [])], by simp⟩ .stop
 
 private abbrev complementPort := offset 1 (-4)
 private abbrev sumPort := offset 0 (-4)
 
-def quotientComplementTable : Table limits :=
+def quotientComplementTable : Recollection limits :=
   InkMultiply.placeTable InkFractionOrder.complementFacts complementPort [divisorUnits]
     (by decide) (by decide) rfl
 
-def quotientSumTable : Table limits :=
+def quotientSumTable : Recollection limits :=
   InkMultiply.placeTable InkFractionOrder.sumFacts sumPort [quotientUnits,complementPort]
     (by decide) (by decide) rfl
 
-def quotientCompareTable : Table limits :=
+def quotientCompareTable : Recollection limits :=
   InkMultiply.placeTable InkFractionOrder.classifyFacts pairMark [sumPort]
     (by decide) (by decide) rfl
 
-private def retainOrderTable : Table limits :=
+private def retainOrderTable : Recollection limits :=
   ⟨offset (-1) (-4), [offset (-1) 2, offset (-1) 3], by decide, by decide, by decide,
-    binaryRows (by decide) (by decide) (by decide) (fun latest earlier => moreSignificant earlier latest),
-    by decide, by decide +kernel⟩
+    binaryRows (by decide) (by decide) (by decide) (fun latest earlier => moreSignificant earlier latest), by decide +kernel⟩
 
 private def shiftQuotient : Code limits :=
   seq [
@@ -64,9 +62,9 @@ private def shiftTrial : Code limits :=
 
 private def markBand : Code limits :=
   .inferAt ⟨offset 0 0, [], by simp, by simp, by decide,
-    [(19, [])], by decide, by simp⟩
+    [(19, [])], by simp⟩
     (.inferAt ⟨offset (-1) 1, [], by simp, by simp, by decide,
-      [(19, [])], by decide, by simp⟩ .stop)
+      [(19, [])], by simp⟩ .stop)
 
 /-- Compare the visible pair using the same complement, sum, and classification facts
 as fraction comparison. -/
@@ -87,13 +85,9 @@ def comparePlace : Code limits :=
   ]
 
 private def copySignTable (source target : Offset limits) (different : target ≠ source) :
-    Table limits :=
+    Recollection limits :=
   ⟨target, [source], by simp, by simpa using different, by simp [limits],
-    unaryRows (by decide) (by decide) (id : Sign → Sign), by decide, by
-      change List.Pairwise (fun (first second : Row limits) => first.1 :: first.2 < second.1 :: second.2)
-        (unaryRows (by decide) (by decide) (id : Sign → Sign)) ∧
-        ∀ row ∈ unaryRows (by decide) (by decide) (id : Sign → Sign), row.2.length = 1
-      decide +kernel⟩
+    unaryRows (by decide) (by decide) (id : Sign → Sign), by simp [unaryRows]⟩
 
 private def returnSign : Code limits :=
   seq [
@@ -218,7 +212,7 @@ private theorem shiftTrial_runs (input : Board limits) (y : Int) (head : Digit) 
     simpa [InkDecimal.read, ink] using unchanged u v outside
 
 
-private theorem infer_runs (table : Table limits) (input written : Board limits)
+private theorem infer_runs (table : Recollection limits) (input written : Board limits)
     (filled : fill table input = some written) :
     ∃ actions, Runs (.inferAt table .stop) input (written,true) actions :=
   ⟨[.lookup table.target table.inputs (sample written table.target)],
@@ -311,10 +305,10 @@ private theorem markBand_runs (input : Board limits) (y : Int) (cursor : input.p
     ∃ output actions, Runs markBand input (output,true) actions ∧ output.pos = (0,y) ∧
       ∀ u v, InkDecimal.read output u v =
         if (u,v) = (0,y) ∨ (u,v) = (-1,y+1) then some 19 else InkDecimal.read input u v := by
-  let right : Table limits :=
-    ⟨offset 0 0, [], by simp, by simp, by decide, [(19, [])], by decide, by simp⟩
-  let left : Table limits :=
-    ⟨offset (-1) 1, [], by simp, by simp, by decide, [(19, [])], by decide, by simp⟩
+  let right : Recollection limits :=
+    ⟨offset 0 0, [], by simp, by simp, by decide, [(19, [])], by simp⟩
+  let left : Recollection limits :=
+    ⟨offset (-1) 1, [], by simp, by simp, by decide, [(19, [])], by simp⟩
   let markedRight := write input right.target 19
   let marked := write markedRight left.target 19
   have openRight : sample input right.target = none := by simpa [right, sample, shift, cursor, InkDecimal.read] using rightBlank
@@ -744,9 +738,8 @@ theorem returnSign_runs (input : Board limits) (top : Int) (steps : Nat) (value 
 
 theorem startSign_runs (input : Board limits) (fresh : sample input mask = none) :
     ∃ actions, Runs (stampSign mask same) input (write input mask (glyph (by decide) same), true) actions := by
-  let table : Table limits :=
-    ⟨mask, [], by simp, by simp, by decide, [(glyph (by decide) same, [])],
-      by decide +revert, by simp⟩
+  let table : Recollection limits :=
+    ⟨mask, [], by simp, by simp, by decide, [(glyph (by decide) same, [])], by simp⟩
   apply infer_runs table
   simp [fill, table, fresh, unanimous, guard, bind, Option.bind, pure, write] <;> rfl
 

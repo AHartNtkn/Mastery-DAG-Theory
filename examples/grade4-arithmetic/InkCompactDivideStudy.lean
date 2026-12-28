@@ -16,7 +16,7 @@ theorem compactDivision_cold {mastered : Code limits → Prop} :
 
 /-- Cost of assembling a binding from raw rows, with no previously mastered facts. -/
 private def rawDemand : Code limits → Nat
-  | .inferAt table _ => max 1 table.rows.length
+  | .inferAt table _ => max 1 table.items.length
   | _ => 1
 
 private def isMove : Action limits → Bool

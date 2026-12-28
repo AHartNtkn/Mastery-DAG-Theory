@@ -1,4 +1,5 @@
 import InkDAGPercolation
+import InkInvestmentBound
 
 /-! One prerequisite that helps its target and one that does not. -/
 
@@ -8,8 +9,7 @@ namespace Ink.Control.Study.Example
 
 open SkillModel Contracts
 
-private def limits : Limits := ⟨1, 1, 1, 1⟩
-private def unitPrices : Weights := ⟨1, 1, 1, 1, by decide⟩
+private def limits : Limits := ⟨1, 1, 1⟩
 private def origin : Offset limits := ⟨(0, 0), by decide⟩
 private def sensor : Sensor limits := .occupied origin
 private def east : UnitStep := ⟨(1, 0), by decide⟩
@@ -17,31 +17,6 @@ private def source : Ink.Code limits := .require sensor .stop
 private def learnedCheck : Term limits := Term.ofCode source
 private def moveEast : Term limits := .move east .stop
 private def checkedMove : Term limits := Term.splice source moveEast
-private def input : Board limits :=
-  ⟨fun site => if site = (0, 0) then some ⟨0, by decide⟩ else none, (0, 0)⟩
-private def output : Board limits := { input with pos := (1, 0) }
-
-/-- Learned alone, the checked move takes three ticks of practice and leaves the test to learn. -/
-theorem cold_move {earlier resulting : Memory limits} {scope : Scope limits} :
-    Derives unitPrices earlier resulting .study scope checkedMove [.occupied origin moveEast] 3 2 :=
-  .occupied (.move .stop)
-
-private theorem occupied_passes (rest : Term limits) :
-    occupiedResponse origin rest input = enter rest := rfl
-
-private theorem checkedMove_runs (memory : Memory limits) : Runs memory checkedMove input output true := by
-  have test := Step.occupied (memory := memory) input [] origin moveEast
-  rw [occupied_passes moveEast] at test
-  exact ⟨_, .step test (.step (.move input [] east .stop) (.refl _))⟩
-
-/-- A learner who has mastered the check can use it whole. The checked move still takes its three
-ticks of practice and leaves nothing to learn. -/
-theorem reused_move {earlier : Memory limits} (known : learnedCheck ∈ earlier.procedures) :
-    Derives unitPrices earlier (install earlier checkedMove) .study
-      (Completed (install earlier checkedMove) checkedMove) checkedMove [] 3 1 :=
-  Derives.reuse (source := source) (rest := moveEast)
-    ⟨input, output, true, checkedMove_runs _⟩ known (.occupied .stop) (.move .stop)
-
 private def twoTermOrganization (prior entry : Term limits) (distinct : entry ≠ prior)
     (hasPrerequisite : Bool) : DAG.Organization limits where
   vertices := [entry, prior]
@@ -69,35 +44,81 @@ private theorem move_ne_check : checkedMove ≠ learnedCheck := by
 def moveOrganization (hasPrerequisite : Bool) : DAG.Organization limits :=
   twoTermOrganization learnedCheck checkedMove move_ne_check hasPrerequisite
 
-/-- Without the check, learning the move takes its practice and one new decision. -/
-theorem cold_move_effort {earlier : Memory limits} (none : earlier.procedures = []) :
-    LearnsAt unitPrices earlier checkedMove 4 ∧
-      ∀ effort, LearnsAt unitPrices earlier checkedMove effort → 4 ≤ effort := by
-  refine (cold_move (earlier := earlier)).least_effort ?_ ?_ ?_
-  · exact List.nodup_cons.mpr ⟨List.not_mem_nil, List.nodup_nil⟩
-  · intro key member
-    obtain rfl := List.mem_singleton.mp member
-    exact ⟨_, List.mem_cons_self, rfl⟩
-  · simp [none]
+/-- Without the check, the test and the move are two new steps. -/
+theorem cold_move_effort :
+    LearnsAt [] checkedMove 2 ∧ ∀ effort, LearnsAt [] checkedMove effort → 2 ≤ effort :=
+  ⟨⟨written checkedMove, .occupied (by simp [checkedMove, Term.splice, source, Term.require, sensor]) (.move (by simp [checkedMove, Term.splice, source, Term.require, sensor, moveEast]) .stop), rfl⟩,
+    fun _ learns => learns.floor noShortcut_nil [] List.nodup_nil (by simp) _
+      (by simp [checkedMove, Term.splice, source, Term.require, sensor, moveEast]) (List.Subset.refl (written checkedMove))⟩
 
-/-- Mastering the check lowers the effort of learning the checked move from four to three. -/
-theorem check_eases_the_move {others : Memory limits} (none : others.procedures = []) :
-    DAG.Eases unitPrices others learnedCheck checkedMove :=
-  ⟨3, ⟨[], 3, 1, reused_move List.mem_cons_self, by simp [Installation.unmastered]⟩,
-    (cold_move_effort none).2⟩
+private def lookEast : Ink.Code limits := .require sensor (.move east .stop)
+private def twoChecks : Term limits := Term.splice lookEast (.sweep sensor (Term.ofCode lookEast) .stop)
+
+/-- A mastered skill is one step wherever it is used, so it lightens whatever uses it twice. -/
+theorem mastered_skill_is_one_step :
+    LearnsAt [Term.ofCode lookEast] twoChecks 3 ∧ ∀ effort, LearnsAt [] twoChecks effort → 5 ≤ effort :=
+  ⟨⟨[.next twoChecks, .next (.sweep sensor (Term.ofCode lookEast) .stop), .next (Term.ofCode lookEast)],
+      .reuse (by simp [twoChecks]) List.mem_cons_self
+        (.sweep (by simp) (.reuse (rest := .stop) (by simp [Term.ofCode]) List.mem_cons_self .stop) .stop), rfl⟩,
+    fun _ learns => learns.floor noShortcut_nil [] List.nodup_nil (by simp) _
+      (by simp [twoChecks, lookEast, Term.ofCode, Term.splice, Term.require, sensor]) (List.Subset.refl (written twoChecks))⟩
+
+private def threeEast : Ink.Code limits := .move east (.move east (.move east .stop))
+private def blank : Sample (sensorField sensor) := ⟨[none], rfl⟩
+private def inked : Sample (sensorField sensor) := ⟨[some ⟨0, by decide⟩], rfl⟩
+
+/-- Go three steps east, but first check again when the cell has ink. -/
+private def rejoining : Term limits :=
+  .branch (sensorField sensor) ⟨[blank, inked], by
+      simp only [List.pairwise_cons, List.mem_singleton, List.not_mem_nil, false_implies, implies_true,
+        List.Pairwise.nil, and_true, forall_eq]
+      exact List.Lex.rel (by simp)⟩
+    fun entry => if entry.val.val = [none] then Term.ofCode threeEast else .occupied origin (Term.ofCode threeEast)
+
+/-- Two ways that come together again are learned once from there on: two cases, the extra check on one
+of them, and the three steps that they share. -/
+theorem shared_steps_count_once : LearnsAt [] rejoining 6 := by
+  let onward := written (Term.ofCode threeEast)
+  have goes {new : List (NewStep limits)} (told : onward ⊆ new) : Learns [] new (Term.ofCode threeEast) :=
+    Learns.splice threeEast .stop told (by simp [recollections, Term.ofCode, Term.splice, threeEast, instructions])
+  refine ⟨.case rejoining blank.facts :: .case rejoining inked.facts ::
+    .next (.occupied origin (Term.ofCode threeEast)) :: onward, ?_, rfl⟩
+  refine .branch (.inl (by decide)) (fun none => by cases none) (fun entry member => ?_) fun entry => ?_
+  · simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with rfl | rfl
+    · exact List.mem_cons_self
+    · exact List.mem_cons_of_mem _ List.mem_cons_self
+  · split
+    · exact goes fun _ member => List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ member))
+    · exact .occupied (by simp) (goes fun _ member =>
+        List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ member)))
+
+private theorem twoChecks_ne : twoChecks ≠ Term.ofCode lookEast := by
+  intro same
+  cases (Term.move.inj (Term.occupied.inj same).2).2
+
+/-- Two uses of a check, with the check as an optional prerequisite. -/
+def checksOrganization (hasPrerequisite : Bool) : DAG.Organization limits :=
+  twoTermOrganization (Term.ofCode lookEast) twoChecks twoChecks_ne hasPrerequisite
+
+private theorem check_eases {others : List (Term limits)} (none : others = []) :
+    DAG.Eases others (Term.ofCode lookEast) twoChecks := by
+  subst none
+  exact ⟨3, mastered_skill_is_one_step.1,
+    fun _ learns => Nat.lt_of_lt_of_le (by decide) (mastered_skill_is_one_step.2 _ learns)⟩
 
 /-- The prerequisite is justified, and removing it costs effort. -/
 theorem check_edge_is_kept :
-    DAG.Justified unitPrices (moveOrganization true) ∧
-    ∀ capacity preparation, DAG.Prepares unitPrices capacity
-        (DAG.deleteCover (moveOrganization true) learnedCheck checkedMove (only_cover move_ne_check))
-        preparation →
-      ∃ better, DAG.Prepares unitPrices capacity (moveOrganization true) better ∧
-        SkillCost.le better preparation ∧ better.investment < preparation.investment := by
+    DAG.Justified (checksOrganization true) ∧
+    ∀ learning, DAG.Prepares
+        (DAG.deleteCover (checksOrganization true) (Term.ofCode lookEast) twoChecks (only_cover twoChecks_ne))
+        learning →
+      ∃ better, DAG.Prepares (checksOrganization true) better ∧ better.le learning ∧
+        better.total < learning.total := by
   constructor
   · rintro _ _ ⟨⟨_, rfl, rfl⟩, _⟩
-    exact ⟨empty, check_eases_the_move rfl⟩
-  · refine fun _ _ prepared => (check_eases_the_move ?_).deletion_costs _ prepared
+    exact ⟨[], check_eases rfl⟩
+  · refine fun _ prepared => (check_eases ?_).deletion_costs _ prepared
     apply List.eq_nil_iff_forall_not_mem.mpr
     intro prior acquired
     obtain ⟨before, different⟩ := (DAG.Organization.mem_otherAncestors _ _ _ _).mp acquired
@@ -111,35 +132,36 @@ private theorem east_ne_decline : moveEast ≠ .decline := by
 def independentMove (hasPrerequisite : Bool) : DAG.Organization limits :=
   twoTermOrganization .decline moveEast east_ne_decline hasPrerequisite
 
-/-- Learning to decline cannot help with a step east, at any prices. -/
-theorem decline_is_pointless (prices : Weights) :
-    ¬ DAG.Beneficial prices .decline moveEast := by
+/-- Learning to decline cannot help with a step east. -/
+theorem decline_is_pointless : ¬ DAG.Beneficial .decline moveEast := by
   rintro ⟨others, effort, learns, cheaper⟩
-  obtain ⟨_, _, _, rfl⟩ := learnsAt_iff.mp learns
-  obtain ⟨other, alone, within⟩ := (Derives.move (prices := prices) (mode := .study) (step := east)
-    (earlier := others) .stop).learnsAt_within
-  have less := cheaper other alone
-  simp only [List.map_nil, List.sum_nil, Nat.mul_zero, Nat.add_zero] at within
-  exact absurd (Nat.lt_of_lt_of_le less within) (Nat.not_lt.mpr (Nat.le_add_right _ _))
+  have less := cheaper 1 ⟨[.next moveEast], .move (by simp [moveEast]) .stop, rfl⟩
+  have := learns.pos (by intro same; cases same)
+  omega
 
 /-- The pointless prerequisite can be dropped without loss, although keeping it would not show in
 the comparison of total and greatest effort. -/
 theorem pointless_edge_is_removable :
     DAG.NormalizationStep (independentMove true)
       (DAG.deleteCover (independentMove true) .decline moveEast (only_cover east_ne_decline)) ∧
-    ¬ DAG.Justified unitPrices (independentMove true) :=
-  ⟨DAG.deleteCover_step _ (DAG.deleteCover_preserves_of_not_eases _ fun prices eases =>
-      decline_is_pointless prices ⟨_, eases⟩),
-    fun justified => decline_is_pointless _ (justified _ _ (only_cover east_ne_decline))⟩
+    ¬ DAG.Justified (independentMove true) :=
+  ⟨DAG.deleteCover_step _ (DAG.deleteCover_preserves_of_not_eases _ fun eases =>
+      decline_is_pointless ⟨_, eases⟩),
+    fun justified => decline_is_pointless (justified _ _ (only_cover east_ne_decline))⟩
 
-/-- The effort of memorizing a table grows with its rows. -/
-theorem table_effort (prices : Weights) (table : Table limits) :
-    let least := prices.tick * (table.inputs.length + 2) + prices.bind * max 1 table.rows.length
-    LearnsAt prices empty (.inferAt table .stop) least ∧
-      ∀ effort, LearnsAt prices empty (.inferAt table .stop) effort → least ≤ effort := by
-  have found := (Derives.lookup (prices := prices) (earlier := empty) (mode := .study)
-    (table := table) .stop).least_effort (List.nodup_cons.mpr ⟨List.not_mem_nil, List.nodup_nil⟩)
-    (fun _ member => List.mem_singleton.mp member ▸ ⟨_, List.mem_cons_self, rfl⟩) (by simp [empty])
-  simpa [practiceTicks, decision, Installation.Key.weight] using found
+/-- Memorizing takes one step for each distinct thing, and one for the place where it is recalled. -/
+theorem recollection_effort (recollection : Recollection limits) (distinct : recollection.items.Nodup) :
+    LearnsAt [] (.inferAt recollection .stop) (recollection.items.length + 1) ∧
+      ∀ effort, LearnsAt [] (.inferAt recollection .stop) effort → recollection.items.length + 1 ≤ effort := by
+  have single : things (.inferAt recollection .stop) = pairings recollection := by
+    simp [things, recollections, instructions]
+  refine ⟨?_, fun effort learns => ?_⟩
+  · simpa [Term.ofCode, Term.splice, single, pairings] using LearnsAt.ofCode [] (.inferAt recollection .stop) _ (List.Subset.refl _)
+  · have floor := learns.floor noShortcut_nil (pairings recollection)
+      (List.nodup_iff_pairwise_ne.mpr (List.Pairwise.map _ (fun _ _ unequal same => unequal (Prod.mk.inj (Prod.mk.inj same).2).2)
+        (List.nodup_iff_pairwise_ne.mp distinct)))
+      (fun pairing member => ⟨recalls_iff.mpr (single ▸ member), by simp⟩) _ (by simp)
+      (List.Subset.refl (written (.inferAt recollection .stop)))
+    simpa [pairings] using floor
 
 end Ink.Control.Study.Example

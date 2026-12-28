@@ -26,11 +26,11 @@ def evaluate : Nat → Code limits → Board limits →
   | fuel + 1, .move step rest, board => do
     let (output, actions, trace) ← evaluate fuel rest { board with pos := shift board.pos step.val }
     return (output, .move step :: actions, walk :: trace)
-  | fuel + 1, .inferAt table rest, board => do
-    let updated ← fill table board
+  | fuel + 1, .inferAt recollection rest, board => do
+    let updated ← fill recollection board
     let (output, actions, trace) ← evaluate fuel rest updated
-    return (output, .lookup table.target table.inputs (sample updated table.target) :: actions,
-      lookup table :: trace)
+    return (output, .lookup recollection.target recollection.inputs (sample updated recollection.target) :: actions,
+      lookup recollection :: trace)
   | fuel + 1, .require sensor rest, board => do
     if sees board sensor then
       let (output, actions, trace) ← evaluate fuel rest board
@@ -71,19 +71,19 @@ theorem Equivalent.trans {left middle right : Code limits}
   fun input output actions => (first input output actions).trans (second input output actions)
 
 /-- A successful standalone lookup records its actual ports and written value. -/
-theorem standalone_lookup_runs {table : Table limits} {input updated : Board limits}
-    (written : fill table input = some updated) :
-    Runs (.inferAt table .stop) input (updated, true)
-      [.lookup table.target table.inputs (sample updated table.target)] := by
-  exact ⟨2, [lookup table], by simp [evaluate, written]⟩
+theorem standalone_lookup_runs {recollection : Recollection limits} {input updated : Board limits}
+    (written : fill recollection input = some updated) :
+    Runs (.inferAt recollection .stop) input (updated, true)
+      [.lookup recollection.target recollection.inputs (sample updated recollection.target)] := by
+  exact ⟨2, [lookup recollection], by simp [evaluate, written]⟩
 
 /-- An initial lookup action came from an initial inference at its recorded ports. -/
 theorem first_lookup {code : Code limits} {input : Board limits} {output : Board limits × Bool}
     {target : Offset limits} {inputs : List (Offset limits)} {glyph : Option (Glyph limits)}
     {actions : List (Action limits)}
     (ran : Runs code input output (.lookup target inputs glyph :: actions)) :
-    ∃ table rest updated, code = .inferAt table rest ∧ table.target = target ∧ table.inputs = inputs ∧
-      fill table input = some updated ∧ sample updated table.target = glyph := by
+    ∃ recollection rest updated, code = .inferAt recollection rest ∧ recollection.target = target ∧ recollection.inputs = inputs ∧
+      fill recollection input = some updated ∧ sample updated recollection.target = glyph := by
   obtain ⟨fuel, trace, ran⟩ := ran
   cases fuel with
   | zero => simp [evaluate] at ran

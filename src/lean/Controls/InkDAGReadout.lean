@@ -31,22 +31,10 @@ def stopOrganization (limits : Limits) : Organization limits where
   irrefl := fun _ h => h
   trans := fun _ _ _ h _ => h
 
-private theorem prepares_stop (prices : Weights) {capacity : Nat} (fits : 1 ≤ capacity) :
-    Prepares prices capacity (stopOrganization limits) SkillCost.zero := by
-  refine ⟨⟨fun _ => ⟨0, fits⟩, ?_⟩, fun _ => 0, ?_, rfl⟩
-  · intro first second _
-    apply Subtype.ext
-    have addresses : (⟨(stopOrganization limits).vertices, none⟩ : Memory limits).addresses =
-        [.active (.reply true)] := by
-      simp [stopOrganization, Memory.addresses, instructions, addressesAt, casesAt, enter, responseAddresses]
-    have firstMember := first.property
-    have secondMember := second.property
-    simp only [addresses, List.mem_singleton] at firstMember secondMember
-    exact firstMember.trans secondMember.symm
-  · intro term member
-    have equal : term = .stop := by simpa [stopOrganization] using member
-    subst term
-    exact ⟨[], 0, 0, .stop, by simp [Installation.unmastered]⟩
+private theorem prepares_stop : Prepares (stopOrganization limits) ⟨0, 0⟩ := by
+  refine ⟨fun _ => 0, fun term member => ?_, rfl⟩
+  obtain rfl : term = .stop := by simpa [stopOrganization] using member
+  exact ⟨[], .stop, rfl⟩
 
 private theorem only_stop_submission {board output : Board limits} {trace : Trace}
     (submitted : Submitted ((stopOrganization limits).memory .stop) board trace output) :
@@ -64,14 +52,12 @@ variable (inputs : ∀ tag, DataRepresentation (Input tag) (Board limits))
 
 /-- For any tasks and any way of setting the questions, some reader lets the stop organization
 teach them all at no effort. -/
-theorem free_reader_lets_stop_teach  :
+theorem free_reader_lets_stop_teach :
     ∃ representations : ∀ tag, Representation (tasks tag) (Board limits) (Board limits),
       (∀ tag, (representations tag).toDataRepresentation = inputs tag) ∧
       Teaches representations (stopOrganization limits) ∧
-      ∀ prices capacity, 1 ≤ capacity →
-        Prepares prices capacity (stopOrganization limits) SkillCost.zero := by
-  refine ⟨fun tag => answerReadout (tasks tag) (inputs tag), fun _ => rfl, ?_,
-    fun prices _ fits => prepares_stop prices fits⟩
+      Prepares (stopOrganization limits) ⟨0, 0⟩ := by
+  refine ⟨fun tag => answerReadout (tasks tag) (inputs tag), fun _ => rfl, ?_, prepares_stop⟩
   refine fun tag => ⟨.stop, List.mem_cons_self, fun display => ⟨.submit _, ?_⟩⟩
   intro trace output submitted
   obtain ⟨rfl, rfl⟩ := only_stop_submission submitted
@@ -88,7 +74,9 @@ theorem stop_teaches_only {content : Content Input Output}
     (teaches : TeachesIn presentation (stopOrganization limits)) (tag : Tag)
     {input : Input tag} {board : Board limits} (sets : (presentation.sheet tag).Sets input board) :
     ∃ output, (tasks tag).accepts input output ∧ (presentation.sheet tag).Gives board output := by
-  obtain ⟨entry, member, performs⟩ := teaches.1 tag
+  obtain ⟨method⟩ := teaches
+  obtain ⟨member, performs⟩ := method.solves tag
+  generalize method.solve tag = entry at member performs
   obtain rfl : entry = .stop := by simpa [stopOrganization] using member
   let display : (presentation.sheet tag).representation.ValidDisplay := ⟨board, input, sets⟩
   obtain ⟨output, read, accepted⟩ := ((performs display).2 [] board

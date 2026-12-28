@@ -1,7 +1,7 @@
 import InkProductReuse
 import InkMultiplyLayout
 import InkCodeExecution
-import InkDAG
+import InkInvestmentBound
 
 /-! Standing recall of the adjacent worksheet's two-write elementary product. -/
 
@@ -22,11 +22,10 @@ private abbrev sevenFiveCue : List (Glyph limits) := [digitGlyph 7, digitGlyph 5
 def operands : Field limits :=
   ⟨low.inputs, by decide, low.ordered⟩
 
-private def remaining (table : Table limits) : Table limits :=
+private def remaining (table : Recollection limits) : Recollection limits :=
   {table with
-    rows := table.rows.filter (fun row => row.2 != sevenFiveCue)
-    bounded := Nat.le_trans (List.length_filter_le ..) table.bounded
-    proper := ⟨table.proper.1.filter _, fun row member => table.proper.2 row (List.mem_filter.mp member).1⟩}
+    items := table.items.filter (fun row => row.2 != sevenFiveCue)
+    cued := fun row member => table.cued row (List.mem_filter.mp member).1}
 
 private abbrev otherLow := remaining low
 private abbrev otherHigh := remaining high
@@ -40,7 +39,7 @@ private abbrev specialTerm := Term.ofCode sevenFive
 private abbrev remainingTerm := Term.ofCode otherProducts
 
 private def initialRowCount : Term limits → Nat
-  | .inferAt table _ => table.rows.length
+  | .inferAt table _ => table.items.length
   | _ => 0
 
 private theorem products_distinct : specialTerm ≠ remainingTerm := by
@@ -65,34 +64,20 @@ def organization : DAG.Organization limits where
 /-- Both product procedures are acquired, with the operand recall as standing entry. -/
 def memory : Memory limits := organization.memory entry
 
-private theorem fits : Fits memory.addresses.length memory := by
-  classical
-  let encode (address : {value // value ∈ memory.addresses}) : Fin memory.addresses.length :=
-    ⟨memory.addresses.idxOf address.val, List.idxOf_lt_length_iff.mpr address.property⟩
-  refine ⟨encode, ?_⟩
-  intro first second same
-  apply Subtype.ext
-  have indices : memory.addresses.idxOf first.val = memory.addresses.idxOf second.val :=
-    congrArg Fin.val same
-  have foundFirst := List.getElem_idxOf (List.idxOf_lt_length_iff.mpr first.property)
-  have foundSecond := List.getElem_idxOf (List.idxOf_lt_length_iff.mpr second.property)
-  simpa only [indices, foundSecond] using foundFirst.symm
-
-/-- The three skills can be learned independently at a finite effort. -/
-theorem prepares (prices : Weights) :
-    ∃ cost, DAG.Prepares prices memory.addresses.length organization cost := by
+/-- The three skills can be learned independently. -/
+theorem prepares : ∃ learning, DAG.Prepares organization learning := by
   classical
   have acquires (term : Term limits) (inDAG : term ∈ organization.vertices) :
-      ∃ effort, Study.LearnsAt prices (organization.ancestors term) term effort := by
+      ∃ effort, Study.LearnsAt (organization.ancestors term) term effort := by
     change term ∈ [entry, specialTerm, remainingTerm] at inDAG
     simp only [List.mem_cons, List.not_mem_nil, or_false] at inDAG
     rcases inDAG with rfl | rfl | rfl
-    · exact ⟨_, _, _, _, .recall (by decide), rfl⟩
-    · exact ⟨_, _, _, _, .lookup (.lookup .stop), rfl⟩
-    · exact ⟨_, _, _, _, .lookup (.lookup .stop), rfl⟩
+    · exact ⟨_, [.next entry], .recall (by simp) (by decide), rfl⟩
+    · exact ⟨_, Study.LearnsAt.ofCode _ _ _ (List.Subset.refl _)⟩
+    · exact ⟨_, Study.LearnsAt.ofCode _ _ _ (List.Subset.refl _)⟩
   let effort (term : Term limits) : Nat :=
     if member : term ∈ organization.vertices then (acquires term member).choose else 0
-  refine ⟨DAG.preparationCharge organization effort, fits, effort, ?_, rfl⟩
+  refine ⟨_, effort, ?_, rfl⟩
   intro term member
   simpa only [effort, dite_eq_left member] using (acquires term member).choose_spec
 
@@ -139,7 +124,7 @@ theorem recall_unique (first second : Digit) (response : Consequence limits) :
       response = unitsWrite first second := by
   rw [open_iff, matching_unique, List.mem_singleton]
 
-private def tensTable (first second : Digit) : Table limits :=
+private def tensTable (first second : Digit) : Recollection limits :=
   match tensTerm first second with
   | .inferAt table _ => table
   | _ => high
@@ -257,27 +242,6 @@ theorem occupied_tens_fails :
   have stuck : (lookupResult memory table .stop withUnits []).2 = ⟨withUnits, .stuck, []⟩ := rfl
   rw [stuck] at failed
   exact Finishes.not_stuck withUnits [] failed
-
--- Lookup destinations distinguish the tables. Sweep sites and body lengths
--- distinguish the four controls in this particular written program.
-private def multiplicationDecisionSite : Installation.Key limits →
-    Option (Sum (Offset limits) (Offset limits × Nat))
-  | .lookup table => some (.inl table.target)
-  | .sweep (.occupied site) body _ => some (.inr (site, (instructions body).length))
-  | _ => none
-
-/-- The written multiplication routine takes 67 outline ticks and installs 540
-binding units. -/
-theorem inline_multiplication_work :
-    Preparation.physicalWork weights InkMultiply.program = 67 ∧
-    Installation.weight (Installation.keys (Term.ofCode InkMultiply.program)) = 540 := by
-  refine ⟨by decide +kernel, ?_⟩
-  have unique : (Installation.keys (Term.ofCode InkMultiply.program)).Nodup := by
-    apply List.Pairwise.of_map (S := (· ≠ ·)) multiplicationDecisionSite
-      (fun _ _ different same => different (congrArg multiplicationDecisionSite same))
-    decide
-  rw [Installation.weight_of_nodup unique]
-  decide +kernel
 
 /-- The fixed 77 × 55 worksheet exercises the inline program in 468 ticks with
 96 deposits. -/

@@ -1,9 +1,11 @@
 import InkAdditionWorksheet
 import InkCodeExecution
 import InkDAGPercolation
+import InkInvestmentBound
 
 /-! Four organizations for natural-number addition on the canonical aligned decimal
-worksheet. The same written sweep performs the task in every case. -/
+worksheet. The same written sweep performs the task in every case, so they differ in the
+effort of learning it. -/
 
 set_option autoImplicit false
 set_option maxRecDepth 10000
@@ -12,7 +14,7 @@ set_option maxHeartbeats 4000000
 namespace Grade4.InkStandingAddition
 
 open Ink Ink.Control SkillModel Contracts
-open Grade4.InkDecimal
+open Grade4.InkDecimal Grade4.InkDecimalNotation
 
 inductive Plan where
   | direct
@@ -52,272 +54,336 @@ abbrev mastered (plan : Plan) : Memory limits := (organization plan).memory swee
 private theorem entry_learned (plan : Plan) : sweepTerm ∈ (organization plan).vertices := by
   cases plan <;> simp [organization, vertices]
 
-/-- A common sufficient capacity, computed from the largest written address list. -/
-noncomputable def capacity : Nat :=
-  max (max (mastered .direct).addresses.length (mastered .facts).addresses.length)
-    (max (mastered .column).addresses.length (mastered .factsColumn).addresses.length)
-
-private theorem fits (plan : Plan) : Ink.Control.Fits capacity (mastered plan) := by
-  classical
-  let addresses := (mastered plan).addresses
-  have room : addresses.length ≤ capacity := by
-    cases plan <;> dsimp [addresses, capacity] <;> omega
-  let encode (address : {value // value ∈ addresses}) : Fin capacity :=
-    ⟨addresses.idxOf address.val, Nat.lt_of_lt_of_le
-      (List.idxOf_lt_length_iff.mpr address.property) room⟩
-  refine ⟨encode, ?_⟩
-  intro a b same
-  apply Subtype.ext
-  have index : addresses.idxOf a.val = addresses.idxOf b.val := congrArg Fin.val same
-  have found (address : {value // value ∈ addresses}) :
-      addresses[addresses.idxOf address.val]'(List.idxOf_lt_length_iff.mpr address.property) =
-        address.val := List.getElem_idxOf _
-  calc
-    a.val = addresses[addresses.idxOf a.val]'(List.idxOf_lt_length_iff.mpr a.property) := (found a).symm
-    _ = addresses[addresses.idxOf b.val]'(List.idxOf_lt_length_iff.mpr b.property) := by
-      simp only [index]
-    _ = b.val := found b
-
-private theorem completed_of_eval {memory : Memory limits} {code : Code limits}
-    {fuel : Nat} {input output : Board limits} {accepted : Bool}
-    {trace : SkillModel.Trace (Code limits)}
-    (ran : eval fuel code input = some ((output, accepted), trace)) :
-    Study.Completed memory (Term.ofCode code) input := by
-  obtain ⟨actual, path, _⟩ := ofCode_execution ran memory []
-  exact ⟨output, accepted, actual, path.run⟩
-
-/-- Reuse is justified by a completed run that enters the guarded body. -/
-private theorem sweep_scope (memory : Memory limits) :
-    ∃ board, Study.SweepHead memory (Study.Completed memory sweepTerm)
-      hasColumn columnTerm board ∧ sees board hasColumn = true := by
-  obtain ⟨output, trace, ran, _⟩ := solves_addition (0, 0)
-  exact ⟨display (0, 0), .entry (completed_of_eval ran), (sweep_starts_digit_pair 0 0).2⟩
-
-private theorem column_scope (memory : Memory limits) :
-    ∃ board, Study.Completed memory columnTerm board := by
-  obtain ⟨⟨output, accepted⟩, actions, fuel, trace, ran⟩ := column_starts_digit_pair 0 0
-  exact ⟨display (0, 0), completed_of_eval (Procedure.eval_iff_exists_actions.mpr ⟨actions, ran⟩)⟩
-
-/-- The decisions of the column after its digit fact. -/
-private def carryDecisions : List (Installation.Key limits) := Installation.keys (Term.ofCode finishColumn)
-
-private abbrev factDecision : Installation.Key limits := .lookup pairTable
-
-private abbrev sweepDecision : Installation.Key limits := .sweep hasColumn columnTerm .stop
-
--- The four tables deposit at distinct ports, and the sweep has a control key.
-private def decisionPort : Installation.Key limits → Option (Offset limits)
-  | .lookup table => some table.target
-  | _ => none
-
-private theorem decisions_nodup :
-    ((sweepDecision :: factDecision :: carryDecisions).map Installation.Key.withoutDestinations).Nodup := by
-  apply List.Pairwise.of_map (S := (· ≠ ·)) decisionPort
-    (fun _ _ different same => different (congrArg decisionPort same))
-  decide
-
 section Study
 
-variable {earlier resulting : Memory limits} {scope : Study.Scope limits}
+open Study
 
-private theorem studyFact :
-    Study.Derives weights earlier resulting .study scope factTerm [factDecision] 4 4 :=
-  .lookup .stop
+/-- The hundred digit sums, and the 78 other things that a column recalls. -/
+private theorem counts : (things factTerm).length = 100 ∧ (things (Term.ofCode finishColumn)).length = 78 := by
+  decide +kernel
 
-private theorem studyTail :
-    Study.Derives weights earlier resulting .study scope (Term.ofCode finishColumn) carryDecisions 11 4 :=
-  .lookup (.lookup (.lookup (.move .stop)))
+private theorem things_distinct : (things factTerm ++ things (Term.ofCode finishColumn)).Nodup := by decide +kernel
 
-private theorem studyColumn :
-    Study.Derives weights earlier resulting .study scope columnTerm (factDecision :: carryDecisions) 15 4 :=
-  .lookup studyTail
+private theorem column_things : things columnTerm = things factTerm ++ things (Term.ofCode finishColumn) := by
+  simp [things, column, digitFacts, recollections, Term.ofCode, Term.splice, instructions]
 
-private theorem reuseFact (known : factTerm ∈ earlier.procedures) (invoked : ∃ board, scope board) :
-    Study.Derives weights earlier resulting .study scope columnTerm carryDecisions 15 4 :=
-  .reuse (source := digitFacts) invoked known (.lookup .stop) studyTail
+private theorem sweep_things : things sweepTerm = things factTerm ++ things (Term.ofCode finishColumn) := by
+  rw [← column_things]
+  simp [things, program, recollections, Term.ofCode, Term.splice, instructions]
 
-private theorem reuseColumn (known : columnTerm ∈ earlier.procedures) (invoked : ∃ board, scope board) :
-    Study.Derives weights earlier resulting .study scope columnTerm [] 15 3 :=
-  .reuse (source := column) (rest := .stop) invoked known
-    (.lookup (.lookup (.lookup (.lookup (.move .stop))))) .stop
+private theorem lengths : (written factTerm).length = 1 ∧ (written columnTerm).length = 5 ∧
+    (written sweepTerm).length = 6 := by
+  simp [Term.ofCode, Term.splice, digitFacts, finishColumn, column, program]
 
-end Study
+private theorem written_distinct : (written factTerm).Nodup ∧ (written columnTerm).Nodup ∧ (written sweepTerm).Nodup := by
+  simp [Term.ofCode, Term.splice, digitFacts, finishColumn, column, program]
 
-/-- A new decision differs, apart from its destinations, from those of a mastered procedure. -/
-private theorem fresh_of_apart {prior : Term limits} {learned : List (Installation.Key limits)}
-    (apart : ((Installation.keys prior ++ learned).map Installation.Key.withoutDestinations).Nodup) :
-    ∀ key ∈ learned, ¬ Study.Demands prior key.withoutDestinations := by
-  rintro key member ⟨mastered, keyed, same⟩
-  rw [List.map_append, List.nodup_append] at apart
-  exact apart.2.2 _ (List.mem_map.mpr ⟨mastered, keyed, rfl⟩) _ (List.mem_map.mpr ⟨key, member, rfl⟩) same
+private theorem column_after_facts {known : List (Term limits)} (facts : factTerm ∈ known) :
+    Learns known ((things (Term.ofCode finishColumn)).map .recall ++ written columnTerm) columnTerm := by
+  refine .reuse (source := digitFacts) (rest := Term.ofCode finishColumn) ?_ facts
+    (Learns.splice finishColumn .stop ?_ fun _ member _ held => ?_)
+  · exact List.mem_append_right _ List.mem_cons_self
+  · exact fun _ member => List.mem_append_right _ (List.mem_cons_of_mem _ member)
+  · exact List.mem_append_left _ (List.mem_map_of_mem (List.mem_flatMap.mpr ⟨_, member, held⟩))
 
-/-- The least effort of each skill when its declared ancestors are mastered. -/
+/-- The effort of each skill when its declared ancestors are mastered. -/
 private def leastEffort (plan : Plan) : Term limits → Nat
   | .sweep .. => match plan with
-      | .direct => 197
-      | .facts => 97
-      | .column | .factsColumn => 19
-  | .inferAt _ .stop => 104
+      | .direct => 184
+      | .facts => 84
+      | .column | .factsColumn => 2
+  | .inferAt _ .stop => 101
   | _ => match plan with
-      | .factsColumn => 93
-      | _ => 193
+      | .factsColumn => 83
+      | _ => 183
+
+private theorem no_shortcut {known : List (Term limits)} (only : ∀ prior ∈ known, prior = factTerm) :
+    NoShortcut known := by
+  intro source rest member step written
+  have same := only _ member
+  cases source with
+  | inferAt _ tail =>
+    obtain ⟨rfl, stopped⟩ := Term.inferAt.inj same
+    cases tail with
+    | stop => simpa [Term.splice] using written
+    | require sensor => cases sensor <;> cases stopped
+    | _ => cases stopped
+  | require sensor => cases sensor <;> cases same
+  | _ => cases same
+
+private theorem floor_cold {known : List (Term limits)} {term : Term limits} {effort : Nat}
+    (none : ∀ prior, prior ∉ known) (distinct : (things term).Nodup) (places : (written term).Nodup)
+    (learns : LearnsAt known term effort) : (things term).length + (written term).length ≤ effort :=
+  learns.floor (fun _ _ member => (none _ member).elim) _ distinct
+    (fun _ held => ⟨recalls_iff.mpr held, fun prior member => (none prior member).elim⟩) _ places (List.Subset.refl _)
+
+private theorem floor_after_facts {known : List (Term limits)} {term : Term limits} {effort : Nat}
+    (only : ∀ prior ∈ known, prior = factTerm) (recalls : things (Term.ofCode finishColumn) ⊆ things term)
+    (places : (written term).Nodup) (learns : LearnsAt known term effort) :
+    78 + (written term).length ≤ effort := by
+  rw [← counts.2]
+  refine learns.floor (no_shortcut only) _ (List.nodup_append.mp things_distinct).2.1 (fun pairing held =>
+    ⟨recalls_iff.mpr (recalls held), fun prior member recalled => ?_⟩) _ places (List.Subset.refl _)
+  rw [only prior member] at recalled
+  exact (List.nodup_append.mp things_distinct).2.2 _ (recalls_iff.mp recalled) _ held rfl
+
+private theorem two_steps {known : List (Term limits)} {effort : Nat}
+    (only : ∀ prior ∈ known, prior = factTerm ∨ prior = columnTerm)
+    (learns : LearnsAt known sweepTerm effort) : 2 ≤ effort := by
+  obtain ⟨new, learns, rfl⟩ := learns
+  generalize same : sweepTerm = term at learns
+  cases learns with
+  | sweep told child _ =>
+    obtain ⟨_, rfl, _⟩ := Term.sweep.inj same
+    have inner : ∃ step ∈ new, step ≠ .next sweepTerm := by
+      rcases child.starts (by intro same; cases same) with member | ⟨_, member⟩
+      · exact ⟨_, member, by simp [Term.ofCode, Term.splice, program, column]⟩
+      · exact ⟨_, member, by simp⟩
+    obtain ⟨step, member, different⟩ := inner
+    refine (List.nodup_cons.mpr ⟨?_, List.nodup_cons.mpr ⟨List.not_mem_nil, List.nodup_nil⟩⟩ :
+      [step, NewStep.next sweepTerm].Nodup).length_le_of_subset ?_
+    · simpa using different
+    · simpa [same] using ⟨member, told⟩
+  | @reuse source _ _ mastered _ =>
+    have started := only _ mastered
+    cases source with
+    | stop => rcases started with same | same <;> cases same
+    | sweep => rcases started with same | same <;> cases same
+    | require sensor => cases sensor <;> cases same
+    | _ => cases same
+  | _ => cases same
 
 /-- Each skill can be learned at its listed effort and at no lower one. -/
 private theorem least_effort (plan : Plan) (term : Term limits) (vertex : term ∈ (organization plan).vertices) :
-    Study.LearnsAt weights ((organization plan).ancestors term) term (leastEffort plan term) ∧
-    ∀ effort, Study.LearnsAt weights ((organization plan).ancestors term) term effort →
-      leastEffort plan term ≤ effort := by
+    LearnsAt ((organization plan).ancestors term) term (leastEffort plan term) ∧
+    ∀ effort, LearnsAt ((organization plan).ancestors term) term effort → leastEffort plan term ≤ effort := by
   have known {prior : Term limits} (before : Before plan prior term) :
-      prior ∈ ((organization plan).ancestors term).procedures :=
-    ((organization plan).mem_ancestors _ _).mpr before
-  have listed {prior : Term limits} (member : prior ∈ ((organization plan).ancestors term).procedures) :
+      prior ∈ (organization plan).ancestors term := ((organization plan).mem_ancestors _ _).mpr before
+  have listed {prior : Term limits} (member : prior ∈ (organization plan).ancestors term) :
       Before plan prior term := ((organization plan).mem_ancestors _ _).mp member
-  have whole := decisions_nodup
-  have inside := (List.nodup_cons.mp whole).2
-  have exact {learned : List (Installation.Key limits)} {work peak least : Nat}
-      (derives : Study.Derives weights ((organization plan).ancestors term)
-        (Study.install ((organization plan).ancestors term) term) .study
-        (Study.Completed (Study.install ((organization plan).ancestors term) term) term) term learned work peak)
-      (part : learned ⊆ Installation.keys term)
-      (distinct : (learned.map Installation.Key.withoutDestinations).Nodup)
-      (fresh : ∀ prior, Before plan prior term →
-        ((Installation.keys prior ++ learned).map Installation.Key.withoutDestinations).Nodup)
-      (total : 1 * Study.practiceTicks term + 1 * (learned.map Installation.Key.weight).sum = least) :
-      Study.LearnsAt weights ((organization plan).ancestors term) term least ∧
-        ∀ effort, Study.LearnsAt weights ((organization plan).ancestors term) term effort → least ≤ effort :=
-    total ▸ derives.least_effort distinct (fun key member => ⟨key, part member, rfl⟩)
-      (fun key member prior acquired => fresh_of_apart (fresh prior (listed acquired)) key member)
-  have control : ((factDecision :: carryDecisions ++ [sweepDecision]).map
-      Installation.Key.withoutDestinations).Nodup :=
-    ((List.perm_append_singleton _ _).map _).nodup_iff.mpr whole
-  have carryLast : ((Installation.keys factTerm ++ carryDecisions).map
-      Installation.Key.withoutDestinations).Nodup := inside
-  have controlAfterFact : ((Installation.keys factTerm ++ [sweepDecision]).map
-      Installation.Key.withoutDestinations).Nodup := by
-    refine control.sublist (List.Sublist.map _ ?_)
-    exact List.Sublist.cons_cons _ (List.sublist_append_right _ _)
+  have cold (code : Code limits)
+      (size : (things (Term.ofCode code)).length + (written (Term.ofCode code)).length = leastEffort plan term)
+      (same : Term.ofCode code = term) (distinct : (things (Term.ofCode code)).Nodup)
+      (places : (written (Term.ofCode code)).Nodup)
+      (none : ∀ prior, ¬ Before plan prior term) :
+      LearnsAt ((organization plan).ancestors term) term (leastEffort plan term) ∧
+      ∀ effort, LearnsAt ((organization plan).ancestors term) term effort → leastEffort plan term ≤ effort := by
+    subst same
+    exact ⟨size ▸ LearnsAt.ofCode _ code _ (List.Subset.refl _),
+      fun effort learns => size ▸ floor_cold (fun _ held => none _ (listed held)) distinct places learns⟩
+  have factSize : (things factTerm).length + (written factTerm).length = 101 := by rw [counts.1, lengths.1]
+  have columnSize : (things columnTerm).length + (written columnTerm).length = 183 := by
+    rw [column_things, List.length_append, counts.1, counts.2, lengths.2.1]
+  have sweepSize : (things sweepTerm).length + (written sweepTerm).length = 184 := by
+    rw [sweep_things, List.length_append, counts.1, counts.2, lengths.2.2]
+  have factDistinct := (List.nodup_append.mp things_distinct).1
   cases plan with
   | direct =>
     obtain rfl := List.mem_singleton.mp (show term ∈ [sweepTerm] from vertex)
-    exact exact (.sweep studyColumn .stop) (List.Subset.refl _) whole
-      (fun _ before => by cases before) (by decide +kernel)
+    exact cold program sweepSize rfl (sweep_things ▸ things_distinct) written_distinct.2.2 (fun _ before => by cases before)
   | facts =>
     have member : term ∈ [factTerm, sweepTerm] := vertex
     simp only [List.mem_cons, List.not_mem_nil, or_false] at member
     rcases member with rfl | rfl
-    · exact exact studyFact (List.Subset.refl _) (by simp) (fun _ before => by cases before) (by decide +kernel)
-    · refine exact (.sweep (reuseFact (known .factsSweep) (sweep_scope _)) .stop) ?_ ?_ ?_ (by decide +kernel)
-      · exact List.cons_subset_cons _ (List.subset_cons_self _ _)
-      · exact whole.sublist (List.Sublist.map _ (List.Sublist.cons_cons _ (List.sublist_cons_self _ _)))
-      · intro _ before
-        cases before
-        exact ((List.Perm.swap _ _ _).map _).nodup_iff.mpr whole
+    · exact cold digitFacts factSize rfl factDistinct written_distinct.1 (fun _ before => by cases before)
+    · refine ⟨⟨(things (Term.ofCode finishColumn)).map .recall ++ written sweepTerm,
+          .sweep (List.mem_append_right _ List.mem_cons_self)
+            ((column_after_facts (known .factsSweep)).mono (List.Subset.refl _) ?_) .stop, ?_⟩, fun effort learns => ?_⟩
+      · exact List.append_subset.mpr ⟨List.subset_append_left _ _, fun _ member =>
+          List.mem_append_right _ (by rw [show written sweepTerm = _ :: (written columnTerm ++ []) from written_sweep _ _ _]
+                                      simpa using .inr member)⟩
+      · rw [List.length_append, List.length_map, counts.2, lengths.2.2]; rfl
+      · have floor := floor_after_facts (term := sweepTerm) (fun _ held => by cases listed held; rfl)
+          (sweep_things ▸ List.subset_append_right _ _) written_distinct.2.2 learns
+        rwa [lengths.2.2] at floor
   | column =>
     have member : term ∈ [columnTerm, sweepTerm] := vertex
     simp only [List.mem_cons, List.not_mem_nil, or_false] at member
     rcases member with rfl | rfl
-    · exact exact studyColumn (List.Subset.refl _) inside (fun _ before => by cases before) (by decide +kernel)
-    · refine exact (.sweep (reuseColumn (known .columnSweep) (sweep_scope _)) .stop) ?_ (List.nodup_cons.mpr ⟨List.not_mem_nil, List.nodup_nil⟩) ?_
-        (by decide +kernel)
-      · exact List.cons_subset_cons _ (List.nil_subset _)
-      · intro _ before
-        cases before
-        exact control
+    · exact cold column columnSize rfl (column_things ▸ things_distinct) written_distinct.2.1 (fun _ before => by cases before)
+    · exact ⟨⟨[.next sweepTerm, .next columnTerm], .sweep List.mem_cons_self (.reuse (source := column) (rest := .stop)
+          (List.mem_cons_of_mem _ List.mem_cons_self) (known .columnSweep) .stop) .stop, rfl⟩,
+        fun effort learns => two_steps (fun _ held => by cases listed held; exact .inr rfl) learns⟩
   | factsColumn =>
     have member : term ∈ [factTerm, columnTerm, sweepTerm] := vertex
     simp only [List.mem_cons, List.not_mem_nil, or_false] at member
     rcases member with rfl | rfl | rfl
-    · exact exact studyFact (List.Subset.refl _) (by simp) (fun _ before => by cases before) (by decide +kernel)
-    · refine exact (reuseFact (known .bothFactsColumn) (column_scope _)) ?_ ?_ ?_ (by decide +kernel)
-      · exact List.subset_cons_self _ _
-      · exact (List.nodup_cons.mp inside).2
-      · intro _ before
-        cases before
-        exact carryLast
-    · refine exact (.sweep (reuseColumn (known .bothColumnSweep) (sweep_scope _)) .stop) ?_ (List.nodup_cons.mpr ⟨List.not_mem_nil, List.nodup_nil⟩) ?_
-        (by decide +kernel)
-      · exact List.cons_subset_cons _ (List.nil_subset _)
-      · intro _ before
-        cases before
-        · exact control
-        · exact controlAfterFact
+    · exact cold digitFacts factSize rfl factDistinct written_distinct.1 (fun _ before => by cases before)
+    · refine ⟨⟨_, column_after_facts (known .bothFactsColumn), ?_⟩, fun effort learns => ?_⟩
+      · rw [List.length_append, List.length_map, counts.2, lengths.2.1]; rfl
+      · have floor := floor_after_facts (term := columnTerm) (fun _ held => by cases listed held; rfl)
+          (column_things ▸ List.subset_append_right _ _) written_distinct.2.1 learns
+        rwa [lengths.2.1] at floor
+    · exact ⟨⟨[.next sweepTerm, .next columnTerm], .sweep List.mem_cons_self (.reuse (source := column) (rest := .stop)
+          (List.mem_cons_of_mem _ List.mem_cons_self) (known .bothColumnSweep) .stop) .stop, rfl⟩,
+        fun effort learns => two_steps (fun _ held => by
+          cases listed held
+          · exact .inr rfl
+          · exact .inl rfl) learns⟩
 
-/-- The least total effort and the least greatest effort of each plan. -/
-def cost : Plan → SkillCost
-  | .direct => ⟨197, 197, 0, 0, 0⟩
-  | .facts => ⟨201, 104, 0, 0, 0⟩
-  | .column => ⟨212, 193, 0, 0, 0⟩
-  | .factsColumn => ⟨216, 104, 0, 0, 0⟩
+end Study
 
-/-- No way of studying a plan improves on its listed cost in either coordinate, and one way attains both. -/
-theorem least (plan : Plan) : DAG.Least weights capacity (organization plan) (cost plan) := by
-  have total : cost plan = DAG.preparationCharge (organization plan) (leastEffort plan) := by
+/-- The least effort of learning each plan, in total and at its hardest skill. -/
+def cost : Plan → DAG.Learning
+  | .direct => ⟨184, 184⟩
+  | .facts => ⟨185, 101⟩
+  | .column => ⟨185, 183⟩
+  | .factsColumn => ⟨186, 101⟩
+
+/-- No way of learning a plan improves on its listed effort in either coordinate, and one way attains both. -/
+theorem least (plan : Plan) : DAG.Least (organization plan) (cost plan) := by
+  have total : cost plan = (organization plan).learning (leastEffort plan) := by
     cases plan <;> rfl
-  refine ⟨⟨fits plan, leastEffort plan, fun term vertex => (least_effort plan term vertex).1, total⟩, ?_⟩
-  rintro _ ⟨_, effort, learned, rfl⟩
+  refine ⟨⟨leastEffort plan, fun term vertex => (least_effort plan term vertex).1, total⟩, ?_⟩
+  rintro _ ⟨effort, learned, rfl⟩
   rw [total]
-  exact DAG.preparationCharge_le fun term vertex => (least_effort plan term vertex).2 _ (learned term vertex)
+  exact DAG.learning_le fun term vertex => (least_effort plan term vertex).2 _ (learned term vertex)
 
-/-- Every plan teaches the same task from the same worksheet convention. -/
-theorem solves (plan : Plan) (law : Overlap.Law) :
-    Study.Solves InkAdditionRepresentation.canonical weights law (mastered plan) := by
-  intro tag displayed
-  let input := (InkAdditionRepresentation.canonical tag).abstractInput displayed
-  have shown : display input = displayed.val :=
-    congrArg Subtype.val (Representation.encode_abstractInput displayed)
-  obtain ⟨output, trace, ran, answer⟩ := solves_addition input
-  obtain ⟨actual, _, guaranteed⟩ :=
-    ofCode_guarantees (memory := mastered plan) (prices := weights) (law := law) ran (entry_learned plan) rfl
-  refine ⟨?_, ?_⟩
-  · rw [← shown]
-    exact guaranteed.1
-  · intro billed board submitted
-    rw [← shown] at submitted
-    obtain ⟨rfl, _⟩ := guaranteed.2 billed board submitted
-    exact ((InkAdditionRepresentation.canonical tag).accepts_readout_iff displayed board).mpr
-      ⟨input.1 + input.2, answer, rfl⟩
+section CarryingOut
 
-/-- Every plan teaches addition, and performs it with the same procedure. -/
-theorem teaches (plan : Plan) :
-    DAG.TeachesIn InkAdditionWorksheet.presentation (organization plan) := by
-  refine DAG.teachesIn_single fun tag => ⟨sweepTerm, entry_learned plan, fun displayed => ?_⟩
-  obtain ⟨input, sets⟩ := displayed.property
-  have shown := (InkAdditionWorksheet.sets_iff tag input _).mp sets
+variable {organization : DAG.Organization limits}
+
+/-- The steps of adding two numbers in columns. -/
+def columnSteps (input : Nat × Nat) : Nat := 18 * (decimalColumns input.1 input.2).length + 2
+
+/-- The sweep adds every pair of numbers, and every step of the work is determined. -/
+private theorem sweep_path (memory : Memory limits) (input : Nat × Nat) :
+    ∃ output trace, UniqueRun memory (State.start sweepTerm (display input)) trace (State.returned output true) ∧
+      (InkAdditionWorksheet.worksheet ()).Gives output (input.1 + input.2) ∧
+      Study.carryingOut trace = columnSteps input := by
   obtain ⟨output, trace, ran, answer, margin⟩ := addition_keeps_margin input
-  obtain ⟨_, _, ⟨_, _, standing, finishes⟩, only⟩ := ofCode_guarantees
-    (memory := (organization plan).memory sweepTerm) (prices := weights) (law := Overlap.zeroLaw)
-    ran (entry_learned plan) rfl
+  obtain ⟨other, counted, again, _, ticks⟩ := solves_rows _ (decimalColumns_positive input)
+  obtain ⟨⟨rfl, _⟩, rfl⟩ := by simpa using (show some _ = some _ from ran.symm.trans again)
+  obtain ⟨actual, path, physical⟩ := ofCode_execution ran memory []
+  refine ⟨output, actual, path, InkAdditionWorksheet.gives_of_readout () answer (margin _), ?_⟩
+  have same := congrArg (fun charges => (charges.map Prod.fst).sum) physical
+  simp only [List.map_map] at same
+  exact Eq.trans same ticks
+
+private theorem performs (has : sweepTerm ∈ organization.vertices) :
+    DAG.Performs (InkAdditionWorksheet.worksheet ()).representation organization sweepTerm := by
+  refine ⟨has, fun displayed => ?_⟩
+  obtain ⟨input, sets⟩ := displayed.property
+  have shown := (InkAdditionWorksheet.sets_iff () input _).mp sets
+  obtain ⟨output, trace, path, gives, _⟩ := sweep_path (organization.memory sweepTerm) input
+  rw [shown] at path
+  refine ⟨path.finishes (.submit output), fun other board submitted => ?_⟩
+  obtain ⟨entry, _, standing, ran⟩ := submitted
   obtain rfl := Option.some.inj standing
-  rw [shown] at finishes only
-  refine ⟨finishes, fun billed board submitted => ?_⟩
-  obtain ⟨rfl, _⟩ := only billed board submitted
-  refine ⟨input.1 + input.2, (InkAdditionWorksheet.worksheet tag).abstractOutput_eq
-    (InkAdditionWorksheet.gives_of_readout tag answer (margin _)), ?_⟩
-  rw [(InkAdditionWorksheet.worksheet tag).abstractInput_eq displayed sets]
+  obtain ⟨rfl, rfl⟩ := path.only_return rfl ran
+  refine ⟨input.1 + input.2, (InkAdditionWorksheet.worksheet ()).abstractOutput_eq gives, ?_⟩
+  rw [(InkAdditionWorksheet.worksheet ()).abstractInput_eq displayed sets]
   exact rfl
 
-private theorem dominates_iff (candidate baseline : Plan) :
-    DAG.DominatesAt InkAdditionWorksheet.presentation InkAdditionWorksheet.presentation
-        weights capacity (organization candidate) (organization baseline) ↔
-      (cost candidate).investment ≤ (cost baseline).investment ∧ (cost candidate).peak ≤ (cost baseline).peak :=
-  DAG.dominatesAt_iff_least (teaches candidate) (teaches baseline) (least candidate) (least baseline)
+private theorem takes_iff (has : sweepTerm ∈ organization.vertices) {input : Nat × Nat} {output steps : Nat} :
+    DAG.Takes (InkAdditionWorksheet.worksheet ()).representation organization sweepTerm input output steps ↔
+      output = input.1 + input.2 ∧ steps = columnSteps input := by
+  obtain ⟨board, trace, path, gives, count⟩ := sweep_path (organization.memory sweepTerm) input
+  have sets := (InkAdditionWorksheet.sets_iff () input _).mpr rfl
+  constructor
+  · rintro ⟨displayed, rfl, other, returned, ⟨entry, _, standing, ran⟩, given, rfl⟩
+    obtain ⟨actual, actualSets⟩ := displayed.property
+    rw [(InkAdditionWorksheet.worksheet ()).abstractInput_eq displayed actualSets] at *
+    rw [(InkAdditionWorksheet.sets_iff () actual _).mp actualSets] at path
+    obtain rfl := Option.some.inj standing
+    obtain ⟨rfl, rfl⟩ := path.only_return rfl ran
+    exact ⟨Option.some.inj (given.symm.trans ((InkAdditionWorksheet.worksheet ()).abstractOutput_eq gives)), count⟩
+  · rintro ⟨rfl, rfl⟩
+    exact ⟨⟨_, input, sets⟩, (InkAdditionWorksheet.worksheet ()).abstractInput_eq _ sets, trace, board,
+      ⟨sweepTerm, has, rfl, path.run⟩, (InkAdditionWorksheet.worksheet ()).abstractOutput_eq gives, count.symm⟩
 
-/-- Teaching the digit facts first costs four more units in total and almost halves the hardest
-step. Neither plan is better outright. -/
-theorem facts_first_is_a_tradeoff : DAG.TradesOff weights capacity (organization .direct) (organization .facts) :=
-  ⟨_, _, least .direct, least .facts, by decide, by decide⟩
+/-- A skill that leaves only zeros where the answer to 10 + 0 is read does not add. -/
+private theorem not_adding {code : Code limits} {size : Nat} (positive : 0 < size)
+    (leaves : ((eval 10 code (displayRows [(0, 0), (1, 0)])).map fun result =>
+      (result.1.2, (List.range (size + 1)).map fun place => result.1.1.ink
+        ((digitTrack (.cursor, .cursor) (0, 2) (-1, -1) (-1, 0) true).site result.1.1.pos 0 place))) =
+      some (true, List.replicate size (some (digitGlyph 0)) ++ [none])) :
+    ¬ DAG.Performs (InkAdditionWorksheet.worksheet ()).representation organization (Term.ofCode code) := by
+  intro performs
+  have columns : display (10, 0) = displayRows [(0, 0), (1, 0)] := by
+    simp [display, decimalColumns, units]
+  rw [← columns, Option.map_eq_some_iff] at leaves
+  obtain ⟨⟨⟨output, accepted⟩, trace⟩, ran, holds⟩ := leaves
+  obtain ⟨rfl, cells⟩ := Prod.mk.inj holds
+  have sets := (InkAdditionWorksheet.sets_iff () (10, 0) _).mpr rfl
+  obtain ⟨actual, path, _⟩ := ofCode_execution ran (organization.memory (Term.ofCode code)) []
+  obtain ⟨given, read, correct⟩ := (performs.2 ⟨_, _, sets⟩).2 actual output ⟨_, performs.1, rfl, path.run⟩
+  rw [(InkAdditionWorksheet.worksheet ()).abstractInput_eq _ sets] at correct
+  obtain rfl : given = 10 := correct
+  obtain ⟨written, spelled, shows⟩ := ((InkAdditionWorksheet.worksheet ()).gives_of_abstractOutput read).1
+  cases spelled_single spelled
+  refine absurd ((shows_iff positive (Nat.pow_pos (by decide)) (total := 0) ?_ 10).mp shows) (by decide)
+  intro place inside
+  have digits : (digitsOf 0 size).reverse = List.replicate size (digitGlyph 0) := by
+    refine List.eq_replicate_iff.mpr ⟨by simp [digitsOf], fun digit member => ?_⟩
+    simp only [digitsOf, List.mem_reverse, List.mem_map] at member
+    obtain ⟨_, _, rfl⟩ := member
+    simp [InkMultiply.digitAt, units]
+  simp only [ite_true, digits, List.length_replicate] at inside ⊢
+  have cell := congrArg (·[place]?) cells
+  simp only [List.getElem?_map, List.getElem?_range (Nat.lt_succ_of_le inside), Option.map_some] at cell
+  by_cases last : place < size
+  · rw [List.getElem?_append_left (by simpa using last)] at cell
+    simpa [List.getElem?_replicate, last] using cell
+  · obtain rfl : place = size := by omega
+    rw [List.getElem?_append_right (by simp)] at cell
+    simpa using cell
+
+/-- Whatever else has been mastered on the way, adding two numbers takes the steps of the columns. -/
+theorem carriesOut_iff (has : sweepTerm ∈ organization.vertices)
+    (only : ∀ term ∈ organization.vertices, term = factTerm ∨ term = columnTerm ∨ term = sweepTerm)
+    {allowance : DAG.Allowance fun _ : Unit => Nat × Nat} :
+    DAG.CarriesOut InkAdditionWorksheet.presentation organization allowance ↔
+      ∀ input, ∀ most ∈ allowance () input, columnSteps input ≤ most := by
+  refine DAG.carriesOut_single.trans ⟨fun carries input most allowed => ?_, fun within _ => ?_⟩
+  · obtain ⟨entry, performing, bounded⟩ := carries ()
+    rcases only entry performing.1 with rfl | rfl | rfl
+    · exact (not_adding (size := 1) (by decide) (by decide +kernel) performing).elim
+    · exact (not_adding (size := 2) (by decide) (by decide +kernel) performing).elim
+    · exact bounded input _ _ ((takes_iff has).mpr ⟨rfl, rfl⟩) most allowed
+  · refine ⟨sweepTerm, performs has, fun input output steps taken most allowed => ?_⟩
+    rw [((takes_iff has).mp taken).2]
+    exact within input most allowed
+
+end CarryingOut
+
+/-- Every plan adds by the same columns. -/
+theorem carries_iff (plan : Plan) {allowance : DAG.Allowance fun _ : Unit => Nat × Nat} :
+    DAG.CarriesOut InkAdditionWorksheet.presentation (organization plan) allowance ↔
+      ∀ input, ∀ most ∈ allowance () input, columnSteps input ≤ most := by
+  refine carriesOut_iff (entry_learned plan) fun term member => ?_
+  cases plan <;> simp only [organization, vertices, List.mem_cons, List.not_mem_nil, or_false] at member <;> grind
+
+/-- Every plan teaches addition. -/
+theorem teaches (plan : Plan) :
+    DAG.TeachesIn InkAdditionWorksheet.presentation (organization plan) :=
+  DAG.CarriesOut.teaches (allowance := fun _ _ => none) ((carries_iff plan).mpr fun _ _ impossible => by cases impossible)
+
+/-- All four plans add in the same way, so they differ only in the effort of learning. -/
+private theorem dominates_iff (candidate baseline : Plan) :
+    DAG.Dominates InkAdditionWorksheet.presentation InkAdditionWorksheet.presentation
+        (organization candidate) (organization baseline) ↔ (cost candidate).le (cost baseline) := by
+  rw [DAG.dominates_iff (least candidate) (least baseline) (teaches baseline)]
+  exact ⟨And.left, fun lower => ⟨lower, fun _ carries => (carries_iff _).mpr ((carries_iff _).mp carries)⟩⟩
+
+/-- Teaching the digit sums first costs one more step in total and almost halves the hardest
+skill. Neither plan is better outright. -/
+theorem facts_first_is_a_tradeoff :
+    DAG.TradesOff InkAdditionWorksheet.presentation InkAdditionWorksheet.presentation
+      (organization .direct) (organization .facts) :=
+  DAG.tradesOff_of_learning (least .direct) (least .facts) (teaches .direct) (teaches .facts) (by decide) (by decide)
 
 /-- With the whole column as the only stepping stone, almost everything is still learned in one
-step. Facts first is better on both axes. -/
+skill. Digit sums first cost no more in total and have a much easier hardest skill. -/
 theorem facts_better_than_column :
-    DAG.StrictlyDominatesAt InkAdditionWorksheet.presentation InkAdditionWorksheet.presentation
-      weights capacity (organization .facts) (organization .column) :=
+    DAG.StrictlyDominates InkAdditionWorksheet.presentation InkAdditionWorksheet.presentation
+      (organization .facts) (organization .column) :=
   ⟨(dominates_iff _ _).mpr (by decide), fun reverse => absurd ((dominates_iff _ _).mp reverse) (by decide)⟩
 
-/-- Once the facts come first, a separate column adds its own work and lightens no harder step. -/
+/-- Once the digit sums come first, a separate column adds its own work and lightens no harder skill. -/
 theorem column_adds_nothing_after_facts :
-    DAG.StrictlyDominatesAt InkAdditionWorksheet.presentation InkAdditionWorksheet.presentation
-      weights capacity (organization .facts) (organization .factsColumn) :=
+    DAG.StrictlyDominates InkAdditionWorksheet.presentation InkAdditionWorksheet.presentation
+      (organization .facts) (organization .factsColumn) :=
   ⟨(dominates_iff _ _).mpr (by decide), fun reverse => absurd ((dominates_iff _ _).mp reverse) (by decide)⟩
 
 private theorem facts_cover : Cover (organization .facts) factTerm sweepTerm :=
@@ -328,28 +394,30 @@ private theorem column_cover : Cover (organization .column) columnTerm sweepTerm
 
 private theorem no_other_ancestors {plan : Plan} {first : Term limits}
     (only : ∀ prior, Before plan prior sweepTerm → prior = first) (prior : Term limits) :
-    prior ∈ ((organization plan).otherAncestors first sweepTerm).procedures ↔
-      prior ∈ ((organization .direct).ancestors sweepTerm).procedures := by
+    prior ∈ (organization plan).otherAncestors first sweepTerm ↔
+      prior ∈ (organization .direct).ancestors sweepTerm := by
   rw [DAG.Organization.mem_otherAncestors, DAG.Organization.mem_ancestors]
   exact ⟨fun ⟨before, different⟩ => (different (only prior before)).elim, fun before => by cases before⟩
 
-/-- Knowing the digit facts first reduces the effort of learning the sweep from 197 to 97. -/
-theorem facts_help_the_sweep : DAG.Eases weights ((organization .facts).otherAncestors factTerm sweepTerm) factTerm sweepTerm := by
-  refine ⟨97, (least_effort .facts sweepTerm (entry_learned .facts)).1.of_same_procedures
+/-- Knowing the digit sums first reduces the effort of learning the sweep from 184 to 84. -/
+theorem facts_help_the_sweep :
+    DAG.Eases ((organization .facts).otherAncestors factTerm sweepTerm) factTerm sweepTerm := by
+  refine ⟨84, (least_effort .facts sweepTerm (entry_learned .facts)).1.of_same_members
     fun prior => (DAG.install_otherAncestors facts_cover prior).symm, fun other learns => ?_⟩
-  exact Nat.lt_of_lt_of_le (by decide : 97 < 197) ((least_effort .direct sweepTerm (entry_learned .direct)).2 _
-    (learns.of_same_procedures (no_other_ancestors fun _ before => by cases before; rfl)))
+  exact Nat.lt_of_lt_of_le (by decide : 84 < 184) ((least_effort .direct sweepTerm (entry_learned .direct)).2 _
+    (learns.of_same_members (no_other_ancestors fun _ before => by cases before; rfl)))
 
-/-- Knowing the whole column first reduces the effort of learning the sweep from 197 to 19. -/
-theorem column_helps_the_sweep : DAG.Eases weights ((organization .column).otherAncestors columnTerm sweepTerm) columnTerm sweepTerm := by
-  refine ⟨19, (least_effort .column sweepTerm (entry_learned .column)).1.of_same_procedures
+/-- Knowing the whole column first reduces the effort of learning the sweep from 184 to 2. -/
+theorem column_helps_the_sweep :
+    DAG.Eases ((organization .column).otherAncestors columnTerm sweepTerm) columnTerm sweepTerm := by
+  refine ⟨2, (least_effort .column sweepTerm (entry_learned .column)).1.of_same_members
     fun prior => (DAG.install_otherAncestors column_cover prior).symm, fun other learns => ?_⟩
-  exact Nat.lt_of_lt_of_le (by decide : 19 < 197) ((least_effort .direct sweepTerm (entry_learned .direct)).2 _
-    (learns.of_same_procedures (no_other_ancestors fun _ before => by cases before; rfl)))
+  exact Nat.lt_of_lt_of_le (by decide : 2 < 184) ((least_effort .direct sweepTerm (entry_learned .direct)).2 _
+    (learns.of_same_members (no_other_ancestors fun _ before => by cases before; rfl)))
 
-/-- The digit facts are a justified prerequisite of the sweep, and so is the column. -/
+/-- The digit sums are a justified prerequisite of the sweep, and so is the column. -/
 theorem prerequisites_are_justified :
-    DAG.Justified weights (organization .facts) ∧ DAG.Justified weights (organization .column) := by
+    DAG.Justified (organization .facts) ∧ DAG.Justified (organization .column) := by
   constructor
   · rintro _ _ ⟨before, _⟩
     cases before
@@ -359,11 +427,11 @@ theorem prerequisites_are_justified :
     exact ⟨_, column_helps_the_sweep⟩
 
 /-- Dropping either prerequisite while keeping both skills raises the total effort. -/
-theorem dropping_prerequisites_costs {preparation : SkillCost} :
-    (DAG.Prepares weights capacity (DAG.deleteCover (organization .facts) factTerm sweepTerm facts_cover)
-        preparation → (cost .facts).investment < preparation.investment) ∧
-    (DAG.Prepares weights capacity (DAG.deleteCover (organization .column) columnTerm sweepTerm column_cover)
-        preparation → (cost .column).investment < preparation.investment) := by
+theorem dropping_prerequisites_costs {learning : DAG.Learning} :
+    (DAG.Prepares (DAG.deleteCover (organization .facts) factTerm sweepTerm facts_cover) learning →
+        (cost .facts).total < learning.total) ∧
+    (DAG.Prepares (DAG.deleteCover (organization .column) columnTerm sweepTerm column_cover) learning →
+        (cost .column).total < learning.total) := by
   constructor
   · intro prepared
     obtain ⟨better, betterPrepared, _, strict⟩ := facts_help_the_sweep.deletion_costs facts_cover prepared
@@ -381,34 +449,35 @@ def sweepFirst : DAG.Organization limits where
   irrefl := by rintro _ ⟨rfl, same⟩; cases same
   trans := by rintro _ _ _ ⟨_, middle⟩ ⟨same, _⟩; cases middle.symm.trans same
 
-/-- Postponing the facts leaves them to be learned inside the sweep. The total is no lower, and the
-hardest step is almost twice as hard. -/
+/-- Postponing the digit sums leaves them to be learned inside the sweep. The total is no lower, and
+the hardest skill is almost twice as hard. -/
 theorem facts_first_beats_facts_last :
-    DAG.StrictlyDominatesAt InkAdditionWorksheet.presentation InkAdditionWorksheet.presentation
-      weights capacity (organization .facts) sweepFirst := by
-  have bounds : ∀ paid, DAG.Prepares weights capacity sweepFirst paid →
-      201 ≤ paid.investment ∧ 197 ≤ paid.peak := by
-    rintro _ ⟨_, effort, learned, rfl⟩
+    DAG.StrictlyDominates InkAdditionWorksheet.presentation InkAdditionWorksheet.presentation
+      (organization .facts) sweepFirst := by
+  have bounds : ∀ learning, DAG.Prepares sweepFirst learning → 185 ≤ learning.total ∧ 184 ≤ learning.hardest := by
+    rintro _ ⟨effort, learned, rfl⟩
     have first := (least_effort .direct sweepTerm (entry_learned .direct)).2 _
-      ((learned sweepTerm List.mem_cons_self).of_same_procedures fun prior => by
+      ((learned sweepTerm List.mem_cons_self).of_same_members fun prior => by
         rw [DAG.Organization.mem_ancestors, DAG.Organization.mem_ancestors]
         exact ⟨fun ⟨_, same⟩ => (by cases same), fun before => by cases before⟩)
-    have second := (learned factTerm (List.mem_cons_of_mem _ List.mem_cons_self)).floor []
-      List.nodup_nil (by simp) (by simp)
-    change 197 ≤ effort sweepTerm at first
-    change 4 ≤ effort factTerm at second
-    change 201 ≤ effort sweepTerm + (effort factTerm + 0) ∧
-      197 ≤ max (effort sweepTerm) (max (effort factTerm) 0)
+    have second := (learned factTerm (List.mem_cons_of_mem _ List.mem_cons_self)).pos (by intro same; cases same)
+    change 184 ≤ effort sweepTerm at first
+    change 185 ≤ effort sweepTerm + (effort factTerm + 0) ∧
+      184 ≤ max (effort sweepTerm) (max (effort factTerm) 0)
     omega
+  have carries {allowance} : DAG.CarriesOut InkAdditionWorksheet.presentation sweepFirst allowance ↔ _ :=
+    carriesOut_iff List.mem_cons_self fun term member => by
+      simp only [sweepFirst, List.mem_cons, List.not_mem_nil, or_false] at member
+      exact member.elim (fun same => .inr (.inr same)) .inl
   constructor
-  · rintro budget ⟨_, paid, prepared, within⟩
-    obtain ⟨total, greatest⟩ := bounds paid prepared
-    exact ⟨teaches .facts, _, (least .facts).1, SkillCost.orderedCost.le_trans
-      ⟨total, Nat.le_trans (by decide) greatest, Nat.zero_le _, Nat.zero_le _, Nat.zero_le _⟩ within⟩
+  · rintro budget ⟨⟨learning, prepared, within⟩, carried⟩
+    obtain ⟨total, hardest⟩ := bounds learning prepared
+    exact ⟨⟨_, (least .facts).1, Nat.le_trans total within.1,
+      Nat.le_trans (Nat.le_trans (by decide) hardest) within.2⟩, (carries_iff .facts).mpr (carries.mp carried)⟩
   · intro reverse
-    obtain ⟨_, paid, prepared, within⟩ := reverse (cost .facts)
-      ⟨teaches .facts, _, (least .facts).1, SkillCost.orderedCost.le_refl _⟩
-    exact absurd (Nat.le_trans (bounds paid prepared).2 within.2.1) (by decide)
+    obtain ⟨⟨learning, prepared, within⟩, _⟩ := reverse ⟨cost .facts, fun _ _ => none⟩
+      ⟨⟨_, (least .facts).1, DAG.Learning.le_refl _⟩, (teaches .facts).carriesOut⟩
+    exact absurd (Nat.le_trans (bounds learning prepared).2 within.2) (by decide)
 
 section SharedFacts
 
@@ -426,7 +495,7 @@ def factsLearnedTwice : DAG.Organization limits where
   irrefl := fun _ absent => absent
   trans := fun _ _ _ absent _ => absent
 
-/-- The same two skills after a common prerequisite, the digit facts. -/
+/-- The same two skills after a common prerequisite, the digit sums. -/
 def factsLearnedOnce : DAG.Organization limits where
   vertices := [factTerm, factThen right, factThen left]
   nodup := by simp [Term.ofCode, Term.splice, digitFacts]
@@ -435,56 +504,44 @@ def factsLearnedOnce : DAG.Organization limits where
   irrefl := by rintro _ ⟨rfl, same | same⟩ <;> cases same
   trans := by rintro _ _ _ ⟨_, middle | middle⟩ ⟨same, _⟩ <;> cases middle.symm.trans same
 
-private theorem fact_weight : factDecision.weight = 100 := by decide +kernel
-
-/-- Two skills that need the same facts are cheaper to learn, in total and at the hardest step,
-when the facts are mastered once beforehand. This holds although it adds a third skill. The two
-unordered skills each pay for the facts, since their order does not promise that either helps the
+/-- Two skills that need the same digit sums are cheaper to learn, in total and at the hardest
+skill, when the sums are mastered once beforehand. This holds although it adds a third skill. The two
+unordered skills each pay for the sums, since their order does not promise that either helps the
 other. -/
-theorem shared_prerequisite_pays {size : Nat}
-    (enough : Ink.Control.Fits size ⟨factsLearnedOnce.vertices, none⟩) :
-    ∃ once, DAG.Prepares weights size factsLearnedOnce once ∧
-      ∀ twice, DAG.Prepares weights size factsLearnedTwice twice →
-        once.investment < twice.investment ∧ once.peak < twice.peak := by
-  have factAlone : ∃ effort, Study.LearnsAt weights (factsLearnedOnce.ancestors factTerm) factTerm effort ∧
-      effort ≤ 104 := (studyFact).learnsAt_within
+theorem shared_prerequisite_pays :
+    ∃ once, DAG.Prepares factsLearnedOnce once ∧
+      ∀ twice, DAG.Prepares factsLearnedTwice twice →
+        once.total < twice.total ∧ once.hardest < twice.hardest := by
+  have factAlone := Study.LearnsAt.ofCode (factsLearnedOnce.ancestors factTerm) digitFacts _ (List.Subset.refl _)
+  rw [counts.1, lengths.1] at factAlone
   have reused (step : UnitStep) (before : factsLearnedOnce.before factTerm (factThen step)) :
-      Study.LearnsAt weights (factsLearnedOnce.ancestors (factThen step)) (factThen step) 5 := by
-    refine ⟨[factDecision], 5, _, .lookup (.move .stop), ?_⟩
-    have mastered : Installation.unmastered (factsLearnedOnce.ancestors (factThen step)).procedures
-        [factDecision] = [] := by
-      apply List.eq_nil_iff_forall_not_mem.mpr
-      intro key member
-      obtain ⟨listed, absent⟩ := Installation.mem_unmastered.mp member
-      obtain rfl := List.mem_singleton.mp listed
-      exact absent (List.mem_flatMap.mpr ⟨factTerm, (factsLearnedOnce.mem_ancestors _ _).mpr before,
-        List.mem_cons_self⟩)
-    rw [mastered]
-    rfl
-  obtain ⟨factEffort, factLearned, factWithin⟩ := factAlone
+      Study.LearnsAt (factsLearnedOnce.ancestors (factThen step)) (factThen step) 2 :=
+    ⟨[.next (factThen step), .next (.move step .stop)], .reuse (source := digitFacts) (by simp [Term.splice, digitFacts])
+      ((factsLearnedOnce.mem_ancestors _ _).mpr before) (.move (by simp) .stop), rfl⟩
   let effort (term : Term limits) : Nat := match term with
-    | .inferAt _ .stop => factEffort
-    | _ => 5
-  refine ⟨_, ⟨enough, effort, ?_, rfl⟩, ?_⟩
+    | .inferAt _ .stop => 101
+    | _ => 2
+  refine ⟨_, ⟨effort, ?_, rfl⟩, ?_⟩
   · intro term member
     change term ∈ [factTerm, factThen right, factThen left] at member
     simp only [List.mem_cons, List.not_mem_nil, or_false] at member
     rcases member with rfl | rfl | rfl
-    · exact factLearned
+    · exact factAlone
     · exact reused right ⟨rfl, Or.inl rfl⟩
     · exact reused left ⟨rfl, Or.inr rfl⟩
-  · rintro _ ⟨_, others, learned, rfl⟩
+  · rintro _ ⟨others, learned, rfl⟩
     have cold (step : UnitStep) (member : factThen step ∈ factsLearnedTwice.vertices) :
-        105 ≤ others (factThen step) := by
-      have floor := (learned _ member).floor [factDecision] (List.nodup_cons.mpr ⟨List.not_mem_nil, List.nodup_nil⟩)
-        (fun _ listed => List.mem_singleton.mp listed ▸ ⟨factDecision, List.mem_cons_self, rfl⟩)
-        (fun _ _ _ acquired => (((factsLearnedTwice.mem_ancestors _ _).mp acquired) : False).elim)
-      simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, fact_weight] at floor
-      exact floor
+        102 ≤ others (factThen step) := by
+      have floor := floor_cold (term := factThen step)
+        (fun _ held => (((factsLearnedTwice.mem_ancestors _ _).mp held) : False).elim)
+        (List.nodup_append.mp things_distinct).1 (by simp) (learned _ member)
+      have size : (Study.things (factThen step)).length = 100 := counts.1
+      have count : (Study.written (factThen step)).length = 2 := by simp
+      rwa [size, count] at floor
     have first := cold right List.mem_cons_self
     have second := cold left (List.mem_cons_of_mem _ List.mem_cons_self)
-    change factEffort + (5 + (5 + 0)) < others (factThen right) + (others (factThen left) + 0) ∧
-      max factEffort (max 5 (max 5 0)) < max (others (factThen right)) (max (others (factThen left)) 0)
+    change 101 + (2 + (2 + 0)) < others (factThen right) + (others (factThen left) + 0) ∧
+      max 101 (max 2 (max 2 0)) < max (others (factThen right)) (max (others (factThen left)) 0)
     omega
 
 end SharedFacts
@@ -558,7 +615,7 @@ theorem facts_read_price (law : Overlap.Law) (observed : Observation limits)
   classical
   exact law.monotone (Overlap.profile_monotone (priced_mem direct_associations_in_facts) _ _)
 
-private theorem no_terminal_lookup {table : Table limits} {tail : Term limits}
+private theorem no_terminal_lookup {table : Recollection limits} {tail : Term limits}
     {cue : Observation limits} {response : Consequence limits}
     (nonterminal : tail ≠ .stop) (known : (cue, response) ∈ casesAt (.inferAt table tail)) :
     response.responseKey ≠ .deposit pairPort 0 .stop := by

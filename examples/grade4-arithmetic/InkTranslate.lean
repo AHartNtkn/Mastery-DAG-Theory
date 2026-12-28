@@ -44,7 +44,7 @@ private theorem translate_put (east north : Int) (board : Board bound)
   · rw [ite_eq_left (same.mpr point), ite_eq_left point]
   · rw [ite_eq_right (fun h => point (same.mp h)), ite_eq_right point]
 
-private theorem translate_fill (east north : Int) (board : Board bound) (table : Table bound) :
+private theorem translate_fill (east north : Int) (board : Board bound) (table : Recollection bound) :
     fill table (translate east north board) = (fill table board).map (translate east north) := by
   have sameSample : sample (translate east north board) = sample board :=
     funext (sample_translate _ _ _)
@@ -57,7 +57,7 @@ private theorem translate_fill (east north : Int) (board : Board bound) (table :
     | none => rfl
     | some cue =>
       dsimp only
-      cases agreed : unanimous ((table.rows.filter fun row => cue == row.2).map Prod.fst) with
+      cases agreed : unanimous ((table.items.filter fun row => cue == row.2).map Prod.fst) with
       | none => rfl
       | some glyph =>
         exact congrArg some (translate_put east north board table.target glyph).symm

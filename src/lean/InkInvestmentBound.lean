@@ -384,14 +384,14 @@ section Family
 variable {Tag : Type} {Input Output : Tag → Type}
   {tasks : ∀ tag, Task (Input tag) (Output tag)}
   {content : Content Input Output}
-  {presentation baselinePresentation : Presentation limits tasks content} {standard : Standard Input}
+  {presentation baselinePresentation : Presentation limits tasks content}
 
 /-- A dominating organization has at most one skill per tick in the total effort of any
 baseline preparation, plus one trivial skill. -/
 theorem DominatesAt.vertex_count_le {prices : Weights} {capacity : Nat}
     {candidate baseline : Organization limits} {baselinePreparation : SkillCost}
-    (dominates : DominatesAt presentation baselinePresentation standard prices capacity candidate baseline)
-    (achieved : Achieves baselinePresentation standard prices capacity baseline baselinePreparation) :
+    (dominates : DominatesAt presentation baselinePresentation prices capacity candidate baseline)
+    (achieved : Achieves baselinePresentation prices capacity baseline baselinePreparation) :
     candidate.vertices.length ≤ baselinePreparation.investment / prices.tick + 1 := by
   obtain ⟨_, preparation, prepared, within⟩ := dominates _ achieved
   have paid := Nat.le_trans prepared.investment_ge_vertices (Nat.add_le_add_right within.1 _)

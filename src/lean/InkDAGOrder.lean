@@ -140,12 +140,11 @@ theorem Prepares.of_stronger_order {preparation : SkillCost}
 variable {Tag : Type} {Input Output : Tag → Type}
   {tasks : ∀ tag, Task (Input tag) (Output tag)}
   {representations : ∀ tag, Representation (tasks tag) (Board limits) (Board limits)}
-  {standard : Standard Input}
 
 /-- What an organization teaches depends on its skills, whatever their order. -/
-theorem Teaches.of_same_vertices (teaches : Teaches representations standard baseline)
+theorem Teaches.of_same_vertices (teaches : Teaches representations baseline)
     (sameVertices : candidate.vertices = baseline.vertices) :
-    Teaches representations standard candidate := by
+    Teaches representations candidate := by
   intro tag
   obtain ⟨entry, known, performs⟩ := teaches tag
   have sameMemory : candidate.memory entry = baseline.memory entry :=
@@ -154,9 +153,9 @@ theorem Teaches.of_same_vertices (teaches : Teaches representations standard bas
 
 variable {content : Content Input Output} {presentation : Presentation limits tasks content}
 
-theorem TeachesIn.of_same_vertices (teaches : TeachesIn presentation standard baseline)
+theorem TeachesIn.of_same_vertices (teaches : TeachesIn presentation baseline)
     (sameVertices : candidate.vertices = baseline.vertices) :
-    TeachesIn presentation standard candidate :=
+    TeachesIn presentation candidate :=
   ⟨teaches.1.of_same_vertices sameVertices, fun kind other different =>
     ⟨(teaches.2 kind other different).1.of_same_vertices sameVertices,
       (teaches.2 kind other different).2.of_same_vertices sameVertices⟩⟩
@@ -165,7 +164,7 @@ theorem TeachesIn.of_same_vertices (teaches : TeachesIn presentation standard ba
 show that an added prerequisite is worth requiring, which is what `Justified` asks. -/
 theorem dominates_of_stronger_order (sameVertices : candidate.vertices = baseline.vertices)
     (strengthens : ∀ ⦃earlier later⦄, baseline.before earlier later → candidate.before earlier later) :
-    Dominates presentation presentation standard capacity candidate baseline := by
+    Dominates presentation presentation capacity candidate baseline := by
   rintro prices budget ⟨teaches, preparation, prepared, within⟩
   obtain ⟨replacement, replacementPrepared, below⟩ := prepared.of_stronger_order sameVertices strengthens
   exact ⟨teaches.of_same_vertices sameVertices, replacement, replacementPrepared,

@@ -1,7 +1,7 @@
 import InkControlPruning
 import InkInvestmentBound
 
-/-! Red and blue controls for learned alternatives and directed entry. -/
+/-! Red and blue controls for the effect of learned alternatives on a check. -/
 
 set_option autoImplicit false
 

@@ -4,8 +4,8 @@ import TaskContract
 
 /-! Mastery DAGs of skills on paper and in mind, and how they compare.
 
-A skill is a set of steps. While a learner works, every step of every mastered skill is available, wherever its
-situation comes up. The order says which skills are automatic before another is learned. -/
+Each task has one skill in the DAG that solves it, using its own steps and the skills that those steps use. The order
+says which skills are mastered before another is learned. -/
 
 set_option autoImplicit false
 
@@ -13,18 +13,23 @@ namespace Ink
 
 open Contracts SkillModel
 
-variable {Mark : Type} [DecidableEq Mark]
+variable {Mark Name : Type} [DecidableEq Mark] [DecidableEq Name]
 
-abbrev Skill (Mark : Type) := List (Step Mark)
+/-- The skill is the first one, or is used by it, directly or not. -/
+inductive Library.Within (skills : Library Mark Name) (part : Name) : Name → Prop where
+  | refl : Within skills part part
+  | used {whole step next} (member : step ∈ skills whole) (uses : step.does = .use next)
+      (within : Within skills part next) : Within skills part whole
 
-/-- The steps of a skill that are still new to someone who has mastered these others. A shared part is not new if it
-is a mastered skill of its own. -/
-def Skill.new (skill : Skill Mark) (mastered : List (Skill Mark)) : List (Step Mark) :=
-  skill.filter fun step => ¬ ∃ part ∈ mastered, step ∈ part ∧ part ⊆ skill
+/-- Whoever has mastered a skill has mastered the skills it uses. -/
+def Library.Mastered (skills : Library Mark Name) (known : List Name) (name : Name) : Prop :=
+  ∃ whole ∈ known, skills.Within name whole
 
-theorem Skill.mem_new {skill : Skill Mark} {mastered : List (Skill Mark)} {step : Step Mark} :
-    step ∈ skill.new mastered ↔ step ∈ skill ∧ ¬ ∃ part ∈ mastered, step ∈ part ∧ part ⊆ skill := by
-  simp [Skill.new]
+/-- What has to be learned for a skill: the skill itself, and the skills it uses that aren't mastered yet. -/
+inductive Library.Needs (skills : Library Mark Name) (known : List Name) (whole : Name) : Name → Prop where
+  | self : Needs skills known whole whole
+  | used {user step name} (user_ : Needs skills known whole user) (member : step ∈ skills user) (uses : step.does = .use name)
+      (new : ¬ skills.Mastered known name) : Needs skills known whole name
 
 /-- Tasks, each with its own problems and answers. A problem is one input of a task, such as 47 + 58. -/
 structure Tasks where
@@ -33,133 +38,141 @@ structure Tasks where
   Answer : Tag → Type
   task : ∀ tag, Task (Problem tag) (Answer tag)
 
-/-- A mastery DAG, along with the way it writes problems and reads answers. -/
-structure Course (tasks : Tasks) (Mark : Type) where
+/-- A mastery DAG: its skills and their order, the skill that solves each task, and the way it writes problems and reads
+answers. -/
+structure Course (tasks : Tasks) (Mark Name : Type) where
+  skills : Library Mark Name
+  dag : MasteryDAG Name
+  solver : tasks.Tag → Name
+  taught : ∀ tag, solver tag ∈ dag.vertices
   shows : ∀ tag, tasks.Problem tag → Page Mark
   reads : ∀ tag, (Site → Option Mark) → Option (tasks.Answer tag)
-  dag : MasteryDAG (Skill Mark)
 
 namespace Course
 
-variable {tasks : Tasks} (course : Course tasks Mark)
-
-/-- Everything a learner can do who has mastered the DAG. -/
-def steps : List (Step Mark) := course.dag.vertices.flatten
-
-def Shown (page : Page Mark) : Prop := ∃ tag problem, page = course.shows tag problem
+variable {tasks : Tasks} (course : Course tasks Mark Name)
 
 /-- Work on one problem, before anything has been done. -/
-def start (tag : tasks.Tag) (problem : tasks.Problem tag) : Work Mark := ⟨course.shows tag problem, []⟩
+def start (tag : tasks.Tag) (problem : tasks.Problem tag) : Work Mark Name :=
+  ⟨course.shows tag problem, [], [course.solver tag]⟩
 
 /-- The DAG solves all its tasks: on every problem the average effort is finite, and whenever the work is over, the
 answer on the page is right. -/
-def Solves : Prop := ∀ tag problem, (∃ effort, Does course.steps (course.start tag problem) effort) ∧
-  ∀ last, Reaches course.steps (course.start tag problem) last → options course.steps last = [] →
+def Solves : Prop := ∀ tag problem, (∃ effort, Does course.skills (fun _ => true) (course.start tag problem) effort) ∧
+  ∀ last, Reaches course.skills (course.start tag problem) last → options course.skills last = [] →
     ∃ answer, course.reads tag last.page.at = some answer ∧ (tasks.task tag).accepts problem answer
 
-/-- The skill can be learned with this effort by someone who has mastered these others. -/
-def Learns (mastered : List (Skill Mark)) (skill : Skill Mark) (effort : Nat) : Prop :=
-  ∃ cost : Step Mark → Nat, (∀ step ∈ skill.new mastered, Costs course.steps course.Shown step (cost step)) ∧
-    ((skill.new mastered).eraseDups.map cost).sum ≤ effort
+/-- Where the learner starts using a skill: on the problems of the tasks that it solves, and wherever the work on some
+problem takes it up. -/
+inductive Meets (name : Name) : Work Mark Name → Prop where
+  | problem {tag problem} (solves : course.solver tag = name) : Meets name (course.start tag problem)
+  | taken {tag problem work act} (reaches : Reaches course.skills (course.start tag problem) work)
+      (can : act ∈ options course.skills work) (starts : act.done = .started name) :
+      Meets name { work.after act with inUse := [name] }
 
 open Classical in
-noncomputable def before (skill : Skill Mark) : List (Skill Mark) :=
-  course.dag.vertices.filter fun prior => course.dag.before prior skill
+/-- Which skills someone has mastered who has mastered these. -/
+noncomputable def known (mastered : List Name) (name : Name) : Bool := course.skills.Mastered mastered name
 
-omit [DecidableEq Mark] in
-theorem mem_before {prior skill : Skill Mark} : prior ∈ course.before skill ↔ course.dag.before prior skill := by
+/-- The skill can be learned with this effort by someone who has mastered these others. Each new step counts once, at
+the most attention it takes when the learner works with the skill where the DAG has a use for it. -/
+def Learns (mastered : List Name) (name : Name) (effort : Nat) : Prop :=
+  ∃ (new : List Name) (cost : Name → Step Mark Name → Nat), new.Nodup ∧ (∀ part, course.skills.Needs mastered name part → part ∈ new) ∧
+    (∀ part ∈ new, ∀ step ∈ course.skills part, Costs course.skills (course.known mastered) (course.Meets name) part step (cost part step)) ∧
+    (new.map fun part => ((course.skills part).map (cost part)).sum).sum ≤ effort
+
+open Classical in
+/-- The prerequisites of a skill. -/
+noncomputable def before (name : Name) : List Name := course.dag.vertices.filter fun prior => course.dag.before prior name
+
+omit [DecidableEq Mark] [DecidableEq Name] in
+theorem mem_before {prior name : Name} : prior ∈ course.before name ↔ course.dag.before prior name := by
   simp only [before, List.mem_filter, decide_eq_true_eq]
   exact ⟨And.right, fun earlier => ⟨(course.dag.ends _ _ earlier).1, earlier⟩⟩
 
 /-- All the skills together can be learned with this effort. -/
-def LearnsAll (effort : Nat) : Prop := ∃ share : Skill Mark → Nat,
-  (∀ skill ∈ course.dag.vertices, course.Learns (course.before skill) skill (share skill)) ∧
+def LearnsAll (effort : Nat) : Prop := ∃ share : Name → Nat,
+  (∀ name ∈ course.dag.vertices, course.Learns (course.before name) name (share name)) ∧
     (course.dag.vertices.map share).sum ≤ effort
 
 /-- Each skill can be learned with this effort. -/
-def LearnsEach (effort : Nat) : Prop := ∀ skill ∈ course.dag.vertices, course.Learns (course.before skill) skill effort
+def LearnsEach (effort : Nat) : Prop := ∀ name ∈ course.dag.vertices, course.Learns (course.before name) name effort
 
-/-- An edge helps when some steps that the first skill makes automatic would otherwise be new in the second, and
-come up in the same work as the rest of the second. -/
-def Helps (first second : Skill Mark) : Prop := first ⊆ second ∧
-  ∃ shared ∈ first, ∃ own ∈ second, own ∉ first ∧
-    (¬ ∃ part ∈ course.before second, part ≠ first ∧ shared ∈ part ∧ part ⊆ second) ∧
-    ∃ tag problem, ComesUp shared (course.start tag problem) ∧ ComesUp own (course.start tag problem)
-where
-  ComesUp (step : Step Mark) (work : Work Mark) : Prop :=
-    ∃ last act, Reaches course.steps work last ∧ act ∈ options course.steps last ∧ act ∈ step.ways last
+open Classical in
+/-- An edge helps when the second skill takes less effort to learn with the first one mastered than without it. -/
+def Helps (first second : Name) : Prop := ∃ effort, course.Learns (course.before second) second effort ∧
+  ¬ course.Learns ((course.before second).filter (· ≠ first)) second effort
 
 /-- Every edge helps. -/
 def Useful : Prop := ∀ first second, Cover course.dag first second → course.Helps first second
 
-/-- No worse at learning, in total and for the hardest skill, and no worse at doing, on every problem. The two may
-use different marks. -/
-def NoWorse {Other : Type} [DecidableEq Other] (one : Course tasks Mark) (other : Course tasks Other) : Prop :=
+variable {Other Third OtherName ThirdName : Type} [DecidableEq Other] [DecidableEq Third] [DecidableEq OtherName] [DecidableEq ThirdName]
+
+/-- No worse at learning, in total and for the hardest skill, and no worse at doing any problem once everything is
+mastered. The two may use different marks and different skills. -/
+def NoWorse (one : Course tasks Mark Name) (other : Course tasks Other OtherName) : Prop :=
   (∀ effort, other.LearnsAll effort → one.LearnsAll effort) ∧
   (∀ effort, other.LearnsEach effort → one.LearnsEach effort) ∧
-  ∀ tag problem effort, Does other.steps (other.start tag problem) effort → Does one.steps (one.start tag problem) effort
+  ∀ tag problem effort, Does other.skills (fun _ => true) (other.start tag problem) effort →
+    Does one.skills (fun _ => true) (one.start tag problem) effort
 
-def Better {Other : Type} [DecidableEq Other] (one : Course tasks Mark) (other : Course tasks Other) : Prop :=
-  one.Solves ∧ other.Solves ∧ one.NoWorse other ∧ ¬ other.NoWorse one
+/-- Better at something and no worse at anything. If the two are equal, better is the one where every edge helps. -/
+def Better (one : Course tasks Mark Name) (other : Course tasks Other OtherName) : Prop :=
+  one.Solves ∧ other.Solves ∧ one.NoWorse other ∧ (other.NoWorse one → one.Useful ∧ ¬ other.Useful)
 
+omit [DecidableEq Third] [DecidableEq ThirdName] in
 theorem NoWorse.refl : course.NoWorse course := ⟨fun _ => id, fun _ => id, fun _ _ _ => id⟩
 
-theorem NoWorse.trans {Other Third : Type} [DecidableEq Other] [DecidableEq Third] {one : Course tasks Mark}
-    {other : Course tasks Other} {third : Course tasks Third} (first : one.NoWorse other) (second : other.NoWorse third) :
-    one.NoWorse third :=
+theorem NoWorse.trans {one : Course tasks Mark Name} {other : Course tasks Other OtherName} {third : Course tasks Third ThirdName}
+    (first : one.NoWorse other) (second : other.NoWorse third) : one.NoWorse third :=
   ⟨fun effort all => first.1 _ (second.1 effort all), fun effort each => first.2.1 _ (second.2.1 effort each),
     fun tag problem effort does => first.2.2 tag problem _ (second.2.2 tag problem effort does)⟩
 
-theorem Better.trans {Other Third : Type} [DecidableEq Other] [DecidableEq Third] {one : Course tasks Mark}
-    {other : Course tasks Other} {third : Course tasks Third} (first : one.Better other) (second : other.Better third) :
-    one.Better third :=
-  ⟨first.1, second.2.1, first.2.2.1.trans second.2.2.1, fun back => first.2.2.2 (second.2.2.1.trans back)⟩
+theorem Better.trans {one : Course tasks Mark Name} {other : Course tasks Other OtherName} {third : Course tasks Third ThirdName}
+    (first : one.Better other) (second : other.Better third) : one.Better third :=
+  ⟨first.1, second.2.1, first.2.2.1.trans second.2.2.1, fun back =>
+    ⟨(first.2.2.2 (second.2.2.1.trans back)).1, (second.2.2.2 (back.trans first.2.2.1)).2⟩⟩
+
+/-- Two DAGs can't each be better than the other. -/
+theorem Better.asymm {one : Course tasks Mark Name} {other : Course tasks Other OtherName} (first : one.Better other) :
+    ¬ other.Better one := fun second =>
+  (first.2.2.2 second.2.2.1).2 (second.2.2.2 first.2.2.1).1
+
+/-- The sizes of the steps of a skill, added up. -/
+def size (name : Name) : Nat := ((course.skills name).map (·.size)).sum
+
+theorem sum_le {Item : Type} {few : Item → Nat} {many : Item → Nat} : ∀ {parts all : List Item}, parts.Nodup → (∀ part ∈ parts, part ∈ all) →
+    (∀ part ∈ parts, few part ≤ many part) → (parts.map few).sum ≤ (all.map many).sum
+  | [], _, _, _, _ => by simp
+  | part :: parts, all, distinct, within, each => by
+    obtain ⟨front, back, rfl⟩ := List.append_of_mem (within part (by simp))
+    have rest := sum_le (all := front ++ back) (List.nodup_cons.mp distinct).2 (fun other member => by
+      have := within other (by simp [member])
+      have different : other ≠ part := by rintro rfl; exact (List.nodup_cons.mp distinct).1 member
+      simp_all) fun other member => each other (by simp [member])
+    have now := each part (by simp)
+    simp only [List.map_append, List.map_cons, List.sum_append_nat, List.sum_cons] at rest ⊢
+    omega
+
+/-- Learning a skill takes at least the sizes of all the new steps, in the skill and in the skills it uses that aren't mastered. -/
+theorem Learns.size_le {mastered : List Name} {name : Name} {effort : Nat} (learns : course.Learns mastered name effort)
+    {parts : List Name} (distinct : parts.Nodup) (needed : ∀ part ∈ parts, course.skills.Needs mastered name part) :
+    (parts.map course.size).sum ≤ effort := by
+  obtain ⟨new, cost, _, all, enough, sum⟩ := learns
+  refine Nat.le_trans (sum_le distinct (fun part member => all part (needed part member)) fun part member => ?_) sum
+  have more : ∀ list : List (Step Mark Name), (∀ step ∈ list, step.size ≤ cost part step) →
+      (list.map (·.size)).sum ≤ (list.map (cost part)).sum := by
+    intro list; induction list with
+    | nil => simp
+    | cons first rest ih => intro all; simp at all ⊢; have := ih all.2; omega
+  exact more _ fun step belongs => (enough part (all part (needed part member)) step belongs).1
+
+/-- All the skills together take at least the sizes of their steps. -/
+theorem LearnsAll.size_le {effort : Nat} (all : course.LearnsAll effort) {parts : List Name} (distinct : parts.Nodup)
+    (taught : ∀ part ∈ parts, part ∈ course.dag.vertices) : (parts.map course.size).sum ≤ effort := by
+  obtain ⟨share, learns, sum⟩ := all
+  refine Nat.le_trans (sum_le distinct taught fun part member => ?_) sum
+  simpa using (learns part (taught part member)).size_le course (parts := [part]) (by simp) (by simpa using .self)
 
 end Course
-
-/-- The least effort of learning, once each step has its cost. -/
-def total (cost : Step Mark → Nat) (steps : List (Step Mark)) : Nat := (steps.eraseDups.map cost).sum
-
-theorem nodup_eraseDups {Item : Type} [DecidableEq Item] (items : List Item) : items.eraseDups.Nodup := by
-  generalize size : items.length = count
-  induction count using Nat.strongRecOn generalizing items with
-  | ind count ih =>
-    cases items with
-    | nil => simp
-    | cons item items =>
-      rw [List.eraseDups_cons, List.nodup_cons]
-      refine ⟨by simp, ih _ ?_ _ rfl⟩
-      have := List.length_filter_le (fun other => !other == item) items
-      simp at size; omega
-
-theorem sum_eq {Item : Type} [DecidableEq Item] (cost : Item → Nat) {one other : List Item} (first : one.Nodup)
-    (second : other.Nodup) (same : ∀ item, item ∈ one ↔ item ∈ other) : (one.map cost).sum = (other.map cost).sum :=
-  (((List.perm_ext_iff_of_nodup first second).mpr same).map cost).sum_nat
-
-/-- Mastering a part first takes exactly that part's effort off what is left, whatever the rest of the skill is. Dividing a
-skill into a part and the rest leaves the total as it was. -/
-theorem part_saves (cost : Step Mark → Nat) {part whole : Skill Mark} (within : part ⊆ whole) :
-    total cost whole = total cost part + total cost (whole.new [part]) := by
-  unfold total
-  rw [← List.sum_append_nat, ← List.map_append]
-  refine sum_eq cost (nodup_eraseDups _) (List.nodup_append.mpr ⟨(nodup_eraseDups _), (nodup_eraseDups _), ?_⟩) fun step => ?_
-  · rintro step first _ second rfl
-    simp only [List.mem_eraseDups, Skill.mem_new] at first second
-    exact second.2 ⟨part, by simp, first, within⟩
-  · simp only [List.mem_eraseDups, List.mem_append, Skill.mem_new]
-    constructor
-    · intro member
-      by_cases first : step ∈ part
-      · exact .inl first
-      · exact .inr ⟨member, fun ⟨other, same, inside, _⟩ => first (List.mem_singleton.mp same ▸ inside)⟩
-    · rintro (first | second)
-      · exact within first
-      · exact second.1
-
-/-- Mastering more never makes a skill harder to learn. -/
-theorem new_mono {skill : Skill Mark} {fewer more : List (Skill Mark)} (included : fewer ⊆ more) :
-    skill.new more ⊆ skill.new fewer := fun step member => by
-  rw [Skill.mem_new] at member ⊢
-  exact ⟨member.1, fun ⟨part, known, rest⟩ => member.2 ⟨part, included known, rest⟩⟩
-
 end Ink

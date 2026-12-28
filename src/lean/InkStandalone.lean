@@ -1,6 +1,6 @@
 import InkControlPruning
 
-/-! A term without calls or open recall keeps its execution access in any memory. -/
+/-! A term without calls keeps its execution access in any memory. -/
 
 set_option autoImplicit false
 
@@ -8,14 +8,13 @@ namespace Ink.Control
 
 variable {limits : Limits}
 
-/-- A standalone term contains neither a call nor an open recall, including in
-every arm and sweep body. -/
+/-- A standalone term contains no call, including in every arm and sweep body. -/
 def Term.Standalone : Term limits → Prop
   | .stop | .decline => True
   | .move _ rest | .inferAt _ rest | .occupied _ rest => rest.Standalone
   | .branch _ _ arms => ∀ observed, (arms observed).Standalone
   | .sweep _ body rest => body.Standalone ∧ rest.Standalone
-  | .call _ _ _ | .recall _ => False
+  | .call _ _ _ => False
 termination_by structural term => term
 
 private def Consequence.Standalone : Consequence limits → Prop
@@ -113,8 +112,6 @@ private theorem Step.standalone {memory : Memory limits} {state next : State lim
     cases accepted
     · exact True.intro
     · exact held (.sweep sensor body rest) List.mem_cons_self
-  | «recall» => exact current.elim
-  | recallMiss => exact current.elim
 
 private theorem Run.standalone {memory : Memory limits} {state next : State limits}
     {trace : Trace} (ran : Run memory state trace next) (standalone : state.Standalone) :

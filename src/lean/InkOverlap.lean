@@ -31,19 +31,6 @@ def Compatible (cue observed : Observation Role Value) : Prop :=
 def Shares (cue observed : Observation Role Value) : Prop :=
   ∃ fact ∈ cue, fact ∈ observed
 
-/-- A full match contains every fact required by the cue. -/
-def FullyMatches (cue observed : Observation Role Value) : Prop :=
-  cue ⊆ observed
-
-/-- Finite cue evaluation distinguishes a possible suggestion from a full match. -/
-def fullMatch [DecidableEq Role] [DecidableEq Value]
-    (cue observed : Observation Role Value) : Bool :=
-  cue.all (· ∈ observed)
-
-@[simp] theorem fullMatch_iff [DecidableEq Role] [DecidableEq Value]
-    {cue observed : Observation Role Value} : fullMatch cue observed = true ↔ FullyMatches cue observed := by
-  simp [fullMatch, FullyMatches, List.subset_def]
-
 /-- On valid assignments, compatibility means their union is again an assignment. -/
 theorem compatible_iff_union_assignment {cue observed : Observation Role Value}
     (validCue : IsAssignment cue) (validObserved : IsAssignment observed) :
@@ -58,15 +45,6 @@ theorem compatible_iff_union_assignment {cue observed : Observation Role Value}
     · exact validObserved fact inObserved seen seenObserved sameRole
   · intro union fact factIn seen seenIn sameRole
     exact union fact (List.mem_append_left _ factIn) seen (List.mem_append_right _ seenIn) sameRole
-
-/-- Every full match of a nonempty cue on a valid assignment is a compatible suggestion. -/
-theorem fullyMatches_suggests {cue observed : Observation Role Value}
-    (nonempty : cue ≠ []) (validObserved : IsAssignment observed)
-    (full : FullyMatches cue observed) : Shares cue observed ∧ Compatible cue observed := by
-  constructor
-  · obtain ⟨fact, member⟩ := List.exists_mem_of_ne_nil cue nonempty
-    exact ⟨fact, member, full member⟩
-  · exact fun fact member => validObserved fact (full member)
 
 variable [DecidableEq Role] [DecidableEq Value] [DecidableEq Response]
 

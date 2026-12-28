@@ -1,6 +1,6 @@
 import InkResponse
 
-/-! Paid execution and guarantees under every available recall choice. -/
+/-! Paid execution and guarantees over every run. -/
 
 set_option autoImplicit false
 
@@ -22,7 +22,7 @@ def State.start (term : Term limits) (board : Board limits) : State limits :=
 def State.returned (board : Board limits) (accepted : Bool) : State limits :=
   ⟨board, .reply accepted, []⟩
 
-/-- Branches and recalls enter the chosen control without retaining their observations. -/
+/-- A branch enters the chosen control without retaining its observation. -/
 def State.take (board : Board limits) (stack : List (Frame limits)) : Consequence limits → State limits
   | .iterate sensor body rest => ⟨board, enter body, .sweep sensor body rest :: stack⟩
   | selected => ⟨board, selected, stack⟩
@@ -65,25 +65,6 @@ def branchResponse (field : Field limits) (cases : Cases field)
 def occupiedResponse (offset : Offset limits) (rest : Term limits) (board : Board limits) :
     Consequence limits :=
   occupiedCase rest (sample board offset)
-
-/-- The paid observation is a learned case exactly when it contains a glyph. -/
-theorem occupied_observation_learned_iff (offset : Offset limits) (rest : Term limits)
-    (board : Board limits) :
-    (((sensorField (.occupied offset)).observe board).facts, occupiedResponse offset rest board) ∈
-      casesAt (.occupied offset rest) ↔ sees board (.occupied offset) = true := by
-  cases observed : sample board offset <;>
-    simp [sensorField, sensorOffset, Field.observe, Sample.facts, casesAt, occupiedResponse,
-      occupiedCase, sees, observed, List.mem_finRange]
-
-/-- A mastered occupancy instruction can be recalled on its verified passing observation. -/
-theorem Memory.openCases_occupied {memory : Memory limits} {offset : Offset limits}
-    {rest : Term limits} {board : Board limits}
-    (mastered : .occupied offset rest ∈ memory.procedures)
-    (passes : sees board (.occupied offset) = true) :
-    memory.OpenCases (sensorField (.occupied offset)) board (occupiedResponse offset rest board) := by
-  refine ⟨_, mastered, _, (occupied_observation_learned_iff offset rest board).mpr passes, ?_⟩
-  intro fact seen
-  exact seen
 
 /-- Use the same guard decision as Ink's original sweep. -/
 def sweepResponse (sensor : Sensor limits) (body rest : Term limits) (board : Board limits) :
@@ -128,14 +109,6 @@ def finishDeposit (board : Board limits) (stack : List (Frame limits))
   | some updated => (physical stack (readTicks + 2) (readSlots + 1) 1, ⟨updated, enter rest, stack⟩)
   | none => (physical stack (readTicks + 1) (readSlots + 1) 0, ⟨board, .stuck, stack⟩)
 
-/-- Recognizing a recalled deposit uses the paid sample, followed by only the target check and write. -/
-noncomputable def recallResult (memory : Memory limits) (field : Field limits) (board : Board limits)
-    (stack : List (Frame limits)) (selected : Consequence limits) : Interval × State limits :=
-  let (interval, next) := match selected with
-    | .deposit target glyph rest => finishDeposit board stack target glyph rest field.sites.length field.sites.length
-    | _ => (physical stack (field.sites.length + 1) field.sites.length 0, State.take board stack selected)
-  (readMoment memory (field.observe board).facts selected interval, next)
-
 /-- A lookup pays for reading operands once and for the target check if it resolves a glyph. -/
 noncomputable def lookupResult (memory : Memory limits) (recollection : Recollection limits) (rest : Term limits)
     (board : Board limits) (stack : List (Frame limits)) : Interval × State limits :=
@@ -145,7 +118,7 @@ noncomputable def lookupResult (memory : Memory limits) (recollection : Recollec
     | _ => (physical stack recollection.inputs.length recollection.inputs.length 0, State.take board stack selected)
   (if recollection.inputs.isEmpty then interval else readMoment memory (operandFacts recollection board) selected interval, next)
 
-/-- A single paid transition. Recall choices are neither filtered by the board effect nor by future success. -/
+/-- A single paid transition. The instruction reached says what is done, so there is at most one. -/
 inductive Step (memory : Memory limits) : State limits → Interval → State limits → Prop where
   | move (board stack step rest) : Step memory ⟨board, .enter (.move step rest), stack⟩
       (physical stack (walk (limits := limits)).ticks 0 0)
@@ -179,12 +152,6 @@ inductive Step (memory : Memory limits) : State limits → Interval → State li
       Step memory ⟨board, .reply accepted, .sweep sensor body rest :: stack⟩
         (physical (.sweep sensor body rest :: stack) 1 0 0)
         ⟨board, if accepted then .enter (.sweep sensor body rest) else .reply false, stack⟩
-  | recall (board stack field selected) (available : memory.OpenCases field board selected) :
-      Step memory ⟨board, .enter (.recall field), stack⟩
-        (recallResult memory field board stack selected).1 (recallResult memory field board stack selected).2
-  | recallMiss (board stack field) (missing : ∀ selected, ¬ memory.OpenCases field board selected) :
-      Step memory ⟨board, .enter (.recall field), stack⟩
-        (recallResult memory field board stack .stuck).1 (recallResult memory field board stack .stuck).2
 
 /-- A finite run retains its successive intervals. -/
 inductive Run (memory : Memory limits) : State limits → Trace → State limits → Prop where
@@ -231,18 +198,6 @@ theorem Finishes.after_step (finished : Finishes memory state)
   cases finished with
   | submit board => exact (Step.not_returned stepped).elim
   | advance _ all => exact all stepped
-
-/-- A fully matching recall of a write whose target is occupied defeats universal success. -/
-theorem Finishes.not_blocked_recall {board : Board limits} {stack : List (Frame limits)} {field : Field limits}
-    {target : Offset limits} {glyph : Glyph limits} {rest : Term limits}
-    (available : memory.OpenCases field board (.deposit target glyph rest))
-    (blocked : depositAt target glyph board = none) :
-    ¬ Finishes memory ⟨board, .enter (.recall field), stack⟩ := by
-  intro finished
-  have failed := finished.after_step (Step.recall board stack field _ available)
-  have output : (recallResult memory field board stack (.deposit target glyph rest)).2 = ⟨board, .stuck, stack⟩ := by
-    simp [recallResult, finishDeposit, blocked]
-  exact Finishes.not_stuck board stack (output ▸ failed)
 
 /-- Every reachable state under a guarantee still has the same universal property. -/
 theorem Finishes.after_run (finished : Finishes memory state) {trace : Trace}

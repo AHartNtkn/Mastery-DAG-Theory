@@ -535,7 +535,7 @@ theorem all_enough {problem : Problem} : ∀ place ∈ blanks problem, ruleAt pr
 
 theorem all_fill (problem : Problem) : Completes inSteps (page problem) (finished problem) (blanks problem) := fills inSteps_rule all_enough
 
-/-- Borrowing from a 0 only comes up where a ten was borrowed from a 0. -/
+/-- The rules for borrowing from a 0 only come up if some column has a 0 that a ten was borrowed from. -/
 theorem from_zero {problem : Problem} {place : Site} (due : place ∈ blanks problem) (rule : ruleAt problem place ∈ borrowingFromZero) :
     ∃ column < size problem, borrowed problem column = 1 ∧ top problem column = 0 := by
   obtain ⟨x, y⟩ := place

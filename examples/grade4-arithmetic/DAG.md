@@ -28,7 +28,7 @@ A skill with a task named beside it is meant to be enough for that task, togethe
 | long multiplication | Multiply by each digit of the second number, write each product in its place, and add them. | `multiply` |
 | fitting a one-digit divisor | Find how many times a single digit fits into a number, when the answer is from 0 to 9, and what is left over. 8 fits into 59 seven times, because 56 is the largest multiple of 8 that isn't too big, and 3 is left. |  |
 | dividing by one digit | Divide any number by a single digit. Bring down one digit at a time, fit the divisor, and write the quotient digit. What is left at the end is the remainder. |  |
-| fitting a larger divisor | Do the same with a divisor such as 26. Estimate the digit from the first digits of the two numbers, multiply, and adjust it if the product is too big or too much is left. |  |
+| fitting a larger divisor | Do the same with a divisor such as 26. Round the divisor and estimate the digit from the first digits, starting at 9 if the estimate is larger. Multiply, and adjust the digit if the product is too big or too much is left. |  |
 | long division | Divide in the same way by a divisor of any size. | `divmod` |
 | order of operations | Find the operation to do next. Start inside the innermost parentheses. There, and then outside them, × and ÷ come first, from left to right, and then + and −, from left to right. |  |
 | evaluating expressions | Do the operation that comes next, write its result in place of it, and repeat until one number is left. | `eval_expr` |
@@ -90,13 +90,15 @@ No edge here is proved yet. [MultiplyingEffort.lean](MultiplyingEffort.lean) pro
 | compare whole numbers | fitting a one-digit divisor | The learner has to see whether a product is too big, and whether what is left is smaller than the divisor. | draft |
 | borrowing | fitting a one-digit divisor | What is left over is easy to find, as in 53 − 48. It never takes borrowing from a 0. | draft |
 | fitting a one-digit divisor | dividing by one digit | Every quotient digit is found this way, so the only new thing is bringing down digits. | draft |
-| fitting a one-digit divisor | fitting a larger divisor | To estimate how often 26 fits into 103, the learner sees how often 2 fits into 10. | draft |
+| fitting a one-digit divisor | fitting a larger divisor | To estimate how often 26 fits into 103, the learner sees how often 3 fits into 10. | draft |
+| rounding | fitting a larger divisor | 26 is close to 30, so the first estimate is usually right or off by one. | draft |
 | column subtraction | fitting a larger divisor | Finding what is left over can take borrowing from a 0, as in 103 − 78. | draft |
 | dividing by one digit | long division | Bringing down digits is familiar, so attention can stay on the larger divisor. | draft |
 | fitting a larger divisor | long division | Every quotient digit is found this way. | draft |
-| long division | testing a divisor | The learner can already divide, so the only new thing is what a remainder of 0 means. | draft |
+| dividing by one digit | testing a divisor | The learner can already divide, so the only new thing is what a remainder of 0 means. | draft |
 | quick divisibility tests | testing a divisor | For 2, 3, 5, 9 and 10 no division is needed. | draft |
 | testing a divisor | listing factors | Every number that is tried is tested this way. | draft |
+| long division | listing factors | For a larger number, some of the numbers to try have two digits. | draft |
 | listing factors | recognizing primes | It is nearly the same search. It starts at 2, and one factor is enough to decide. | draft |
 | long division | greatest common divisor | Division takes little attention, so the learner can follow which two numbers to divide next. | draft |
 | long multiplication | least common multiple | The learner can already do the product, so the only new thing is what to divide first. | draft |
@@ -136,7 +138,7 @@ No edge here is proved yet. [MultiplyingEffort.lean](MultiplyingEffort.lean) pro
 
 - **Greatest common divisor.** Repeated division works for numbers of any size. Listing the factors of both numbers and picking the largest shared one would build on listing factors, and may be easier to learn for small numbers.
 - **Common denominators.** Multiplying by the other bottom always works and needs little to learn. Using the least common multiple keeps the numbers smaller, but would put that skill before adding fractions.
-- **Dividing.** Dividing by one digit comes before dividing by larger numbers, and it waits for neither multiplying by one digit nor borrowing from a 0. [Subtracting.lean](Subtracting.lean) proves the second part: numbers below 100 never call for borrowing from a 0 (`below_hundred`). That the split makes learning cheaper isn't proved. There are also two ways to fit a one-digit divisor, trying digits and recalling the multiples, and the first could be taught before the second.
+- **Dividing.** Dividing by one digit comes before dividing by larger numbers, and it waits for neither multiplying by one digit nor borrowing from a 0. [Subtracting.lean](Subtracting.lean) proves that subtracting from a number below 100 never calls for borrowing from a 0 (`below_hundred`). When a one-digit divisor is fitted and the answer is one digit, the number is always below 90. That the split makes learning cheaper isn't proved. There are also two ways to fit a one-digit divisor, trying digits and recalling the multiples, and the first could be taught before the second.
 - **Tables.** Digit sums and times tables are each one skill here, though each holds many separate facts. They could be split into smaller skills.
 
 ## Checking a change

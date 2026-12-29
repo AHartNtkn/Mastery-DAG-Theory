@@ -104,7 +104,7 @@ theorem again : newAgain apart questions .mixed = four.map fact := by
   rw [newAgain_is (count := 2) (by decide +kernel) (by decide +kernel)]; decide +kernel
 
 /-- One sum in each lesson costs 24, and mixing them from the start costs 12. The load is the same. -/
-theorem numbers : totalLearning apart questions 2 = 24 ∧ maxLoad apart questions 2 = 4 ∧ totalLearning together atOnce 2 = 12 ∧ maxLoad together atOnce 2 = 4 := by
+theorem numbers : totalLearning apart questions = 24 ∧ maxLoad apart questions 2 = 4 ∧ totalLearning together atOnce = 12 ∧ maxLoad together atOnce 2 = 4 := by
   have first : ∀ which, newAgain apart questions (.one which) = [] := fun _ => newAgain_first (by simp [apart])
   have mixed := taught_only (course := together) (questions := atOnce) 2 fun _ _ => newAgain_first (by simp [together])
   rw [mixed.1, mixed.2]

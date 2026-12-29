@@ -68,13 +68,13 @@ def marksOf : Question → Page Mark
 def all (columns_ : List (Nat × Nat)) : List (Entry Mark) := few subject marksOf (sums ++ rest) (.add columns_)
 def new (columns_ : List (Nat × Nat)) : List (Entry Mark) := few subject marksOf (fresh sums rest) (.add columns_)
 
-/-- What has to be checked for each question. The learner always gets it right, nothing new costs more than 12, and the load is at most 10. -/
+/-- What has to be checked for each question. The learner always gets it right, and the load is at most 10. -/
 def Fine (numbers : List (Nat × Nat)) : Prop :=
   Checked subject sums rest 9 marksOf (.add numbers) ∧
-    ∀ way ∈ ways (all numbers) 9 (subject.start (.add numbers)), (∀ entry ∈ new numbers, charge entry (timeline (all numbers) [] (subject.start (.add numbers)) way.1) ≤ 12) ∧
+    ∀ way ∈ ways (all numbers) 9 (subject.start (.add numbers)),
       peak (new numbers) (timeline (all numbers) [] (subject.start (.add numbers)) way.1) ≤ 10
 
-instance (numbers : List (Nat × Nat)) : Decidable (Fine numbers) := inferInstanceAs (Decidable (_ ∧ ∀ way ∈ _, _ ∧ _))
+instance (numbers : List (Nat × Nat)) : Decidable (Fine numbers) := inferInstanceAs (Decidable (_ ∧ ∀ way ∈ _, _))
 
 theorem plain_0 : Fine [pair 0] := by decide +kernel
 theorem plain_1 : Fine [pair 1] := by decide +kernel
@@ -168,50 +168,26 @@ theorem each : ∀ pair ∈ questions, Checked subject sums rest 9 marksOf pair.
 theorem columns_masters : Masters subject sums rest 9 questions :=
   .of subject (fun _ member => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp member; exact (by decide : (0 : Rat) < 1)) each (by decide +kernel)
 
-/-- With the digit sums mastered, the columns cost at most 936. -/
-theorem columns_cost : learning subject sums rest 9 questions ≤ 936 := by
-  have := learning_most subject columns_masters (most := 12) fun pair member => charge_few subject (Known.of subject each) member (by
-    obtain ⟨numbers, there, rfl⟩ := List.mem_map.mp member
-    exact fun way here entry new => ((fine numbers there).2 way here).1 entry new)
-  rwa [show (fresh sums rest).length * 12 = 936 by decide +kernel] at this
-
 theorem columns_load : load subject sums rest 9 questions ≤ 10 := load_most subject (Known.of subject each) fun _ member => by
   obtain ⟨numbers, there, rfl⟩ := List.mem_map.mp member
-  exact fun way here => ((fine numbers there).2 way here).2
+  exact (fine numbers there).2
 
 /-! Learning the digit sums. -/
 
 def sumQuestions : Weights Question := (List.range 10).flatMap fun first => (List.range 10).map fun second => (.sum first second, 1)
 
-/-- The learner gets each of these right, and nothing new costs more than 3. -/
-def Easy (question : Question) : Prop :=
-  Checked subject [] sums 2 marksOf question ∧ ∀ way ∈ ways (few subject marksOf ([] ++ sums) question) 2 (subject.start question),
-    ∀ entry ∈ few subject marksOf (fresh [] sums) question,
-      charge entry
-        (timeline (few subject marksOf ([] ++ sums) question) [] (subject.start question) way.1) ≤ 3
-
-instance (question : Question) : Decidable (Easy question) := inferInstanceAs (Decidable (_ ∧ _))
-
-theorem easy : ∀ pair ∈ sumQuestions, Easy pair.1 := by decide +kernel
-theorem sums_masters : Masters subject [] sums 2 sumQuestions := .of subject (by decide +kernel) (fun pair member => (easy pair member).1) (by decide +kernel)
-theorem sums_cost : learning subject [] sums 2 sumQuestions ≤ 300 := by
-  have := learning_most subject sums_masters (most := 3) fun pair member => charge_few subject (Known.of subject fun pair member => (easy pair member).1) member (easy pair member).2
-  rwa [show (fresh [] sums).length * 3 = 300 by decide +kernel] at this
-
+theorem easy : ∀ pair ∈ sumQuestions, Checked subject [] sums 2 marksOf pair.1 := by decide +kernel
+theorem sums_masters : Masters subject [] sums 2 sumQuestions := .of subject (by decide +kernel) easy (by decide +kernel)
 /-! The comparison. -/
 
-/-- Learning the digit sums and then the columns costs at most 300 + 936 = 1236 in total. Learning to add in one go, as a single skill,
-costs at least 1807 on any questions at all. Both DAGs cover addition, by `sumsFirst_valid` and `withoutSums_valid`. -/
-theorem sums_first_better :
-    (Masters subject [] (steps (sumsFirst.part .digitSums)) 2 sumQuestions ∧ learning subject [] (steps (sumsFirst.part .digitSums)) 2 sumQuestions ≤ 300) ∧
-      (Masters subject (steps (sumsFirst.part .digitSums)) (steps (sumsFirst.part .columns)) 9 questions ∧
-        learning subject (steps (sumsFirst.part .digitSums)) (steps (sumsFirst.part .columns)) 9 questions ≤ 936) ∧
-      ∀ {AnyQuestion : Type} (other : Subject Mark AnyQuestion) (count : Nat) (weights : Weights AnyQuestion),
-        Masters other [] (steps (withoutSums.part ())) count weights → 1807 ≤ learning other [] (steps (withoutSums.part ())) count weights := by
-  refine ⟨⟨sums_masters, sums_cost⟩, ⟨columns_masters, columns_cost⟩, fun other count weights masters => ?_⟩
-  have := learning_least other masters
-  rwa [show ((fresh [] (steps (withoutSums.part ()))).map Entry.parts).sum = 1807 by decide +kernel] at this
+/-- Learning the digit sums and then the columns costs 300 + 387 = 687 in total. Learning to add in one go, as a single skill, costs 1807. Both
+DAGs cover addition, by `sumsFirst_valid` and `withoutSums_valid`. -/
+theorem sums_first_cheaper :
+    Masters subject [] (steps (sumsFirst.part .digitSums)) 2 sumQuestions ∧ learning [] (steps (sumsFirst.part .digitSums)) = 300 ∧
+      Masters subject (steps (sumsFirst.part .digitSums)) (steps (sumsFirst.part .columns)) 9 questions ∧
+      learning (steps (sumsFirst.part .digitSums)) (steps (sumsFirst.part .columns)) = 387 ∧ learning [] (steps (withoutSums.part ())) = 1807 :=
+  ⟨sums_masters, by decide +kernel, columns_masters, by decide +kernel, by decide +kernel⟩
 
-#print axioms sums_first_better
+#print axioms sums_first_cheaper
 
 end Ink.AdditionEffort

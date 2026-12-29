@@ -116,8 +116,8 @@ theorem never_again : ∀ skill ∈ parts.dag.vertices, newAgain parts questions
   · exact newAgain_first (by simp [parts])
   · rw [newAgain_is (count := 3) (by decide +kernel) (by decide +kernel)]; decide +kernel
 
-/-- One sum at a time costs 6 with a load of 4, and the last skill costs nothing. Both at once cost 7 with a load of 5. -/
-theorem numbers : totalLearning parts questions 3 = 6 ∧ maxLoad parts questions 3 = 4 ∧ totalLearning whole atOnce 3 = 7 ∧ maxLoad whole atOnce 3 = 5 := by
+/-- There is as much to learn either way: 6. One sum at a time has a load of 4, and both at once have a load of 5. -/
+theorem numbers : totalLearning parts questions = 6 ∧ maxLoad parts questions 3 = 4 ∧ totalLearning whole atOnce = 6 ∧ maxLoad whole atOnce 3 = 5 := by
   have one := taught_only 3 never_again
   have two := taught_only (course := whole) (questions := atOnce) 3 fun _ _ => newAgain_first (by simp [whole])
   rw [one.1, one.2, two.1, two.2]; decide +kernel

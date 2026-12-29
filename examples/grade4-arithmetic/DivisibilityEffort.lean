@@ -33,17 +33,13 @@ def sums : List (Entry Mark) := steps trick
 def written (question : Problem) : Page Mark := page question ++ (if question.1.val = 3 then [false, true] else [false]).flatMap fun bySum =>
   (blanks bySum question).filterMap fun place => (finished bySum question place).map (place, ·)
 
-/-- What there is to check for a question when this is known already. The learner gets it right, each new rule costs 10 to learn whichever
-way they take, and this is the average work once testing is mastered. -/
+/-- What there is to check for a question when this is known already. The learner gets it right, and this is the average work once testing is mastered. -/
 def Fine (known : List (Entry Mark)) (work : Rat) (question : Problem) : Prop :=
   Checked subject known testing 12 written question ∧
-    (∀ entry ∈ few subject written (fresh known testing) question, ∀ way ∈ waysWith subject (few subject written (known ++ testing) question) entry 12 question,
-      charge entry
-        (timeline (few subject written (known ++ testing) question) [] (subject.start question) way.1) = 10) ∧
     weighted (ways (few subject written (known ++ testing) question) 12 (subject.start question)) (fun way =>
       ((((timeline (few subject written (known ++ testing) question) [] (subject.start question) way).map (·.busy)).sum : Nat) : Rat)) = work
 
-instance (known : List (Entry Mark)) (work : Rat) (question : Problem) : Decidable (Fine known work question) := inferInstanceAs (Decidable (_ ∧ _ ∧ _))
+instance (known : List (Entry Mark)) (work : Rat) (question : Problem) : Decidable (Fine known work question) := inferInstanceAs (Decidable (_ ∧ _))
 
 /-! With long division mastered, and nothing else. -/
 
@@ -164,12 +160,8 @@ theorem without : ∀ pair ∈ questions, Fine long 8 pair.1 := by
 
 theorem without_masters : Masters subject long testing 12 questions := .of subject (by decide +kernel) (fun pair member => (without pair member).1) (by decide +kernel)
 
-theorem without_learning : learning subject long testing 12 questions = 440 := by
-  rw [learning_is subject (Known.of subject fun pair member => (without pair member).1) without_masters (fun _ => 10) fun pair member => (without pair member).2.1, without_fresh]
-  decide +kernel
-
 theorem without_use : use subject long testing 12 questions = weighted questions fun _ => 8 :=
-  use_is subject (Known.of subject fun pair member => (without pair member).1) (fun _ => 8) fun pair member => (without pair member).2.2
+  use_is subject (Known.of subject fun pair member => (without pair member).1) (fun _ => 8) fun pair member => (without pair member).2
 
 /-! With the digit-sum test mastered too. For the divisor 3, the learner either adds up the digits, which takes 5, or divides, which takes 9.
 Dividing has to rule out the digit sums. -/
@@ -291,19 +283,14 @@ theorem withTrick : ∀ pair ∈ questions, Fine (long ++ sums) (if pair.1.1.val
 
 theorem withTrick_masters : Masters subject (long ++ sums) testing 12 questions := .of subject (by decide +kernel) (fun pair member => (withTrick pair member).1) (by decide +kernel)
 
-theorem withTrick_learning : learning subject (long ++ sums) testing 12 questions = 440 := by
-  rw [learning_is subject (Known.of subject fun pair member => (withTrick pair member).1) withTrick_masters (fun _ => 10) fun pair member => (withTrick pair member).2.1, withTrick_fresh]
-  decide +kernel
-
 theorem withTrick_use : use subject (long ++ sums) testing 12 questions = weighted questions fun question => if question.1.val = 3 then 7 else 8 :=
-  use_is subject (Known.of subject fun pair member => (withTrick pair member).1) (fun question => if question.1.val = 3 then 7 else 8) fun pair member => (withTrick pair member).2.2
+  use_is subject (Known.of subject fun pair member => (withTrick pair member).1) (fun question => if question.1.val = 3 then 7 else 8) fun pair member => (withTrick pair member).2
 
 /-- With the digit-sum test, the learner answers these questions with less work. -/
 theorem quicker : use subject (long ++ sums) testing 12 questions < use subject long testing 12 questions := by rw [withTrick_use, without_use]; decide +kernel
 
 /-- But it doesn't make testing cheaper to learn, because its new rules are only for reading off what long division leaves. -/
-theorem same_learning : learning subject (long ++ sums) testing 12 questions = learning subject long testing 12 questions := by
-  rw [withTrick_learning, without_learning]
+theorem same_learning : learning long testing = 132 ∧ learning (long ++ sums) testing = 132 := by decide +kernel
 
 /-- In this question, whatever is practised with the digit-sum test mastered can be practised without it for no more effort. -/
 def NoEasier (question : Problem) : Prop :=
@@ -335,22 +322,18 @@ def everything : List (Entry Mark) := long ++ testing ++ sums
 /-- This costs 1 to learn, and then every question about 3 takes 4, because there is nothing left to rule out. -/
 def Dropped (question : Problem) : Prop :=
   Checked subject everything dontDivide 12 written question ∧
-    (∀ entry ∈ few subject written (fresh everything dontDivide) question, ∀ way ∈ waysWith subject (few subject written (everything ++ dontDivide) question) entry 12 question,
-      charge entry
-        (timeline (few subject written (everything ++ dontDivide) question) [] (subject.start question) way.1) = 1) ∧
     weighted (ways (few subject written (everything ++ dontDivide) question) 12 (subject.start question)) (fun way =>
       ((((timeline (few subject written (everything ++ dontDivide) question) [] (subject.start question) way).map (·.busy)).sum : Nat) : Rat)) = 4
 
-instance (question : Problem) : Decidable (Dropped question) := inferInstanceAs (Decidable (_ ∧ _ ∧ _))
+instance (question : Problem) : Decidable (Dropped question) := inferInstanceAs (Decidable (_ ∧ _))
 
 theorem dropped : ∀ pair ∈ threes, Dropped pair.1 := by decide +kernel
 theorem dropped_masters : Masters subject everything dontDivide 12 threes := .of subject (by decide +kernel) (fun pair member => (dropped pair member).1) (by decide +kernel)
 
-theorem dropped_costs : learning subject everything dontDivide 12 threes = 1 ∧ use subject everything dontDivide 12 threes = 4 := by
+theorem dropped_costs : learning everything dontDivide = 1 ∧ use subject everything dontDivide 12 threes = 4 := by
   refine ⟨?_, ?_⟩
-  · rw [learning_is subject (Known.of subject fun pair member => (dropped pair member).1) dropped_masters (fun _ => 1) fun pair member => (dropped pair member).2.1]
-    decide +kernel
-  · rw [use_is subject (Known.of subject fun pair member => (dropped pair member).1) (fun _ => 4) fun pair member => (dropped pair member).2.2]
+  · decide +kernel
+  · rw [use_is subject (Known.of subject fun pair member => (dropped pair member).1) (fun _ => 4) fun pair member => (dropped pair member).2]
     decide +kernel
 
 /-- Without the digit-sum test, a learner who doesn't divide by 3 can't start. So the test helps with this skill. -/

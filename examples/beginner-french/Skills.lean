@@ -143,10 +143,10 @@ theorem late_masters : Masters subject (before ++ regular) (late ++ [irregular .
   ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
 
 /-- Learning cost and maximum load: the rule and then “aller”, the other order, and “aller” noticed late. Calculated, not proved. -/
-def costs : List (Rat × Nat) :=
+def costs : List (Nat × Nat) :=
   [(before, regular, forms tuer), (before ++ regular, aller ++ [irregular .aller], forms .aller), (before, aller, forms .aller),
     (before ++ aller, regular ++ [irregular .aller], forms tuer ++ forms .aller), (before ++ regular, late ++ [irregular .aller], forms .aller)].map fun part =>
-    (learning subject part.1 part.2.1 14 part.2.2, load subject part.1 part.2.1 14 part.2.2)
+    (learning part.1 part.2.1, load subject part.1 part.2.1 14 part.2.2)
 
 #eval costs
 #print axioms exception_masters

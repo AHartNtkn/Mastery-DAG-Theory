@@ -25,11 +25,11 @@ theorem mem_steps {all : List (Step Mark)} {step : Step Mark} : .step step ∈ s
 omit [DecidableEq Mark] in
 theorem limits_steps {all : List (Step Mark)} : limits (steps all) = [] := by simp [limits, steps, List.filterMap_map, Function.comp_def]
 
-theorem choices_steps {all : List (Step Mark)} {work : Work Mark} : choices (steps all) work = moves all work := by
+theorem choices_steps {all : List (Step Mark)} {work : Work Mark} : choices (steps all) work = (moves all work).eraseDups := by
   simp only [choices, rules_steps, limits_steps, List.any_nil, Bool.not_false, List.filter_eq_self.mpr fun _ _ => rfl]
 
 theorem moves_of {all : List (Step Mark)} {work : Work Mark} {move : Move Mark} (can : move ∈ choices (steps all) work) : move ∈ moves all work :=
-  choices_steps (all := all) (work := work) ▸ can
+  List.mem_eraseDups.mp (choices_steps (all := all) (work := work) ▸ can)
 
 theorem eraseDups_map {Item Other : Type} [DecidableEq Item] [DecidableEq Other] {value : Item → Other} (apart : ∀ one other, value one = value other → one = other) :
     ∀ items : List Item, (items.map value).eraseDups = items.eraseDups.map value
@@ -68,7 +68,7 @@ def Step.least (step : Step Mark) : Nat := step.parts + step.parts * (step.parts
 def waits (new : List (Step Mark)) (step : Step Mark) : Nat := if step ∈ new then 1 + step.parts else 1
 
 /-- What comes up on the way, and what is in the learner's head then. -/
-abbrev events (all new : List (Step Mark)) (work : Work Mark) (way : List (Move Mark)) : List (Entry Mark × Nat) := timeline (steps all) (steps new) [] work way
+abbrev events (all new : List (Step Mark)) (work : Work Mark) (way : List (Move Mark)) : List (Moment Mark) := timeline (steps all) (steps new) [] work way
 
 theorem noticed_steps {all new : List (Step Mark)} {seen : List (Entry Mark)} {work : Work Mark} : noticed (steps all) (steps new) seen work = [] := by
   refine List.filter_eq_nil_iff.mpr fun entry member => ?_
@@ -83,21 +83,28 @@ theorem busy_steps {all new : List (Step Mark)} {work : Work Mark} {move : Move 
   obtain ⟨other, there, same⟩ := options_moves can
   have : (moves all work).any (fun other => other.act = act && ([] : List (Limit Mark)).all fun limit => .limit limit ∈ steps new || !limit.stops work other) = true :=
     List.any_eq_true.mpr ⟨other, there, by simp [same]⟩
-  simp only [this, and_true]
+  have gone : (∀ other ∈ choices (steps all) (work.after move.act), other.act ≠ act) ↔ act ∉ options all (work.after move.act) := by
+    constructor
+    · intro none_ can
+      obtain ⟨other, there, same⟩ := options_moves can
+      exact none_ other (by rw [choices_steps]; exact List.mem_eraseDups.mpr there) same
+    · intro none_ other there same
+      exact none_ (same ▸ moves_options (moves_of there))
+  simp only [this, gone, and_true]
 
-theorem events_nil {all new : List (Step Mark)} {work : Work Mark} : events all new work [] = [] := by simp [events, timeline, noticed_steps]
+theorem events_nil {all new : List (Step Mark)} {work : Work Mark} : events all new work [] = [] := by simp [events, timeline, notice, noticed_steps]
 
 theorem events_cons {all new : List (Step Mark)} {work : Work Mark} {move : Move Mark} {later : List (Move Mark)} : events all new work (move :: later) =
-    (.step move.step, 1 + work.mind.length + ruledOut all work move.act) :: events all new (work.after move.act) later := by
-  simp only [events, timeline, noticed_steps, busy_steps, List.map_nil, List.nil_append]
+    ⟨.step move.step, 1 + work.mind.length + ruledOut all work move.act, []⟩ :: events all new (work.after move.act) later := by
+  simp only [events, timeline, noticed_steps, notice, busy_steps, List.map_nil, List.nil_append]
 
-theorem events_steps {all new : List (Step Mark)} : ∀ {way : List (Move Mark)} {work : Work Mark}, (events all new work way).map (·.1) = steps (way.map (·.step))
+theorem events_steps {all new : List (Step Mark)} : ∀ {way : List (Move Mark)} {work : Work Mark}, (events all new work way).map (·.entry) = steps (way.map (·.step))
   | [], _ => by rw [events_nil]; rfl
   | move :: later, work => by rw [events_cons, List.map_cons, events_steps]; rfl
 
 theorem events_any {all new : List (Step Mark)} {step : Step Mark} {way : List (Move Mark)} {work : Work Mark} :
-    (events all new work way).any (·.1 = .step step) = way.any (·.step = step) := by
-  rw [show (events all new work way).any (·.1 = .step step) = ((events all new work way).map (·.1)).any (· = .step step) by rw [List.any_map]; rfl, events_steps]
+    (events all new work way).any (·.entry = .step step) = way.any (·.step = step) := by
+  rw [show (events all new work way).any (·.entry = .step step) = ((events all new work way).map (·.entry)).any (· = .step step) by rw [List.any_map]; rfl, events_steps]
   simp only [steps, List.map_map, List.any_map]
   exact congrArg (way.any ·) (funext fun move => by simp)
 
@@ -108,16 +115,16 @@ theorem charge_cons {all new : List (Step Mark)} {step : Step Mark} {work : Work
       (if move.step = step then step.parts * (1 + work.mind.length + ruledOut all work move.act) + step.parts * (step.parts + 1) / 2
         else if later.any (·.step = step) then waits new move.step else 0) + charge (steps new) (.step step) (events all new (work.after move.act) later) := by
   rw [events_cons, charge, events_any]
-  simp only [mem_steps, Entry.step.injEq]
+  simp only [mem_steps, Entry.step.injEq, List.not_mem_nil, not_false_eq_true, true_and]
   rfl
 
 theorem peak_cons {all new : List (Step Mark)} {work : Work Mark} {move : Move Mark} {later : List (Move Mark)} :
     peak (steps new) (events all new work (move :: later)) =
       max (1 + work.mind.length + ruledOut all work move.act + (if move.step ∈ new then move.step.parts else 0) +
         ((later.map (·.step)).filter fun other => other ∈ new ∧ other ≠ move.step).eraseDups.length) (peak (steps new) (events all new (work.after move.act) later)) := by
-  have same : pending (steps new) (.step move.step) (events all new (work.after move.act) later) =
+  have same : pending (steps new) (.step move.step) ([] ++ (events all new (work.after move.act) later).map (·.entry)) =
       ((later.map (·.step)).filter fun other => other ∈ new ∧ other ≠ move.step).eraseDups.length := by
-    rw [pending, events_steps, show steps (later.map (·.step)) = (later.map (·.step)).map Entry.step from rfl, List.filter_map, eraseDups_map steps_apart, List.length_map]
+    rw [pending, List.nil_append, events_steps, show steps (later.map (·.step)) = (later.map (·.step)).map Entry.step from rfl, List.filter_map, eraseDups_map steps_apart, List.length_map]
     exact congrArg (fun items => (List.eraseDups items).length) (List.filter_congr fun step _ => by simp [mem_steps])
   rw [events_cons, peak, same]
   simp only [mem_steps]
@@ -137,7 +144,7 @@ inductive Full (all : List (Step Mark)) : Work Mark → List (Move Mark) → Pro
 theorem Full.way {all : List (Step Mark)} {work : Work Mark} {way : List (Move Mark)} (full : Full all work way) : Way (steps all) work way := by
   induction full with
   | over => trivial
-  | step can _ ih => exact ⟨by rw [choices_steps]; exact can, ih⟩
+  | step can _ ih => exact ⟨by rw [choices_steps]; exact List.mem_eraseDups.mpr can, ih⟩
 
 theorem full_of_ways {all : List (Step Mark)} {right : Page Mark → Bool} : ∀ {count : Nat} {work : Work Mark} {way : List (Move Mark) × Rat},
     EndsRight (steps all) right count work → way ∈ ways (steps all) count work → Full all work way.1
@@ -583,48 +590,7 @@ theorem not_helps {known first second : List (Step Mark)} {weights : Weights Que
     simp only [← steps_append]
     refine weighted_congr fun pair member => ?_
     rw [← ways_ count pair member]
-    exact weighted_congr fun way here => congrArg (fun items => (((List.map (·.2) items).sum : Nat) : Rat))
+    exact weighted_congr fun way here => congrArg (fun items => (((List.map (·.busy) items).sum : Nat) : Rat))
       (events_agree (new := []) (completes pair member) (written pair member) (same pair member) (completes pair member).begin (mem_ways here).1)
-
-/-! Allowing more moves than are needed changes nothing. -/
-
-theorem EndsRight.more {all : List (Entry Mark)} {right : Page Mark → Bool} (more : Nat) : ∀ {count : Nat} {work : Work Mark},
-    EndsRight all right count work → EndsRight all right (count + more) work
-  | 0, work, ends => by
-    cases more with
-    | zero => exact ends
-    | succ more => exact ⟨fun _ => ends.2, fun move member => by rw [ends.1] at member; cases member⟩
-  | count + 1, work, ends => by
-    rw [show count + 1 + more = (count + more) + 1 by omega]
-    exact ⟨ends.1, fun move member => EndsRight.more more (ends.2 move member)⟩
-
-theorem Masters.more {known skill : List (Entry Mark)} {count : Nat} {weights : Weights Question} (masters : Masters subject known skill count weights) (more : Nat) :
-    Masters subject known skill (count + more) weights where
-  fair := masters.fair
-  ends pair member := (masters.ends pair member).more more
-  used entry member := by
-    obtain ⟨pair, there, uses⟩ := masters.used entry member
-    exact ⟨pair, there, by unfold waysWith at uses ⊢; rwa [ways_more more (masters.ends pair there)]⟩
-
-section Compared
-
-variable {Tag Skill : Type} {subject : Subject Mark Question} {tasks : Tag → Question → Prop} {course : Mastery.Course (learner subject tasks) Skill}
-  [∀ first second, Decidable (course.dag.before first second)] {questions : Skill → Weights Question}
-
-theorem Works.more {count : Nat} (works : Works course questions count) (more : Nat) : Works course questions (count + more) where
-  covers := works.covers
-  mastered skill member := (works.mastered skill member).more subject more
-  anchored tag := by
-    obtain ⟨masters, tasks_, all⟩ := works.anchored tag
-    refine ⟨masters.more subject more, tasks_, fun page task way can entry member up => ?_⟩
-    obtain ⟨pair, there, uses⟩ := all page task way can entry member up
-    exact ⟨pair, there, by unfold waysWith at uses ⊢; rwa [ways_more more (masters.ends pair there)]⟩
-
-theorem Works.same {one other : Nat} (first : Works course questions one) (second : Works course questions other) :
-    totalLearning course questions one = totalLearning course questions other ∧ maxLoad course questions one = maxLoad course questions other :=
-  ⟨congrArg List.sum (List.map_congr_left fun skill member => learning_same subject (first.mastered skill member) (second.mastered skill member)),
-    congrArg highest (List.map_congr_left fun skill member => load_same subject (first.mastered skill member) (second.mastered skill member))⟩
-
-end Compared
 
 end Ink

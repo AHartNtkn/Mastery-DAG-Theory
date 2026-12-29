@@ -1345,20 +1345,28 @@ theorem without_sums_least {theirs : Skill → Weights Question} {count : Nat} (
 
 /-! Every edge of `gradual` helps. -/
 
+/-- No skill comes between the two. -/
+theorem direct {first second : SmallSkill} (edge : (first, second) ∈ [(SmallSkill.addingTheCarry, SmallSkill.withCarrying),
+    (.withoutCarrying, .withCarrying), (.timesTables, .withoutCarrying)] := by decide) :
+    ¬ ∃ middle, gradually.dag.before first middle ∧ gradually.dag.before middle second := by
+  rintro ⟨middle, one, two⟩
+  simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at edge
+  rcases edge with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> cases middle <;> simp [gradually, gradual] at one two
+
 theorem edge_carry : EdgeHelps gradually questions .addingTheCarry .withCarrying := by
-  refine ⟨.inr ⟨by decide, rfl⟩, .inl ?_⟩
+  refine ⟨⟨.inr ⟨by decide, rfl⟩, direct⟩, .inl ?_⟩
   rw [show knownWithout gradually .addingTheCarry .withCarrying = steps (timesTables ++ withoutCarrying) from
     (congrArg (steps timesTables ++ ·) (List.append_nil _)).trans steps_append.symm]
   exact carry_needed
 
 theorem edge_without : EdgeHelps gradually questions .withoutCarrying .withCarrying := by
-  refine ⟨.inr ⟨by decide, rfl⟩, .inl ?_⟩
+  refine ⟨⟨.inr ⟨by decide, rfl⟩, direct⟩, .inl ?_⟩
   rw [show knownWithout gradually .withoutCarrying .withCarrying = steps (timesTables ++ addingTheCarry) from
     (congrArg (steps timesTables ++ ·) (List.append_nil _)).trans steps_append.symm]
   exact without_needed
 
 theorem edge_tables : EdgeHelps gradually questions .timesTables .withoutCarrying := by
-  refine ⟨.inl ⟨rfl, rfl⟩, .inl ?_⟩
+  refine ⟨⟨.inl ⟨rfl, rfl⟩, direct⟩, .inl ?_⟩
   rw [show knownWithout gradually .timesTables .withoutCarrying = [] from rfl]
   exact tables_needed
 

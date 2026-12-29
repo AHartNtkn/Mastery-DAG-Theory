@@ -23,7 +23,7 @@ A learner who always gets the additions practiced here right still does after le
 
 A borrowed ten and a carried ten are different marks. If they looked the same, the learner would have to tell them apart in some other way.
 
-Checking this takes many minutes with the files that it imports. `build.sh` leaves it out. -/
+Checking this takes many minutes with the files that it imports. Only `make everything` includes it. -/
 
 set_option autoImplicit false
 set_option maxRecDepth 100000
@@ -406,18 +406,5 @@ def loose : List (Step Mark) := (List.range 10).flatMap fun first => (List.range
 theorem loose_adds : ∃ move ∈ choices (steps (loose ++ Subtracting.inSteps)) (SubtractingEffort.subject.start (.subtract ⟨(8, 3), by decide⟩)),
     move.act = ⟨[], .written (-1, 2) (both 11)⟩ := by decide +kernel
 
-#print axioms edge_differences
-#print axioms edge_withoutBorrowing
-#print axioms edge_borrowing
-#print axioms edge_tables
-#print axioms edge_carry
-#print axioms edge_withoutCarrying
-#print axioms edge_writing
-#print axioms addition_no_help
-#print axioms sums_no_help
-#print axioms addition_no_help_tables
-#print axioms sums_no_help_carry
-#print axioms loose_adds
-#print axioms additions_still
 
 end Ink.ColumnsDraft

@@ -60,6 +60,7 @@ theorem options_of_moves (all : List (Step Mark)) (work : Work Mark) : options a
 
 /-! Two learners who always have the same moves do the same. -/
 
+omit [DecidableEq Mark] in
 /-- What only concerns limits is the same for the same limits. -/
 theorem entries_limits : ∀ {one other : List (Entry Mark)}, limits one = limits other → ∀ keep : Entry Mark → Bool, (∀ rule, keep (.step rule) = false) →
     one.filter keep = other.filter keep := by
@@ -355,10 +356,5 @@ theorem not_eases_alike {fine : Work Mark → Prop} {known first second : List (
 
 end Unused
 
-#print axioms Helps.of_wrong
-#print axioms Helps.of_limit
-#print axioms helps_iff
-#print axioms not_eases_few
-#print axioms not_eases_alike
 
 end Ink

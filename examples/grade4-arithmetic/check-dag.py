@@ -4,6 +4,7 @@ from graphlib import TopologicalSorter
 import json
 from pathlib import Path
 import re
+from shutil import which
 import subprocess
 from textwrap import fill
 
@@ -46,6 +47,11 @@ def main():
     if sorted(named) != sorted(tasks):
         raise SystemExit(f"Each task needs exactly one skill. Tasks: {sorted(tasks)}. Named: {sorted(named)}")
 
+    print(f"{len(skills)} skills, {len(edges)} edges, {len(tasks)} tasks covered by name.")
+    if not which("dot"):
+        print("The DAG is fine. The diagram is not redrawn, because Graphviz's dot is not installed.")
+        return
+
     def quoted(string):
         return json.dumps(string, ensure_ascii=False)
 
@@ -63,7 +69,6 @@ def main():
     for (first, then), status in edges.items():
         lines.append(f"{quoted(first)} -> {quoted(then)} [style={'solid' if status == 'proved' else 'dashed'}];")
     subprocess.run(["dot", "-Tsvg", "-o", str(HERE / "dag.svg")], input="\n".join(lines + ["}"]), text=True, check=True)
-    print(f"{len(skills)} skills, {len(edges)} edges, {len(tasks)} tasks covered by name.")
 
 
 if __name__ == "__main__":

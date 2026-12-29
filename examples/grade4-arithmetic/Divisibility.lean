@@ -995,5 +995,4 @@ theorem valid (withTrick : Bool) : (course withTrick).Valid := by
   rintro ⟨⟩
   exact ⟨solves one two three, solves one' two' three'⟩
 
-#print axioms valid
 end Ink.Divisibility

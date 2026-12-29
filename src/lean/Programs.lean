@@ -74,5 +74,4 @@ theorem Valid.alone (valid : course.Valid) (none_ : ∀ first second, ¬ course.
 
 end Course
 
-#print axioms Course.Valid.alone
 end Mastery

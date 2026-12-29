@@ -952,8 +952,4 @@ theorem withoutSums_valid : withoutSums.Valid := by
   rintro ⟨⟩
   exact ⟨direct_solves (.inl rfl), direct_solves (by simp [Course.all, withoutSums, oneSkill, alone])⟩
 
-#print axioms oneSkill_valid
-#print axioms sumsFirst_valid
-#print axioms sumsLast_valid
-#print axioms withoutSums_valid
 end Ink.ColumnAddition

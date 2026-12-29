@@ -175,6 +175,6 @@ For the same learner, [WritingSumsEffort.lean](WritingSumsEffort.lean) proves th
 
 ## Checking a change
 
-After a change, run `python3 check-dag.py` in this directory. It checks that the edges form a DAG, that no listed edge already follows from the others, and that each task is named beside exactly one skill. Then it redraws the diagram, which needs Graphviz's `dot`.
+After a change, run `python3 check-dag.py` in this directory. It checks that the edges form a DAG, that no listed edge already follows from the others, and that each task is named beside exactly one skill. Then it redraws the diagram, if Graphviz's `dot` is installed.
 
 It doesn't check the proofs. If a new skill comes before column subtraction or multiplying by one digit, or one of the skills before them changes, the proved edges are drafts again until [ColumnsDraft.lean](ColumnsDraft.lean) is changed to match.

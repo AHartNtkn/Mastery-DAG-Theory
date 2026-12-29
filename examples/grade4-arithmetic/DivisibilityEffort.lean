@@ -2,7 +2,7 @@ import Divisibility
 import Effort
 
 /-! Draft: the digit-sum test for 3 helps with testing whether one number divides another. Testing costs the same to learn, and is
-quicker to use. A later skill can teach the learner not to divide by 3 any more. This takes some minutes to check, and `build.sh` leaves it out. -/
+quicker to use. A later skill can teach the learner not to divide by 3 any more. This takes about half an hour to check, and `build.sh` leaves it out. -/
 
 set_option autoImplicit false
 set_option maxRecDepth 100000

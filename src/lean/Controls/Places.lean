@@ -161,5 +161,4 @@ theorem facts_better (mix : Mix tasks) (practised : PractisedEnough direct their
     exact ⟨by decide, Nat.le_trans (by decide) numbers.2.1, by decide⟩
   · rw [numbers.1, numbers.2.2.1]; decide
 
-#print axioms facts_better
 end Ink.Places

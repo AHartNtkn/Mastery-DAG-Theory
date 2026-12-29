@@ -19,7 +19,7 @@ learner who also knows what comes before them in `DAG.md`.
 In all of these DAGs the learner writes down a carry of 0 and adds it, also in multiplying without carrying. A learner who skipped it there
 would have to learn later when to look at the carry.
 
-Checking this takes several minutes and gigabytes of memory. `build.sh` leaves this file out. -/
+Checking this takes several minutes and gigabytes of memory. Only `make everything` includes this file. -/
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -947,7 +947,7 @@ theorem gradually_works : Works gradually questions 20 where
   anchored := by rintro ⟨⟩; show Anchors subject (known gradually .withCarrying) (steps withCarrying) 20 (each problems) _; rw [before_with]; exact anchors later_mem
 
 /-- `gradual` and `whole` teach the same rules, so these cost the same. Without the sums there are more rules, and each has more to look at. -/
-theorem costs : costOfTaught gradually = 3245 ∧ costOfTaught atOnceWith = 3245 ∧ costOfTaught atOnceWithout = 3950 := by decide +kernel
+theorem costs : totalLearning gradually = 3245 ∧ totalLearning atOnceWith = 3245 ∧ totalLearning atOnceWithout = 3950 := by decide +kernel
 
 theorem gradually_load : loadOfTaught gradually questions 20 ≤ 14 := by
   refine highest_le_of fun value member => ?_
@@ -1012,7 +1012,7 @@ theorem other_works : Works atOnceWith sameQuestions 20 where
 /-- Splitting the skill doesn't raise the load of what the skills teach, whichever questions the other DAG uses: it is at most 14 against at least 14.
 Both cost the same to learn, apart from what is new again. -/
 theorem split_no_heavier {theirs : Skill → Weights Question} {count : Nat} (works : Works atOnceWith theirs count) :
-    loadOfTaught gradually questions 20 ≤ loadOfTaught atOnceWith theirs count ∧ costOfTaught gradually = costOfTaught atOnceWith :=
+    loadOfTaught gradually questions 20 ≤ loadOfTaught atOnceWith theirs count ∧ totalLearning gradually = totalLearning atOnceWith :=
   ⟨Nat.le_trans gradually_load (whole_load works), costs.1.trans costs.2.1.symm⟩
 
 /-! Every edge of `gradual` helps. -/
@@ -1042,12 +1042,5 @@ theorem edge_tables : EdgeHelps gradually questions .timesTables .withoutCarryin
   rw [show knownWithout gradually .timesTables .withoutCarrying = [] from rfl]
   exact tables_help
 
-#print axioms split_no_heavier
-#print axioms other_works
-#print axioms costs
-#print axioms edge_carry
-#print axioms edge_without
-#print axioms edge_tables
-#print axioms carry_no_help
 
 end Ink.MultiplyingEffort

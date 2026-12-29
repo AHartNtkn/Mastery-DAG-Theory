@@ -2,7 +2,6 @@
 
 Effort.lean lists every way of doing a question. That takes too long here, so this goes through the pages that can come up instead."""
 import sys
-from fractions import Fraction as Q
 
 sys.setrecursionlimit(100000)
 
@@ -109,27 +108,20 @@ class Exercise:
         return self.remember(('busy', work, move[2]), find)
 
     def follow(self, work=None, seen=frozenset()):
-        """What comes of working on from here: for everything new the chance that it comes up and its charge times that chance, the sets of
-        new things that can come up, one for each way, and the highest load. All the moves that no limit stops are equally likely."""
+        """What comes of working on from here: the sets of new things that can come up, one for each way, and the highest load."""
         work = work or self.start
         def find():
             stopping = {limit for move in self.moves(work) for limit in self.stopped(work, move)}
             noticed = frozenset(limit for limit in self.limits if limit in self.new and limit in stopping and limit not in seen)
             now = self.choices(work)
-            if not now: return {limit: (1, limit.parts) for limit in noticed}, frozenset([noticed]), sum(limit.parts for limit in noticed)
-            charges, sets, load = {}, set(), 0
+            if not now: return frozenset([noticed]), sum(limit.parts for limit in noticed)
+            sets, load = set(), 0
             for move in now:
-                later, more, most = self.follow(self.after(work, move[2]), seen | noticed)
+                more, most = self.follow(self.after(work, move[2]), seen | noticed)
                 uses = noticed | ({move[0]} & self.new)
                 sets |= {entries | uses for entries in more}
                 load = max(load, most, self.busy(work, move) + sum(entry.parts for entry in uses) + max(len(entries - uses) for entries in more))
-                for entry in uses | set(later):
-                    used, charge = later.get(entry, (0, 0))
-                    if entry in uses: used, charge = 1, charge + entry.parts
-                    else: charge += used
-                    old = charges.get(entry, (0, 0))
-                    charges[entry] = old[0] + Q(used) / len(now), old[1] + Q(charge) / len(now)
-            return charges, frozenset(sets), load
+            return frozenset(sets), load
         return self.remember(('follow', work, seen), find)
 
     def reached(self):
@@ -185,16 +177,17 @@ def irregular(verb):
     return [Limit(verb + ' is not regular', notice_er, reads(verb[:-2], start) + [((start - 1, 0), None)])]
 
 def learn(known, skill, *questions):
-    """Learning cost and load of a skill on these questions, equally weighted. It has to be mastered on them."""
+    """Learning cost and load of a skill on these questions. It has to be mastered on them."""
     exercises = [ask(known, skill, *question) for question in questions]
-    charges, load = {entry: [] for entry in exercises[0].new}, 0
+    used, load = set(), 0
     for question, exercise in zip(questions, exercises):
         assert exercise.solved(), question
-        found, _, most = exercise.follow()
+        sets, most = exercise.follow()
         load = max(load, most)
-        for entry, (used, charge) in found.items(): charges[entry].append(charge / used)
-    assert all(charges.values()), [entry.label for entry, each in charges.items() if not each]
-    return float(sum(sum(each) / len(each) for each in charges.values())), load
+        used |= frozenset().union(*sets)
+    new = exercises[0].new
+    assert used == new, [entry.label for entry in new - used]
+    return sum(entry.parts for entry in new), load
 
 def all_of(verb, persons=PERSONS): return [(person, verb) for person in persons]
 

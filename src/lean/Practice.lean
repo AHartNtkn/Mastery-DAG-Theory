@@ -351,5 +351,4 @@ theorem not_corrects {before : List (Practice Mark Question)} {this : Practice M
   fun ⟨missing, _, _, survives, wrong, _⟩ => wrong (well missing survives)
 
 end Facts
-#print axioms Ready.always
 end Ink

@@ -30,10 +30,10 @@ The learner notes what kind of verb it is over the ending. "Ends in -er: regular
 
 | Order | Learning cost | Maximum load |
 | --- | --- | --- |
-| the rule, then *aller* with the limit | 35 + 44.5 = 79.5 | 18 |
-| *aller*, then the rule with the limit | 39.5 + 40 = 79.5 | 14 |
+| the rule, then *aller* with the limit | 17 + 30 = 47 | 18 |
+| *aller*, then the rule with the limit | 25 + 22 = 47 | 14 |
 
-These numbers are calculated and not proved. An exception costs a little more than learning a verb by heart, because the limit has to be learned too, and this doesn't grow with the number of regular verbs. The cost is the same in both orders.
+These numbers are [proved](Skills.lean) (`costs`). An exception costs a little more than learning a verb by heart, because the limit has to be learned too, and this doesn't grow with the number of regular verbs. The cost is the same in both orders, because the same things are learned.
 
 **The load is higher when *aller* comes second, because the learner then recognizes it twice.** They look at the letters once to see that the verb isn't regular, and once more to note which verb it is. The letters of *vais* are new as well. A real learner probably recognizes the word once and draws both conclusions. So this is no reason to change a course.
 
@@ -41,9 +41,9 @@ These numbers are calculated and not proved. An exception costs a little more th
 
 ### An exception that is noticed too late
 
-The learner may notice which verb it is only once they have the subject in mind. That is a natural way to learn that only *je, tu, il* and *ils* are irregular. It is no problem as long as the limit doesn't wait for the subject. The learner first sees that the verb isn't regular, and later which forms it has. For *je*, it is [proved](Skills.lean) that this version can be mastered after the rule (`late_masters`). It costs 46 instead of 44.5, with a load of 15 instead of 18.
+The learner may notice which verb it is only once they have the subject in mind. That is a natural way to learn that only *je, tu, il* and *ils* are irregular. It is no problem as long as the limit doesn't wait for the subject. The learner first sees that the verb isn't regular, and later which forms it has. For *je*, it is [proved](Skills.lean) that this version can be mastered after the rule (`late_masters`). It costs 31 instead of 30, with a load of 15 instead of 18.
 
-A limit can only look at the page. If the exception depends on something that has to be worked out in the head first, the rule can still be used too early. In this example the subject is on the page, so a limit can look at it. If only *je, tu, il* and *ils* are learned as irregular, *nous allons* and *vous allez* come from the rule. That costs 160, against 204.5 for all six forms. It saves less than two forms by heart, because it needs four limits instead of one, each with the subject in it.
+A limit can only look at the page. If the exception depends on something that has to be worked out in the head first, the rule can still be used too early. In this example the subject is on the page, so a limit can look at it. If only *je, tu, il* and *ils* are learned as irregular, *nous allons* and *vous allez* come from the rule. That costs 116, against 115 for all six forms. It saves nothing, because it needs four limits instead of one, each with the subject in it.
 
 ## Order and division, for all six subjects
 
@@ -51,22 +51,22 @@ These numbers come from [a program](effort.py) that follows the Lean definitions
 
 | Order of the skills | Learning cost | Maximum load |
 | --- | --- | --- |
-| *être*, regular verbs, *aller* | 192.5 + 128.3 + 204.5 = 525.3 | 20 |
-| regular verbs, *être*, *aller* | 140.7 + 183.5 + 204.5 = 528.7 | 20 |
-| *être*, *aller*, regular verbs | 192.5 + 199.5 + 133.3 = 525.3 | 16 |
-| *être*, regular singular, regular plural, *aller* | 192.5 + 59.4 + 67.8 + 204.5 = 524.1 | 20 |
-| *être*, regular plural, regular singular, *aller* | 192.5 + 98.2 + 31.4 + 204.5 = 526.6 | 20 |
-| *être* singular, regular singular, regular plural, *être* plural, *aller* singular, *aller* plural | 525.8 | 18 |
-| the same, with *aller* singular second | 525.8 | 14 |
+| *être*, regular verbs, *aller* | 106 + 61 + 115 = 282 | 20 |
+| regular verbs, *être*, *aller* | 67 + 100 + 115 = 282 | 20 |
+| *être*, *aller*, regular verbs | 106 + 110 + 66 = 282 | 16 |
+| *être*, regular singular, regular plural, *aller* | 106 + 29 + 32 + 115 = 282 | 20 |
+| *être*, regular plural, regular singular, *aller* | 106 + 45 + 16 + 115 = 282 | 20 |
+| *être* singular, regular singular, regular plural, *être* plural, *aller* singular, *aller* plural | 282 | 18 |
+| the same, with *aller* singular second | 282 | 14 |
 
 The sixth row is the order of the Oak course.
 
-- **The order hardly changes the learning cost.** All seven orders cost between 524 and 529. Each form has to be learned whatever comes before it, and no order makes its cue shorter or saves it from waiting for other steps. For a set of verbs that seems plausible: a learner of French can start almost anywhere. The measure gives no reason to prefer one of these orders for its cost.
+- **The order doesn't change the learning cost.** Every order teaches the same rules and the same limit, and [each counts once](../../docs/research/results/dag-comparison.md#a-tentative-definition-of-effort). For a set of verbs that seems plausible: a learner of French can start almost anywhere. Only the load tells these orders apart.
 - **Dividing the verbs by singular and plural lowers the load.** With *aller* before the regular verbs, it falls from 16 to 14. The course divides them too.
 - **The load is lower with *aller* before the regular verbs.** The course does the opposite. The difference comes from [recognizing *aller* twice](#the-exception), so this says little about real learners.
 - **The measure doesn't put *être* first for a good reason.** Courses probably start with *être* because it is so common, which the measure doesn't count.
-- **The rule is worth learning.** After *être* it costs 128, against 190 to know just *tuer* by heart.
-- **A small exception is cheap.** *Nous mangeons* costs 57 after the rule, with three limits, one for each letter of the usual ending *-ons*. The other five forms of *manger* already come out right.
+- **The rule is worth learning.** After *être* it costs 61, against 103 to know just *tuer* by heart.
+- **A small exception is cheap.** *Nous mangeons* costs 26 after the rule, with three limits, one for each letter of the usual ending *-ons*. The other five forms of *manger* already come out right.
 
 ## Choices in this example
 
@@ -75,4 +75,4 @@ The sixth row is the order of the Oak course.
 - Verbs with spelling changes, such as *manger* and *acheter*, are left out of the tasks.
 - Any string of letters with a vowel can be the stem of a regular verb, because new verbs in -er keep being made.
 
-`build.sh` checks the Lean files and prints the numbers for *je*. `effort.py` prints all the others in under a minute.
+`make` in the root of the repository checks the Lean files, with the numbers for *je* (`costs`). `effort.py` prints all the others in under a minute.

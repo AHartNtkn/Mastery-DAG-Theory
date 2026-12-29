@@ -4,6 +4,7 @@ import Filling
 /-! Limiting a rule that is already known, so that a better method or an exception takes over. -/
 
 set_option autoImplicit false
+set_option Elab.async false
 
 namespace Ink.Limits
 
@@ -224,12 +225,4 @@ theorem forgotten (count : Nat) : ¬ Answers sums (steps [add] ++ (times ++ [nev
 /-- A slow way that was dropped for a quick one isn't lost in this sense. Its questions are answered the quick way. -/
 theorem replaced_kept : Answers subject (steps slow ++ (steps quick ++ drop slow)) 14 [(false, 1)] := by decide +kernel
 
-#print axioms exceptions_cost
-#print axioms habits
-#print axioms lie_first
-#print axioms only_dropping
-#print axioms forgotten
-#print axioms next_costs
-#print axioms pointless
-#print axioms shortcut_fails
 end Ink.Limits

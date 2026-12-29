@@ -329,6 +329,4 @@ theorem better_of_same {Other : Type} {rival : Course (learner subject tasks) Ot
 
 end Finite
 
-#print axioms program_known
-#print axioms better_of_same
 end Ink

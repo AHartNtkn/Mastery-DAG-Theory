@@ -158,5 +158,4 @@ theorem mixing_better (mix : Mix tasks) : Better mix mixed apart pages lessons :
   · rw [numbers.2.1, numbers.2.2.2]; decide
   · rw [numbers.2.1, numbers.2.2.2]; decide
 
-#print axioms mixing_better
 end Ink.MixingExamples

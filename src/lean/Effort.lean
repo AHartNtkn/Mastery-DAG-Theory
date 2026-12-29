@@ -207,10 +207,6 @@ def cost (new : List (Entry Mark)) : Nat := (new.map Entry.parts).sum
 /-- What the learner already knows is not learned again, and listing something twice makes no difference. -/
 def fresh (known skill : List (Entry Mark)) : List (Entry Mark) := (skill.filter (· ∉ known)).eraseDups
 
-omit [DecidableEq Mark] in
-theorem mem_fresh [DecidableEq Mark] {known skill : List (Entry Mark)} {entry : Entry Mark} : entry ∈ fresh known skill ↔ entry ∈ skill ∧ entry ∉ known := by
-  simp [fresh]
-
 /-- The learner always answers every question in the distribution, within this many steps. -/
 def Answers (all : List (Entry Mark)) (count : Nat) (weights : Weights Question) : Prop :=
   ∀ pair ∈ weights, EndsRight all (subject.right pair.1) count (subject.start pair.1)
@@ -335,9 +331,6 @@ theorem ways_some {all : List (Entry Mark)} : ∀ {count : Nat} {work : Work Mar
       obtain ⟨way, here⟩ := List.exists_mem_of_ne_nil _ (ways_some (all := all) (count := count) (work := work.after move.act))
       exact List.ne_nil_of_mem (List.mem_flatMap.mpr ⟨move, there, List.mem_map.mpr ⟨way, here, rfl⟩⟩)
 
-theorem waysWith_fair {all : List (Entry Mark)} {entry : Entry Mark} {count : Nat} {question : Question} :
-    ∀ way ∈ waysWith subject all entry count question, 0 < way.2 := fun _ member => (mem_ways (List.mem_filter.mp member).1).2
-
 /-! What is on the timeline. -/
 
 theorem mem_noticed {all seen : List (Entry Mark)} {work : Work Mark} {entry : Entry Mark} :
@@ -406,15 +399,6 @@ theorem weighted_const {weights : Weights Question} (fair : ∀ pair ∈ weights
   have := total_pos fair some_
   unfold weighted
   rw [sum_const, Rat.div_def, Rat.mul_comm, ← Rat.mul_assoc, Rat.inv_mul_cancel _ (by grind), Rat.one_mul]
-
-theorem weighted_le_on {weights : Weights Question} (fair : ∀ pair ∈ weights, 0 < pair.2) {one other : Question → Rat}
-    (less : ∀ pair ∈ weights, one pair.1 ≤ other pair.1) : weighted weights one ≤ weighted weights other := by
-  unfold weighted
-  rw [Rat.div_def, Rat.div_def]
-  refine Rat.mul_le_mul_of_nonneg_right (sum_le_sum _ _ _ fun pair member => Rat.mul_le_mul_of_nonneg_left (less pair member) (Rat.le_of_lt (fair pair member))) ?_
-  rcases Rat.le_iff_lt_or_eq.mp (total_nonneg fun pair member => Rat.le_of_lt (fair pair member)) with more | same
-  · exact Rat.le_of_lt (Rat.inv_pos.mpr more)
-  · rw [← same, Rat.inv_zero]; exact Rat.le_refl
 
 omit [DecidableEq Mark] in
 theorem weighted_congr {weights : Weights Question} {one other : Question → Rat} (same : ∀ pair ∈ weights, one pair.1 = other pair.1) :
@@ -934,12 +918,6 @@ theorem Masters.of {known skill : List (Entry Mark)} {count : Nat} {weights : We
 
 /-! Work and load, checked question by question. -/
 
-omit [DecidableEq Mark] in
-theorem sum_cast {Item : Type} (items : List Item) (value : Item → Nat) : (((items.map value).sum : Nat) : Rat) = (items.map fun item => (value item : Rat)).sum := by
-  induction items with
-  | nil => rfl
-  | cons _ _ ih => simp only [List.map_cons, List.sum_cons, ← ih]; push_cast; rfl
-
 theorem steps_of_way {all : List (Entry Mark)} : ∀ {way : List (Move Mark)} {work : Work Mark}, Way all work way → ∀ move ∈ way, .step move.step ∈ all
   | [], _, _, _, member => by cases member
   | first :: rest, work, can, move, member => by
@@ -978,13 +956,4 @@ theorem load_least {known skill : List (Entry Mark)} {count : Nat} {weights : We
   obtain ⟨way, here⟩ := List.exists_mem_of_ne_nil _ (ways_some (all := known ++ skill) (count := count) (work := subject.start pair.1))
   exact le_highest (List.mem_map.mpr ⟨pair, member, rfl⟩) (le_highest (List.mem_map.mpr ⟨way, here, rfl⟩) (more way here))
 
-#print axioms choices_nil
-#print axioms ends_of_over
-#print axioms learning_cut
-#print axioms use_is
-#print axioms load_most
-#print axioms load_least
-#print axioms load_same
-#print axioms not_masters
-#print axioms Masters.of
 end Ink

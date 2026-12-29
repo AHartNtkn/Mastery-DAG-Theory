@@ -13,23 +13,6 @@ namespace Ink
 
 variable {Mark Question : Type} [DecidableEq Mark]
 
-/-! What a rule costs to look at depends only on where its marks are. -/
-
-/-- How many squares the learner goes through to look at these places and write at that one. -/
-def squares (places : List Site) (target : Site) : Nat :=
-  looked (routes [((0, 0), [])] places ++ [(routes [((0, 0), [])] (places ++ [target])).getLastD []])
-
-omit [DecidableEq Mark] in
-theorem see_parts (sees : List (Site × Option Mark)) (target : Site) (mark : Mark) : (see sees target mark).parts = squares (sees.map (·.1)) target := by
-  have ways := congrArg List.length (routes_far (sites := sees.map (·.1)) (known := [((0, 0), [])]) (by intro one member; cases List.mem_singleton.mp member; rfl))
-  simp only [List.length_map] at ways
-  have ways_ : ((near (sees.map fun look => (look.1, look.2.map Sign.mark))).map (·.1)) = routes [((0, 0), [])] (sees.map (·.1)) := by
-    unfold near
-    rw [List.map_map]
-    exact List.map_fst_zip (by simp [Function.comp_def, ways])
-  simp only [Step.parts, Step.cue, see, Doing.writes, Bool.not_true, Bool.and_false, Bool.false_eq_true, ite_false, ways_, List.length_nil, Nat.add_zero, nearTo, squares,
-    List.map_map, Function.comp_def]
-
 /-! Skills that only have rules. Nothing is limited, so the learner may do whatever the rules offer. -/
 
 omit [DecidableEq Mark] in
@@ -77,9 +60,6 @@ theorem mem_untaught {known skill : List (Step Mark)} {step : Step Mark} : step 
   simp [untaught]
 
 theorem nodup_untaught (known skill : List (Step Mark)) : (untaught known skill).Nodup := nodup_eraseDups _
-
-theorem learning_steps {known skill : List (Step Mark)} : learning (steps known) (steps skill) = ((untaught known skill).map Step.parts).sum := by
-  rw [learning, fresh_steps, cost, steps, List.map_map]; rfl
 
 /-- The steps of the learner, and what they think about at each. -/
 abbrev events (all : List (Step Mark)) (work : Work Mark) (way : List (Move Mark)) : List (Moment Mark) := timeline (steps all) [] work way

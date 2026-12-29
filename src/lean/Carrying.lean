@@ -16,6 +16,20 @@ variable {Mark : Type} [DecidableEq Mark] {Question : Type}
 
 /-! Two learners who always have the same moves do the same. -/
 
+/-- What only concerns limits is the same for the same limits. -/
+theorem entries_limits : ∀ {one other : List (Entry Mark)}, limits one = limits other → ∀ keep : Entry Mark → Bool, (∀ rule, keep (.step rule) = false) →
+    one.filter keep = other.filter keep := by
+  have only : ∀ (keep : Entry Mark → Bool), (∀ rule, keep (.step rule) = false) → ∀ all : List (Entry Mark), all.filter keep = ((limits all).map Entry.limit).filter keep := by
+    intro keep none_ all
+    induction all with
+    | nil => rfl
+    | cons entry rest ih =>
+      cases entry with
+      | step rule => rw [List.filter_cons, none_, ih]; rfl
+      | limit this => rw [show limits (.limit this :: rest) = this :: limits rest from rfl, List.map_cons, List.filter_cons, List.filter_cons, ih]
+  intro one other alike keep none_
+  rw [only keep none_ one, only keep none_ other, alike]
+
 section Same
 
 variable {one other : List (Entry Mark)} {fine : Work Mark → Prop} (limits_ : limits one = limits other)
@@ -59,16 +73,21 @@ theorem comes_alike (entry : Entry Mark) : ∀ {way : List (Move Mark)} {work : 
   | move :: later, _, here, can => by
     unfold comes; rw [stops_alike same here, comes_alike entry (stays _ here _ can.1) can.2]
 
-theorem timeline_alike {new : List (Entry Mark)} : ∀ {way : List (Move Mark)} {seen : List (Entry Mark)} {work : Work Mark}, fine work → Way one work way →
-    timeline one new seen work way = timeline other new seen work way
-  | [], seen, work, here, _ => by
-    unfold timeline noticed; simp only [stops_alike same here]
-  | move :: later, seen, work, here, can => by
+theorem timeline_alike : ∀ {way : List (Move Mark)} {seen : List (Entry Mark)} {work : Work Mark}, fine work → Way one work way →
+    timeline one seen work way = timeline other seen work way := by
+  have noticed_ : ∀ {seen : List (Entry Mark)} {work : Work Mark}, fine work → noticed one seen work = noticed other seen work := by
+    intro seen work here
+    unfold noticed; simp only [stops_alike same here]
+    exact entries_limits limits_ _ fun _ => rfl
+  intro way
+  induction way with
+  | nil => intro seen work here _; rw [timeline, timeline, noticed_ here]
+  | cons move later ih =>
+    intro seen work here can
     have after_ := stays _ here _ can.1
-    have busy_ : busy one new work move = busy other new work move := by
-      unfold busy; rw [options_of_moves, options_of_moves, same _ here, choices_alike limits_ same after_, limits_]
-    have noticed_ : noticed one new seen work = noticed other new seen work := by unfold noticed; simp only [stops_alike same here]
-    unfold timeline; rw [busy_, noticed_, timeline_alike after_ can.2]
+    have busy_ : busy one work move = busy other work move := by
+      unfold busy; rw [options_of_moves, options_of_moves, same _ here, choices_alike limits_ same after_, choices_alike limits_ same here]
+    rw [timeline, timeline, busy_, noticed_ here, ih after_ can.2]
 
 end Same
 

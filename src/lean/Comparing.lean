@@ -177,25 +177,24 @@ theorem ways_perm {one other : List (Entry Mark)} (same : ∀ entry, entry ∈ o
         | nil => exact .refl _
         | cons move later ih => exact ((ways_perm same _ _).map _).append ih
 
-theorem busy_same (work : Work Mark) (move : Move Mark) : busy one [] work move = busy other [] work move := by
+theorem busy_same (work : Work Mark) (move : Move Mark) : busy one work move = busy other work move := by
   have options_ := options_perm (one := rules one) (other := rules other) (fun rule => by rw [mem_rules, mem_rules, same]) work
   unfold busy
   refine congrArg (1 + work.mind.length + ·) (((options_.filter _).length_eq).trans (congrArg List.length (List.filter_congr fun act _ => ?_)))
-  refine decide_eq_decide.mpr (and_congr .rfl (and_congr ⟨fun all move' member => all move' ((choices_perm same _).mem_iff.mpr member), fun all move' member => all move' ((choices_perm same _).mem_iff.mp member)⟩ ?_))
-  simp only [List.any_eq_true, mem_moves_same same, Bool.and_eq_true, List.all_eq_true, mem_limits, same]
+  exact decide_eq_decide.mpr (by simp only [(choices_perm same _).mem_iff])
 
 omit same in
-theorem timeline_same {one other : List (Entry Mark)} (same : ∀ entry, entry ∈ one ↔ entry ∈ other) : ∀ (way : List (Move Mark)) (seen : List (Entry Mark)) (work : Work Mark),
-    timeline one [] seen work way = timeline other [] seen work way
-  | [], _, _ => rfl
-  | move :: later, seen, work => by
-    simp only [timeline, noticed, List.filter_nil, notice, List.map_nil, List.nil_append, busy_same same]
-    exact congrArg _ (timeline_same same later _ _)
+theorem works_same {one other : List (Entry Mark)} (same : ∀ entry, entry ∈ one ↔ entry ∈ other) : ∀ (way : List (Move Mark)) (seen seen' : List (Entry Mark)) (work : Work Mark),
+    (timeline one seen work way).map (·.busy) = (timeline other seen' work way).map (·.busy)
+  | [], _, _, _ => rfl
+  | move :: later, _, _, work => by
+    simp only [timeline, List.map_cons, busy_same same]
+    exact congrArg _ (works_same same later _ _ _)
 
 /-- Everything mastered, the same rules take the same work. -/
 theorem use_same {Question : Type} (subject : Subject Mark Question) (count : Nat) (weights : Weights Question) : use subject [] one count weights = use subject [] other count weights := by
   refine weighted_congr fun pair _ => ?_
-  simp only [List.nil_append, timeline_same same]
+  simp only [List.nil_append, works_same same _ [] []]
   have perm := ways_perm same count (subject.start pair.1)
   unfold weighted
   rw [sum_perm _ perm, sum_perm _ perm]

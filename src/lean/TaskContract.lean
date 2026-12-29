@@ -24,7 +24,7 @@ theorem Task.decoded_rejects_none {Input Output : Type} (task : Task Input Outpu
   rintro ⟨_, failed, _⟩
   cases failed
 
-/-- The fixed display and readout through which a method encounters a task. -/
+/-- A way of showing a task's questions and reading its answers. A task can have many. -/
 structure Port {Input Output : Type} (task : Task Input Output) (Display Submission : Type) where
   display : Input → Display
   readout : Submission → Output

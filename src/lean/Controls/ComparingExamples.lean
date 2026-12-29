@@ -109,8 +109,8 @@ theorem whole_works : Works whole atOnce 3 where
   anchored := fun _ => ⟨whole_masters, by simp [atOnce, tasks],
     fun _ _ _ _ entry member _ => ⟨(.both, 1), by simp [atOnce], all_used entry member⟩⟩
 
-/-- One sum at a time costs 4 with a load of 3, and the last skill costs nothing. Both at once cost 5 with a load of 4. -/
-theorem numbers : totalLearning parts questions 3 = 4 ∧ maxLoad parts questions 3 = 3 ∧ totalLearning whole atOnce 3 = 5 ∧ maxLoad whole atOnce 3 = 4 := by
+/-- One sum at a time costs 6 with a load of 4, and the last skill costs nothing. Both at once cost 7 with a load of 5. -/
+theorem numbers : totalLearning parts questions 3 = 6 ∧ maxLoad parts questions 3 = 4 ∧ totalLearning whole atOnce 3 = 7 ∧ maxLoad whole atOnce 3 = 5 := by
   decide +kernel
 
 /-- Learning one sum at a time is better, however often each problem comes up. The work of the tasks is the same, because the rules are. -/

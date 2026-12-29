@@ -179,7 +179,7 @@ theorem later_load {count : Nat} {weights : Weights Question} (multiplies : Mult
   have fresh_ : ∀ step ∈ used_, step ∈ untaught earlier withCarrying := fun step member =>
     (List.mem_cons.mp member).elim (fun same => same ▸ lasts_new 0 (by decide)) (sums_new _ sum_ _)
   refine peak_least (some_ := used_) (by simp [used_, Multiplying.split, lastCarry, see_inj]) fresh_ (fun step member => ?_) (fun step member => ?_) (by simp [used_])
-  · obtain ⟨_, _, _, _, _, rfl⟩ := done.seeing _ (List.mem_append_right _ (mem_untaught.mp member).1)
+  · obtain ⟨_, _, _, rfl, _⟩ := done.seeing _ (List.mem_append_right _ (mem_untaught.mp member).1)
     simp [see, Step.parts]
   · obtain ⟨place, due, rfl⟩ : ∃ place ∈ blanks true problem, ruleAt true problem place = step := by
       simp only [used_, Multiplying.split, List.mem_cons, List.not_mem_nil, or_false] at member

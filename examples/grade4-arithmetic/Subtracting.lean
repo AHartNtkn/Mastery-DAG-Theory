@@ -308,7 +308,7 @@ theorem fit {problem : Problem} {sees : List (Site × Option Mark)} {target : Si
     exact ⟨answer_cell few, rule_answer⟩
 
 theorem seeing {step : Step Mark} (rule : Rule step) : Seeing step := by
-  rcases rule with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl | ⟨_, _, rfl⟩ | rfl | ⟨_, _, rfl⟩ | rfl | ⟨_, _, rfl⟩ <;> exact ⟨_, _, _, _, _, rfl⟩
+  rcases rule with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl | ⟨_, _, rfl⟩ | rfl | ⟨_, _, rfl⟩ | rfl | ⟨_, _, rfl⟩ <;> first | exact ⟨_, _, _, rfl, _, .head _⟩ | exact ⟨_, _, _, rfl, _, .tail _ (.head _)⟩
 
 /-! Every way of working fills in the page. -/
 

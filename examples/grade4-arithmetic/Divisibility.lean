@@ -34,7 +34,7 @@ def divisors : List Nat := [2, 3, 4, 5, 6, 7, 8, 9]
 def begin_ (divisor : Nat) : Step Mark := see [((0, 0), bar), ((-1, 0), digit divisor)] (1, 1) (rem divisor 0)
 def goesIn (divisor left next : Nat) : Step Mark :=
   see [((0, 1), rem divisor left), ((0, 0), digit next)] (0, 2) (times divisor ((10 * left + next) / divisor))
-def multiply (divisor count : Nat) : Step Mark := see [((0, 2), times divisor count)] (0, 3) (product (count * divisor))
+def multiply (divisor count : Nat) : Step Mark := see [((0, 0), times divisor count)] (0, 1) (product (count * divisor))
 def subtract (divisor left next : Nat) : Step Mark :=
   see [((0, 1), rem divisor left), ((0, 0), digit next), ((0, 3), product ((10 * left + next) / divisor * divisor))] (1, 1)
     (rem divisor ((10 * left + next) % divisor))
@@ -44,14 +44,14 @@ def division : List (Step Mark) := divisors.flatMap fun divisor =>
   begin_ divisor :: (List.range 10).map (multiply divisor) ++ (List.range divisor).flatMap fun left => (List.range 10).flatMap fun next =>
     [goesIn divisor left next, subtract divisor left next]
 
-def readOff (divisor left : Nat) : Step Mark := see [((0, 1), rem divisor left), ((0, 0), none)] (0, 2) (verdict (left = 0))
+def readOff (divisor left : Nat) : Step Mark := see [((0, 0), rem divisor left), ((0, -1), none)] (0, 1) (verdict (left = 0))
 
 /-- After the last digit, see whether anything is left. -/
 def test : List (Step Mark) := divisors.flatMap fun divisor => (List.range divisor).map (readOff divisor)
 
 def beginSum : Step Mark := see [((0, 0), bar), ((-1, 0), digit 3)] (1, 1) (total 0)
 def addDigit (sum next : Nat) : Step Mark := see [((0, 1), total sum), ((0, 0), digit next)] (1, 1) (total ((sum + next) % 3))
-def readSum (sum : Nat) : Step Mark := see [((0, 1), total sum), ((0, 0), none)] (0, 2) (verdict (sum = 0))
+def readSum (sum : Nat) : Step Mark := see [((0, 0), total sum), ((0, -1), none)] (0, 1) (verdict (sum = 0))
 
 /-- To see whether 3 divides a number, add up its digits, leaving out threes. -/
 def trick : List (Step Mark) := beginSum :: (List.range 3).flatMap fun sum => readSum sum :: (List.range 10).map (addDigit sum)
@@ -219,9 +219,9 @@ def Any (step : Step Mark) : Prop := step ∈ division ∨ step ∈ test ∨ ste
 
 theorem seeing {step : Step Mark} (any : Any step) : Seeing step := by
   rcases any with member | member | member
-  · obtain ⟨_, _, rfl | ⟨_, _, rfl⟩ | ⟨_, _, _, _, rfl | rfl⟩⟩ := mem_division.mp member <;> exact ⟨_, _, _, _, _, rfl⟩
-  · obtain ⟨_, _, _, _, rfl⟩ := mem_test.mp member; exact ⟨_, _, _, _, _, rfl⟩
-  · obtain rfl | ⟨_, _, rfl | ⟨_, _, rfl⟩⟩ := mem_trick.mp member <;> exact ⟨_, _, _, _, _, rfl⟩
+  · obtain ⟨_, _, rfl | ⟨_, _, rfl⟩ | ⟨_, _, _, _, rfl | rfl⟩⟩ := mem_division.mp member <;> first | exact ⟨_, _, _, rfl, _, .head _⟩ | exact ⟨_, _, _, rfl, _, .tail _ (.head _)⟩
+  · obtain ⟨_, _, _, _, rfl⟩ := mem_test.mp member; first | exact ⟨_, _, _, rfl, _, .head _⟩ | exact ⟨_, _, _, rfl, _, .tail _ (.head _)⟩
+  · obtain rfl | ⟨_, _, rfl | ⟨_, _, rfl⟩⟩ := mem_trick.mp member <;> first | exact ⟨_, _, _, rfl, _, .head _⟩ | exact ⟨_, _, _, rfl, _, .tail _ (.head _)⟩
 
 /-- The places to fill. -/
 def blanks (bySum : Bool) (problem : Problem) : List Site :=
@@ -310,8 +310,8 @@ theorem fills (bySum : Bool) (problem : Problem) {all : List (Step Mark)} {start
         exact ⟨by rw [where_, begins]; simp, by simp⟩
       · obtain ⟨rfl, row, a, b, rfl, rfl⟩ := of_times (becomes _ _ seen)
         refine ⟨?_, by simp⟩
-        obtain rfl : y = 0 := by omega
-        simp only [shift, Int.add_zero, Int.zero_add] at *
+        obtain rfl : y = 2 := by omega
+        simp only [shift, Int.add_zero, Int.reduceAdd] at *
         exact at_product a b
       · obtain ⟨rfl, row, a, b, rfl, rfl⟩ := of_rem (becomes _ _ seen.1)
         obtain rfl : y = 0 := by omega
@@ -330,8 +330,8 @@ theorem fills (bySum : Bool) (problem : Problem) {all : List (Step Mark)} {start
       obtain ⟨rfl, rfl, rfl⟩ := see_inj.mp same
       simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at seen
       obtain ⟨rfl, row, a, b, rfl, rfl⟩ := of_rem (becomes _ _ seen.1)
-      obtain rfl : y = 0 := by omega
-      simp only [shift, Int.add_zero, Int.zero_add] at *
+      obtain rfl : y = 1 := by omega
+      simp only [shift, Int.add_zero, Int.reduceAdd, Int.reduceNeg] at *
       have none_ := edge seen.2
       obtain rfl : x = 0 := by
         refine Int.le_antisymm b (Int.not_lt.mp fun inside => ?_)
@@ -344,8 +344,8 @@ theorem fills (bySum : Bool) (problem : Problem) {all : List (Step Mark)} {start
         obtain ⟨_, no⟩ := closed.resolve_left (by simp [open_])
         exact absurd three.symm (no member)
       · obtain ⟨rfl, row, a, b, rfl⟩ := of_total (becomes _ _ seen.1)
-        obtain rfl : y = 0 := by omega
-        simp only [shift, Int.add_zero, Int.zero_add] at *
+        obtain rfl : y = 1 := by omega
+        simp only [shift, Int.add_zero, Int.reduceAdd, Int.reduceNeg] at *
         have none_ := edge seen.2
         obtain rfl : x = 0 := by
           refine Int.le_antisymm b (Int.not_lt.mp fun inside => ?_)
@@ -405,7 +405,7 @@ theorem fills (bySum : Bool) (problem : Problem) {all : List (Step Mark)} {start
           by simpa [shift] using ⟨state, next⟩, by simpa [shift] using how⟩
       have how := (full _ how).trans (at_times a b)
       by_cases gone : now.at (x, 3) = none
-      · exact ⟨_, _, _, (x, 0), (one rfl).1 _ (mem_division.mpr ⟨_, known, .inr (.inl ⟨_, few x, rfl⟩)⟩),
+      · exact ⟨_, _, _, (x, 2), (one rfl).1 _ (mem_division.mpr ⟨_, known, .inr (.inl ⟨_, few x, rfl⟩)⟩),
           by simpa [shift] using how, by simpa [shift] using gone⟩
       have after := missing.resolve_left (by simp [how]) |>.resolve_left gone
       have gone := (full _ gone).trans (at_product a b)
@@ -417,9 +417,9 @@ theorem fills (bySum : Bool) (problem : Problem) {all : List (Step Mark)} {start
         have edge := (number 0).trans at_edge
         cases bySum with
         | false =>
-          exact ⟨_, _, _, (0, 0), (one rfl).2 _ (mem_test.mpr ⟨_, known, _, small 0, rfl⟩), by simpa [shift] using ⟨state, edge⟩, by simpa [shift] using empty⟩
+          exact ⟨_, _, _, (0, 1), (one rfl).2 _ (mem_test.mpr ⟨_, known, _, small 0, rfl⟩), by simpa [shift] using ⟨state, edge⟩, by simpa [shift] using empty⟩
         | true =>
-          exact ⟨_, _, _, (0, 0), (two rfl).2 _ (mem_trick.mpr (.inr ⟨_, Nat.mod_lt _ (by decide), .inl rfl⟩)),
+          exact ⟨_, _, _, (0, 1), (two rfl).2 _ (mem_trick.mpr (.inr ⟨_, Nat.mod_lt _ (by decide), .inl rfl⟩)),
             by simpa [shift] using ⟨state, edge⟩, by simpa [shift] using empty⟩
       · exact absurd empty (states x a b)
       · refine beside rfl x a b (states x a (by omega)) ?_
@@ -799,7 +799,7 @@ theorem two_starts (any : ∀ step ∈ all, Any step) (every : ∀ step, Any ste
       (⟨[], .written (first problem) mark⟩ : Act Mark) ∈ options all ⟨page problem, []⟩ := by
     intro mark member
     have where_ : shift (-(size problem : Int) - 1, 0) (1, 1) = first problem := by simp [shift, first]
-    refine mem_options.mpr ⟨_, member, see_acts.mpr ⟨(-(size problem : Int) - 1, 0), ?_, by rw [where_]; exact empty, by rw [where_]⟩⟩
+    refine mem_options.mpr ⟨_, member, (see_acts ⟨_, .head _⟩).mpr ⟨(-(size problem : Int) - 1, 0), ?_, by rw [where_]; exact empty, by rw [where_]⟩⟩
     have there : shift (-(size problem : Int) - 1, 0) (-1, 0) = (-(size problem : Int) - 2, 0) := by simp only [shift]; ext <;> simp; omega
     simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
     constructor
@@ -812,7 +812,7 @@ theorem two_starts (any : ∀ step ∈ all, Any step) (every : ∀ step, Any ste
     obtain ⟨step, member, offers⟩ := mem_options.mp can
     rcases any step member with belongs | belongs | belongs
     · obtain ⟨divisor, _, rfl | ⟨count, _, rfl⟩ | ⟨left, _, next, _, rfl | rfl⟩⟩ := mem_division.mp belongs <;>
-        obtain ⟨⟨x, y⟩, seen, _, rfl⟩ := see_acts.mp offers <;>
+        obtain ⟨⟨x, y⟩, seen, _, rfl⟩ := (see_acts (by first | exact ⟨_, .head _⟩ | exact ⟨_, .tail _ (.head _)⟩)).mp offers <;>
         simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at seen
       · obtain ⟨where_, rfl⟩ := firstly seen.1 seen.2
         simp [where_, marks]
@@ -820,11 +820,11 @@ theorem two_starts (any : ∀ step ∈ all, Any step) (every : ∀ step, Any ste
       · obtain ⟨row, here⟩ := only seen.1; have := of_rem here; omega
       · obtain ⟨row, here⟩ := only seen.1; have := of_rem here; omega
     · obtain ⟨divisor, _, left, _, rfl⟩ := mem_test.mp belongs
-      obtain ⟨⟨x, y⟩, seen, _, rfl⟩ := see_acts.mp offers
+      obtain ⟨⟨x, y⟩, seen, _, rfl⟩ := (see_acts (by first | exact ⟨_, .head _⟩ | exact ⟨_, .tail _ (.head _)⟩)).mp offers
       simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at seen
       obtain ⟨row, here⟩ := only seen.1; have := of_rem here; omega
     · obtain rfl | ⟨sum, _, rfl | ⟨next, _, rfl⟩⟩ := mem_trick.mp belongs <;>
-        obtain ⟨⟨x, y⟩, seen, _, rfl⟩ := see_acts.mp offers <;>
+        obtain ⟨⟨x, y⟩, seen, _, rfl⟩ := (see_acts (by first | exact ⟨_, .head _⟩ | exact ⟨_, .tail _ (.head _)⟩)).mp offers <;>
         simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at seen
       · obtain ⟨where_, _⟩ := firstly seen.1 seen.2
         simp [where_, marks]

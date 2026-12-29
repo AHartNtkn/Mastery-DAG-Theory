@@ -1015,18 +1015,23 @@ theorem with_costs : learning subject (steps earlier) (steps withCarrying) 20 (e
 
 /-- 12 × 5 can't be done without adding the carry. The learner has to add the carry of 0 to the product 10, and that is one of the sums that
 `addingTheCarry` teaches. -/
-theorem carry_needed : Needs subject (steps (timesTables ++ withoutCarrying)) (steps addingTheCarry) (steps withCarrying) (each problems) :=
-  ⟨⟨20, steps_append ▸ all_masters fun step => by simp only [inSteps, List.mem_append]; grind⟩,
-    not_answers subject (.multiply (12, ⟨5, by decide⟩), 1) (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (List.replicate 20 0) (by decide +kernel) (by decide +kernel)⟩
+theorem carry_helps : Helps subject (steps (timesTables ++ withoutCarrying)) (steps addingTheCarry) (steps withCarrying) (each problems) :=
+  have suits_ : Suits (timesTables ++ withoutCarrying ++ addingTheCarry) withCarrying problems := all_suits fun step => by simp only [inSteps, List.mem_append]; grind
+  helps_of_wrong subject (all_masters fun step => by simp only [inSteps, List.mem_append]; grind) (pair := (.multiply (12, ⟨5, by decide⟩), 1))
+    (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (suits_.completes _ (by decide +kernel)) (suits_.written _ (by decide +kernel)) (place := site 1 (-1)) (by decide +kernel) (by decide +kernel)
+    (List.replicate 8 0) (by decide +kernel) (by decide +kernel)
 
 /-- Without multiplying without carrying, the learner doesn't know how to start. -/
-theorem without_needed : Needs subject (steps (timesTables ++ addingTheCarry)) (steps withoutCarrying) (steps withCarrying) (each problems) :=
-  ⟨⟨20, steps_append ▸ all_masters fun step => by simp only [inSteps, List.mem_append]⟩,
-    not_answers subject (.multiply (12, ⟨5, by decide⟩), 1) (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (List.replicate 20 0) (by decide +kernel) (by decide +kernel)⟩
+theorem without_helps : Helps subject (steps (timesTables ++ addingTheCarry)) (steps withoutCarrying) (steps withCarrying) (each problems) :=
+  have suits_ : Suits (timesTables ++ addingTheCarry ++ withoutCarrying) withCarrying problems := all_suits fun step => by simp only [inSteps, List.mem_append]
+  helps_of_wrong subject (all_masters fun step => by simp only [inSteps, List.mem_append]) (pair := (.multiply (12, ⟨5, by decide⟩), 1))
+    (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (suits_.completes _ (by decide +kernel)) (suits_.written _ (by decide +kernel)) (place := site 1 (-1)) (by decide +kernel) (by decide +kernel)
+    (List.replicate 8 0) (by decide +kernel) (by decide +kernel)
 
-theorem tables_needed : Needs subject [] (steps timesTables) (steps withoutCarrying) (each easy) :=
-  ⟨⟨20, without_masters⟩,
-    not_answers subject (.multiply (10, ⟨2, by decide⟩), 1) (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (List.replicate 20 0) (by decide +kernel) (by decide +kernel)⟩
+/-- 10 × 2 can't be done without the times tables. -/
+theorem tables_help : Helps subject (steps []) (steps timesTables) (steps withoutCarrying) (each easy) :=
+  helps_of_wrong subject without_masters (pair := (.multiply (10, ⟨2, by decide⟩), 1)) (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (without_suits.completes _ (by decide +kernel)) (without_suits.written _ (by decide +kernel)) (place := site 0 (-1)) (by decide +kernel) (by decide +kernel)
+    (List.replicate 8 0) (by decide +kernel) (by decide +kernel)
 
 /-- Adding the carry never comes up when nothing is carried. -/
 theorem carry_no_help : ¬ Helps subject (steps timesTables) (steps addingTheCarry) (steps withoutCarrying) (each easy) := by
@@ -1034,7 +1039,7 @@ theorem carry_no_help : ¬ Helps subject (steps timesTables) (steps addingTheCar
   have fine : Suits (timesTables ++ addingTheCarry) withoutCarrying easy := suits same fun problem there place due => by
     have := easy_enough there place due
     simp only [List.mem_append] at this ⊢; grind
-  refine not_helps subject without_masters (finished := finals) (places := placesOf) (writer := writers) ?_ ?_ ?_ (by decide +kernel) (by decide +kernel)
+  refine not_helps subject (finished := finals) (places := placesOf) (writer := writers) ?_ ?_ ?_ (by decide +kernel) (by decide +kernel)
   · intro pair member; obtain ⟨_, there, rfl⟩ := mem_each member; exact fine.completes _ there
   · intro pair member; obtain ⟨_, there, rfl⟩ := mem_each member; exact fine.written _ there
   · intro pair member; obtain ⟨_, there, rfl⟩ := mem_each member; exact easy_enough there
@@ -1244,21 +1249,21 @@ theorem direct {first second : SmallSkill} (edge : (first, second) ∈ [(SmallSk
   rcases edge with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> cases middle <;> simp [gradually, gradual] at one two
 
 theorem edge_carry : EdgeHelps gradually questions .addingTheCarry .withCarrying := by
-  refine ⟨⟨.inr ⟨by decide, rfl⟩, direct⟩, .inl ?_⟩
+  refine ⟨⟨.inr ⟨by decide, rfl⟩, direct⟩, ?_⟩
   rw [show knownWithout gradually .addingTheCarry .withCarrying = steps (timesTables ++ withoutCarrying) from
     (congrArg (steps timesTables ++ ·) (List.append_nil _)).trans steps_append.symm]
-  exact carry_needed
+  exact carry_helps
 
 theorem edge_without : EdgeHelps gradually questions .withoutCarrying .withCarrying := by
-  refine ⟨⟨.inr ⟨by decide, rfl⟩, direct⟩, .inl ?_⟩
+  refine ⟨⟨.inr ⟨by decide, rfl⟩, direct⟩, ?_⟩
   rw [show knownWithout gradually .withoutCarrying .withCarrying = steps (timesTables ++ addingTheCarry) from
     (congrArg (steps timesTables ++ ·) (List.append_nil _)).trans steps_append.symm]
-  exact without_needed
+  exact without_helps
 
 theorem edge_tables : EdgeHelps gradually questions .timesTables .withoutCarrying := by
-  refine ⟨⟨.inl ⟨rfl, rfl⟩, direct⟩, .inl ?_⟩
+  refine ⟨⟨.inl ⟨rfl, rfl⟩, direct⟩, ?_⟩
   rw [show knownWithout gradually .timesTables .withoutCarrying = [] from rfl]
-  exact tables_needed
+  exact tables_help
 
 #print axioms split_better
 #print axioms other_works

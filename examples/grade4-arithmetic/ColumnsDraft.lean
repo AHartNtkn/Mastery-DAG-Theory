@@ -199,7 +199,7 @@ def tasks : Task → Asked → Prop
   | .subtract, question => ∃ problem, question = .subtraction (.subtract problem)
   | .multiply, question => ∃ problem, question = .multiplication (.multiply problem)
 
-/-- The order of the list doesn't matter. The skills for addition are listed last to fit `needs_carries`.
+/-- The order of the list doesn't matter. The skills for addition are listed last to fit `helps_carries`.
 The tasks play no part in whether an edge helps. -/
 def draft : Course (learner subject tasks) Skill where
   dag := {
@@ -255,19 +255,21 @@ theorem subtractions_clean {some_ : List Subtracting.Problem} : ∀ pair ∈ Sub
 theorem multiplications_clean {some_ : List Multiplying.Problem} : ∀ pair ∈ MultiplyingEffort.each some_, ∀ item ∈ MultiplyingEffort.subject.page pair.1, ¬ Added item.2 := by
   intro pair member; obtain ⟨problem, _, rfl⟩ := List.mem_map.mp member; exact multiplication_clean problem
 
-/-- What can't be done without a skill for subtraction by a learner who can't add, can't be done without it by one who can. -/
+/-- What helps a learner who can't add with subtraction, also helps one who can. -/
 theorem subtraction_still {known first second : List (Step Mark)} {some_ : List Subtracting.Problem} (rules : ∀ step ∈ known ++ first ++ second, step ∈ Subtracting.inSteps)
-    (small : Needs SubtractingEffort.subject (steps known) (steps first) (steps second) (SubtractingEffort.each some_)) :
-    Needs subject (steps known ++ steps extra) (steps first) (steps second) (minus_ (SubtractingEffort.each some_)) :=
-  (needs_among SubtractingEffort.subject subject .subtraction (fun _ => rfl) fun _ => rfl).mpr ((needs_carries _ extra_looks
-    (fun step member => (subtraction_other step (rules step (by simpa only [← steps_append, mem_steps] using member))).plain) subtractions_clean).mpr small)
+    (small : Helps SubtractingEffort.subject (steps known) (steps first) (steps second) (SubtractingEffort.each some_)) :
+    Helps subject (steps known ++ steps extra) (steps first) (steps second) (minus_ (SubtractingEffort.each some_)) :=
+  (helps_among SubtractingEffort.subject subject .subtraction (fun _ => rfl) fun _ => rfl).mpr ((helps_carries _ extra_looks
+    (fun step member => (subtraction_other step (rules step (by simpa only [← steps_append, mem_steps] using member))).plain) subtractions_clean
+    fun step there member => (subtraction_other step (rules step (List.mem_append_right _ (mem_steps.mp member)))).apart there).mpr small)
 
 /-- The same holds for multiplication. -/
 theorem multiplication_still {known first second : List (Step Mark)} {some_ : List Multiplying.Problem} (rules : ∀ step ∈ known ++ first ++ second, step ∈ Multiplying.inSteps)
-    (small : Needs MultiplyingEffort.subject (steps known) (steps first) (steps second) (MultiplyingEffort.each some_)) :
-    Needs subject (steps known ++ steps extra) (steps first) (steps second) (times_ (MultiplyingEffort.each some_)) :=
-  (needs_among MultiplyingEffort.subject subject .multiplication (fun _ => rfl) fun _ => rfl).mpr ((needs_carries _ extra_looks
-    (fun step member => (multiplication_other step (rules step (by simpa only [← steps_append, mem_steps] using member))).plain) multiplications_clean).mpr small)
+    (small : Helps MultiplyingEffort.subject (steps known) (steps first) (steps second) (MultiplyingEffort.each some_)) :
+    Helps subject (steps known ++ steps extra) (steps first) (steps second) (times_ (MultiplyingEffort.each some_)) :=
+  (helps_among MultiplyingEffort.subject subject .multiplication (fun _ => rfl) fun _ => rfl).mpr ((helps_carries _ extra_looks
+    (fun step member => (multiplication_other step (rules step (by simpa only [← steps_append, mem_steps] using member))).plain) multiplications_clean
+    fun step there member => (multiplication_other step (rules step (List.mem_append_right _ (mem_steps.mp member)))).apart there).mpr small)
 
 /-! Additions stay the same after learning to subtract and to multiply. -/
 
@@ -307,50 +309,50 @@ theorem additions_still (count : Nat) : Answers subject (steps extra ++ steps (S
 
 /-- The digit differences help with subtracting without borrowing. -/
 theorem edge_differences : EdgeHelps draft questions .digitDifferences .withoutBorrowing := by
-  refine ⟨⟨by decide, by rintro ⟨middle, one, two⟩; cases middle <;> revert one two <;> decide⟩, .inl ?_⟩
-  have := subtraction_still (known := []) (fun step member => by simp only [List.nil_append, List.mem_append, Subtracting.inSteps] at member ⊢; grind) SubtractingEffort.needs_differences
+  refine ⟨⟨by decide, by rintro ⟨middle, one, two⟩; cases middle <;> revert one two <;> decide⟩, ?_⟩
+  have := subtraction_still (known := []) (fun step member => by simp only [List.nil_append, List.mem_append, Subtracting.inSteps] at member ⊢; grind) SubtractingEffort.differences_help
   rwa [show knownWithout draft .digitDifferences .withoutBorrowing = steps [] ++ steps extra by
     simp [knownWithout, draft, Skill.before, extra, steps_append]; rfl]
 
 /-- Subtracting without borrowing helps with borrowing. -/
 theorem edge_withoutBorrowing : EdgeHelps draft questions .withoutBorrowing .borrowing := by
-  refine ⟨⟨by decide, by rintro ⟨middle, one, two⟩; cases middle <;> revert one two <;> decide⟩, .inl ?_⟩
-  have := subtraction_still (fun step member => by simp only [List.mem_append, Subtracting.inSteps] at member ⊢; grind) SubtractingEffort.needs_without
+  refine ⟨⟨by decide, by rintro ⟨middle, one, two⟩; cases middle <;> revert one two <;> decide⟩, ?_⟩
+  have := subtraction_still (fun step member => by simp only [List.mem_append, Subtracting.inSteps] at member ⊢; grind) SubtractingEffort.without_helps
   rwa [show knownWithout draft .withoutBorrowing .borrowing = steps Subtracting.differences ++ steps extra by
     simp [knownWithout, draft, Skill.before, extra, steps_append]]
 
 /-- Borrowing helps with column subtraction. -/
 theorem edge_borrowing : EdgeHelps draft questions .borrowing .columnSubtraction := by
-  refine ⟨⟨by decide, by rintro ⟨middle, one, two⟩; cases middle <;> revert one two <;> decide⟩, .inl ?_⟩
-  have := subtraction_still (fun step member => by simp only [List.mem_append, Subtracting.inSteps] at member ⊢; grind) SubtractingEffort.needs_borrowing
+  refine ⟨⟨by decide, by rintro ⟨middle, one, two⟩; cases middle <;> revert one two <;> decide⟩, ?_⟩
+  have := subtraction_still (fun step member => by simp only [List.mem_append, Subtracting.inSteps] at member ⊢; grind) SubtractingEffort.borrowing_helps
   rwa [show knownWithout draft .borrowing .columnSubtraction = steps (Subtracting.differences ++ Subtracting.withoutBorrowing) ++ steps extra by
     simp [knownWithout, draft, Skill.before, extra, steps_append]]
 
 /-- The times tables help with multiplying without carrying. -/
 theorem edge_tables : EdgeHelps draft questions .timesTables .withoutCarrying := by
-  refine ⟨⟨by decide, by rintro ⟨middle, one, two⟩; cases middle <;> revert one two <;> decide⟩, .inl ?_⟩
-  have := multiplication_still (known := []) (fun step member => by simp only [List.nil_append, List.mem_append, Multiplying.inSteps] at member ⊢; grind) MultiplyingEffort.tables_needed
+  refine ⟨⟨by decide, by rintro ⟨middle, one, two⟩; cases middle <;> revert one two <;> decide⟩, ?_⟩
+  have := multiplication_still (known := []) (fun step member => by simp only [List.nil_append, List.mem_append, Multiplying.inSteps] at member ⊢; grind) MultiplyingEffort.tables_help
   rwa [show knownWithout draft .timesTables .withoutCarrying = steps [] ++ steps extra by
     simp [knownWithout, draft, Skill.before, extra, steps_append]; rfl]
 
 /-- Adding a carry helps with multiplying by one digit. -/
 theorem edge_carry : EdgeHelps draft questions .addingCarry .byOneDigit := by
-  refine ⟨⟨by decide, by rintro ⟨middle, one, two⟩; cases middle <;> revert one two <;> decide⟩, .inl ?_⟩
-  have := multiplication_still (fun step member => by simp only [List.mem_append, MultiplyingEffort.writingSums, Multiplying.withCarrying, Multiplying.inSteps] at member ⊢; grind) MultiplyingEffort.adding_needed
+  refine ⟨⟨by decide, by rintro ⟨middle, one, two⟩; cases middle <;> revert one two <;> decide⟩, ?_⟩
+  have := multiplication_still (fun step member => by simp only [List.mem_append, MultiplyingEffort.writingSums, Multiplying.withCarrying, Multiplying.inSteps] at member ⊢; grind) MultiplyingEffort.adding_helps
   rwa [show knownWithout draft .addingCarry .byOneDigit = steps (Multiplying.timesTables ++ Multiplying.withoutCarrying ++ MultiplyingEffort.writingSums) ++ steps extra by
     simp [knownWithout, draft, Skill.before, extra, steps_append]]
 
 /-- Multiplying without carrying helps with multiplying by one digit. -/
 theorem edge_withoutCarrying : EdgeHelps draft questions .withoutCarrying .byOneDigit := by
-  refine ⟨⟨by decide, by rintro ⟨middle, one, two⟩; cases middle <;> revert one two <;> decide⟩, .inl ?_⟩
-  have := multiplication_still (fun step member => by simp only [List.mem_append, MultiplyingEffort.writingSums, Multiplying.withCarrying, Multiplying.inSteps] at member ⊢; grind) MultiplyingEffort.easy_needed
+  refine ⟨⟨by decide, by rintro ⟨middle, one, two⟩; cases middle <;> revert one two <;> decide⟩, ?_⟩
+  have := multiplication_still (fun step member => by simp only [List.mem_append, MultiplyingEffort.writingSums, Multiplying.withCarrying, Multiplying.inSteps] at member ⊢; grind) MultiplyingEffort.easy_helps
   rwa [show knownWithout draft .withoutCarrying .byOneDigit = steps (Multiplying.timesTables ++ Multiplying.addingTheCarry ++ MultiplyingEffort.writingSums) ++ steps extra by
     simp [knownWithout, draft, Skill.before, extra, steps_append]]
 
 /-- Writing down the sum of a column helps with multiplying by one digit. -/
 theorem edge_writing : EdgeHelps draft questions .writingSums .byOneDigit := by
-  refine ⟨⟨by decide, by rintro ⟨middle, one, two⟩; cases middle <;> revert one two <;> decide⟩, .inl ?_⟩
-  have := multiplication_still (fun step member => by simp only [List.mem_append, MultiplyingEffort.writingSums, Multiplying.withCarrying, Multiplying.inSteps] at member ⊢; grind) MultiplyingEffort.writing_needed
+  refine ⟨⟨by decide, by rintro ⟨middle, one, two⟩; cases middle <;> revert one two <;> decide⟩, ?_⟩
+  have := multiplication_still (fun step member => by simp only [List.mem_append, MultiplyingEffort.writingSums, Multiplying.withCarrying, Multiplying.inSteps] at member ⊢; grind) MultiplyingEffort.writing_helps
   rwa [show knownWithout draft .writingSums .byOneDigit = steps (Multiplying.timesTables ++ Multiplying.addingTheCarry ++ Multiplying.withoutCarrying) ++ steps extra by
     simp [knownWithout, draft, Skill.before, extra, steps_append]]
 

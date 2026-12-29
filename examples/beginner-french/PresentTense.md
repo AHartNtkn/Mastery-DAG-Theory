@@ -22,6 +22,7 @@ The learner notes what kind of verb it is over the ending. "Ends in -er: regular
 
 - the regular rule can be mastered on *tuer*;
 - *aller* can be mastered after it with the limit, and before it without the limit;
+- the rule [helps](../../docs/research/results/dag-comparison.md#a-tentative-test-for-an-edge) with *aller* and its limit, because only a learner who has the rule can practise where it doesn't hold;
 - the rule can be mastered after *aller*, with the limit, on *tuer* and *aller*. Without the limit it can't be mastered on *aller*, although it can on *tuer* alone;
 - if the two are learned apart, a skill after both can teach the limit;
 - *je tue* still comes out right when *aller* is learned after the rule;

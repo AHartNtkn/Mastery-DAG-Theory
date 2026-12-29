@@ -1,4 +1,3 @@
-import Effort
 import Comparing
 import Filling
 
@@ -105,14 +104,8 @@ def both : Weights Bool := [(false, 1), (true, 1)]
 theorem looks_cheaper : learning pages (steps count ++ steps [known] ++ noCount) (steps [ending]) 14 both = 1 ∧ learning pages (steps count) (steps [ending]) 14 both = 6 := by
   decide +kernel
 
-theorem not_cheaper : ¬ Cheaper pages (steps count) (steps [known] ++ noCount) (steps [ending]) both := by
-  rintro ⟨many, masters', masters, _, same, _⟩
-  have ends : EndsRight (steps count ++ steps [ending]) (pages.right true) 14 (pages.start true) := by decide +kernel
-  have ends' : EndsRight (steps count ++ (steps [known] ++ noCount) ++ steps [ending]) (pages.right true) 14 (pages.start true) := by decide +kernel
-  have := (same (.step ending) (by decide +kernel) (true, 1) (by simp [both])).mpr
-  unfold waysWith at this
-  rw [ways_same (masters.ends (true, 1) (by simp [both])) ends, ways_same (masters'.ends (true, 1) (by simp [both])) ends'] at this
-  exact this (by decide +kernel) (by decide +kernel)
+theorem pointless : ¬ Helps pages (steps count) (steps [known] ++ noCount) (steps [ending]) both :=
+  mt (helps_iff pages (count := 14) ⟨by decide, by decide +kernel, by decide +kernel⟩ (by decide +kernel)).mp (by decide +kernel)
 
 /-! Shortcuts that only work on a half-finished page. If the carry is always 0 on the pages, a learner can get by without looking at it.
 That is cheaper at first. On whole additions the shortcut has to be limited, and then it has cost more. -/
@@ -137,8 +130,8 @@ theorem shortcut_fails (count : Nat) : ¬ Masters adding (steps [shortcut]) (ste
 
 theorem limited_masters : Masters adding (steps [shortcut]) (steps [full 1] ++ [notWithCarry]) 2 [(0, 1), (1, 1)] := ⟨by decide, by decide +kernel, by decide +kernel⟩
 
-/-! A false rule first, and then a skill that knows the answers and drops the false rule. The limit never comes up without the false rule,
-but that doesn't make the false rule a help. -/
+/-! A false rule first, and then a skill that knows the answers and drops the false rule. Dropping it can only be practised by a learner who has
+it, so this order is the right one for these two skills. Leaving the false rule out is better still. -/
 
 /-- Can 21 and 11 be divided by 3? The digits are next to each other, and the answer goes below: 98 for yes and 99 for no. -/
 def threes : Subject Nat Nat where
@@ -160,19 +153,21 @@ theorem unlearn_first (count : Nat) : ¬ Masters threes [] unlearn count mixed :
   rw [ways_same (masters.ends pair there) (ends pair there)] at up
   revert up; revert pair; decide +kernel
 
-theorem lie_no_help : ¬ Helps threes [] (steps [endsInOne]) unlearn mixed := by
-  rintro (needs | ⟨count, _, masters, _⟩ | ⟨count, masters, answers, less⟩)
-  · exact needs.2 2 (by decide +kernel)
-  · exact unlearn_first count masters
-  · have with_ : Answers threes (steps [endsInOne] ++ unlearn) 2 mixed := by decide +kernel
-    have without : Answers threes unlearn 2 mixed := by decide +kernel
-    have same : ∀ {all : List (Entry Nat)}, Answers threes all count mixed → Answers threes all 2 mixed →
-        ∀ pair ∈ mixed, ways all count (threes.start pair.1) = ways all 2 (threes.start pair.1) := fun one two pair there => ways_same (one pair there) (two pair there)
-    have one : use threes ([] ++ steps [endsInOne]) unlearn count mixed = use threes ([] ++ steps [endsInOne]) unlearn 2 mixed :=
-      weighted_congr fun pair there => by rw [same masters.ends with_ pair there]
-    have two : use threes [] unlearn count mixed = use threes [] unlearn 2 mixed := weighted_congr fun pair there => by rw [same answers without pair there]
-    rw [one, two] at less
-    revert less; decide +kernel
+theorem lie_first : Helps threes [] (steps [endsInOne]) unlearn mixed := .of_limit threes unlearn_masters (limit := ⟨endsInOne, []⟩) (by decide) (by decide)
+
+/-- Here the false rule makes nothing easier but dropping it. -/
+theorem only_dropping : ∀ pair ∈ mixed, ∀ entry ∈ answers, ¬ Eases threes [] (steps [endsInOne]) unlearn entry pair.1 := fun pair there entry member =>
+  mt (eases_iff threes (count := 2) ((by decide +kernel : ∀ pair ∈ mixed, Over threes ([] ++ steps [endsInOne] ++ unlearn) 2 pair.1 ∧ Over threes ([] ++ unlearn) 2 pair.1) pair there)).mp
+    ((by decide +kernel : ∀ pair ∈ mixed, ∀ entry ∈ answers, ¬ Easier threes [] (steps [endsInOne]) unlearn 2 entry pair.1) pair there entry member)
+
+theorem lie_masters : Masters threes [] (steps [endsInOne]) 2 [(2, 1)] ∧ Masters threes [] answers 2 mixed :=
+  ⟨⟨by decide, by decide +kernel, by decide +kernel⟩, ⟨by decide, by decide +kernel, by decide +kernel⟩⟩
+
+/-- Learning the false rule and then dropping it costs more in all than learning the answers alone, and has a higher load. The work is the same
+afterwards. -/
+theorem without_lie : learning threes [] (steps [endsInOne]) 2 [(2, 1)] + learning threes (steps [endsInOne]) unlearn 2 mixed > learning threes [] answers 2 mixed ∧
+    load threes (steps [endsInOne]) unlearn 2 mixed > load threes [] answers 2 mixed ∧
+    use threes (steps [endsInOne]) unlearn 2 mixed = use threes [] answers 2 mixed := by decide +kernel
 
 /-! Forgetting something for good. The learner can add 7 and 8, and then learns what 7 times 8 is. The adding rule fits there too. -/
 
@@ -196,9 +191,10 @@ theorem forgotten (count : Nat) : ¬ Answers sums (steps [add] ++ (times ++ [nev
 /-- A slow way that was dropped for a quick one isn't lost in this sense. Its questions are answered the quick way. -/
 theorem replaced_kept : Answers subject (steps slow ++ (steps quick ++ drop slow)) 14 [(false, 1)] := by decide +kernel
 
-#print axioms lie_no_help
+#print axioms lie_first
+#print axioms only_dropping
 #print axioms forgotten
 #print axioms next_costs
-#print axioms not_cheaper
+#print axioms pointless
 #print axioms shortcut_fails
 end Ink.Limits

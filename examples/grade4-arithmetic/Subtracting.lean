@@ -57,6 +57,7 @@ structure Problem where
   less : second ≤ first
   places : Nat
   fits : width first ≤ places
+deriving DecidableEq
 
 /-- Two numbers that can be subtracted. -/
 abbrev Numbers := {numbers : Nat × Nat // numbers.2 ≤ numbers.1}

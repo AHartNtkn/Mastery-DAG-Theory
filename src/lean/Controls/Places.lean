@@ -136,7 +136,7 @@ theorem work : ∀ question ∈ asks, weighted (ways (everything table) 3 (subje
 
 /-- So the lists don't count as better than knowing the products, however often each product is asked for. It is a tradeoff. -/
 theorem lists_not_better (mix : Mix tasks) : ¬ Better mix table direct questions theirs := by
-  rintro ⟨count, ⟨_, ours⟩, ⟨_, rival⟩, ⟨_, _, less⟩, _⟩
+  rintro ⟨_, count, ⟨_, ours⟩, ⟨_, rival⟩, ⟨_, _, less⟩, _⟩
   have tags : mix.tags = [()] := by
     have here := mix.every (); have once := mix.once
     match tags : mix.tags with

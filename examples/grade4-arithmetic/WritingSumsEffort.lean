@@ -262,8 +262,10 @@ theorem apart_total {theirs : SmallSkill → Weights Question} {count : Nat} (wo
   dsimp only [sharing]
   grind
 
-/-- Writing down sums is better learned as a skill of its own, whichever questions the other DAG uses. -/
-theorem apart_better (theirs : SmallSkill → Weights Question) (works : ∃ count, Works gradually theirs count) (mix : Mix tasks) :
+/-- Writing down sums is better learned as a skill of its own, whichever questions the other DAG uses. That the practice is enough in both DAGs isn't
+proved here. -/
+theorem apart_better (theirs : SmallSkill → Weights Question) (works : ∃ count, Works gradually theirs count) (mix : Mix tasks)
+    (practised : PractisedEnough apart (sharing theirs) mix ∧ PractisedEnough gradually theirs mix) :
     Better mix apart gradually (sharing theirs) theirs := by
   obtain ⟨count, works⟩ := works
   have total_ := apart_total works
@@ -277,7 +279,7 @@ theorem apart_better (theirs : SmallSkill → Weights Question) (works : ∃ cou
   rw [load_same subject writing_masters (writing_masters.more subject count)] at writing_
   have last_ := last_costs.2
   rw [load_same subject last_masters (last_masters.more subject count)] at last_
-  refine better_of_same ours works (fun entry => ?_) (by grind) ?_ (.inl (by grind)) mix
+  refine better_of_same ours works (fun entry => ?_) (by grind) ?_ (.inl (by grind)) mix practised
   · simp only [everything, List.mem_flatMap]
     constructor
     · rintro ⟨skill, _, member⟩

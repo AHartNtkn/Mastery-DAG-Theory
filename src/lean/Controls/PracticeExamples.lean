@@ -87,8 +87,4 @@ theorem wasted : ¬ Ready divisor 3 helped [⟨helped, [3]⟩, ⟨helped, [4]⟩
   have := ready.2 [(note, 1)] (by decide +kernel)
   revert this; decide +kernel
 
-#print axioms mixed
-#print axioms one_at_a_time
-#print axioms not_ready
-#print axioms wasted
 end Ink.PracticeExamples

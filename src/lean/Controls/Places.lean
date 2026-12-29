@@ -163,5 +163,4 @@ theorem facts_better (mix : Mix tasks) (practised : PractisedEnough direct their
     exact ⟨Nat.le_trans (by decide) numbers.1, Nat.le_trans (by decide) numbers.2.1, by decide⟩
   · rw [numbers.2.2.1]; have := numbers.1; omega
 
-#print axioms facts_better
 end Ink.Places

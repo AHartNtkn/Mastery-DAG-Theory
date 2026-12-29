@@ -956,13 +956,4 @@ theorem load_least {known skill : List (Entry Mark)} {count : Nat} {weights : We
   obtain ⟨way, here⟩ := List.exists_mem_of_ne_nil _ (ways_some (all := known ++ skill) (count := count) (work := subject.start pair.1))
   exact le_highest (List.mem_map.mpr ⟨pair, member, rfl⟩) (le_highest (List.mem_map.mpr ⟨way, here, rfl⟩) (more way here))
 
-#print axioms choices_nil
-#print axioms ends_of_over
-#print axioms learning_cut
-#print axioms use_is
-#print axioms load_most
-#print axioms load_least
-#print axioms load_same
-#print axioms not_masters
-#print axioms Masters.of
 end Ink

@@ -139,5 +139,4 @@ theorem parts_better (mix : Mix tasks) : Better mix parts whole questions atOnce
   · rw [numbers.2.1, numbers.2.2.2]; decide
   · rw [numbers.2.1, numbers.2.2.2]; decide
 
-#print axioms parts_better
 end Ink.ComparingExamples

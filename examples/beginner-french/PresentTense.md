@@ -33,7 +33,7 @@ The learner notes what kind of verb it is over the ending. "Ends in -er: regular
 | the rule, then *aller* with the limit | 17 + 30 = 47 | 18 |
 | *aller*, then the rule with the limit | 25 + 22 = 47 | 14 |
 
-These numbers are calculated and not proved. An exception costs a little more than learning a verb by heart, because the limit has to be learned too, and this doesn't grow with the number of regular verbs. The cost is the same in both orders, because the same things are learned.
+These numbers are [proved](Skills.lean) (`costs`). An exception costs a little more than learning a verb by heart, because the limit has to be learned too, and this doesn't grow with the number of regular verbs. The cost is the same in both orders, because the same things are learned.
 
 **The load is higher when *aller* comes second, because the learner then recognizes it twice.** They look at the letters once to see that the verb isn't regular, and once more to note which verb it is. The letters of *vais* are new as well. A real learner probably recognizes the word once and draws both conclusions. So this is no reason to change a course.
 
@@ -75,4 +75,4 @@ The sixth row is the order of the Oak course.
 - Verbs with spelling changes, such as *manger* and *acheter*, are left out of the tasks.
 - Any string of letters with a vowel can be the stem of a regular verb, because new verbs in -er keep being made.
 
-`build.sh` checks the Lean files and prints the numbers for *je*. `effort.py` prints all the others in under a minute.
+`make` in the root of the repository checks the Lean files, with the numbers for *je* (`costs`). `effort.py` prints all the others in under a minute.

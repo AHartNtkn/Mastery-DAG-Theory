@@ -142,15 +142,10 @@ def late : List (Entry Mark) := steps <| match byHeart .aller with
 theorem late_masters : Masters subject (before ++ regular) (late ++ [irregular .aller]) 14 (forms .aller) :=
   ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
 
-/-- Learning cost and maximum load: the rule and then “aller”, the other order, and “aller” noticed late. Calculated, not proved. -/
-def costs : List (Nat × Nat) :=
-  [(before, regular, forms tuer), (before ++ regular, aller ++ [irregular .aller], forms .aller), (before, aller, forms .aller),
-    (before ++ aller, regular ++ [irregular .aller], forms tuer ++ forms .aller), (before ++ regular, late ++ [irregular .aller], forms .aller)].map fun part =>
-    (learning part.1 part.2.1, load subject part.1 part.2.1 14 part.2.2)
+/-- Learning cost and maximum load: the rule and then “aller”, the other order, and “aller” noticed late. -/
+theorem costs : [(before, regular, forms tuer), (before ++ regular, aller ++ [irregular .aller], forms .aller), (before, aller, forms .aller),
+    (before ++ aller, regular ++ [irregular .aller], forms tuer ++ forms .aller), (before ++ regular, late ++ [irregular .aller], forms .aller)].map (fun part =>
+      (learning part.1 part.2.1, load subject part.1 part.2.1 14 part.2.2)) = [(17, 10), (30, 18), (25, 14), (22, 10), (31, 15)] := by
+  decide +kernel
 
-#eval costs
-#print axioms exception_masters
-#print axioms rule_helps
-#print axioms rule_alone
-#print axioms forms_fail
 end French

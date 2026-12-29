@@ -12,7 +12,7 @@ ones for the times tables, for adding a carry and for multiplying without carryi
 maximum is the same. Each edge of the new DAG helps with the questions given here (`edge_writing` and the theorems after it).
 `ColumnsDraft.lean` proves the edges for the draft DAG.
 
-Checking this takes a few minutes with the files that it imports. `build.sh` leaves it out. -/
+Checking this takes a few minutes with the files that it imports. Only `make everything` includes it. -/
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -278,12 +278,5 @@ theorem edge_products : EdgeHelps apart (sharing questions) .timesTables .withou
   rw [show knownWithout apart .timesTables .withoutCarrying = [] from rfl]
   exact tables_help
 
-#print axioms apart_works
-#print axioms apart_cost
-#print axioms apart_no_heavier
-#print axioms edge_writing
-#print axioms edge_adding
-#print axioms edge_easy
-#print axioms edge_products
 
 end Ink.MultiplyingEffort

@@ -220,5 +220,4 @@ theorem bar_alike (step : Step Mark) (short : step.cue < one) (short' : step.cue
 
 end Bar
 
-#print axioms bar_alike
 end Ink.BarLength

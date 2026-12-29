@@ -223,7 +223,7 @@ omit same in
 theorem endsRight_same {one other : List (Entry Mark)} (same : ∀ entry, entry ∈ one ↔ entry ∈ other) {right : Page Mark → Bool} :
     ∀ {count : Nat} {work : Work Mark}, EndsRight one right count work → EndsRight other right count work
   | 0, _, ends => ⟨none_same same ends.1, ends.2⟩
-  | count + 1, work, ends => ⟨fun none_ => ends.1 (none_same (fun entry => (same entry).symm) none_),
+  | _ + 1, work, ends => ⟨fun none_ => ends.1 (none_same (fun entry => (same entry).symm) none_),
       fun move member => endsRight_same same (ends.2 move ((choices_perm same work).mem_iff.mpr member))⟩
 
 omit same in
@@ -342,6 +342,4 @@ theorem better_of_same {Other : Type} {rival : Course (learner subject tasks) Ot
 
 end Finite
 
-#print axioms program_known
-#print axioms better_of_same
 end Ink

@@ -3,7 +3,7 @@ import Effort
 
 /-! Draft: learning digit sums before column addition takes less effort than learning to add both digits and the carry in one go.
 
-The questions are checked one by one, which takes a while. `build.sh` leaves this file out. -/
+The questions are checked one by one, which takes a while. Only `make everything` includes this file. -/
 
 set_option autoImplicit false
 set_option maxHeartbeats 0
@@ -188,6 +188,5 @@ theorem sums_first_cheaper :
       learning (steps (sumsFirst.part .digitSums)) (steps (sumsFirst.part .columns)) = 387 ∧ learning [] (steps (withoutSums.part ())) = 1807 :=
   ⟨sums_masters, by decide +kernel, columns_masters, by decide +kernel, by decide +kernel⟩
 
-#print axioms sums_first_cheaper
 
 end Ink.AdditionEffort

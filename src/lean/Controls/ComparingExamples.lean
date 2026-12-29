@@ -113,9 +113,17 @@ theorem whole_works : Works whole atOnce 3 where
 theorem numbers : totalLearning parts questions 3 = 4 ∧ maxLoad parts questions 3 = 3 ∧ totalLearning whole atOnce 3 = 5 ∧ maxLoad whole atOnce 3 = 4 := by
   decide +kernel
 
+/-- In both DAGs the practice is enough for the page with both sums. The four habits that leave out one number of each sum are enough there. -/
+theorem both_enough (mix : Mix tasks) : PractisedEnough parts questions mix ∧ PractisedEnough whole atOnce mix := by
+  have only : ∀ tag, ∀ question ∈ (mix.problems tag).map (·.1), question ∈ [Question.both] := fun tag question member => by
+    obtain ⟨pair, there, rfl⟩ := List.mem_map.mp member
+    exact List.mem_singleton.mpr (mix.fair tag pair there).1
+  exact ⟨⟨3, fun more tag => .only (only tag) (ready_always (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) more)⟩,
+    ⟨3, fun more tag => .only (only tag) (ready_always (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) more)⟩⟩
+
 /-- Learning one sum at a time is better, however often each problem comes up. The work of the tasks is the same, because the rules are. -/
 theorem parts_better (mix : Mix tasks) : Better mix parts whole questions atOnce := by
-  refine better_of_same parts_works whole_works (fun entry => ?_) ?_ ?_ (.inr ?_) mix
+  refine better_of_same parts_works whole_works (fun entry => ?_) ?_ ?_ (.inr ?_) mix (both_enough mix)
   · show entry ∈ fifteen ++ (five ++ []) ↔ entry ∈ (fifteen ++ five) ++ []
     simp
   · rw [numbers.1, numbers.2.2.1]; decide

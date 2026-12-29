@@ -7,7 +7,7 @@ The tasks list the values that a question gives and the values that an answer gi
 a notation for each kind of value, and a sheet for each task. The sheet shows the given values, each in its place, and one mark that says what is asked.
 
 Nobody who fills in a sheet has to work anything out. Each value is drawn on its own, and where it goes doesn't depend on any value. So whatever takes
-two values together, such as adding them, is left to the learner. Any help goes by a single value, and then it is part of how that value is written.
+two values together, such as adding them, is left to the learner. The squares for the answer start blank, so every mark of an answer is the learner's. Any help goes by a single value, and then it is part of how that value is written.
 There is also no space for help that doesn't depend on the values, such as a times table in the corner. A learner who needs one has to write it. -/
 
 set_option autoImplicit false
@@ -16,13 +16,20 @@ namespace Ink
 
 open Contracts
 
-/-- A way of writing the values of one kind. The room is how many places there are to write in: in three places, 47 can be written as 047.
-All the values on a page get the same room. Each value needs some least room. With more room it may be written in the same way or
-in another. No writing stands for two values. -/
+/-- A word, with this mark after it until the room is full, if there is such a mark. -/
+def fill {Mark : Type} (pad : Option Mark) (room : Nat) (word : List Mark) : List Mark := word ++ (pad.map (List.replicate (room - word.length))).getD []
+
+/-- A way of writing the values of one kind. Each value has one word. The room is how many places there are to write in. A notation can have a mark
+that fills them up. So 47 is written as 47 in any room, or as 047 in three places if 0 is that mark. No writing stands for two values. -/
 structure Notation (Mark Value : Type) where
-  writes : Nat → Value → List Mark
-  least : Value → Nat
-  readable : ∀ {room more value other}, least value ≤ room → least other ≤ more → writes room value = writes more other → value = other
+  word : Value → List Mark
+  pad : Option Mark := none
+  readable : ∀ {room more value other}, fill pad room (word value) = fill pad more (word other) → value = other
+
+def Notation.writes {Mark Value : Type} (style : Notation Mark Value) (room : Nat) (value : Value) : List Mark := fill style.pad room (style.word value)
+
+/-- A value needs a place for each mark of its word. -/
+def Notation.least {Mark Value : Type} (style : Notation Mark Value) (value : Value) : Nat := (style.word value).length
 
 /-- A square that is always the same, or that moves on by the same distance for each place of room. So something can stand in front of a number that fills
 its room. -/
@@ -64,6 +71,10 @@ larger of two numbers. -/
 def Sheet.Apart [DecidableEq Mark] (sheet : Sheet Mark) (room : Nat) (words : List (List Mark)) : Prop := ∀ (one other : Nat) (first second : List Mark) (site : Site),
   words[one]? = some first → words[other]? = some second → one < other → (sheet.draw room one first).at site = none ∨ (sheet.draw room other second).at site = none
 
+/-- Nothing is given or printed where the answer goes. -/
+def Sheet.Blank [DecidableEq Mark] (sheet : Sheet Mark) (room : Nat) (words : List (List Mark)) : Prop :=
+  ∀ index place : Nat, (sheet.page room words).at ((sheet.answer index).at room place) = none
+
 /-- The marks along the track, up to the first blank. -/
 def Track.Reads [DecidableEq Mark] (track : Track) (room : Nat) (page : Page Mark) (word : List Mark) : Prop := ∀ place ≤ word.length, page.at (track.at room place) = word[place]?
 
@@ -85,15 +96,35 @@ def Fits (room : Nat) (values : List (Sigma Value)) : Prop := ∀ value ∈ valu
 
 def write (room : Nat) (values : List (Sigma Value)) : List (List Mark) := values.map fun value => (style value.1).writes room value.2
 
-/-- Each value can be read along its track, written with as many places as it likes. After the last one there is nothing. -/
+/-- Each value can be read along its track, written with as many places as it likes. After the last one there is nothing. A value whose word is empty can't be an
+answer, because nobody could tell it from no answer. -/
 def Sheet.Shows [DecidableEq Mark] (sheet : Sheet Mark) (room : Nat) (page : Page Mark) (values : List (Sigma Value)) : Prop :=
-  (∀ index value, values[index]? = some value → ∃ places, (style value.1).least value.2 ≤ places ∧ (sheet.answer index).Reads room page ((style value.1).writes places value.2)) ∧
+  (∀ index value, values[index]? = some value → ∃ places, 0 < (style value.1).least value.2 ∧ (style value.1).least value.2 ≤ places ∧ (sheet.answer index).Reads room page ((style value.1).writes places value.2)) ∧
     page.at ((sheet.answer values.length).at room 0) = none
 
 end Written
 
+/-- The least room that is enough for all of these values. -/
+def roomFor {Kind : Type} {Value : Kind → Type} (style : ∀ kind, Notation Mark (Value kind)) (values : List (Sigma Value)) : Nat :=
+  (values.map fun value => (style value.1).least value.2).foldr max 0
+
+theorem roomFor_fits {Kind : Type} {Value : Kind → Type} (style : ∀ kind, Notation Mark (Value kind)) (values : List (Sigma Value)) : Fits style (roomFor style values) values := by
+  intro value member
+  induction values with
+  | nil => cases member
+  | cons first rest ih =>
+    cases member with
+    | head => exact Nat.le_max_left _ _
+    | tail _ member => exact Nat.le_trans (ih member) (Nat.le_max_right _ _)
+
+theorem roomFor_le {Kind : Type} {Value : Kind → Type} {style : ∀ kind, Notation Mark (Value kind)} {values : List (Sigma Value)} {room : Nat} (fits : Fits style room values) :
+    roomFor style values ≤ room := by
+  induction values with
+  | nil => exact Nat.zero_le _
+  | cons first rest ih => exact Nat.max_le.mpr ⟨fits _ (.head _), ih fun value member => fits value (.tail _ member)⟩
+
 /-- How a DAG asks its tasks: a notation for each kind of value, and a sheet for each task. The questions of the tasks are among the questions of the DAG's subject. They look the way the sheet says, and what counts as a
-right answer there shows an accepted answer. The DAG has to cope with any room that is enough. Its work is measured in the least room. -/
+right answer there shows an accepted answer. The squares for the answer start blank. The DAG has to cope with any room that is enough. -/
 structure Asks {Tag Question : Type} {Input Output : Tag → Type} [DecidableEq Mark] (tasks : ∀ tag, Task (Input tag) (Output tag))
     (content : Content Input Output) (subject : Subject Mark Question) (asked : Tag → Question → Prop) where
   style : ∀ kind, Notation Mark (content.Value kind)
@@ -103,20 +134,44 @@ structure Asks {Tag Question : Type} {Input Output : Tag → Type} [DecidableEq 
   drawn : ∀ tag input room fits site,
     (subject.page (ask tag input room fits)).at site = ((sheet tag).page room (write style room (content.question tag input))).at site
   apart : ∀ tag input room, Fits style room (content.question tag input) → (sheet tag).Apart room (write style room (content.question tag input))
+  blank : ∀ tag input room, Fits style room (content.question tag input) → (sheet tag).Blank room (write style room (content.question tag input))
   right : ∀ tag input room fits page, subject.right (ask tag input room fits) page = true →
     ∃ output, (tasks tag).accepts input output ∧ (sheet tag).Shows style room page (content.answer tag output)
-  usual : ∀ tag, Input tag → Nat
-  fits : ∀ tag input, Fits style (usual tag input) (content.question tag input)
-  tight : ∀ tag input room, Fits style room (content.question tag input) → usual tag input ≤ room
 
-/-- The question for this input, in the least room. -/
-def Asks.usually {Tag Question : Type} {Input Output : Tag → Type} [DecidableEq Mark] {tasks : ∀ tag, Task (Input tag) (Output tag)}
+section Asking
+
+variable {Tag Question : Type} {Input Output : Tag → Type} [DecidableEq Mark] {tasks : ∀ tag, Task (Input tag) (Output tag)}
     {content : Content Input Output} {subject : Subject Mark Question} {asked : Tag → Question → Prop} (asks : Asks tasks content subject asked)
-    (tag : Tag) (input : Input tag) : Question := asks.ask tag input _ (asks.fits tag input)
+
+/-- The question for this input, in the least room. The work is measured there. -/
+def Asks.usually (tag : Tag) (input : Input tag) : Question := asks.ask tag input _ (roomFor_fits asks.style _)
+
+theorem Asks.usually_is {tag : Tag} {input : Input tag} {room : Nat} (fits : Fits asks.style room (content.question tag input))
+    (least : ∀ other, Fits asks.style other (content.question tag input) → room ≤ other) : asks.usually tag input = asks.ask tag input room fits := by
+  have same : room = roomFor asks.style (content.question tag input) := Nat.le_antisymm (least _ (roomFor_fits _ _)) (roomFor_le fits)
+  subst same; rfl
+
+/-- An untouched question isn't answered yet, unless a task accepts an answer that has no values at all. So a DAG has to teach something. -/
+theorem Asks.untouched {tag : Tag} (says : ∀ output, content.answer tag output ≠ []) (input : Input tag) (room : Nat) (fits : Fits asks.style room (content.question tag input)) :
+    subject.right (asks.ask tag input room fits) (subject.page (asks.ask tag input room fits)) = false := by
+  refine Bool.eq_false_iff.mpr fun fine => ?_
+  obtain ⟨output, _, shows, _⟩ := asks.right tag input room fits _ fine
+  obtain ⟨value, rest, is⟩ := List.exists_cons_of_ne_nil (says output)
+  obtain ⟨places, some_, _, reads⟩ := shows 0 value (by rw [is]; rfl)
+  have := reads 0 (Nat.zero_le _)
+  rw [asks.drawn, asks.blank tag input room fits 0 0] at this
+  have empty := List.getElem?_eq_none_iff.mp this.symm
+  simp only [Notation.writes, fill, List.length_append] at empty; simp only [Notation.least] at some_; omega
+
+end Asking
 
 /-- A notation that writes each value in one way, whatever the room. -/
-def Notation.plain {Value : Type} (word : Value → List Mark) (apart : ∀ value other, word value = word other → value = other) : Notation Mark Value :=
-  ⟨fun _ => word, fun _ => 0, fun _ _ same => apart _ _ same⟩
+def Notation.plain {Value : Type} (word : Value → List Mark) (apart : ∀ value other, word value = word other → value = other) : Notation Mark Value where
+  word := word
+  readable same := apart _ _ (by simpa [fill] using same)
+
+theorem Notation.plain_writes {Value : Type} (word : Value → List Mark) (apart) (room : Nat) (value : Value) : (Notation.plain word apart).writes room value = word value := by
+  simp [Notation.writes, Notation.plain, fill]
 
 theorem Page.at_append (one other : Page Mark) (site : Site) : Page.at (one ++ other) site = (one.at site).or (other.at site) := by
   simp only [Page.at, List.find?_append]; cases one.find? (·.1 = site) <;> rfl
@@ -212,27 +267,31 @@ theorem Sheet.apart_marks [DecidableEq Mark] {sheet : Sheet Mark} {room : Nat} {
 /-- With such notations and such sheets, a DAG has one question for each problem. -/
 def Asks.plain {Tag Question : Type} {Input Output : Tag → Type} [DecidableEq Mark] {tasks : ∀ tag, Task (Input tag) (Output tag)}
     {content : Content Input Output} {subject : Subject Mark Question} {asked : Tag → Question → Prop} (word : ∀ kind, content.Value kind → List Mark)
-    (apart : ∀ kind value other, word kind value = word kind other → value = other) (sheet : Tag → Sheet Mark) (still : ∀ tag, (sheet tag).Still)
+    (apart : ∀ kind value other, word kind value = word kind other → value = other)
+    (sheet : Tag → Sheet Mark) (still : ∀ tag, (sheet tag).Still)
     (ask : ∀ tag, Input tag → Question) (every : ∀ tag question, asked tag question ↔ ∃ input, question = ask tag input)
     (drawn : ∀ tag input site, (subject.page (ask tag input)).at site = ((sheet tag).page 0 ((content.question tag input).map fun value => word value.1 value.2)).at site)
     (alone : ∀ tag input, (sheet tag).Apart 0 ((content.question tag input).map fun value => word value.1 value.2))
+    (blank : ∀ tag input, (sheet tag).Blank 0 ((content.question tag input).map fun value => word value.1 value.2))
     (right : ∀ tag input page, subject.right (ask tag input) page = true → ∃ output, (tasks tag).accepts input output ∧
-      (∀ index value, (content.answer tag output)[index]? = some value → ((sheet tag).answer index).Reads 0 page (word value.1 value.2)) ∧
-        page.at (((sheet tag).answer (content.answer tag output).length).at 0 0) = none) : Asks tasks content subject asked where
-  style kind := .plain (word kind) (apart kind)
-  sheet := sheet
-  ask tag input _ _ := ask tag input
-  every tag question := (every tag question).trans ⟨fun ⟨input, same⟩ => ⟨input, 0, fun _ _ => Nat.le_refl 0, same⟩, fun ⟨input, _, _, same⟩ => ⟨input, same⟩⟩
-  drawn tag input room _ site := by rw [Sheet.page_still (still tag)]; exact drawn tag input site
-  apart tag input room _ := Sheet.apart_still (still tag) room (alone tag input)
-  right tag input room _ page fine := by
-    obtain ⟨output, accepted, reads, after⟩ := right tag input page fine
-    refine ⟨output, accepted, fun index value here => ⟨0, Nat.le_refl 0, fun place few => ?_⟩, ?_⟩
-    · rw [Track.at_still ((still tag).2 index).2]; exact reads index value here place few
-    · rw [Track.at_still ((still tag).2 _).2]; exact after
-  usual _ _ := 0
-  fits _ _ _ _ := Nat.le_refl 0
-  tight _ _ _ _ := Nat.zero_le _
+      (∀ index value, (content.answer tag output)[index]? = some value → word value.1 value.2 ≠ [] ∧ ((sheet tag).answer index).Reads 0 page (word value.1 value.2)) ∧
+        page.at (((sheet tag).answer (content.answer tag output).length).at 0 0) = none) : Asks tasks content subject asked :=
+  have written : ∀ room (values : List (Sigma content.Value)), write (fun kind => .plain (word kind) (apart kind)) room values = values.map fun value => word value.1 value.2 :=
+    fun room values => List.map_congr_left fun value _ => Notation.plain_writes _ _ room _
+  { style := fun kind => .plain (word kind) (apart kind)
+    sheet := sheet
+    ask := fun tag input _ _ => ask tag input
+    every := fun tag question => (every tag question).trans ⟨fun ⟨input, same⟩ => ⟨input, _, roomFor_fits _ _, same⟩, fun ⟨input, _, _, same⟩ => ⟨input, same⟩⟩
+    drawn := fun tag input room _ site => by rw [written, Sheet.page_still (still tag)]; exact drawn tag input site
+    apart := fun tag input room _ => by rw [written]; exact Sheet.apart_still (still tag) room (alone tag input)
+    blank := fun tag input room _ index place => by
+      rw [written, Sheet.page_still (still tag), Track.at_still ((still tag).2 index).2]; exact blank tag input index place
+    right := fun tag input room _ page fine => by
+      obtain ⟨output, accepted, reads, after⟩ := right tag input page fine
+      refine ⟨output, accepted, fun index value here => ⟨_, List.length_pos_iff.mpr (reads index value here).1, Nat.le_refl _, ?_⟩, ?_⟩
+      · rw [Notation.plain_writes]; intro place few
+        rw [Track.at_still ((still tag).2 index).2]; exact (reads index value here).2 place few
+      · rw [Track.at_still ((still tag).2 _).2]; exact after }
 
 /-- What is on the page at a square where nothing is printed and no value but one is written. -/
 theorem Sheet.at_page {sheet : Sheet Mark} {room : Nat} {words : List (List Mark)} {site : Site} {index : Nat} {word : List Mark} (here : words[index]? = some word)
@@ -258,11 +317,12 @@ theorem Sheet.at_page {sheet : Sheet Mark} {room : Nat} {words : List (List Mark
   rw [Sheet.page, Page.at_append, blank, Option.none_or, all words 0 (by simpa using alone)]
   simp [here]
 
-/-- Any notations will do for any tasks, and any sheets that keep the values apart. The question for a problem is what the sheet shows, and an answer is right if the sheet shows
+/-- Any notations will do for any tasks, and any sheets that keep the values apart and the squares for the answer blank. The question for a problem is what the sheet shows, and an answer is right if the sheet shows
 an accepted one. This only says that the tasks can be asked in this way, not that a learner can do them. -/
 noncomputable def Asks.any {Tag : Type} {Input Output : Tag → Type} [DecidableEq Mark] (tasks : ∀ tag, Task (Input tag) (Output tag))
     (content : Content Input Output) (style : ∀ kind, Notation Mark (content.Value kind)) (sheet : Tag → Sheet Mark)
-    (apart : ∀ tag input room, Fits style room (content.question tag input) → (sheet tag).Apart room (write style room (content.question tag input))) :
+    (apart : ∀ tag input room, Fits style room (content.question tag input) → (sheet tag).Apart room (write style room (content.question tag input)))
+    (blank : ∀ tag input room, Fits style room (content.question tag input) → (sheet tag).Blank room (write style room (content.question tag input))) :
     Asks (Question := (tag : Tag) × (input : Input tag) × {room // Fits style room (content.question tag input)}) tasks content
       { page := fun question => (sheet question.1).page question.2.2.val (write style question.2.2.val (content.question question.1 question.2.1))
         right := fun question page => open Classical in decide (∃ output, (tasks question.1).accepts question.2.1 output ∧
@@ -274,77 +334,7 @@ noncomputable def Asks.any {Tag : Type} {Input Output : Tag → Type} [Decidable
   every tag question := ⟨fun same => by obtain ⟨_, input, room, fits⟩ := question; cases same; exact ⟨input, room, fits, rfl⟩, fun ⟨_, _, _, same⟩ => by rw [same]⟩
   drawn _ _ _ _ _ := rfl
   apart := apart
+  blank := blank
   right _ _ _ _ _ fine := by simpa using fine
-  usual tag input := ((content.question tag input).map fun value => (style value.1).least value.2).foldr max 0
-  fits tag input value member := by
-    have all : ∀ (list : List Nat), ∀ least ∈ list, least ≤ list.foldr max 0 := by
-      intro list; induction list with
-      | nil => simp
-      | cons first rest ih => intro least member; cases member with
-        | head => exact Nat.le_max_left _ _
-        | tail _ member => exact Nat.le_trans (ih _ member) (Nat.le_max_right _ _)
-    exact all _ _ (List.mem_map.mpr ⟨value, member, rfl⟩)
-  tight tag input room fits := by
-    have all : ∀ (list : List Nat) (most : Nat), (∀ least ∈ list, least ≤ most) → list.foldr max 0 ≤ most := by
-      intro list most; induction list with
-      | nil => simp
-      | cons first rest ih => exact fun each => Nat.max_le.mpr ⟨each _ (.head _), ih fun least member => each _ (.tail _ member)⟩
-    refine all _ _ fun least member => ?_
-    obtain ⟨value, there, rfl⟩ := List.mem_map.mp member
-    exact fits value there
-
-/-! No sheet does an addition. -/
-
-section Adding
-
-variable [DecidableEq Mark]
-
-omit [DecidableEq Mark] in
-theorem alike {sign zero one : Option Mark} {none_ single double here there : Option Mark} (a : sign.or (zero.or single) = here)
-    (b : sign.or (one.or none_) = here) (c : sign.or (zero.or double) = there) (d : sign.or (one.or single) = there) : here = there := by
-  subst a c; cases sign <;> cases zero <;> cases one <;> simp_all
-
-/-- Suppose that a notation writes each number in one way, whatever the room. Then no sheet shows the sum of two numbers before the learner has
-done anything. For some two numbers in some room, there is something left to do. Tallies are such a notation, and so are ordinary digits and prime factors. -/
-theorem no_sheet_adds (style : Notation Mark Nat) (once : ∀ room value, style.writes room value = style.writes 0 value) (sheet : Sheet Mark) :
-    ¬ ∀ one other room : Nat, style.least one ≤ room → style.least other ≤ room →
-      sheet.Shows (Kind := Unit) (fun _ => style) room (sheet.page room [style.writes room one, style.writes room other]) [⟨(), one + other⟩] := by
-  intro all
-  obtain ⟨room, enough⟩ : ∃ room, ∀ value < 3, style.least value ≤ room := ⟨style.least 0 + style.least 1 + style.least 2, fun value few => by
-    match value with | 0 => omega | 1 => omega | 2 => omega⟩
-  have shows : ∀ one other, one < 3 → other < 3 → sheet.Shows (Kind := Unit) (fun _ => style) room (sheet.page room [style.writes 0 one, style.writes 0 other]) [⟨(), one + other⟩] :=
-    fun one other few few' => by have := all one other room (enough one few) (enough other few'); rwa [once room, once room] at this
-  have reads : ∀ one other place, one < 3 → other < 3 → place ≤ (style.writes 0 (one + other)).length → ((Page.at (sheet.printed room) ((sheet.answer 0).at room place)).or
-      ((Page.at (sheet.draw room 0 (style.writes 0 one)) ((sheet.answer 0).at room place)).or (Page.at (sheet.draw room 1 (style.writes 0 other)) ((sheet.answer 0).at room place)))) =
-        (style.writes 0 (one + other))[place]? := by
-    intro one other place few few' inside
-    obtain ⟨places, _, reads⟩ := (shows one other few few').1 0 ⟨(), one + other⟩ rfl
-    change ((sheet.answer 0).Reads room _ (style.writes places (one + other))) at reads
-    rw [once places] at reads
-    have reads := reads place inside
-    exact Eq.trans (by simp [Sheet.page, Page.at_append]) reads
-  have same : ∀ place : Nat, (style.writes 0 1)[place]? = (style.writes 0 2)[place]? := by
-    intro place
-    induction place using Nat.strongRecOn with
-    | ind place before =>
-      by_cases one : (style.writes 0 1).length < place
-      · have := before _ one
-        rw [List.getElem?_eq_none (Nat.le_refl _), eq_comm, List.getElem?_eq_none_iff] at this
-        rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by omega)]
-      by_cases two : (style.writes 0 2).length < place
-      · have := before _ two
-        rw [List.getElem?_eq_none (Nat.le_refl (style.writes 0 2).length), List.getElem?_eq_none_iff] at this
-        rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by omega)]
-      have a := reads 0 1 place (by decide) (by decide) (by simpa using one)
-      have b := reads 1 0 place (by decide) (by decide) (by simpa using one)
-      have c := reads 0 2 place (by decide) (by decide) (by simpa using two)
-      have d := reads 1 1 place (by decide) (by decide) (by simpa using two)
-      simp only [Nat.zero_add, Nat.add_zero, Nat.reduceAdd] at a b c d
-      exact alike a b c d
-  have := style.readable (room := max (style.least 1) (style.least 2)) (more := max (style.least 1) (style.least 2)) (value := 1) (other := 2)
-    (Nat.le_max_left _ _) (Nat.le_max_right _ _) (by rw [once, once _ 2]; exact List.ext_getElem? same)
-  omega
-
-end Adding
 
 end Ink

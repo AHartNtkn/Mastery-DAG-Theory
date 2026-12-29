@@ -555,20 +555,33 @@ theorem drawn (problem : Problem) (site : Site) : (page problem).at site =
 
 theorem fits_iff {numbers : {divisor : Nat // divisor ∈ divisors} × Nat} {room : Nat} :
     Fits (Kind := content.Kind) style room (content.question () numbers) ↔ width numbers.2 ≤ room := by
-  refine ⟨fun fits => fits _ (.tail _ (.head _)), fun fits value member => ?_⟩
+  have some_ := width_pos numbers.2
+  have one : (style .divisor).least numbers.1 = 1 := rfl
+  have two : (style .number).least numbers.2 = width numbers.2 := padded_least digit (fun same => by injection same) _
+  refine ⟨fun fits => two ▸ fits _ (.tail _ (.head _)), fun fits value member => ?_⟩
   cases member with
-  | head => exact Nat.zero_le _
+  | head => exact Nat.le_trans (Nat.le_of_eq one) (by omega)
   | tail _ member => cases member with
-    | head => exact fits
+    | head => exact Nat.le_trans (Nat.le_of_eq two) fits
     | tail _ member => cases member
+
+theorem written {numbers : {divisor : Nat // divisor ∈ divisors} × Nat} {room : Nat} (enough : width numbers.2 ≤ room) :
+    write (Kind := content.Kind) style room (content.question () numbers) = [[digit numbers.1.val], (List.range room).map fun place => digit (digitOf numbers.2 place)] := by
+  have one : (style .divisor).writes room numbers.1 = [digit numbers.1.val] := rfl
+  have two : (style .number).writes room numbers.2 = (List.range room).map fun place => digit (digitOf numbers.2 place) := padded_writes digit (fun same => by injection same) enough
+  exact congr (congrArg List.cons one) (congrArg (· :: []) two)
 
 def asks : Asks dividing content subject tasks where
   style := style
   sheet _ := sheet
   ask _ numbers room fits := ⟨numbers.1, numbers.2, room, fits_iff.mp fits⟩
   every _ problem := ⟨fun _ => ⟨(problem.1, problem.2), problem.places, fits_iff.mpr problem.fits, rfl⟩, fun _ => trivial⟩
-  drawn _ _ _ _ site := drawn _ site
-  apart _ numbers room _ := by
+  drawn := fun () numbers room fits site => (drawn ⟨numbers.1, numbers.2, room, fits_iff.mp fits⟩ site).trans
+    (congrArg (fun words => (sheet.page room words).at site) (written (fits_iff.mp fits)).symm)
+  blank := fun () numbers room fits index place => (congrArg (fun words => (sheet.page room words).at _) (written (fits_iff.mp fits))).trans (by
+    rw [show (sheet.answer index).at room place = ((index : Int) + place, 2) by simp [sheet, Track.at, Place.site]]
+    exact (drawn ⟨numbers.1, numbers.2, room, fits_iff.mp fits⟩ _).symm.trans (by rw [page_at false]; simp [finished]))
+  apart := fun () numbers room fits => (congrArg (sheet.Apart room) (written (fits_iff.mp fits))).mpr (by
     intro one other first second ⟨x, y⟩ here there less
     match one, other with
     | 0, 1 =>
@@ -576,12 +589,12 @@ def asks : Asks dividing content subject tasks where
       rw [Sheet.at_draw (sheet := sheet) (index := 0) (divisorAt room) rfl, Sheet.at_draw (sheet := sheet) (index := 1) (numberAt room) rfl]
       by_cases inside : x ≤ -(room : Int) - 2
       · right; split
-        · exact List.getElem?_eq_none (by simp [style, padded]; omega)
+        · exact List.getElem?_eq_none (by simp; omega)
         · rfl
       · left; rw [ite_eq_right (by omega)]
     | _ + 1, 1 => omega
     | _, 0 => omega
-    | _, _ + 2 => cases there
+    | _, _ + 2 => cases there)
   right _ numbers room fits last fine := by
     simp only [subject, decide_eq_true_eq] at fine
     have along : ∀ place : Nat, (sheet.answer 0).at room place = ((place : Int), 2) := fun place => by simp only [sheet, Track.at, Place.site]; ext <;> simp
@@ -590,15 +603,12 @@ def asks : Asks dividing content subject tasks where
     | _ + 1 => cases here
     | 0 =>
       cases here
-      refine ⟨0, Nat.zero_le _, fun place few => ?_⟩
+      refine ⟨1, Nat.one_pos, Nat.le_refl _, fun place few => ?_⟩
       rw [along]
       match place with
       | 0 => exact fine.1
       | 1 => exact fine.2
-      | _ + 2 => exact absurd few (by simp [style, Notation.plain])
-  usual _ numbers := width numbers.2
-  fits _ numbers := fits_iff.mpr (Nat.le_refl _)
-  tight _ numbers room fits := fits_iff.mp fits
+      | _ + 2 => exact absurd few (by simp [style, Notation.plain, Notation.writes, fill])
 
 theorem finished_right (bySum : Bool) {problem : Problem} {last : Page Mark} (ends : last.at = finished bySum problem) :
     subject.right problem last = true := by

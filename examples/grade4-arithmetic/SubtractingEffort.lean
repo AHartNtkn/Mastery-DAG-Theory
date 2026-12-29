@@ -395,15 +395,21 @@ theorem drawn (problem : Problem) (site : Site) : (page problem).at site =
 abbrev written_ : ∀ kind : content.Kind, Notation Mark (content.Value kind) := fun _ => padded digit fun same => by injection same
 
 theorem fits_iff {numbers : Numbers} {room : Nat} : Fits written_ room (content.question () numbers) ↔ width numbers.val.1 ≤ room ∧ width numbers.val.2 ≤ room := by
-  refine ⟨fun fits => ⟨fits _ (.head _), fits _ (.tail _ (.head _))⟩, fun ⟨one, two⟩ value member => ?_⟩
+  have least : ∀ number : Nat, (written_ ()).least number = width number := padded_least digit (fun same => by injection same)
+  refine ⟨fun fits => ⟨least _ ▸ fits _ (.head _), least _ ▸ fits _ (.tail _ (.head _))⟩, fun ⟨one, two⟩ value member => ?_⟩
   cases member with
-  | head => exact one
+  | head => exact Nat.le_trans (Nat.le_of_eq (least _)) one
   | tail _ member => cases member with
-    | head => exact two
+    | head => exact Nat.le_trans (Nat.le_of_eq (least _)) two
     | tail _ member => cases member
 
 theorem shorter {one other room : Nat} (less : other ≤ one) (fits : width one ≤ room) : width other ≤ room :=
   width_le (Nat.lt_of_lt_of_le (width_pos _) fits) (Nat.lt_of_le_of_lt less (Nat.lt_of_lt_of_le (lt_width one) (Nat.pow_le_pow_right (by decide) fits)))
+
+theorem written_two {numbers : Numbers} {room : Nat} (enough : width numbers.val.1 ≤ room ∧ width numbers.val.2 ≤ room) : write written_ room (content.question () numbers) =
+    [(List.range room).map fun place => digit (digitOf numbers.val.1 place), (List.range room).map fun place => digit (digitOf numbers.val.2 place)] := by
+  have each : ∀ number : Nat, width number ≤ room → (written_ ()).writes room number = (List.range room).map fun place => digit (digitOf number place) := fun _ => padded_writes digit (fun same => by injection same)
+  exact congr (congrArg List.cons (each _ enough.1)) (congrArg (· :: []) (each _ enough.2))
 
 /-- The numbers are written with as many digits as there is room for, and so is the answer. -/
 def asks : Asks subtraction content subject tasks where
@@ -412,18 +418,22 @@ def asks : Asks subtraction content subject tasks where
   ask _ numbers room fits := .subtract ⟨numbers.val.1, numbers.val.2, numbers.property, room, (fits_iff.mp fits).1⟩
   every _ question := ⟨fun ⟨problem, same⟩ => ⟨⟨(problem.first, problem.second), problem.less⟩, problem.places, fits_iff.mpr ⟨problem.fits, shorter problem.less problem.fits⟩, same⟩,
     fun ⟨_, _, _, same⟩ => ⟨_, same⟩⟩
-  drawn _ _ _ _ site := drawn _ site
+  drawn _ numbers room fits site := by
+    rw [written_two (fits_iff.mp fits)]; exact drawn ⟨numbers.val.1, numbers.val.2, numbers.property, room, (fits_iff.mp fits).1⟩ site
   apart _ _ room _ := two_rows_apart (fun _ => rfl) (fun _ => rfl) room _
+  blank _ numbers room fits := by
+    rw [written_two (fits_iff.mp fits)]
+    exact two_rows_blank digit rfl (fun _ => rfl) (fun _ => rfl) fun index place => by simp only [sheet, Track.at, Place.site]; try split <;> simp
   right _ numbers room fits last fine := by
     simp only [subject, decide_eq_true_eq, List.all_eq_true, List.mem_range] at fine
     obtain ⟨after, fine⟩ := fine
     refine ⟨_, rfl, fun index value here => ?_, by simpa [sheet, content, Track.at, Place.site] using after⟩
     match index with
     | _ + 1 => cases here
-    | 0 => cases here; exact ⟨room, shorter (Nat.sub_le _ _) (fits_iff.mp fits).1, reads_padded (fun place => by simp only [sheet, Track.at, Place.site]; ext <;> simp; omega) fun column few => fine column (Nat.lt_succ_of_le few)⟩
-  usual _ numbers := width numbers.val.1
-  fits _ numbers := fits_iff.mpr ⟨Nat.le_refl _, shorter numbers.property (Nat.le_refl _)⟩
-  tight _ numbers room fits := (fits_iff.mp fits).1
+    | 0 => cases here; exact ⟨room, Nat.lt_of_lt_of_le (width_pos _) (Nat.le_of_eq (padded_least digit (fun same => by injection same) _).symm), Nat.le_trans (Nat.le_of_eq (padded_least digit (fun same => by injection same) _)) (shorter (Nat.sub_le _ _) (fits_iff.mp fits).1), reads_padded (shorter (Nat.sub_le _ _) (fits_iff.mp fits).1) (fun place => by simp only [sheet, Track.at, Place.site]; ext <;> simp; omega) fun column few => fine column (Nat.lt_succ_of_le few)⟩
+
+theorem usually (numbers : Numbers) : asks.usually () numbers = .subtract ⟨numbers.val.1, numbers.val.2, numbers.property, width numbers.val.1, Nat.le_refl _⟩ :=
+  asks.usually_is (fits_iff.mpr ⟨Nat.le_refl _, shorter numbers.property (Nat.le_refl _)⟩) fun _ fits => (fits_iff.mp fits).1
 
 inductive Skill where
   | differences

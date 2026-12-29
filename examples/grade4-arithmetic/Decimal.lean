@@ -136,18 +136,27 @@ include apart
 
 /-- With as many digits as there is room for, so that zeros fill up the front. -/
 def padded : Notation Mark Nat where
-  writes room number := (List.range room).map fun place => mark (digitOf number place)
-  least := width
-  readable {room more one other} enough enough' same := by
-    have length : room = more := by simpa using congrArg List.length same
-    subst length
-    have equal : (List.range room).map (digitOf one) = (List.range room).map (digitOf other) := by
-      refine List.map_congr_left fun place member => apart ?_
-      have := congrArg (·[place]?) same
-      simpa [List.mem_range.mp member] using this
-    have all := congrArg value equal
-    rwa [value_range, value_range, Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le (lt_width one) (Nat.pow_le_pow_right (by decide) enough)),
-      Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le (lt_width other) (Nat.pow_le_pow_right (by decide) enough'))] at all
+  word number := (digits number).map mark
+  pad := some (mark 0)
+  readable {room more one other} same := by
+    have undo : ∀ room number, fill (some (mark 0)) room ((digits number).map mark) = (digits number ++ List.replicate (room - width number) 0).map mark := fun room number => by
+      simp [fill, digits]
+    rw [undo, undo] at same
+    have all := congrArg value ((List.map_inj_right fun _ _ => apart).mp same)
+    simpa [value_append, value_digits, value_zeros] using all
+
+/-- The digit in each place, up to the room. -/
+theorem padded_writes {room number : Nat} (enough : width number ≤ room) : (padded mark apart).writes room number = (List.range room).map fun place => mark (digitOf number place) := by
+  refine List.ext_getElem? fun place => ?_
+  simp only [Notation.writes, padded, fill, digits, List.getElem?_append, List.length_map, List.length_range, Option.map_some, Option.getD_some, List.getElem?_map, List.getElem?_replicate]
+  by_cases short : place < width number
+  · rw [ite_eq_left short, List.getElem?_range short, List.getElem?_range (by omega)]; rfl
+  · rw [ite_eq_right short]
+    by_cases inside : place < room
+    · rw [ite_eq_left (by omega), List.getElem?_range inside]; simp [beyond (Nat.le_of_not_lt short)]
+    · rw [ite_eq_right (by omega), List.getElem?_eq_none (by simp; omega)]; rfl
+
+theorem padded_least (number : Nat) : (padded mark apart).least number = width number := by simp [Notation.least, padded, digits]
 
 /-- With no more digits than are needed, whatever the room. -/
 theorem word_apart (one other : Nat) (same : (digits one).map mark = (digits other).map mark) : one = other := by
@@ -157,13 +166,14 @@ theorem word_apart (one other : Nat) (same : (digits one).map mark = (digits oth
 end Numerals
 
 /-- An answer in a row, from right to left, with some zeros in front. -/
-theorem reads_padded {Mark : Type} [DecidableEq Mark] {mark : Nat → Mark} {apart} {track : Track} {room : Nat} {right row : Int} {page : Page Mark} {number count : Nat}
+theorem reads_padded {Mark : Type} [DecidableEq Mark] {mark : Nat → Mark} {apart} {track : Track} {room : Nat} {right row : Int} {page : Page Mark} {number count : Nat} (enough : width number ≤ count)
     (along : ∀ place : Nat, track.at room place = (right - place, row))
     (here : ∀ column : Nat, column ≤ count → page.at (right - column, row) = if column < count then some (mark (digitOf number column)) else none) :
     track.Reads room page ((padded mark apart).writes count number) := by
+  rw [padded_writes mark apart enough]
   intro place few
-  have := here place (by simpa [padded] using few)
-  simp only [padded, List.getElem?_map, List.length_map, List.length_range] at few ⊢
+  have := here place (by simpa using few)
+  simp only [List.getElem?_map, List.length_map, List.length_range] at few ⊢
   rw [along, this]
   split <;> simp [*]
 
@@ -209,6 +219,19 @@ theorem at_two_rows {Mark : Type} {sheet : Sheet Mark} {sign : Mark} (mark : Nat
     · have past : places ≤ (-1 - x).toNat := by omega
       simp [past]
     · simp [left]
+
+/-- The answer can go in any row from 2 on. -/
+theorem two_rows_blank {Mark : Type} [DecidableEq Mark] {sheet : Sheet Mark} {sign : Mark} (mark : Nat → Mark) (signs : sheet.sign = some (⟨(0, 0), (0, 0)⟩, sign))
+    (value : ∀ index : Nat, sheet.value index = { first := (-1, index), step := (-1, 0) }) (plain : ∀ index, sheet.beside index = none) {room one two places : Nat}
+    (low : ∀ index place : Nat, 1 < ((sheet.answer index).at room place).2) :
+    sheet.Blank room [(List.range places).map fun place => mark (digitOf one place), (List.range places).map fun place => mark (digitOf two place)] := by
+  intro index place
+  have := low index place
+  rw [show (sheet.answer index).at room place = (((sheet.answer index).at room place).1, ((sheet.answer index).at room place).2) from rfl, at_two_rows mark signs value plain]
+  rw [ite_eq_right (by omega)]
+  split
+  · rw [ite_eq_right (by omega), ite_eq_right (by omega)]
+  · rfl
 
 theorem two_rows_apart {Mark : Type} [DecidableEq Mark] {sheet : Sheet Mark} (value : ∀ index : Nat, sheet.value index = { first := (-1, index), step := (-1, 0) })
     (plain : ∀ index, sheet.beside index = none) (room : Nat) (words : List (List Mark)) : sheet.Apart room words := by

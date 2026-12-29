@@ -522,11 +522,12 @@ theorem finished_right {problem : Problem} {page : Page Mark} (ends : ∀ x, pag
 abbrev written : ∀ kind : content.Kind, Notation Mark (content.Value kind) := fun _ => padded digit fun same => by injection same
 
 theorem fits_iff {numbers : Nat × Nat} {room : Nat} : Fits written room (content.question () numbers) ↔ width numbers.1 ≤ room ∧ width numbers.2 ≤ room := by
-  refine ⟨fun fits => ⟨fits _ (.head _), fits _ (.tail _ (.head _))⟩, fun ⟨one, two⟩ value member => ?_⟩
+  have least : ∀ number : Nat, (written ()).least number = width number := padded_least digit (fun same => by injection same)
+  refine ⟨fun fits => ⟨least _ ▸ fits _ (.head _), least _ ▸ fits _ (.tail _ (.head _))⟩, fun ⟨one, two⟩ value member => ?_⟩
   cases member with
-  | head => exact one
+  | head => exact Nat.le_trans (Nat.le_of_eq (least _)) one
   | tail _ member => cases member with
-    | head => exact two
+    | head => exact Nat.le_trans (Nat.le_of_eq (least _)) two
     | tail _ member => cases member
 
 theorem answers {room : Nat} (place : Nat) : (sheet.answer 0).at room place = (-1 - (place : Int), 3) := by
@@ -537,12 +538,12 @@ theorem reads_sum {page : Page Mark} {places total : Nat} (some_ : 0 < places) (
     ∃ room, width total ≤ room ∧ (sheet.answer 0).Reads places page ((written ()).writes room total) := by
   by_cases more : total / 10 ^ places = 0
   · have less := (Nat.div_eq_zero_iff_lt (Nat.pow_pos (by decide))).mp more
-    refine ⟨places, width_le some_ less, reads_padded answers fun column few => (here column (by omega)).trans ?_⟩
+    refine ⟨places, width_le some_ less, reads_padded (width_le some_ less) answers fun column few => (here column (by omega)).trans ?_⟩
     by_cases inside : column < places
     · simp [inside, digitOf]
     · obtain rfl : column = places := by omega
       simp [more]
-  · refine ⟨places + 1, width_le (by omega) (by rw [Nat.pow_succ]; omega), reads_padded answers fun column few => (here column (by omega)).trans ?_⟩
+  · refine ⟨places + 1, width_le (by omega) (by rw [Nat.pow_succ]; omega), reads_padded (width_le (by omega) (by rw [Nat.pow_succ]; omega)) answers fun column few => (here column (by omega)).trans ?_⟩
     by_cases inside : column < places
     · simp [inside, Nat.lt_succ_of_lt inside, digitOf]
     · by_cases last : column = places
@@ -551,6 +552,11 @@ theorem reads_sum {page : Page Mark} {places total : Nat} (some_ : 0 < places) (
         have : total / 10 ^ (places + 1) = 0 := Nat.div_eq_of_lt (by rw [Nat.pow_succ]; omega)
         simp [this]
 
+theorem written_two {numbers : Nat × Nat} {room : Nat} (enough : width numbers.1 ≤ room ∧ width numbers.2 ≤ room) : write written room (content.question () numbers) =
+    [(List.range room).map fun place => digit (digitOf numbers.1 place), (List.range room).map fun place => digit (digitOf numbers.2 place)] := by
+  have each : ∀ number : Nat, width number ≤ room → (written ()).writes room number = (List.range room).map fun place => digit (digitOf number place) := fun _ => padded_writes digit (fun same => by injection same)
+  exact congr (congrArg List.cons (each _ enough.1)) (congrArg (· :: []) (each _ enough.2))
+
 /-- The numbers are written with as many digits as there is room for. The learner has to cope with any number of zeros in front. -/
 def asks : Asks adding content subject tasks where
   style := written
@@ -558,8 +564,11 @@ def asks : Asks adding content subject tasks where
   ask _ numbers room fits := .add ⟨numbers.1, numbers.2, room, fits_iff.mp fits⟩
   every _ question := ⟨fun ⟨problem, same⟩ => ⟨(problem.1, problem.2), problem.places, fits_iff.mpr problem.fits, same⟩,
     fun ⟨_, _, _, same⟩ => ⟨_, same⟩⟩
-  drawn _ _ _ _ site := drawn _ site
+  drawn _ numbers room fits site := by rw [written_two (fits_iff.mp fits)]; exact drawn ⟨numbers.1, numbers.2, room, fits_iff.mp fits⟩ site
   apart _ _ room _ := two_rows_apart (fun _ => rfl) (fun _ => rfl) room _
+  blank _ numbers room fits := by
+    rw [written_two (fits_iff.mp fits)]
+    exact two_rows_blank digit rfl (fun _ => rfl) (fun _ => rfl) fun index place => by simp only [sheet, Track.at, Place.site]; split <;> simp
   right _ numbers room fits last fine := by
     simp only [subject, decide_eq_true_eq, List.all_eq_true, List.mem_range] at fine
     obtain ⟨after, fine⟩ := fine
@@ -570,10 +579,7 @@ def asks : Asks adding content subject tasks where
     refine ⟨_, rfl, fun index value here => ?_, by simpa [sheet, content, Track.at, Place.site] using after⟩
     match index with
     | _ + 1 => cases here
-    | 0 => cases here; exact reads_sum some_ (show numbers.1 + numbers.2 < _ by omega) fine
-  usual _ numbers := max (width numbers.1) (width numbers.2)
-  fits _ numbers := fits_iff.mpr ⟨Nat.le_max_left _ _, Nat.le_max_right _ _⟩
-  tight _ numbers room fits := Nat.max_le.mpr (fits_iff.mp fits)
+    | 0 => cases here; rw [show ((written ()).least (numbers.1 + numbers.2)) = _ from padded_least digit (fun same => by injection same) _]; obtain ⟨places, enough, reads⟩ := reads_sum some_ (show numbers.1 + numbers.2 < _ by omega) fine; exact ⟨places, width_pos _, enough, reads⟩
 
 /-- With these steps, every addition is solved. -/
 theorem solved_all {all : List (Step Mark)} (same : ∀ step, step ∈ all ↔ step ∈ addition) (problem : Problem) :

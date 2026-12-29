@@ -39,13 +39,19 @@ def content : Content (fun _ : Unit => Unit) (fun _ => Nat × Nat) where
 def asks : Asks pairs content subject tasks := .plain (fun _ number => [number]) (fun _ _ _ => List.singleton_inj.mp)
   (fun _ => { value := fun index => { first := ([(0, 0), (0, 1), (1, 0)] : List Site).getD index (1, 1), step := (0, 1) }, answer := fun index => { first := ([(0, 2), (1, 2)] : List Site).getD index (0, 3), step := (0, 1) } })
   (fun _ => ⟨fun _ same => (by cases same), fun _ => ⟨rfl, rfl⟩⟩)
-  (fun _ _ => .both) (fun _ _ => ⟨fun here => ⟨(), here⟩, fun ⟨_, here⟩ => here⟩) (fun _ _ _ => rfl) (fun _ _ => Sheet.apart_marks (marks := [7, 8, 2, 3]) (fun _ => rfl) (by decide)) (by
+  (fun _ _ => .both) (fun _ _ => ⟨fun here => ⟨(), here⟩, fun ⟨_, here⟩ => here⟩) (fun _ _ _ => rfl) (fun _ _ => Sheet.apart_marks (marks := [7, 8, 2, 3]) (fun _ => rfl) fun one other less inside => by
+    match one, other with
+    | 0, 1 | 0, 2 | 0, 3 | 1, 2 | 1, 3 | 2, 3 => decide
+    | _, _ + 4 => simp at inside; omega
+    | _ + 1, 1 | _ + 2, 2 | _ + 3, 3 => omega) (fun _ _ index place => by
+    match index with
+    | 0 | 1 | _ + 2 => simp [content, Sheet.page, Sheet.draw, Sheet.printed, Track.at, Place.site, Page.at]; grind) (by
     intro _ _ page fine
     simp [subject] at fine
     refine ⟨_, rfl, fun index value here => ?_, fine.1.2⟩
     match index with
-    | 0 => cases here; intro place few; match place with | 0 => exact fine.1.1.1 | 1 => exact fine.1.2
-    | 1 => cases here; intro place few; match place with | 0 => exact fine.1.1.2 | 1 => exact fine.2
+    | 0 => cases here; refine ⟨List.cons_ne_nil _ _, ?_⟩; intro place few; match place with | 0 => exact fine.1.1.1 | 1 => exact fine.1.2
+    | 1 => cases here; refine ⟨List.cons_ne_nil _ _, ?_⟩; intro place few; match place with | 0 => exact fine.1.1.2 | 1 => exact fine.2
     | _ + 2 => cases here)
 
 def fifteen : List (Entry Nat) := steps [see [((0, 0), some 7), ((0, 1), some 8)] (0, 2) 15]

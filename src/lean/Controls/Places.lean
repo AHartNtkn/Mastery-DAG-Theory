@@ -64,12 +64,17 @@ def asking : Asks groups content subject tasks := .plain (fun | .groups, number 
       | .ask a b, here => exact ⟨⟨(a, b), here⟩, rfl⟩
       | .gap a b, here => simp [tasks, asks] at here
       | .read a b, here => simp [tasks, asks] at here
-    · rintro ⟨⟨_, here⟩, rfl⟩; exact here) (fun _ _ _ => rfl) (fun _ question => Sheet.apart_marks (marks := [top question.val.1, low question.val.2]) (fun _ => rfl) (by decide)) (by
+    · rintro ⟨⟨_, here⟩, rfl⟩; exact here) (fun _ _ _ => rfl) (fun _ question => Sheet.apart_marks (marks := [top question.val.1, low question.val.2]) (fun _ => rfl) fun one other less inside => by
+    match one, other with
+    | 0, 1 => simp [Track.at, Place.site]
+    | _, _ + 2 => simp at inside; omega
+    | _ + 1, 1 => omega) (fun _ _ index place => by
+    simp [content, Sheet.page, Sheet.draw, Sheet.printed, Track.at, Place.site, Page.at]; grind) (by
     intro _ question page fine
     simp only [subject, decide_eq_true_eq] at fine
     refine ⟨_, rfl, fun index value here => ?_, fine.2⟩
     match index with
-    | 0 => cases here; intro place few; match place with | 0 => exact fine.1 | 1 => exact fine.2
+    | 0 => cases here; refine ⟨List.cons_ne_nil _ _, ?_⟩; intro place few; match place with | 0 => exact fine.1 | 1 => exact fine.2
     | _ + 1 => cases here)
 
 def facts : List (Entry Mark) := steps ([7, 8].flatMap fun a => [6, 7, 8].map fun b => see [((0, 0), some (top a)), ((0, 1), some (low b))] (0, 2) (product (a * b)))

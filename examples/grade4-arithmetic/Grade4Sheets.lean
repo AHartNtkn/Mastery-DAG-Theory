@@ -99,10 +99,6 @@ inductive Mark where
   | task (tag : Tag)
 deriving DecidableEq
 
-/-- A number needs as much room as it has digits. In more room it is written in the same way. -/
-def spaced {Value : Type} (word : Value → List Mark) (apart : ∀ value other, word value = word other → value = other) : Notation Mark Value :=
-  ⟨fun _ => word, fun value => (word value).length, fun _ _ same => apart _ _ same⟩
-
 def after (value : DecimalForm) : List Mark := match value.scale with
   | .tenths => [.digit value.fractional.val]
   | .hundredths => [.digit (value.fractional.val % 10), .digit (value.fractional.val / 10)]
@@ -120,9 +116,9 @@ theorem decimal_apart (one other : DecimalForm) (same : decimalWord one = decima
     rw [show part = part' from Fin.ext (by omega)]
 
 def style : ∀ kind, Notation Mark (Value kind)
-  | .number => spaced (fun value => (digits value).map .digit) (word_apart Mark.digit fun same => by injection same)
-  | .decimal => spaced decimalWord decimal_apart
-  | .symbol => spaced (fun value => [.symbol value]) fun _ _ same => by injection List.singleton_inj.mp same
+  | .number => .plain (fun value => (digits value).map .digit) (word_apart Mark.digit fun same => by injection same)
+  | .decimal => .plain decimalWord decimal_apart
+  | .symbol => .plain (fun value => [.symbol value]) fun _ _ same => by injection List.singleton_inj.mp same
 
 /-! The sheets. -/
 
@@ -144,7 +140,7 @@ theorem enough {values : List (Sigma Value)} {room : Nat} (fits : Fits (Kind := 
     (here : (write (Kind := content.Kind) style room values)[index]? = some word) : word.length ≤ room := by
   obtain ⟨⟨kind, value⟩, there, rfl⟩ := List.mem_map.mp (List.mem_of_getElem? here)
   have := fits _ there
-  cases kind <;> exact this
+  cases kind <;> simp only [style, Notation.writes, Notation.least, Notation.plain, fill, Option.map_none, Option.getD_none, List.append_nil] at this ⊢ <;> exact this
 
 /-- Each value has a stretch of the line to itself. -/
 theorem alone (tag : Tag) {room one other : Nat} {word : List Mark} (few : word.length ≤ room) (different : other ≠ one) {x : Int}
@@ -175,8 +171,22 @@ theorem apart (tag : Tag) (input : Input tag) (room : Nat) (fits : Fits (Kind :=
     · exact List.getElem?_eq_none (by omega)
     · rfl
 
+/-- The answers go in a line of their own. -/
+theorem blank (tag : Tag) (room : Nat) (words : List (List Mark)) : (sheet tag).Blank room words := by
+  intro index place
+  have low : ((sheet tag).answer index).at room place = ((((sheet tag).answer index).at room place).1, 1) := by simp [sheet, Track.at, Place.site]
+  rw [low]
+  generalize (((sheet tag).answer index).at room place).1 = x
+  have all : ∀ (words : List (List Mark)) (start : Nat), Page.at ((words.zipIdx start).flatMap fun (word, index) => (sheet tag).draw room index word) (x, 1) = none := by
+    intro words
+    induction words with
+    | nil => intro _; rfl
+    | cons word rest ih => intro start; rw [List.zipIdx_cons, List.flatMap_cons, Page.at_append, ih, at_draw]; simp
+  rw [Sheet.page, Page.at_append, all words 0]
+  simp [Sheet.printed, sheet, Place.site, Page.at]
+
 /-- All 22 tasks can be asked in this way. -/
-noncomputable def asks := Asks.any tasks content style sheet apart
+noncomputable def asks := Asks.any tasks content style sheet apart fun tag _ room _ => blank tag room _
 
 /-- Every given value can be read in its place. The learner sees all of the question, and no two values run into each other. -/
 theorem legible (tag : Tag) (input : Input tag) (room : Nat) (fits : Fits (Kind := content.Kind) style room (content.question tag input)) (index : Nat)

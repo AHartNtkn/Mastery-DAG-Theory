@@ -1248,10 +1248,29 @@ theorem within (skill : SmallSkill) :
   | withoutCarrying => rw [before_without]; exact without_costs.1
   | withCarrying => rw [before_with]; exact with_costs.1
 
-theorem gradually_total : totalLearning gradually questions 20 ≤ 7118 := by
-  refine Rat.le_trans (sum_le_sum _ limit _ fun skill _ => within skill) ?_
-  rw [show gradually.dag.vertices = [.timesTables, .addingTheCarry, .withoutCarrying, .withCarrying] from rfl]
-  decide +kernel
+/-- What it costs to tell all the rules apart. It is the same for both DAGs, because they teach the same rules. -/
+def toTellApart : Nat := apartCost (clashes inSteps)
+
+theorem gradually_apart : tellingApart gradually = toTellApart := tellingApart_is _ fun rule => by
+  simp only [inSteps, List.mem_append]
+  constructor
+  · rintro ⟨_ | _ | _ | _, _, member⟩
+    · exact .inl (.inl (.inl (mem_steps.mp member)))
+    · exact .inl (.inl (.inr (mem_steps.mp member)))
+    · exact .inl (.inr (mem_steps.mp member))
+    · exact .inr (mem_steps.mp member)
+  · rintro (((member | member) | member) | member)
+    · exact ⟨.timesTables, by simp [gradually, gradual], mem_steps.mpr member⟩
+    · exact ⟨.addingTheCarry, by simp [gradually, gradual], mem_steps.mpr member⟩
+    · exact ⟨.withoutCarrying, by simp [gradually, gradual], mem_steps.mpr member⟩
+    · exact ⟨.withCarrying, by simp [gradually, gradual], mem_steps.mpr member⟩
+
+theorem gradually_total : totalLearning gradually questions 20 ≤ 7118 + toTellApart := by
+  have new_ : (gradually.dag.vertices.map fun skill => learning subject (known gradually skill) (gradually.part skill) 20 (questions skill)).sum ≤ 7118 := by
+    refine Rat.le_trans (sum_le_sum _ limit _ fun skill _ => within skill) ?_
+    rw [show gradually.dag.vertices = [.timesTables, .addingTheCarry, .withoutCarrying, .withCarrying] from rfl]
+    decide +kernel
+  rw [totalLearning, gradually_apart]; grind
 
 theorem gradually_load : maxLoad gradually questions 20 ≤ 11 := by
   refine highest_le_of fun value member => ?_
@@ -1278,9 +1297,19 @@ theorem tables_least {count : Nat} {weights : Weights Question} (masters : Maste
   have := learning_least subject masters
   rwa [show ((fresh [] (steps timesTables)).map Entry.least).sum = 400 by decide +kernel] at this
 
-/-- Learning the same rules at once, on any questions, costs at least 7422 with a load of at least 11. -/
+theorem atOnce_apart : tellingApart atOnceWith = toTellApart := tellingApart_is _ fun rule => by
+  rw [show rule ∈ inSteps ↔ rule ∈ timesTables ∨ rule ∈ rest by simp [rest, inSteps, or_assoc]]
+  constructor
+  · rintro ⟨_ | _, _, member⟩
+    · exact .inl (mem_steps.mp member)
+    · exact .inr (mem_steps.mp member)
+  · rintro (member | member)
+    · exact ⟨.timesTables, by simp [atOnceWith, whole, short], mem_steps.mpr member⟩
+    · exact ⟨.multiplying, by simp [atOnceWith, whole, short], mem_steps.mpr member⟩
+
+/-- Learning the same rules at once, on any questions, costs at least 7422 besides telling them apart, with a load of at least 11. -/
 theorem whole_least {theirs : Skill → Weights Question} {count : Nat} (works : Works atOnceWith theirs count) :
-    7422 ≤ totalLearning atOnceWith theirs count ∧ 11 ≤ maxLoad atOnceWith theirs count := by
+    7422 + toTellApart ≤ totalLearning atOnceWith theirs count ∧ 11 ≤ maxLoad atOnceWith theirs count := by
   have before : known atOnceWith .multiplying = steps timesTables := List.append_nil _
   have multiplies : Multiplies (theirs .multiplying) := whole_questions (works.anchored ()).2.1
   have masters := works.mastered .multiplying (by simp [atOnceWith, whole, short])
@@ -1288,8 +1317,10 @@ theorem whole_least {theirs : Skill → Weights Question} {count : Nat} (works :
   have more := rest_least multiplies masters
   have tables := tables_least (works.mastered .timesTables (by simp [atOnceWith, whole, short]))
   constructor
-  · show 7422 ≤ learning subject [] (steps timesTables) _ _ + (learning subject (known atOnceWith .multiplying) (steps rest) _ _ + 0)
-    rw [before]; grind
+  · have new_ : 7422 ≤ (atOnceWith.dag.vertices.map fun skill => learning subject (known atOnceWith skill) (atOnceWith.part skill) count (theirs skill)).sum := by
+      show 7422 ≤ learning subject [] (steps timesTables) _ _ + (learning subject (known atOnceWith .multiplying) (steps rest) _ _ + 0)
+      rw [before]; grind
+    rw [totalLearning, atOnce_apart]; grind
   · refine le_highest (List.mem_map.mpr ⟨.multiplying, by simp [atOnceWith, whole, short], rfl⟩) ?_
     rw [before]; exact rest_load multiplies masters
 
@@ -1324,7 +1355,7 @@ theorem other_works : Works atOnceWith sameQuestions 20 where
     exact anchors fun step => by simp [rest, inSteps, or_assoc]
 
 /-- Splitting the skill is better than learning the same rules at once, whichever questions the other DAG uses. The total is at most 7118
-against at least 7422, and the maximum load is at most 11 against at least 11. -/
+against at least 7422 on top of what it costs to tell the rules apart, which is the same for both, and the maximum load is at most 11 against at least 11. -/
 theorem split_better (theirs : Skill → Weights Question) (works : ∃ count, Works atOnceWith theirs count) : Better gradually atOnceWith questions theirs := by
   obtain ⟨count, works⟩ := works
   have ours := gradually_works.more count
@@ -1344,8 +1375,11 @@ theorem without_sums_least {theirs : Skill → Weights Question} {count : Nat} (
   rw [before] at masters
   have more := once_least multiplies masters
   have tables := tables_least (works.mastered .timesTables (by simp [atOnceWithout, short]))
-  show 8880 ≤ learning subject [] (steps timesTables) _ _ + (learning subject (known atOnceWithout .multiplying) (steps allAtOnce) _ _ + 0)
-  rw [before]; grind
+  have new_ : 8880 ≤ (atOnceWithout.dag.vertices.map fun skill => learning subject (known atOnceWithout skill) (atOnceWithout.part skill) count (theirs skill)).sum := by
+    show 8880 ≤ learning subject [] (steps timesTables) _ _ + (learning subject (known atOnceWithout .multiplying) (steps allAtOnce) _ _ + 0)
+    rw [before]; grind
+  have apart : (0 : Rat) ≤ tellingApart atOnceWithout := by exact_mod_cast Nat.zero_le _
+  rw [totalLearning]; grind
 
 /-! Every edge of `gradual` helps. -/
 

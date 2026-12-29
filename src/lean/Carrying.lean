@@ -262,6 +262,17 @@ theorem learning_more (apart : ∀ step ∈ extra, .step step ∉ after) (count 
 
 end More
 
+/-- A learner who can't do without a skill in a small DAG can't do without it in a larger one either, when each rule that they know in addition
+looks for a mark that is neither in the questions nor written by any of the other rules. -/
+theorem needs_carries (subject : Subject Mark Question) {strange : Mark → Prop} {extra : List (Step Mark)} {known first second : List (Entry Mark)} {weights : Weights Question}
+    (silent : ∀ step ∈ extra, Looks strange step) (plain : ∀ step, .step step ∈ known ++ first ++ second → Plain strange step)
+    (clean : ∀ pair ∈ weights, ∀ item ∈ subject.page pair.1, ¬ strange item.2) :
+    Needs subject (known ++ steps extra) first second weights ↔ Needs subject known first second weights := by
+  have answers := answers_more subject (before := known) (between := []) (after := second) silent (fun step member => plain step (by
+    simp only [List.append_nil, List.mem_append] at member ⊢; rcases member with member | member <;> simp [member])) clean
+  simp only [List.append_nil] at answers
+  exact and_congr (exists_congr fun count => masters_more subject silent plain clean count) (forall_congr' fun count => not_congr (answers count))
+
 /-- An edge judged in a small DAG helps in a larger one just as well, when each rule that the learner knows in addition looks for a mark that is
 neither in the questions nor written by any of the other rules. None of the extra rules may be taught again by the later skill (`apart`). -/
 theorem helps_carries (subject : Subject Mark Question) {strange : Mark → Prop} {extra : List (Step Mark)} {known first second : List (Entry Mark)} {weights : Weights Question}
@@ -277,9 +288,9 @@ theorem helps_carries (subject : Subject Mark Question) {strange : Mark → Prop
   have new := fresh_more (before := known) (between := []) apart
   have comes_ := fun entry count {pair} member => waysWith_more subject (between := []) silent plain_ clean entry count (pair := pair) member
   simp only [List.append_nil] at answers masters uses costs new comes_
-  unfold Helps Needs Cheaper Quicker
+  unfold Helps Cheaper Quicker
   refine or_congr ?_ (or_congr ?_ ?_)
-  · exact and_congr (exists_congr fun count => masters_more subject silent plain clean count) (forall_congr' fun count => not_congr (answers count))
+  · exact needs_carries subject silent plain clean
   · refine exists_congr fun count => ?_
     rw [masters_more subject silent plain clean count, masters count, learning_more subject silent plain clean apart count, costs count, new, fresh_more apart]
     refine and_congr_right fun _ => and_congr_right fun _ => and_congr_right fun _ => and_congr_left fun _ => ?_
@@ -288,6 +299,44 @@ theorem helps_carries (subject : Subject Mark Question) {strange : Mark → Prop
   · refine exists_congr fun count => ?_
     rw [masters_more subject silent plain clean count, answers count, use_more subject silent plain clean count, uses count]
 
+/-- A skill doesn't help if each of its rules looks for a mark that never comes up in the questions, because the learner never gets to use it. -/
+theorem no_help (subject : Subject Mark Question) {strange : Mark → Prop} {extra first : List (Step Mark)} {known second : List (Entry Mark)} {weights : Weights Question}
+    (silent : ∀ step ∈ extra ++ first, Looks strange step) (plain : ∀ step, .step step ∈ known ++ second → Plain strange step)
+    (clean : ∀ pair ∈ weights, ∀ item ∈ subject.page pair.1, ¬ strange item.2) (apart : ∀ step ∈ extra ++ first, .step step ∉ second) :
+    ¬ Helps subject (known ++ steps extra) (steps first) second weights := by
+  have plain_ : ∀ step, .step step ∈ known ++ [] ++ second → Plain strange step := by simpa using plain
+  have one : ∀ step ∈ extra, Looks strange step := fun step member => silent step (List.mem_append_left _ member)
+  have near : ∀ step ∈ extra, .step step ∉ second := fun step member => apart step (List.mem_append_left _ member)
+  have answers := fun count => (answers_more subject (between := []) silent plain_ clean count).trans (answers_more subject (between := []) one plain_ clean count).symm
+  have uses := fun count => (use_more subject (between := []) silent plain_ clean count).trans (use_more subject (between := []) one plain_ clean count).symm
+  have costs := fun count => (learning_more subject (between := []) silent plain_ clean apart count).trans (learning_more subject (between := []) one plain_ clean near count).symm
+  simp only [List.append_nil, steps_append, ← List.append_assoc] at answers uses costs
+  rintro (⟨⟨count, masters⟩, never⟩ | ⟨count, _, _, _, _, less⟩ | ⟨count, _, _, less⟩)
+  · exact never count ((answers count).mp masters.ends)
+  · rw [costs count] at less; exact Rat.lt_irrefl less
+  · rw [uses count] at less; exact Rat.lt_irrefl less
+
+/-- It doesn't matter if the subject has other questions as well. -/
+theorem needs_among {Other : Type} (subject : Subject Mark Question) (larger : Subject Mark Other) (as : Question → Other) (page : ∀ question, larger.page (as question) = subject.page question)
+    (right : ∀ question, larger.right (as question) = subject.right question) {known first second : List (Entry Mark)} {weights : Weights Question} :
+    Needs larger known first second (weights.map fun pair => (as pair.1, pair.2)) ↔ Needs subject known first second weights := by
+  have start : ∀ question, larger.start (as question) = subject.start question := fun question => by unfold Subject.start; rw [page]
+  have answers : ∀ all count, Answers larger all count (weights.map fun pair => (as pair.1, pair.2)) ↔ Answers subject all count weights := by
+    intro all count; unfold Answers; simp only [List.forall_mem_map, start, right]
+  refine and_congr (exists_congr fun count => ⟨fun masters => ⟨?_, (answers _ _).mp masters.ends, ?_⟩, fun masters => ⟨?_, (answers _ _).mpr masters.ends, ?_⟩⟩)
+    (forall_congr' fun count => not_congr (answers _ _))
+  · exact fun pair member => masters.fair _ (List.mem_map_of_mem member)
+  · intro entry member
+    obtain ⟨_, there, comes⟩ := masters.used entry member
+    obtain ⟨pair, inside, rfl⟩ := List.mem_map.mp there
+    exact ⟨pair, inside, by simpa only [waysWith, start] using comes⟩
+  · exact List.forall_mem_map.mpr masters.fair
+  · intro entry member
+    obtain ⟨pair, there, comes⟩ := masters.used entry member
+    exact ⟨_, List.mem_map_of_mem there, by simpa only [waysWith, start] using comes⟩
+
 #print axioms helps_carries
+#print axioms no_help
+#print axioms needs_among
 
 end Ink

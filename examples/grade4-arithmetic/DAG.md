@@ -19,7 +19,9 @@ A skill with a task named beside it is meant to be enough for that task, togethe
 | digit differences | Take a digit away from a number up to 18, when the answer is a single digit, such as 15 − 8 = 7. |  |
 | column subtraction | Subtract column by column from the right. When the top digit is too small, borrow a ten from the next column. If that column has a 0, borrow for it first, and the 0 becomes a 9. | `subtract` |
 | times tables | Recall the product of two digits, such as 7 × 8 = 56. |  |
-| multiplying by one digit | Multiply a number by a single digit, column by column from the right, carrying as needed. |  |
+| adding a carry | Add a number up to 8 to a product, such as 56 + 7 = 63. |  |
+| multiplying without carrying | Multiply a number by a single digit, column by column from the right, when every product is below 10, such as 32 × 3. |  |
+| multiplying by one digit | Multiply any number by a single digit. In each column, add the carry to the product, write the last digit and carry the rest. |  |
 | multiplying by 10 and 100 | Multiply by 10, 100 and so on by writing zeros at the end. |  |
 | long multiplication | Multiply by each digit of the second number, write each product in its place, and add them. | `multiply` |
 | fitting a divisor | Find how many times a divisor fits into a number, when the answer is from 0 to 9, and what is left over. Try a digit, multiply, and adjust it if the product is too big or too much is left. |  |
@@ -54,6 +56,8 @@ Each row says that the first skill is mastered before the second is learned. A s
 
 An edge marked **draft** is a judgment about what plausibly helps a learner, with the reason given. It becomes **proved** when there is a proof that mastering the first skill can reduce the effort of learning the second.
 
+The proofs so far are in [MultiplyingEffort.lean](MultiplyingEffort.lean), and they use a [draft definition of effort](../../docs/research/results/dag-comparison.md#a-tentative-definition-of-effort). They are about a small DAG with only the four skills for multiplying by a digit from 2 to 9, so they don't take the rest of this DAG into account.
+
 | Learn first | Then | Why it could help | Status |
 | --- | --- | --- | --- |
 | digit places | place value | The learner can find the digit at once and only has to work out what it is worth. | draft |
@@ -69,7 +73,10 @@ An edge marked **draft** is a judgment about what plausibly helps a learner, wit
 | column addition | times tables | A product that is not yet known can be found from a known one: 6 × 7 is 5 × 7 plus 7. | draft |
 | times tables | quick divisibility tests | The learner can see at once whether a small sum of digits is a multiple of 3 or 9. | draft |
 | digit differences | column subtraction | With the differences known, the only new thing is borrowing. | draft |
-| times tables | multiplying by one digit | With the products known, the only new things are the columns and the carry. | draft |
+| digit sums | adding a carry | 56 + 7 starts with 6 + 7 = 13. | draft |
+| times tables | multiplying without carrying | The learner can't fill in a column without the product. | proved |
+| adding a carry | multiplying by one digit | In 12 × 5 the learner has a product of 10 in the first column, and without this skill doesn't know what to do with it. | proved |
+| multiplying without carrying | multiplying by one digit | The columns are familiar, so the only new thing is what to do with sums of 10 or more. | proved |
 | multiplying by one digit | long multiplication | Each line of a long multiplication is one of these. | draft |
 | multiplying by one digit | fitting a divisor | Trying a digit means multiplying the divisor by it. | draft |
 | multiplying by 10 and 100 | long multiplication | The line for the tens digit is a multiplication by one digit with a zero at the end. | draft |

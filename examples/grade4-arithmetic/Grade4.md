@@ -8,9 +8,9 @@ The methods are Lean functions. They show that the tasks can be solved, and they
 
 ## DAGs
 
-[DAG.md](DAG.md) is a draft mastery DAG for all 22 tasks, for an author to revise. None of its edges is proved.
+[DAG.md](DAG.md) is a draft mastery DAG for all 22 tasks, for an author to revise. A few of its edges are proved to help, and the table there says which.
 
-[ColumnAddition.lean](ColumnAddition.lean), [Multiplying.lean](Multiplying.lean) and [Divisibility.lean](Divisibility.lean) give small mastery DAGs and prove that each covers its task. They do not say which DAG is better.
+[ColumnAddition.lean](ColumnAddition.lean), [Multiplying.lean](Multiplying.lean) and [Divisibility.lean](Divisibility.lean) give small mastery DAGs and prove that each covers its task. They do not say which DAG is better. [MultiplyingEffort.lean](MultiplyingEffort.lean) does that for multiplying by one digit: learning it in smaller skills costs less than learning the same rules at once, and the maximum load is no higher. `build.sh` leaves this file out, because checking it takes several minutes.
 
 ## Worksheets
 

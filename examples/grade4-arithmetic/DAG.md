@@ -17,7 +17,9 @@ A skill with a task named beside it is meant to be enough for that task, togethe
 | column addition | Line up the places and add column by column from the right, carrying a ten to the next column. | `add` |
 | rounding | Look at the digit just right of the rounding place. If it is 5 or more, add one to the part that is kept. Fill the places after it with zeros. | `round_to_place` |
 | digit differences | Take a digit away from a number up to 18, when the answer is a single digit, such as 15 − 8 = 7. |  |
-| column subtraction | Subtract column by column from the right. When the top digit is too small, borrow a ten from the next column. If that column has a 0, borrow for it first, and the 0 becomes a 9. | `subtract` |
+| subtracting without borrowing | Subtract column by column from the right, when no top digit is too small, such as 58 − 23. Above each column, note that nothing was borrowed from it. |  |
+| borrowing | When the top digit is too small, borrow a ten from the next column and note it there. That column then has one less, as in 53 − 28. |  |
+| column subtraction | Subtract any number from one that is at least as large. When a ten has to come from a 0, as in 503 − 128, the 0 becomes a 9, and the ten is borrowed from the column after it. | `subtract` |
 | times tables | Recall the product of two digits, such as 7 × 8 = 56. |  |
 | adding a carry | Add a number up to 8 to a product, such as 56 + 7 = 63. |  |
 | multiplying without carrying | Multiply a number by a single digit, column by column from the right, when every product is below 10, such as 32 × 3. |  |
@@ -56,7 +58,7 @@ Each row says that the first skill is mastered before the second is learned. A s
 
 An edge marked **draft** is a judgment about what plausibly helps a learner, with the reason given. It becomes **proved** when there is a proof that mastering the first skill can reduce the effort of learning the second.
 
-No edge here is proved yet. [MultiplyingEffort.lean](MultiplyingEffort.lean) proves, by a [draft definition of effort](../../docs/research/results/dag-comparison.md#a-tentative-definition-of-effort), that three of these edges help in a small DAG that has only the times tables and the three skills for multiplying by a digit from 2 to 9. Splitting the multiplication into those skills makes that small DAG better. That doesn't settle the edges here, because in this DAG the learner already knows column addition and could sometimes work out what is missing. The learner in the small DAG also writes down and adds a carry of 0.
+No edge here is proved yet. [MultiplyingEffort.lean](MultiplyingEffort.lean) proves, by a [draft definition of effort](../../docs/research/results/dag-comparison.md#a-tentative-definition-of-effort), that three of these edges help in a small DAG that has only the times tables and the three skills for multiplying by a digit from 2 to 9. Splitting the multiplication into those skills makes that small DAG better. The learner in that DAG also writes down and adds a carry of 0. [SubtractingEffort.lean](SubtractingEffort.lean) proves the same for the three edges from digit differences to column subtraction, in a small DAG with only those four skills. Neither proof settles the edges here, because in this DAG the learner already knows column addition and could sometimes work out what is missing.
 
 | Learn first | Then | Why it could help | Status |
 | --- | --- | --- | --- |
@@ -69,10 +71,12 @@ No edge here is proved yet. [MultiplyingEffort.lean](MultiplyingEffort.lean) pro
 | place value | rounding | The zeros in a rounded number keep the other digits worth what they were. | draft |
 | place value | multiplying by 10 and 100 | Each digit moves to a place where it is worth 10 or 100 times as much, which is what the zeros do. | draft |
 | column addition | rounding | Rounding 3,960 up to the nearest hundred adds one to 39, which carries. | draft |
-| column addition | column subtraction | Working from the right in columns is familiar, and borrowing a ten undoes a carry. | draft |
+| column addition | subtracting without borrowing | Working from the right in columns is familiar. | draft |
 | column addition | times tables | A product that is not yet known can be found from a known one: 6 × 7 is 5 × 7 plus 7. | draft |
 | times tables | quick divisibility tests | The learner can see at once whether a small sum of digits is a multiple of 3 or 9. | draft |
-| digit differences | column subtraction | With the differences known, the only new thing is borrowing. | draft |
+| digit differences | subtracting without borrowing | With the differences known, the only new things are the columns and the notes above them. | draft |
+| subtracting without borrowing | borrowing | The columns are familiar, so the only new thing is what to do when a digit is too small. | draft |
+| borrowing | column subtraction | The learner already knows when to borrow, so the only new thing is what to do with a 0. | draft |
 | digit sums | adding a carry | 56 + 7 starts with 6 + 7 = 13. | draft |
 | times tables | multiplying without carrying | With the products known, the only new things are the columns. | draft |
 | adding a carry | multiplying by one digit | In 27 × 8 the learner has to add 5 to 16. With such sums known, that is no longer new. | draft |

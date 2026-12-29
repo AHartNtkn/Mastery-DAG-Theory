@@ -296,6 +296,57 @@ theorem charge_adds {step : Step Mark} (fresh_ : step ∈ new) : ∀ {way : List
       · unfold waits adds; split <;> omega
       · exact Nat.zero_le _
 
+/-- Each move fills a place that is still blank, with the step for that place. -/
+theorem fills_blank : ∀ {way : List (Move Mark)} {now : Page Mark}, Midway page now finished → Way (steps all) ⟨now, []⟩ way →
+    ∀ move ∈ way, move.site ∈ places ∧ move.step = writer move.site ∧ now.at move.site = none
+  | [], _, _, _, _, member => by cases member
+  | first :: rest, now, midway, can, move, member => by
+    obtain ⟨_, there, blank, writes, _, mark, after_, go, _⟩ := next completes written midway (moves_of can.1)
+    rcases List.mem_cons.mp member with rfl | member
+    · exact ⟨there, writes, blank⟩
+    · obtain ⟨due, writes, blank⟩ := fills_blank go (after_ ▸ can.2) move member
+      refine ⟨due, writes, ?_⟩
+      rw [Page.at_cons] at blank; split at blank
+      · cases blank
+      · exact blank
+
+theorem fills_only {way : List (Move Mark)} {now : Page Mark} (midway : Midway page now finished) (can : Way (steps all) ⟨now, []⟩ way) :
+    ∀ move ∈ way, move.site ∈ places ∧ move.step = writer move.site := fun move member =>
+  have ⟨due, writes, _⟩ := fills_blank completes written midway can move member; ⟨due, writes⟩
+
+/-- What the steps cost that can come before this one. Those that have to come after it cost nothing. -/
+theorem charge_before {use : Site} {after : List Site} (single : ∀ site ∈ places, writer site = writer use → site = use)
+    (late : ∀ now, Midway page now finished → Grounded page writer now → ∀ site ∈ after, now.at site ≠ none → now.at use ≠ none) :
+    ∀ {way : List (Move Mark)} {now : Page Mark}, Midway page now finished → Grounded page writer now → Way (steps all) ⟨now, []⟩ way →
+      charge (steps new) (.step (writer use)) (events all new ⟨now, []⟩ way) ≤
+        (writer use).least + Completes.left (places.filter fun site => site ≠ use ∧ site ∉ after) (fun site => waits new (writer site)) now
+  | [], _, _, _, _ => by rw [charge_nil]; exact Nat.zero_le _
+  | move :: later, now, midway, grounded, can => by
+    obtain ⟨none_, member, blank, writes, there, mark, after_, go, _⟩ := next completes written midway (moves_of can.1)
+    have ground := grounded_next completes written midway grounded (moves_of can.1) mark
+    have way_ := can.2; rw [after_] at way_
+    by_cases more : later.any (·.step = writer use) = true
+    · obtain ⟨other, there', same⟩ := List.any_eq_true.mp more
+      obtain ⟨due, writes', empty⟩ := fills_blank completes written go way_ other there'
+      have goes : other.site = use := single _ due (by rw [← writes']; simpa using same)
+      rw [goes, Page.at_cons] at empty
+      have apart : move.site ≠ use := fun same => by rw [ite_eq_left same] at empty; cases empty
+      rw [ite_eq_right apart] at empty
+      have before : move.site ∈ places.filter fun site => site ≠ use ∧ site ∉ after := by
+        refine List.mem_filter.mpr ⟨member, by
+          simp only [decide_eq_true_eq]
+          refine ⟨apart, fun inside => ?_⟩
+          have := late _ go ground _ inside (by rw [Page.at_cons, ite_eq_left rfl]; simp)
+          rw [Page.at_cons, ite_eq_right apart] at this; exact this empty⟩
+      have rest := charge_before single late go ground way_
+      have := Completes.left_after (completes.distinct.filter fun site => site ≠ use ∧ site ∉ after) (fun site => waits new (writer site)) (mark := mark) before blank
+      rw [charge_cons, after_, ite_eq_right (by rw [writes]; exact fun same => apart (single _ member same)), ite_eq_left more, writes]
+      omega
+    · rw [charge_cons, after_, charge_none (by rw [events_any]; simpa using more), ite_eq_right more, none_]
+      split
+      · unfold Step.least; simp only [List.length_nil]; omega
+      · omega
+
 omit completes written in
 theorem length_eraseDups_le {Item : Type} [DecidableEq Item] : ∀ items : List Item, items.eraseDups.length ≤ items.length
   | [] => by simp
@@ -349,16 +400,6 @@ theorem filled {site : Site} (due : site ∈ places) : ∀ {way : List (Move Mar
     · exact ⟨move, List.mem_cons_self, same, same ▸ writes⟩
     · obtain ⟨other, inside, found⟩ := filled due go (by rw [Page.at_cons, ite_eq_right same]; exact empty) (after_ ▸ rest)
       exact ⟨other, List.mem_cons_of_mem _ inside, found⟩
-
-/-- Only these places are filled, and each by its step. -/
-theorem fills_only : ∀ {way : List (Move Mark)} {now : Page Mark}, Midway page now finished → Way (steps all) ⟨now, []⟩ way →
-    ∀ move ∈ way, move.site ∈ places ∧ move.step = writer move.site
-  | [], _, _, _, _, member => by cases member
-  | first :: rest, now, midway, can, move, member => by
-    obtain ⟨_, there, _, writes, _, mark, after_, go, _⟩ := next completes written midway (moves_of can.1)
-    rcases List.mem_cons.mp member with rfl | member
-    · exact ⟨there, writes⟩
-    · exact fills_only go (after_ ▸ can.2) move member
 
 end Filled
 
@@ -495,6 +536,24 @@ theorem learning_le {known skill : List (Step Mark)} {count : Nat} {weights : We
     rw [← steps_append] at here ⊢
     exact less pair member way.1 (mem_ways here).1 step there
   rwa [fresh_steps, show (steps (untaught known skill)).length = _ from List.length_map _] at this
+
+/-- The learning cost is at most the sum of these, when no way of doing a question charges a new step more. -/
+theorem learning_upto {known skill : List (Step Mark)} {count : Nat} {weights : Weights Question} (masters : Masters subject (steps known) (steps skill) count weights)
+    (most : Step Mark → Nat)
+    (less : ∀ pair ∈ weights, ∀ way ∈ ways (steps (known ++ skill)) count (subject.start pair.1), ∀ step ∈ untaught known skill,
+      charge (steps (untaught known skill)) (.step step) (events (known ++ skill) (untaught known skill) (subject.start pair.1) way.1) ≤ most step) :
+    learning subject (steps known) (steps skill) count weights ≤ ((((untaught known skill).map most).sum : Nat) : Rat) := by
+  rw [sum_cast, learning, fresh_steps, cost, show (steps (untaught known skill)).map _ = _ from List.map_map ..]
+  refine sum_le_sum _ _ _ fun step member => ?_
+  obtain ⟨pair, there, uses⟩ := masters.used (.step step) (mem_steps.mpr (mem_untaught.mp member).1)
+  dsimp only [Function.comp]
+  rw [entryCost, ← weighted_const (fair_with subject masters.fair) (List.ne_nil_of_mem (List.mem_filter.mpr ⟨there, by simpa using uses⟩)) (most step : Rat)]
+  refine weighted_le_on (fair_with subject masters.fair) fun pair there => ?_
+  rw [← weighted_const (waysWith_fair subject) (by simpa using (List.mem_filter.mp there).2) (most step : Rat)]
+  refine weighted_le_on (waysWith_fair subject) fun way here => Rat.natCast_le_natCast.mpr ?_
+  have here := (List.mem_filter.mp here).1
+  rw [← steps_append] at here ⊢
+  exact less pair (List.mem_filter.mp there).1 way here step member
 
 theorem load_le {known skill : List (Step Mark)} {count : Nat} {weights : Weights Question} {most : Nat}
     (less : ∀ pair ∈ weights, ∀ way, Way (steps (known ++ skill)) (subject.start pair.1) way →

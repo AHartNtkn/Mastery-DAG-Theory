@@ -48,6 +48,7 @@ This is a draft, and it can change. It is written in Lean in [Effort.lean](../..
 - **Helpful edge from A to B.** This is judged on B's questions, with B's other prerequisites mastered. B can be mastered with A, and either B can't be mastered without it (`Needs`), or B costs less to learn with it (`Cheaper`), or B takes less work to use with it (`Quicker`). How large the benefit is matters too: an edge that is needed for one question in ten thousand still counts.
 - **A rule and its exception.** When two rules would write different marks in the same place, one of them wins if the other fits wherever it fits, and not the other way round. So *aller* wins over "ends in -er". If neither is more particular, the learner may use either. This never leaves the learner without something to do. If every question is always answered without this, it still is with it. The first is `choices_nil`, and the second is `ends_of_over`.
 - **Putting parts together.** Besides getting a right answer, a task needs a skill that was mastered on whole tasks which use every rule that the task needs (`Anchors`). Filling in single steps on nearly finished pages is not enough.
+- **A skill that teaches nothing new costs nothing to learn.** Every rule in it is already mastered, so it only practises them together. A capstone or a skill that only organizes others is like this. A cost here would push authors to leave such skills out.
 
 What is proved:
 
@@ -72,7 +73,7 @@ Long division can't be mastered on all divisions of numbers below 100 without bo
 
 Known limits:
 
-- **Putting mastered parts together is free.** The lowest cost comes from learning each rule alone, on a page where everything else is filled in: 887 for column addition. A last skill on whole additions then costs nothing, since it has no new rules. Whether real learners need work for that, and what it should cost, is open.
+- **The total favors finer cuts.** The lowest cost comes from learning each rule alone, on a page where everything else is filled in: 887 for column addition, against 1574 for digit sums and then columns. So the total says little about how finely to cut. The number of skills shows that.
 - **The author can make an edge look necessary** by giving B an odd question that needs A. The question and its weight are visible, and so is how small the benefit is.
 - **Being quicker to use doesn't count in the comparison of DAGs.** An edge can help only in this way, and then leaving A out gives a lower total. The author has to weigh the work of using the skills separately.
 - **Changing the cue of a trick that is already known** can lower the cost of later skills a little, because it leaves less to rule out. An exact copy changes nothing.

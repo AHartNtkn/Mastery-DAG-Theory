@@ -1,5 +1,4 @@
 import Effort
-import Apart
 import Programs
 
 /-! Draft: when one mastery DAG is better than another.
@@ -73,21 +72,16 @@ structure Works (count : Nat) : Prop where
   anchored : ∀ tag, Anchors subject (known course (course.anchor tag)) (course.part (course.anchor tag)) count
     (questions (course.anchor tag)) fun page => ∃ question, tasks tag question ∧ page = subject.page question
 
-/-- Everything that the DAG teaches. -/
-def everything : List (Entry Mark) := course.dag.vertices.flatMap course.part
-
-/-- What it costs to tell apart all the rules that the DAG teaches. This is about the whole DAG, because tasks are done with everything in it
-mastered. It is counted once, and not for any one skill. So it doesn't matter in which order the rules are learned, how they are split into
-skills, or whether two of them only meet in a task. -/
-def tellingApart : Nat := apartCost (clashes (rules (everything course)))
-
-/-- The first axis for comparing DAGs: what all the skills cost to learn, and what it costs to tell their rules apart. -/
+/-- The first axis for comparing DAGs: what all the skills cost to learn. -/
 def totalLearning (count : Nat) : Rat := (course.dag.vertices.map fun skill =>
-  learning subject (known course skill) (course.part skill) count (questions skill)).sum + (tellingApart course : Rat)
+  learning subject (known course skill) (course.part skill) count (questions skill)).sum
 
 /-- The second axis: the most that the learner has to think about at any moment, in any of the skills. -/
 def maxLoad (count : Nat) : Nat := highest (course.dag.vertices.map fun skill =>
   load subject (known course skill) (course.part skill) count (questions skill))
+
+/-- Everything that the DAG teaches. -/
+def everything : List (Entry Mark) := course.dag.vertices.flatMap course.part
 
 /-- With everything in the DAG mastered, the learner can still answer the questions of this skill, by this skill's method or by another. It
 fails when a limit takes away what the skill was good for and nothing else does it, or when another skill's rule gets in the way. That isn't forbidden, and the tasks don't say so.
@@ -111,27 +105,10 @@ theorem Works.more {count : Nat} (works : Works course questions count) (more : 
 
 theorem Works.same {one other : Nat} (first : Works course questions one) (second : Works course questions other) :
     totalLearning course questions one = totalLearning course questions other ∧ maxLoad course questions one = maxLoad course questions other :=
-  ⟨congrArg (· + (tellingApart course : Rat)) (congrArg List.sum (List.map_congr_left fun skill member =>
-      learning_same subject (first.mastered skill member) (second.mastered skill member))),
+  ⟨congrArg List.sum (List.map_congr_left fun skill member => learning_same subject (first.mastered skill member) (second.mastered skill member)),
     congrArg highest (List.map_congr_left fun skill member => load_same subject (first.mastered skill member) (second.mastered skill member))⟩
 
 end More
-
-omit [∀ first second, Decidable (course.dag.before first second)] in
-/-- DAGs that teach the same rules have the same to tell apart. -/
-theorem tellingApart_is {all : List (Step Mark)} (same : ∀ rule, (∃ skill ∈ course.dag.vertices, .step rule ∈ course.part skill) ↔ rule ∈ all) :
-    tellingApart course = apartCost (clashes all) := by
-  have same : ∀ rule, rule ∈ rules (everything course) ↔ rule ∈ all := fun rule => by
-    rw [← same]
-    simp only [rules, everything, List.mem_filterMap, List.mem_flatMap]
-    constructor
-    · rintro ⟨entry, ⟨skill, there, member⟩, is_⟩
-      cases entry with
-      | step this => cases is_; exact ⟨skill, there, member⟩
-      | limit _ => cases is_
-    · rintro ⟨skill, there, member⟩; exact ⟨_, ⟨skill, there, member⟩, rfl⟩
-  exact Nat.le_antisymm (apartCost_le (clashes_nodup _) fun _ => clashes_mono fun rule => (same rule).mp)
-    (apartCost_le (clashes_nodup _) fun _ => clashes_mono fun rule => (same rule).mpr)
 
 /-- One DAG is better than another for the same tasks: no worse on either axis, and better on one. -/
 def Better {Other : Type} (course : Course (learner subject tasks) Skill) (rival : Course (learner subject tasks) Other)
@@ -142,5 +119,4 @@ def Better {Other : Type} (course : Course (learner subject tasks) Skill) (rival
       (totalLearning course questions count < totalLearning rival theirs count ∨ maxLoad course questions count < maxLoad rival theirs count)
 
 #print axioms program_known
-#print axioms tellingApart_is
 end Ink

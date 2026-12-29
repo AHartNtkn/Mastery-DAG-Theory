@@ -16,6 +16,12 @@ class Step:
     def __init__(self, label, sees, does, recalls=()):
         self.label, self.sees, self.does, self.recalls = label, tuple(sees), does, tuple(recalls)
         self.parts = len(self.sees) + len(self.recalls)
+        self.key = self.sees, self.does, self.recalls
+        self.hash = hash(self.key)
+
+    # As in Lean, two steps that see and do the same are one step, whatever they are called.
+    def __eq__(self, other): return self is other or isinstance(other, Step) and self.key == other.key
+    def __hash__(self): return self.hash
 
     def places(self, page):
         first = next(place for place, sign in self.sees if sign is not None)
@@ -42,7 +48,7 @@ class Limit:
         self.label, self.rule, self.sees, self.parts = label, rule, tuple(sees), 1 + len(sees)
 
     def stops(self, page, move):
-        return move[0] is self.rule and all(page.get((move[1][0] + dx, move[1][1] + dy)) == mark for (dx, dy), mark in self.sees)
+        return move[0] == self.rule and all(page.get((move[1][0] + dx, move[1][1] + dy)) == mark for (dx, dy), mark in self.sees)
 
 class Exercise:
     """One question, done by a learner who has mastered the known steps while the others are new. A skill has steps and
@@ -89,7 +95,7 @@ class Exercise:
         that are noticed together don't wait for each other."""
         charges, sets, load = later
         new, parts = entry in self.new, entry.parts
-        found = {other: (used, charge + (0 if other in together else used * (1 + parts if new else 1))) for other, (used, charge) in charges.items() if other is not entry}
+        found = {other: (used, charge + (0 if other in together else used * (1 + parts if new else 1))) for other, (used, charge) in charges.items() if other != entry}
         if new: found[entry] = 1, parts * busy + parts * (parts + 1) // 2 + charges.get(entry, (0, 0))[1]
         return found, frozenset(steps | {entry} for steps in sets) if new else sets, \
             max(load, busy + (parts if new else 0) + max(len((steps | together) - {entry}) for steps in sets))

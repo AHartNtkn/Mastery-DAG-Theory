@@ -80,6 +80,7 @@ Known limits:
 - **An invented mark can stand for progress.** Recognizing eight letters at once has a load of 9. Doing it letter by letter, with a made-up mark after each, has a load of 3 and costs more to learn. The learner's work in giving the marks a meaning isn't counted.
 - **An average can hide what is rare.** If long questions have little weight, a slow method that B relies on hardly shows in B's learning cost.
 - **A way in between doesn't count.** With several ways to do a question, only the easiest and the hardest matter. An average over all of them would change when the learner learns a copy of a trick that they already know.
+- **An exception has to be recognized at a glance.** It wins only if it can be used at the same moment as the rule. If the learner has to work something out before they notice the exception, the rule can be used first, and then the exception can't be learned after the rule. This is proved for [*aller*, noticed only once the subject is in mind](../../../examples/beginner-french/PresentTense.md#an-exception-that-is-noticed-too-late).
 - **Mixing up similar rules costs nothing** unless they compete for the same place.
 - **The author supplies how questions look and which answers are right.** Two DAGs can only be compared if these are the same for both.
 

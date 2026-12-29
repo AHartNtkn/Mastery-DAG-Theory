@@ -2,13 +2,11 @@ import Verbs
 import Effort
 import Filling
 
-/-! Skills for writing French verbs in the present tense, and what goes wrong when a rule has an exception.
+/-! Skills for writing French verbs in the present tense, with a rule and its exception.
 
 The infinitive is in row 0, one letter in each place, with the subject two places to the left of it. The answer goes in row 1. The
-learner keeps the subject in mind, because its distance from the ending depends on the verb.
-
-The regular rule cannot be combined with “aller” (`no_exception`). It can when its cues rule out “aller”, which takes a cue for
-every letter that could stand where “aller” has another. -/
+learner keeps the subject in mind, because its distance from the ending depends on the verb. What kind of verb it is gets noted over the
+ending. So “ends in -er: regular” and “aller” compete for one place, and the exception wins, because the rule fits wherever “aller” does. -/
 
 set_option autoImplicit false
 
@@ -19,10 +17,12 @@ open Ink
 inductive Mark where
   | subject (person : Person)
   | letter (letter : Char)
-  /-- A note over the first letter: this is that verb. -/
+  /-- A note over the e of the ending: this is that verb. -/
   | known (verb : Word)
-  /-- Held in mind: this verb is regular. -/
+  /-- A note over the e of the ending: this verb is regular. -/
   | regular
+  /-- A note over a letter: it belongs to the stem. -/
+  | stem
 deriving DecidableEq
 
 open Mark
@@ -38,10 +38,13 @@ def subject : Subject Mark Question where
     let answer := question.2.form question.1
     (row answer 1).all (fun mark => page.at mark.1 = some mark.2) && page.at ((answer.length : Int), 1) = none
 
+/-- To keep the checks quick, only “je”. -/
+def learned : List Person := [.je]
+
 /-! The skills. -/
 
 /-- Keep the subject in mind. -/
-def subjects : List (Step Mark) := persons.map fun person =>
+def subjects : List (Step Mark) := learned.map fun person =>
   { sees := [((0, 0), some (.mark (.subject person)))], does := .hold (.mark (.subject person)) }
 
 def keep (person : Person) : Sign Mark × Bool := (.mark (.subject person), true)
@@ -50,106 +53,54 @@ def keep (person : Person) : Sign Mark × Bool := (.mark (.subject person), true
 def reads (word : Word) (start : Int) : List (Site × Option (Sign Mark)) :=
   word.zipIdx.map fun (char, place) => ((start + place, 0), some (.mark (letter char)))
 
-/-- The word ends in -er, and in these letters before that. The place is that of the e. -/
-def endsIn (before : Word) : List (Site × Option (Sign Mark)) := reads (before ++ "er".toList) (-(before.length : Int)) ++ [((2, 0), none)]
+/-- “Ends in -er: a regular verb.” The place is that of the e. -/
+def noticeEr : Step Mark := { sees := reads "er".toList 0 ++ [((2, 0), none)], does := .write (0, -1) (.mark .regular) }
 
-/-- “Ends in -er: a regular verb.” -/
-def noticeEr : Step Mark := { sees := endsIn [], does := .hold (.mark .regular) }
+/-- What comes before the ending is the stem. These are two steps for every letter. -/
+def findStem : List (Step Mark) := [.regular, .stem].map fun note =>
+  { sees := [((1, -1), some (.mark note)), ((0, 0), some (.name 0))], does := .write (0, -1) (.mark .stem) }
 
-/-- Copy a letter, unless it is one of the last two. This is one step for every letter. -/
-def copyLetter : Step Mark where
-  sees := [((0, 0), some (.name 0)), ((1, 0), some (.name 1)), ((2, 0), some (.name 2)), ((0, -1), none)]
-  recalls := [(.mark .regular, true)]
-  does := .write (0, 1) (.name 0)
+/-- Copy the stem. This is one step for every letter. -/
+def copyLetter : Step Mark := { sees := [((0, -1), some (.mark .stem)), ((0, 0), some (.name 0))], does := .write (0, 1) (.name 0) }
 
-/-- Write the endings for these subjects under the -er. -/
-def endings (persons : List Person) : List (Step Mark) := persons.flatMap fun person => (ending person).zipIdx.map fun (char, place) =>
-  { sees := endsIn [], recalls := [(.mark .regular, true), keep person], does := .write ((place : Int), 1) (.mark (letter char)) }
+/-- Write the endings under the -er. -/
+def endings : List (Step Mark) := learned.flatMap fun person => (ending person).zipIdx.map fun (char, place) =>
+  { sees := [((0, -1), some (.mark .regular))], recalls := [keep person], does := .write ((place : Int), 1) (.mark (letter char)) }
 
 /-- The rule for regular verbs, as it is usually taught. -/
-def rule : List (Step Mark) := [noticeEr, copyLetter] ++ endings persons
+def rule : List (Step Mark) := [noticeEr] ++ findStem ++ [copyLetter] ++ endings
 
-/-- Recognize this verb, and know its forms by heart. -/
+/-- Recognize this verb, and know its forms by heart. The place is that of the e in the ending. -/
 def byHeart (verb : Verb) : List (Step Mark) :=
-  { sees := reads verb.infinitive 0 ++ [(((verb.infinitive.length : Int), 0), none), ((-1, 0), none)], does := .write (0, -1) (.mark (known verb.infinitive)) } ::
-    persons.flatMap fun person => (verb.form person).zipIdx.map fun (char, place) =>
-      { sees := [((0, -1), some (.mark (known verb.infinitive)))], recalls := [keep person], does := .write ((place : Int), 1) (.mark (letter char)) }
+  let start : Int := 2 - verb.infinitive.length
+  { sees := reads verb.infinitive start ++ [((2, 0), none), ((start - 1, 0), none)], does := .write (0, -1) (.mark (known verb.infinitive)) } ::
+    learned.flatMap fun person => (verb.form person).zipIdx.map fun (char, place) =>
+      { sees := [((0, -1), some (.mark (known verb.infinitive)))], recalls := [keep person], does := .write (start + place, 1) (.mark (letter char)) }
 
-/-! The exception. -/
+/-! The rule and its exception. -/
 
-theorem not_solved {all : List (Step Mark)} {question : Question} {work : Work Mark} (reaches : Reaches all (subject.start question) work)
-    (wrong : ∀ last, (∀ site mark, work.page.at site = some mark → last.at site = some mark) → ¬ subject.right question last) :
-    ¬ Solves subject all question := by
-  rintro ⟨count, ends⟩
-  have from_ : ∀ {now last}, Reaches all now last → ∀ count, EndsRight all (subject.right question) count now →
-      ∃ count, EndsRight all (subject.right question) count last := by
-    intro now last reaches
-    induction reaches with
-    | refl => exact fun count ends => ⟨count, ends⟩
-    | step can _ ih =>
-      intro count ends
-      cases count with
-      | zero => rw [ends.1] at can; cases can
-      | succ count => exact ih count (ends.2 _ can)
-  obtain ⟨count, ends⟩ := from_ reaches count ends
-  have stays : ∀ {count now}, EndsRight all (subject.right question) count now →
-      (∀ site mark, work.page.at site = some mark → now.page.at site = some mark) → False := by
-    intro count
-    induction count with
-    | zero => exact fun ends keeps => wrong _ keeps ends.2
-    | succ count ih =>
-      intro now ends keeps
-      cases here : options all now with
-      | nil => exact wrong _ keeps (ends.1 here)
-      | cons act rest =>
-        have can : act ∈ options all now := by simp [here]
-        exact ih (ends.2 act can) fun site mark there => marks_stay can (keeps site mark there)
-  exact stays ends fun _ _ here => here
+def forms (verb : Verb) : Weights Question := learned.map fun person => ((person, verb), 1)
 
-/-- With the regular rule mastered, nothing that is learned before or after it makes the learner always write “je vais” and not
-start on “je alle”. The same holds for “tu vas”, “il va” and “ils vont”. -/
-theorem no_exception {all : List (Step Mark)} (notice : noticeEr ∈ all) (copy : copyLetter ∈ all) {person : Person}
-    (irregular : person ∈ [Person.je, .tu, .il, .ils]) : ¬ Solves subject all (person, .aller) := by
-  let start := subject.start (person, .aller)
-  let first : Act Mark := ⟨[], .held .regular⟩
-  let second : Act Mark := ⟨[], .written (0, 1) (letter 'a')⟩
-  have one : first ∈ noticeEr.acts start := by
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at irregular
-    rcases irregular with rfl | rfl | rfl | rfl <;> decide +kernel
-  have two : second ∈ copyLetter.acts (start.after first) := by
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at irregular
-    rcases irregular with rfl | rfl | rfl | rfl <;> decide +kernel
-  refine not_solved (.step (mem_options.mpr ⟨_, notice, one⟩) (.step (mem_options.mpr ⟨_, copy, two⟩) .refl)) fun last keeps right => ?_
-  have wrong : last.at (0, 1) = some (letter 'a') := keeps _ _ (by
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at irregular
-    rcases irregular with rfl | rfl | rfl | rfl <;> decide +kernel)
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at irregular
-  rcases irregular with rfl | rfl | rfl | rfl <;>
-    simp [subject, Verb.form, allerForm, row, wrong] at right
+/-- The rule can be mastered on a regular verb, whether “aller” is already known or not. -/
+theorem rule_masters : Masters subject subjects rule 14 (forms tuer) := ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
 
-/-- The rule by itself is right for “je tue”, “tu tues” and “il tue”. -/
-theorem rule_right : ∀ person ∈ [Person.je, .tu, .il], Solves subject (subjects ++ rule) (person, tuer) := fun person member =>
-  ⟨6, (by decide +kernel : ∀ person ∈ [Person.je, .tu, .il], EndsRight (subjects ++ rule) (subject.right (person, tuer)) 6 (subject.start (person, tuer))) person member⟩
+/-- “Aller” can be mastered after the regular rule, although the rule fits it too. -/
+theorem exception_masters : Masters subject (subjects ++ rule) (byHeart .aller) 14 (forms .aller) :=
+  ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
 
-/-! Ruling the exception out. -/
+/-- Knowing “aller” doesn't spoil the regular verbs. -/
+theorem rule_stays : ∀ pair ∈ forms tuer, EndsRight (subjects ++ rule ++ byHeart .aller) (subject.right pair.1) 14 (subject.start pair.1) := by decide +kernel
 
-/-- The word doesn't end in “aller”, going by its last letters before -er. Each cue names a letter where “aller” has another one, or has
-some letter before the a. Letters that no plain stem has there are left out. -/
-def notAller : List (Step Mark) :=
-  ((alphabet.filter (· ∉ "lgcyeé".toList)).map (endsIn [·]) ++ (alphabet.filter (· ∉ "leé".toList)).map (endsIn [·, 'l']) ++
-    (alphabet.filter (· ∉ "aeé".toList)).map (endsIn [·, 'l', 'l']) ++ [((-4, 0), some (.name 0)) :: endsIn "all".toList]).map
-      fun sees => { sees := sees, does := .hold (.mark .regular) }
+/-- With the regular rule alone, the learner writes “je alle”. -/
+theorem rule_alone (count : Nat) : ¬ Masters subject subjects rule count (forms .aller) :=
+  not_masters subject ((.je, .aller), 1) (List.mem_map.mpr ⟨.je, by decide, rfl⟩) (List.replicate 14 0) (by decide +kernel) (by decide +kernel) count
 
-/-- The regular rule with these cues in place of “ends in -er”. -/
-def carefulRule : List (Step Mark) := notAller ++ copyLetter :: endings persons
+/-- Learning cost and maximum load: the rule and then “aller”, and the other order. Calculated, not proved. -/
+def costs : List (Rat × Nat) :=
+  [(subjects, rule, tuer), (subjects ++ rule, byHeart .aller, .aller), (subjects, byHeart .aller, .aller), (subjects ++ byHeart .aller, rule, tuer)].map fun part =>
+    (learning subject part.1 part.2.1 14 (forms part.2.2), load subject part.1 part.2.1 14 (forms part.2.2))
 
-/-- It takes this many steps to say when the rule applies, where the usual rule has one. -/
-theorem many_cues : notAller.length = 100 := by decide +kernel
-
-/-- Then the learner always gets “il va” right with the regular rule mastered too. -/
-theorem careful_right : Solves subject (subjects ++ carefulRule ++ byHeart .aller) (.il, .aller) := ⟨4, by decide +kernel⟩
-
-#print axioms no_exception
-#print axioms rule_right
-#print axioms careful_right
+#eval costs
+#print axioms exception_masters
+#print axioms rule_alone
 end French

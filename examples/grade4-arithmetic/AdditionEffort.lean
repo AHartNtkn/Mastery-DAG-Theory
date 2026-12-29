@@ -3,10 +3,11 @@ import Effort
 
 /-! Draft: learning digit sums before column addition takes less effort than learning to add both digits and the carry in one go.
 
-The exercises are checked one by one, which takes about a quarter of an hour. `build.sh` leaves this file out. -/
+The questions are checked one by one, which takes a while. `build.sh` leaves this file out. -/
 
 set_option autoImplicit false
 set_option maxHeartbeats 0
+set_option Elab.async false
 
 namespace Ink.AdditionEffort
 
@@ -45,84 +46,74 @@ def final (columns : List (Nat × Nat)) : Page Mark :=
       [(site column 2, .sum (here.1 + here.2)), (site column 3, .digit (answer / 10 ^ column % 10))]) ++
     if carried columns.length = 1 then [(site columns.length 3, .digit 1)] else []
 
-/-! Practising the column rules, with the digit sums mastered. -/
-
-/-- One exercise, the rules that it is there for, and a limit for its work. -/
-structure Plan where
-  numbers : List (Nat × Nat)
-  steps : List (Step Mark)
-  most : Rat
+/-! Learning the column rules, with the digit sums mastered. -/
 
 /-- Two digits with this sum. -/
 def pair (value : Nat) : Nat × Nat := (min value 9, value - min value 9)
 
-/-- A sum with no carry coming in. -/
-def single (value : Nat) : Plan :=
-  ⟨[pair value], [writeDigit value 0, writeCarry value 0, firstCarry] ++ (if value < 10 then [] else [lastCarry]), if value < 10 then 20 else 23⟩
+/-- For every sum, a question where no carry comes in and one where it comes in from 5 + 5. -/
+def additions : List (List (Nat × Nat)) := (List.range 19).flatMap fun value => [[pair value], [(5, 5), pair value]]
 
-/-- The same sum with a carry coming in from 5 + 5. -/
-def carrying (value : Nat) : Plan := ⟨[(5, 5), pair value], [writeDigit value 1, writeCarry value 1], if value < 9 then 42 else 48⟩
+/-- All of these are equally common. -/
+def questions : Weights Question := additions.map (.add ·, 1)
 
-abbrev Practice (plan : Plan) : Prop := Exercise subject digitSums columns 9 (.add plan.numbers) plan.steps plan.most
+def marksOf : Question → Page Mark
+  | .sum first second => ((0, 2), .sum (first + second)) :: subject.page (.sum first second)
+  | .add columns => final columns
 
-/-- The steps that can come up in this exercise. -/
-def few (steps : List (Step Mark)) (columns : List (Nat × Nat)) : List (Step Mark) :=
-  steps.filter (·.canCome (subject.page (.add columns)) (final columns))
+def all (columns_ : List (Nat × Nat)) : List (Step Mark) := few subject marksOf (digitSums ++ columns) (.add columns_)
+def new (columns_ : List (Nat × Nat)) : List (Step Mark) := few subject marksOf (fresh digitSums columns) (.add columns_)
 
-theorem Plan.works (plan : Plan) (closed : Closed (digitSums ++ columns) (subject.page (.add plan.numbers)) (final plan.numbers))
-    (start : ∀ mark ∈ subject.page (.add plan.numbers), mark ∈ final plan.numbers)
-    (sure : Sure (few (digitSums ++ columns) plan.numbers) (subject.right (.add plan.numbers)) 9 (subject.start (.add plan.numbers)) plan.steps = true)
-    (work : mean (few (digitSums ++ columns) plan.numbers) (fun way =>
-      (total (few (digitSums ++ columns) plan.numbers) (few columns plan.numbers) (subject.start (.add plan.numbers)) way : Nat)) 9
-        (subject.start (.add plan.numbers)) ≤ plan.most) : Practice plan :=
-  Exercise.of subject closed start rfl rfl sure work
+/-- What has to be checked for each question. The learner always gets it right, no step costs more than 25, and the load is at most 7. -/
+def Fine (numbers : List (Nat × Nat)) : Prop :=
+  Checked subject digitSums columns 9 marksOf (.add numbers) ∧
+    ∀ way ∈ ways (all numbers) 9 (subject.start (.add numbers)), (∀ step ∈ new numbers, charge (all numbers) (new numbers) step (subject.start (.add numbers)) way ≤ 25) ∧
+      peak (all numbers) (new numbers) (subject.start (.add numbers)) way ≤ 7
 
-macro "check" : tactic => `(tactic| exact Plan.works _ (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel))
+instance (numbers : List (Nat × Nat)) : Decidable (Fine numbers) := inferInstanceAs (Decidable (_ ∧ ∀ way ∈ _, _ ∧ _))
 
-theorem plain_0 : Practice (single 0) := by check
-theorem plain_1 : Practice (single 1) := by check
-theorem plain_2 : Practice (single 2) := by check
-theorem plain_3 : Practice (single 3) := by check
-theorem plain_4 : Practice (single 4) := by check
-theorem plain_5 : Practice (single 5) := by check
-theorem plain_6 : Practice (single 6) := by check
-theorem plain_7 : Practice (single 7) := by check
-theorem plain_8 : Practice (single 8) := by check
-theorem plain_9 : Practice (single 9) := by check
-theorem plain_10 : Practice (single 10) := by check
-theorem plain_11 : Practice (single 11) := by check
-theorem plain_12 : Practice (single 12) := by check
-theorem plain_13 : Practice (single 13) := by check
-theorem plain_14 : Practice (single 14) := by check
-theorem plain_15 : Practice (single 15) := by check
-theorem plain_16 : Practice (single 16) := by check
-theorem plain_17 : Practice (single 17) := by check
-theorem plain_18 : Practice (single 18) := by check
-theorem carried_0 : Practice (carrying 0) := by check
-theorem carried_1 : Practice (carrying 1) := by check
-theorem carried_2 : Practice (carrying 2) := by check
-theorem carried_3 : Practice (carrying 3) := by check
-theorem carried_4 : Practice (carrying 4) := by check
-theorem carried_5 : Practice (carrying 5) := by check
-theorem carried_6 : Practice (carrying 6) := by check
-theorem carried_7 : Practice (carrying 7) := by check
-theorem carried_8 : Practice (carrying 8) := by check
-theorem carried_9 : Practice (carrying 9) := by check
-theorem carried_10 : Practice (carrying 10) := by check
-theorem carried_11 : Practice (carrying 11) := by check
-theorem carried_12 : Practice (carrying 12) := by check
-theorem carried_13 : Practice (carrying 13) := by check
-theorem carried_14 : Practice (carrying 14) := by check
-theorem carried_15 : Practice (carrying 15) := by check
-theorem carried_16 : Practice (carrying 16) := by check
-theorem carried_17 : Practice (carrying 17) := by check
-theorem carried_18 : Practice (carrying 18) := by check
+theorem plain_0 : Fine [pair 0] := by decide +kernel
+theorem plain_1 : Fine [pair 1] := by decide +kernel
+theorem plain_2 : Fine [pair 2] := by decide +kernel
+theorem plain_3 : Fine [pair 3] := by decide +kernel
+theorem plain_4 : Fine [pair 4] := by decide +kernel
+theorem plain_5 : Fine [pair 5] := by decide +kernel
+theorem plain_6 : Fine [pair 6] := by decide +kernel
+theorem plain_7 : Fine [pair 7] := by decide +kernel
+theorem plain_8 : Fine [pair 8] := by decide +kernel
+theorem plain_9 : Fine [pair 9] := by decide +kernel
+theorem plain_10 : Fine [pair 10] := by decide +kernel
+theorem plain_11 : Fine [pair 11] := by decide +kernel
+theorem plain_12 : Fine [pair 12] := by decide +kernel
+theorem plain_13 : Fine [pair 13] := by decide +kernel
+theorem plain_14 : Fine [pair 14] := by decide +kernel
+theorem plain_15 : Fine [pair 15] := by decide +kernel
+theorem plain_16 : Fine [pair 16] := by decide +kernel
+theorem plain_17 : Fine [pair 17] := by decide +kernel
+theorem plain_18 : Fine [pair 18] := by decide +kernel
+theorem carried_0 : Fine [(5, 5), pair 0] := by decide +kernel
+theorem carried_1 : Fine [(5, 5), pair 1] := by decide +kernel
+theorem carried_2 : Fine [(5, 5), pair 2] := by decide +kernel
+theorem carried_3 : Fine [(5, 5), pair 3] := by decide +kernel
+theorem carried_4 : Fine [(5, 5), pair 4] := by decide +kernel
+theorem carried_5 : Fine [(5, 5), pair 5] := by decide +kernel
+theorem carried_6 : Fine [(5, 5), pair 6] := by decide +kernel
+theorem carried_7 : Fine [(5, 5), pair 7] := by decide +kernel
+theorem carried_8 : Fine [(5, 5), pair 8] := by decide +kernel
+theorem carried_9 : Fine [(5, 5), pair 9] := by decide +kernel
+theorem carried_10 : Fine [(5, 5), pair 10] := by decide +kernel
+theorem carried_11 : Fine [(5, 5), pair 11] := by decide +kernel
+theorem carried_12 : Fine [(5, 5), pair 12] := by decide +kernel
+theorem carried_13 : Fine [(5, 5), pair 13] := by decide +kernel
+theorem carried_14 : Fine [(5, 5), pair 14] := by decide +kernel
+theorem carried_15 : Fine [(5, 5), pair 15] := by decide +kernel
+theorem carried_16 : Fine [(5, 5), pair 16] := by decide +kernel
+theorem carried_17 : Fine [(5, 5), pair 17] := by decide +kernel
+theorem carried_18 : Fine [(5, 5), pair 18] := by decide +kernel
 
-def plans : List Plan := (List.range 19).map single ++ (List.range 19).map carrying
-
-theorem practised : ∀ plan ∈ plans, Practice plan := by
-  simp only [plans, List.mem_append, List.mem_map, List.mem_range]
-  rintro _ (⟨value, small, rfl⟩ | ⟨value, small, rfl⟩)
+theorem fine : ∀ numbers ∈ additions, Fine numbers := by
+  simp only [additions, List.mem_flatMap, List.mem_range, List.mem_cons, List.not_mem_nil, or_false]
+  rintro _ ⟨value, small, rfl | rfl⟩
   · match value, small with
     | 0, _ => exact plain_0
     | 1, _ => exact plain_1
@@ -166,56 +157,55 @@ theorem practised : ∀ plan ∈ plans, Practice plan := by
     | 18, _ => exact carried_18
     | value + 19, small => omega
 
-/-- With the digit sums mastered, 1265 is enough to learn the columns. -/
-theorem columns_learnable : Learnable subject digitSums columns 1265 := by
-  have := Learnable.of subject (known := digitSums) (new := columns) (count := 9) (plans.map fun plan => (.add plan.numbers, plan.steps, plan.most))
-    (fun part member => by obtain ⟨plan, there, rfl⟩ := List.mem_map.mp member; exact practised plan there) (by
-      have : ∀ step ∈ columns, ∃ plan ∈ plans, step ∈ plan.steps := by decide +kernel
-      intro step member
-      obtain ⟨plan, there, practised⟩ := this step member
-      exact ⟨_, List.mem_map.mpr ⟨plan, there, rfl⟩, practised⟩)
-  rwa [show ((plans.map fun plan => ((.add plan.numbers : Question), plan.steps, plan.most)).map (·.2.2)).sum = 1265 by decide +kernel] at this
+theorem each : ∀ pair ∈ questions, Checked subject digitSums columns 9 marksOf pair.1 := fun _ member => by
+  obtain ⟨numbers, there, rfl⟩ := List.mem_map.mp member
+  exact (fine numbers there).1
 
-/-! Practising the digit sums, one at a time. -/
+theorem columns_masters : Masters subject digitSums columns 9 questions :=
+  .of subject (fun _ member => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp member; exact (by decide : (0 : Rat) < 1)) each (by decide +kernel)
 
-def digitPairs : List (Nat × Nat) := (List.range 10).flatMap fun first => (List.range 10).map (first, ·)
+/-- With the digit sums mastered, the columns cost at most 1950. -/
+theorem columns_cost : learning subject digitSums columns 9 questions ≤ 1950 := by
+  have := learning_most subject columns_masters (most := 25) fun pair member => charge_few subject (Known.of subject each) member (by
+    obtain ⟨numbers, there, rfl⟩ := List.mem_map.mp member
+    exact fun way here step new => ((fine numbers there).2 way here).1 step new)
+  rwa [show (fresh digitSums columns).length * 25 = 1950 by decide +kernel] at this
 
-def summed (pair : Nat × Nat) : Page Mark := ((0, 2), .sum (pair.1 + pair.2)) :: subject.page (.sum pair.1 pair.2)
+theorem columns_load : load subject digitSums columns 9 questions ≤ 7 := load_most subject (Known.of subject each) fun _ member => by
+  obtain ⟨numbers, there, rfl⟩ := List.mem_map.mp member
+  exact fun way here => ((fine numbers there).2 way here).2
 
-def sumStep (pair : Nat × Nat) : Step Mark := see [((0, 0), some (.digit pair.1)), ((0, 1), some (.digit pair.2))] (0, 2) (.sum (pair.1 + pair.2))
+/-! Learning the digit sums. -/
 
-/-- 300 is enough to learn the digit sums. -/
-theorem sums_learnable : Learnable subject [] digitSums 300 := by
-  have each : ∀ pair ∈ digitPairs, Exercise subject [] digitSums 2 (.sum pair.1 pair.2) [sumStep pair] 3 := by
-    have facts : ∀ pair ∈ digitPairs, Closed ([] ++ digitSums) (subject.page (.sum pair.1 pair.2)) (summed pair) ∧
-        (∀ mark ∈ subject.page (.sum pair.1 pair.2), mark ∈ summed pair) ∧
-        digitSums.filter (·.canCome (subject.page (.sum pair.1 pair.2)) (summed pair)) = [sumStep pair] ∧
-        Sure [sumStep pair] (subject.right (.sum pair.1 pair.2)) 2 (subject.start (.sum pair.1 pair.2)) [sumStep pair] = true ∧
-        mean [sumStep pair] (fun way => (total [sumStep pair] [sumStep pair] (subject.start (.sum pair.1 pair.2)) way : Nat)) 2
-          (subject.start (.sum pair.1 pair.2)) ≤ 3 := by decide +kernel
-    intro pair member
-    obtain ⟨closed, start, few, sure, work⟩ := facts pair member
-    exact Exercise.of subject closed start few few sure work
-  have := Learnable.of subject (known := []) (new := digitSums) (count := 2) (digitPairs.map fun pair => (.sum pair.1 pair.2, [sumStep pair], 3))
-    (fun part member => by obtain ⟨pair, there, rfl⟩ := List.mem_map.mp member; exact each pair there) (by
-      have : ∀ step ∈ digitSums, ∃ pair ∈ digitPairs, step ∈ [sumStep pair] := by decide +kernel
-      intro step member
-      obtain ⟨pair, there, practised⟩ := this step member
-      exact ⟨_, List.mem_map.mpr ⟨pair, there, rfl⟩, practised⟩)
-  rwa [show ((digitPairs.map fun pair => ((.sum pair.1 pair.2 : Question), [sumStep pair], (3 : Rat))).map (·.2.2)).sum = 300 by decide +kernel] at this
+def sumQuestions : Weights Question := (List.range 10).flatMap fun first => (List.range 10).map fun second => (.sum first second, 1)
+
+/-- The learner gets each of these right, and no step costs more than 5. -/
+def Easy (question : Question) : Prop :=
+  Checked subject [] digitSums 2 marksOf question ∧ ∀ way ∈ ways (few subject marksOf ([] ++ digitSums) question) 2 (subject.start question),
+    ∀ step ∈ few subject marksOf (fresh [] digitSums) question,
+      charge (few subject marksOf ([] ++ digitSums) question) (few subject marksOf (fresh [] digitSums) question) step (subject.start question) way ≤ 5
+
+instance (question : Question) : Decidable (Easy question) := inferInstanceAs (Decidable (_ ∧ _))
+
+theorem easy : ∀ pair ∈ sumQuestions, Easy pair.1 := by decide +kernel
+theorem sums_masters : Masters subject [] digitSums 2 sumQuestions := .of subject (by decide +kernel) (fun pair member => (easy pair member).1) (by decide +kernel)
+theorem sums_cost : learning subject [] digitSums 2 sumQuestions ≤ 500 := by
+  have := learning_most subject sums_masters (most := 5) fun pair member => charge_few subject (Known.of subject fun pair member => (easy pair member).1) member (easy pair member).2
+  rwa [show (fresh [] digitSums).length * 5 = 500 by decide +kernel] at this
 
 /-! The comparison. -/
 
-/-- Learning the digit sums and then the columns takes at most 300 + 1265 = 1565, with 1265 for the harder skill. Learning to add in one
-go, as a single skill, takes at least 1605 on any questions at all. So the first DAG is better both in total and for its hardest skill.
-Both DAGs cover addition, by `sumsFirst_valid` and `withoutSums_valid`. -/
+/-- Learning the digit sums and then the columns costs at most 500 + 1950 = 2450 in total. Learning to add in one go, as a single skill,
+costs at least 3607 on any questions at all. Both DAGs cover addition, by `sumsFirst_valid` and `withoutSums_valid`. -/
 theorem sums_first_better :
-    Learnable subject [] (sumsFirst.part .digitSums) 300 ∧ Learnable subject (sumsFirst.part .digitSums) (sumsFirst.part .columns) 1265 ∧
-      ∀ {AnyQuestion : Type} (questions : Subject Mark AnyQuestion) (most : Rat), Learnable questions [] (withoutSums.part ()) most → 1605 ≤ most := by
-  refine ⟨sums_learnable, columns_learnable, fun questions most learnable => ?_⟩
-  have once : (inOneGo).Nodup := by decide +kernel
-  have := Learnable.least once learnable
-  rwa [show (inOneGo.map fun step => 1 + step.cue).sum = 1605 by decide +kernel] at this
+    (Masters subject [] (sumsFirst.part .digitSums) 2 sumQuestions ∧ learning subject [] (sumsFirst.part .digitSums) 2 sumQuestions ≤ 500) ∧
+      (Masters subject (sumsFirst.part .digitSums) (sumsFirst.part .columns) 9 questions ∧
+        learning subject (sumsFirst.part .digitSums) (sumsFirst.part .columns) 9 questions ≤ 1950) ∧
+      ∀ {AnyQuestion : Type} (other : Subject Mark AnyQuestion) (count : Nat) (weights : Weights AnyQuestion),
+        Masters other [] (withoutSums.part ()) count weights → 3607 ≤ learning other [] (withoutSums.part ()) count weights := by
+  refine ⟨⟨sums_masters, sums_cost⟩, ⟨columns_masters, columns_cost⟩, fun other count weights masters => ?_⟩
+  have := learning_least other masters
+  rwa [show ((fresh [] (withoutSums.part ())).map Step.least).sum = 3607 by decide +kernel] at this
 
 #print axioms sums_first_better
 

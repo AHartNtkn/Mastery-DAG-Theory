@@ -2,7 +2,7 @@
 
 An author works out skills and edges, and improves a DAG step by step. This page collects what is known about the definitions that guide this work: what a skill's effort and an edge's benefit may depend on, what a DAG says, when it covers its tasks, and how a learner's work is modeled.
 
-DAGs are compared by the effort of learning them, in total and in the hardest skill, as the [charter](../charter.md) says. Two DAGs can be compared when they cover the same tasks. They are often one DAG before and after a change.
+DAGs are compared by the total effort of learning them and by the maximum cognitive load, which is the most that the learner has to think about at any one moment. Two DAGs can be compared when they cover the same tasks. They are often one DAG before and after a change.
 
 ## What a judgment may depend on
 
@@ -38,27 +38,46 @@ A gain found under one reading may not be a gain under another.
 
 ### A tentative definition of effort
 
-This is a draft, and it can change. It is written in Lean in [Effort.lean](../../../src/lean/Effort.lean), and it takes the first reading above.
+This is a draft, and it can change. It is written in Lean in [Effort.lean](../../../src/lean/Effort.lean).
 
-- **Work of a question.** At each moment, count what the learner has in their head: what they are doing, the marks that they hold in mind, the marks on the page that a new step still needs later, and the options that they rule out. The work is the sum over all moments, averaged over the different things that the learner could do next. A mastered step takes one moment. A new step also takes one for each part of what it looks at.
-- **Effort of a skill.** This is the least work of questions that the learner always gets right and in which every new step comes up at least once on average. Nobody has to say which questions a skill is for.
-- **Helpful edge from A to B.** Some question that B works on, and that the learner could already answer, takes less work once A is mastered (`Eases`), or B can only be learned once A is mastered (`Enables`). In both cases, A must not spoil a question that the learner could always answer without it (`Safe`).
+- **Questions of a skill.** The author gives each skill its own questions, with weights. The choice is free and visible. A skill is mastered on its questions when the learner always gets them right, whatever they choose, and every new rule comes up in some question. A DAG has no questions of its own. [Tasks](#when-a-dag-covers-its-tasks) only say what it has to cover.
+- **Learning cost.** For each new rule, this is the work that its newness adds to a question that uses it. The learner looks at each part of the cue in turn, with what they have looked at so far, the marks held in mind and the options ruled out in their head. Until its last use in the question, the rule itself is kept in mind through every moment of the other steps. If there are several ways to do a question, the cost is halfway between the easiest and the hardest. It is averaged over the skill's questions that use the rule, and a skill adds up its new rules. How often something is practised is not modeled.
+- **Work of using a skill.** This is the work of a question once everything is mastered. It is separate, because the cost of learning isn't the cost of using.
+- **Load.** At a moment, this is the act, the marks held in mind, the options ruled out, the parts of a new cue looked at so far, and the other new rules that are still to be used in the question.
+- **Comparing DAGs.** The two numbers are the sum of the learning costs and the highest load in any skill.
+- **Helpful edge from A to B.** This is judged on B's questions, with B's other prerequisites mastered. B can be mastered with A, and either B can't be mastered without it (`Needs`), or B costs less to learn with it (`Cheaper`), or B takes less work to use with it (`Quicker`). How large the benefit is matters too: an edge that is needed for one question in ten thousand still counts.
+- **A rule and its exception.** When two rules would write different marks in the same place, one of them wins if the other fits wherever it fits, and not the other way round. So *aller* wins over "ends in -er". If neither is more particular, the learner may use either. This never leaves the learner without something to do. If every question is always answered without this, it still is with it. The first is `choices_nil`, and the second is `ends_of_over`.
+- **Putting parts together.** A task needs a skill that was mastered on whole tasks which use every rule that the task needs (`Anchors`). Filling in single steps on nearly finished pages is not enough.
 
-Two Grade 4 examples are proved:
+What is proved:
 
-- [The digit-sum test for 3 helps with testing a divisor](../../../examples/grade4-arithmetic/DivisibilityEffort.lean). For 3 into 51, the work goes from 10 to 8. The same file proves that the false rule "a number that ends in 1 can be divided" doesn't help.
-- [Digit sums and then column addition take less effort than adding in one go](../../../examples/grade4-arithmetic/AdditionEffort.lean): at most 1565 in total and 1265 for the harder skill, against at least 1605.
+- With the same questions, one skill costs at least as much as its two parts, each learned with the other mastered (`split`). When no question uses both parts, the costs are equal (`split_same`).
+- Learning one part before the other can cost more than learning both at once: [12 and then 6, against 14](../../../src/lean/Controls/Splitting.lean). The first part has to leave out a short question that needs the second.
+- [The digit-sum test for 3 helps with testing a divisor](../../../examples/grade4-arithmetic/DivisibilityEffort.lean). It makes testing quicker to use, and not cheaper to learn. The false rule "a number that ends in 1 can be divided" doesn't help.
+- [Digit sums and then column addition cost less than adding in one go](../../../examples/grade4-arithmetic/AdditionEffort.lean): at most 2450 on the questions given there, against at least 3607 on any questions.
+- [*Je vais* can be learned after the rule for regular verbs](../../../examples/beginner-french/Skills.lean), and the rule stays right.
+
+What is calculated by a program that follows these definitions, and not proved:
+
+| Comparison | Learning cost | Maximum load |
+| --- | --- | --- |
+| Column addition, two-digit numbers: digit sums and then columns | 1574 | 7 |
+| The same rules as one skill | 2203 | 10 |
+| Adding both digits and the carry in one go | about 7000 | 8 |
+| [Multiplying by one digit](../../../examples/grade4-arithmetic/Multiplying.lean), two-digit numbers: `gradual` | 4515 | 11 |
+| `whole` | 9501 | 12 |
+| `short` | 11183 | 10 |
+
+Long division can't be mastered on all divisions of numbers below 100 without borrowing, because the learner can get stuck on 16% of them. With borrowing it costs 113. Borrowing costs 1283 with or without long division. So the edge helps in one direction only.
 
 Known limits:
 
-- **Some edges that teachers would include get no credit.** Borrowing before long division is one, because every step of long division can be practised without borrowing. In a simulation, long division takes 21 to learn in either order, so the total and the hardest skill don't show a difference either. What makes the usual order better is that, without borrowing, a learner who has "learned" long division still gets stuck on ordinary divisions such as 71 ÷ 4. The definition counts a skill as learned once its steps have been practised on any questions, however easy.
-- **Credit for the questions that A opens up doesn't show an order.** Suppose that A can be learned first, that B can only finish some question once A is mastered, and that B goes on from marks that A made. Among 20 Grade 4 skills, this picks out no reversed edges when each question is about one skill. With questions that mix skills it does. In (90 − 15) ÷ 3 − 8, the last borrowing has to wait for the division, so long division would help with borrowing. What is missing is a way to tell which questions are ordinary ones for a skill, without the author declaring it.
-- **An edge can look helpful for a poor reason.** Memorising the answer to one question makes that question easier. A useless step in B that only comes up after A makes A look necessary. The total effort of the DAG shows the cost of both.
-- **A rule can't be mastered together with an exception to it.** In a [small French example](../../../examples/beginner-french/PresentTense.md), it is proved that no DAG with the usual rule for verbs in -er also covers *aller*. A learner who may take any step whose cue is there can always start on the rule. A cue can't say "except *aller*", so ruling it out takes about 100 more specific cues.
-- **Getting stuck counts as spoiling.** So A can be rejected because it opens a way that B has no steps to finish.
+- **Putting mastered parts together is free.** The lowest cost comes from learning each rule alone, on a page where everything else is filled in: 887 for column addition. A last skill on whole additions then costs nothing, since it has no new rules. Whether real learners need work for that, and what it should cost, is open.
+- **The author can make an edge look necessary** by giving B an odd question that needs A. The question and its weight are visible, and so is how small the benefit is.
+- **An average can hide what is rare.** If long questions have little weight, a slow method that B relies on hardly shows in B's learning cost.
+- **A way in between doesn't count.** With several ways to do a question, only the easiest and the hardest matter. An average over all of them would change when the learner learns a copy of a trick that they already know.
+- **Mixing up similar rules costs nothing** unless they compete for the same place.
 - **The author supplies how questions look and which answers are right.** Two DAGs can only be compared if these are the same for both.
-- **Digits printed in the question count as things to keep in mind**, so skills with long questions look harder.
-- **Cutting a skill into smaller ones often lowers the total.** The definition doesn't say how small is too small.
 
 ## What a DAG says
 
@@ -101,7 +120,7 @@ These are decisions about how to model mastery DAGs. The project's goal does not
 - **The model of computation (tentative).** It is meant to work like a constraint solver or propagator system, with a state that mimics pen and paper together with a mental workspace. The Lean model has the state but [not the constraints](#paper-and-mind). A skill is not, in general, a deterministic algorithm or a list of instructions carried out in a fixed order.
 - **Independence from that model.** What a DAG and a prerequisite are means the same for a model of computation that has no notion of steps. The model supplies what a skill can contribute and when a program solves a problem.
 - **A step does one thing.** It writes one mark or takes one into mind. Without this, a step could be split or joined and the attention would change with no change in the work.
-- **Averaging over choices (tentative).** The quickest way would assume a learner who always picks well, and the slowest one who never does. The average charges for both the number of ways and how long they take. Equal chances assume nothing about preferences.
+- **Averaging over choices (tentative).** The quickest way would assume a learner who always picks well, and the slowest one who never does. The average charges for both the number of ways and how long they take. Equal chances assume nothing about preferences. The [learning cost](#a-tentative-definition-of-effort) uses the halfway point between the two instead, because an average can be lowered by learning the same trick twice.
 - **What counts as attention (tentative).** One for each thing attended to, with equal weights. The weights are the simplest choice.
 - **Cues.** Many alternatives at the same point cost attention. More specific cues leave fewer alternatives, but give more to learn. So there are many reasonable choices, each better in one way and worse in the other, and no single best one. A cue can include that work on a question has begun, or that a place is still blank.
 - **Choices that nothing distinguishes (tentative).** Remembering one of eight marks with no cue takes less attention as three arbitrary either-or choices, with more to learn. Mnemonics help in a similar way, so this is not ruled out, but it is unclear whether it is the same thing.

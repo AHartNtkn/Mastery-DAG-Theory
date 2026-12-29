@@ -37,8 +37,9 @@ def content : Content (fun _ : Unit => Unit) (fun _ => Nat × Nat) where
 
 /-- Both DAGs ask it on the page with both sums. Every number is one mark. -/
 def asks : Asks pairs content subject tasks := .plain (fun _ number => [number]) (fun _ _ _ => List.singleton_inj.mp)
-  (fun _ => { sign := [], value := fun index => ⟨([(0, 0), (0, 1), (5, 0)] : List Site).getD index (5, 1), (0, 1)⟩, answer := fun index => ⟨([(0, 2), (5, 2)] : List Site).getD index (0, 3), (0, 1)⟩ })
-  (fun _ _ => .both) (fun _ _ => ⟨fun here => ⟨(), here⟩, fun ⟨_, here⟩ => here⟩) (fun _ _ _ => rfl) (by
+  (fun _ => { value := fun index => { first := ([(0, 0), (0, 1), (5, 0)] : List Site).getD index (5, 1), step := (0, 1) }, answer := fun index => { first := ([(0, 2), (5, 2)] : List Site).getD index (0, 3), step := (0, 1) } })
+  (fun _ => ⟨fun _ same => (by cases same), fun _ => ⟨rfl, rfl⟩⟩)
+  (fun _ _ => .both) (fun _ _ => ⟨fun here => ⟨(), here⟩, fun ⟨_, here⟩ => here⟩) (fun _ _ _ => rfl) (fun _ _ => Sheet.apart_marks (marks := [7, 8, 7, 3]) (fun _ => rfl) (by decide)) (by
     intro _ _ page fine
     simp [subject] at fine
     refine ⟨_, rfl, fun index value here => ?_, fine.1.2⟩

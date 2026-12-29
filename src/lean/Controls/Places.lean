@@ -55,7 +55,8 @@ def content : Content (fun _ : Unit => {question : Nat × Nat // .ask question.1
 /-- Both DAGs ask it with the second number under the first. -/
 def asking : Asks groups content subject tasks := .plain (fun | .groups, number => [top number] | .each, number => [low number] | .total, number => [product number])
   (fun kind _ _ same => by cases kind <;> exact by injection List.singleton_inj.mp same)
-  (fun _ => { sign := [], value := fun index => ⟨(0, index), (0, 1)⟩, answer := fun index => ⟨(0, 2 + index), (0, 1)⟩ })
+  (fun _ => { value := fun index => { first := (0, index), step := (0, 1) }, answer := fun index => { first := (0, 2 + index), step := (0, 1) } })
+  (fun _ => ⟨fun _ same => (by cases same), fun _ => ⟨rfl, rfl⟩⟩)
   (fun _ question => .ask question.val.1 question.val.2) (fun _ question => by
     constructor
     · intro here
@@ -63,7 +64,7 @@ def asking : Asks groups content subject tasks := .plain (fun | .groups, number 
       | .ask a b, here => exact ⟨⟨(a, b), here⟩, rfl⟩
       | .gap a b, here => simp [tasks, asks] at here
       | .read a b, here => simp [tasks, asks] at here
-    · rintro ⟨⟨_, here⟩, rfl⟩; exact here) (fun _ _ _ => rfl) (by
+    · rintro ⟨⟨_, here⟩, rfl⟩; exact here) (fun _ _ _ => rfl) (fun _ question => Sheet.apart_marks (marks := [top question.val.1, low question.val.2]) (fun _ => rfl) (by decide)) (by
     intro _ question page fine
     simp only [subject, decide_eq_true_eq] at fine
     refine ⟨_, rfl, fun index value here => ?_, fine.2⟩

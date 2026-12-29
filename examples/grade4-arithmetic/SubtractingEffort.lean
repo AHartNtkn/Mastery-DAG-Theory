@@ -376,12 +376,12 @@ def tasks : Unit → Question → Prop := fun _ question => ∃ problem, questio
 
 /-- The numbers go under each other, left of the minus sign, and the answer goes in row 3. -/
 def sheet : Sheet Mark where
-  sign := [((0, 0), minus)]
-  value index := ⟨(-1, index), (-1, 0)⟩
-  answer index := if index = 0 then ⟨(-1, 3), (-1, 0)⟩ else ⟨(0, 3), (-1, 0)⟩
+  sign := some ({ first := (0, 0) }, minus)
+  value index := { first := (-1, index), step := (-1, 0) }
+  answer index := { first := if index = 0 then (-1, 3) else (0, 3), step := (-1, 0) }
 
 theorem drawn (problem : Problem) (site : Site) : (page problem).at site =
-    (sheet.page [(List.range problem.places).map fun place => digit (digitOf problem.first place), (List.range problem.places).map fun place => digit (digitOf problem.second place)]).at site := by
+    (sheet.page problem.places [(List.range problem.places).map fun place => digit (digitOf problem.first place), (List.range problem.places).map fun place => digit (digitOf problem.second place)]).at site := by
   obtain ⟨x, y⟩ := site
   rw [at_two_rows digit rfl (fun _ => rfl) fun _ => rfl]
   by_cases left : x < 0
@@ -394,7 +394,7 @@ theorem drawn (problem : Problem) (site : Site) : (page problem).at site =
 
 abbrev written_ : ∀ kind : content.Kind, Notation Mark (content.Value kind) := fun _ => padded digit fun same => by injection same
 
-theorem fits_iff {numbers : Numbers} {room : Unit → Nat} : Fits written_ room (content.question () numbers) ↔ width numbers.val.1 ≤ room () ∧ width numbers.val.2 ≤ room () := by
+theorem fits_iff {numbers : Numbers} {room : Nat} : Fits written_ room (content.question () numbers) ↔ width numbers.val.1 ≤ room ∧ width numbers.val.2 ≤ room := by
   refine ⟨fun fits => ⟨fits _ (.head _), fits _ (.tail _ (.head _))⟩, fun ⟨one, two⟩ value member => ?_⟩
   cases member with
   | head => exact one
@@ -408,21 +408,22 @@ theorem shorter {one other room : Nat} (less : other ≤ one) (fits : width one 
 /-- The numbers are written with as many digits as there is room for, and so is the answer. -/
 def asks : Asks subtraction content subject tasks where
   style := written_
-  sheet _ _ := sheet
-  ask _ numbers room fits := .subtract ⟨numbers.val.1, numbers.val.2, numbers.property, room (), (fits_iff.mp fits).1⟩
-  every _ question := ⟨fun ⟨problem, same⟩ => ⟨⟨(problem.first, problem.second), problem.less⟩, fun _ => problem.places, fits_iff.mpr ⟨problem.fits, shorter problem.less problem.fits⟩, same⟩,
+  sheet _ := sheet
+  ask _ numbers room fits := .subtract ⟨numbers.val.1, numbers.val.2, numbers.property, room, (fits_iff.mp fits).1⟩
+  every _ question := ⟨fun ⟨problem, same⟩ => ⟨⟨(problem.first, problem.second), problem.less⟩, problem.places, fits_iff.mpr ⟨problem.fits, shorter problem.less problem.fits⟩, same⟩,
     fun ⟨_, _, _, same⟩ => ⟨_, same⟩⟩
   drawn _ _ _ _ site := drawn _ site
+  apart _ _ room _ := two_rows_apart (fun _ => rfl) (fun _ => rfl) room _
   right _ numbers room fits last fine := by
     simp only [subject, decide_eq_true_eq, List.all_eq_true, List.mem_range] at fine
     obtain ⟨after, fine⟩ := fine
-    refine ⟨_, rfl, fun index value here => ?_, after⟩
+    refine ⟨_, rfl, fun index value here => ?_, by simpa [sheet, content, Track.at, Place.site] using after⟩
     match index with
     | _ + 1 => cases here
-    | 0 => cases here; exact ⟨room (), shorter (Nat.sub_le _ _) (fits_iff.mp fits).1, reads_padded fun column few => fine column (Nat.lt_succ_of_le few)⟩
-  usual _ numbers _ := width numbers.val.1
+    | 0 => cases here; exact ⟨room, shorter (Nat.sub_le _ _) (fits_iff.mp fits).1, reads_padded (fun place => by simp only [sheet, Track.at, Place.site]; ext <;> simp; omega) fun column few => fine column (Nat.lt_succ_of_le few)⟩
+  usual _ numbers := width numbers.val.1
   fits _ numbers := fits_iff.mpr ⟨Nat.le_refl _, shorter numbers.property (Nat.le_refl _)⟩
-  tight _ numbers room fits _ := (fits_iff.mp fits).1
+  tight _ numbers room fits := (fits_iff.mp fits).1
 
 inductive Skill where
   | differences

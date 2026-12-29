@@ -157,38 +157,43 @@ theorem word_apart (one other : Nat) (same : (digits one).map mark = (digits oth
 end Numerals
 
 /-- An answer in a row, from right to left, with some zeros in front. -/
-theorem reads_padded {Mark : Type} [DecidableEq Mark] {mark : Nat → Mark} {apart} {right row : Int} {page : Page Mark} {number count : Nat}
+theorem reads_padded {Mark : Type} [DecidableEq Mark] {mark : Nat → Mark} {apart} {track : Track} {room : Nat} {right row : Int} {page : Page Mark} {number count : Nat}
+    (along : ∀ place : Nat, track.at room place = (right - place, row))
     (here : ∀ column : Nat, column ≤ count → page.at (right - column, row) = if column < count then some (mark (digitOf number column)) else none) :
-    (Track.mk (right, row) (-1, 0)).Reads page ((padded mark apart).writes count number) := by
+    track.Reads room page ((padded mark apart).writes count number) := by
   intro place few
   have := here place (by simpa [padded] using few)
-  simp only [padded, Track.site, List.getElem?_map, List.length_map, List.length_range] at few ⊢
-  rw [show ((right + place * -1, row + place * 0) : Site) = (right - place, row) by ext <;> simp; omega, this]
+  simp only [padded, List.getElem?_map, List.length_map, List.length_range] at few ⊢
+  rw [along, this]
   split <;> simp [*]
 
 /-- An answer in a row, from right to left, with nothing in front. -/
-theorem reads_digits {Mark : Type} [DecidableEq Mark] {mark : Nat → Mark} {right row : Int} {page : Page Mark} {number : Nat}
+theorem reads_digits {Mark : Type} [DecidableEq Mark] {mark : Nat → Mark} {track : Track} {room : Nat} {right row : Int} {page : Page Mark} {number : Nat}
+    (along : ∀ place : Nat, track.at room place = (right - place, row))
     (here : ∀ column : Nat, column ≤ width number → page.at (right - column, row) = if column < width number then some (mark (digitOf number column)) else none) :
-    (Track.mk (right, row) (-1, 0)).Reads page ((digits number).map mark) := by
+    track.Reads room page ((digits number).map mark) := by
   intro place few
   have := here place (by simpa [digits] using few)
-  simp only [digits, Track.site, List.getElem?_map, List.length_map, List.length_range] at few ⊢
-  rw [show ((right + place * -1, row + place * 0) : Site) = (right - place, row) by ext <;> simp; omega, this]
+  simp only [digits, List.getElem?_map, List.length_map, List.length_range] at few ⊢
+  rw [along, this]
   split <;> simp [*]
 
 /-- Two numbers under each other, to the left of a sign. -/
-theorem at_two_rows {Mark : Type} {sheet : Sheet Mark} {sign : Mark} (mark : Nat → Mark) (signs : sheet.sign = [((0, 0), sign)])
-    (value : ∀ index : Nat, sheet.value index = ⟨(-1, index), (-1, 0)⟩) (plain : ∀ index, sheet.beside index = []) (one two places : Nat) (x y : Int) :
-    (sheet.page [(List.range places).map fun place => mark (digitOf one place), (List.range places).map fun place => mark (digitOf two place)]).at (x, y) =
+theorem at_two_rows {Mark : Type} {sheet : Sheet Mark} {sign : Mark} (mark : Nat → Mark) (signs : sheet.sign = some (⟨(0, 0), (0, 0)⟩, sign))
+    (value : ∀ index : Nat, sheet.value index = { first := (-1, index), step := (-1, 0) }) (plain : ∀ index, sheet.beside index = none) (room one two places : Nat) (x y : Int) :
+    (sheet.page room [(List.range places).map fun place => mark (digitOf one place), (List.range places).map fun place => mark (digitOf two place)]).at (x, y) =
       if x = 0 ∧ y = 0 then some sign else if x < 0 ∧ (-1 - x).toNat < places then
         if y = 0 then some (mark (digitOf one (-1 - x).toNat)) else if y = 1 then some (mark (digitOf two (-1 - x).toNat)) else none
       else none := by
+  have along : ∀ index place : Nat, (sheet.value index).at room place = (-1 - (place : Int), (index : Int)) := fun index place => by
+    rw [value]; simp only [Track.at, Place.site]; ext <;> simp; omega
   simp only [Sheet.page, List.zipIdx_cons, List.zipIdx_nil, List.flatMap_cons, List.flatMap_nil, List.append_nil, Page.at_append,
-    Sheet.at_draw (sheet := sheet) (index := 0) (right := -1) (row := 0) (value 0) (plain 0), Sheet.at_draw (sheet := sheet) (index := 0 + 1) (right := -1) (row := 1) (value 1) (plain _)]
-  have there : Page.at sheet.sign (x, y) = if x = 0 ∧ y = 0 then some sign else none := by
+    Sheet.at_draw (sheet := sheet) (index := 0) (right := -1) (row := 0) (fun place => along 0 place) (plain 0),
+    Sheet.at_draw (sheet := sheet) (index := 0 + 1) (right := -1) (row := 1) (fun place => along 1 place) (plain _)]
+  have there : Page.at (sheet.printed room) (x, y) = if x = 0 ∧ y = 0 then some sign else none := by
     by_cases here : x = 0 ∧ y = 0
-    · obtain ⟨rfl, rfl⟩ := here; simp [signs, Page.at]
-    · rw [ite_eq_right here]; simp [signs, Page.at]; omega
+    · obtain ⟨rfl, rfl⟩ := here; simp [Sheet.printed, Place.site, signs, Page.at]
+    · rw [ite_eq_right here]; simp [Sheet.printed, Place.site, signs, Page.at]; omega
   rw [there]
   by_cases here : x = 0 ∧ y = 0
   · simp [here]
@@ -204,5 +209,15 @@ theorem at_two_rows {Mark : Type} {sheet : Sheet Mark} {sign : Mark} (mark : Nat
     · have past : places ≤ (-1 - x).toNat := by omega
       simp [past]
     · simp [left]
+
+theorem two_rows_apart {Mark : Type} [DecidableEq Mark] {sheet : Sheet Mark} (value : ∀ index : Nat, sheet.value index = { first := (-1, index), step := (-1, 0) })
+    (plain : ∀ index, sheet.beside index = none) (room : Nat) (words : List (List Mark)) : sheet.Apart room words := by
+  have along : ∀ index place : Nat, (sheet.value index).at room place = (-1 - (place : Int), (index : Int)) := fun index place => by
+    rw [value]; simp only [Track.at, Place.site]; ext <;> simp; omega
+  intro one other first second ⟨x, y⟩ _ _ less
+  rw [Sheet.at_draw (along one) (plain _), Sheet.at_draw (along other) (plain _)]
+  by_cases here : y = one
+  · right; rw [ite_eq_right (by omega)]
+  · left; rw [ite_eq_right (by omega)]
 
 end Ink.Decimal

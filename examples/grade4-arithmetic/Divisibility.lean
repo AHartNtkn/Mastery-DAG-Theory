@@ -514,19 +514,28 @@ def style : ∀ kind, Notation Mark (Value kind)
   | .verdict => .plain (fun divides => [verdict divides]) fun _ _ same => Mark.verdict.inj (List.cons.inj same).1
 
 /-- The number ends at the edge. In front of it are a bar and the divisor, and the answer goes in row 2 behind it. -/
-def sheet (places : Nat) : Sheet Mark where
-  sign := [((-(places : Int) - 1, 0), bar)]
-  value index := if index = 0 then ⟨(-(places : Int) - 2, 0), (-1, 0)⟩ else ⟨(-1, 0), (-1, 0)⟩
-  answer index := if index = 0 then ⟨(0, 2), (1, 0)⟩ else ⟨(1, 2), (1, 0)⟩
+def sheet : Sheet Mark where
+  sign := some ({ first := (-1, 0), grow := (-1, 0) }, bar)
+  value index := if index = 0 then { first := (-2, 0), grow := (-1, 0), step := (-1, 0) } else { first := (-1, 0), step := (-1, 0) }
+  answer index := { first := (index, 2), step := (1, 0) }
+
+theorem front (room place : Nat) : (sheet.value 0).at room place = (-(room : Int) - 2 - place, 0) := by
+  simp only [sheet, ite_true, Track.at, Place.site]; ext <;> simp; omega
+theorem number (room place : Nat) : (sheet.value 1).at room place = (-1 - (place : Int), 0) := by
+  simp only [sheet, Track.at, Place.site]; ext <;> simp; omega
 
 theorem drawn (problem : Problem) (site : Site) : (page problem).at site =
-    ((sheet problem.places).page [[digit problem.1.val], (List.range problem.places).map fun place => digit (digitOf problem.2 place)]).at site := by
+    (sheet.page problem.places [[digit problem.1.val], (List.range problem.places).map fun place => digit (digitOf problem.2 place)]).at site := by
   obtain ⟨x, y⟩ := site
+  have sign : Page.at (sheet.printed problem.places) (x, y) = if x = -(problem.places : Int) - 1 ∧ y = 0 then some bar else none := by
+    have there : sheet.printed problem.places = [((-(problem.places : Int) - 1, 0), bar)] := by
+      simp only [Sheet.printed, sheet, Place.site, Option.map_some, Option.toList]; congr 3; simp; omega
+    simp only [there, Page.at_cons, Page.at_nil, Prod.mk.injEq, eq_comm (b := x), eq_comm (b := y)]
   simp only [Sheet.page, List.zipIdx_cons, List.zipIdx_nil, List.flatMap_cons, List.flatMap_nil, List.append_nil, Page.at_append,
-    Sheet.at_draw (sheet := sheet problem.places) (index := 0) (right := -(problem.places : Int) - 2) (row := 0) rfl rfl,
-    Sheet.at_draw (sheet := sheet problem.places) (index := 0 + 1) (right := -1) (row := 0) rfl rfl]
+    Sheet.at_draw (sheet := sheet) (index := 0) (right := -(problem.places : Int) - 2) (row := 0) (front _) rfl,
+    Sheet.at_draw (sheet := sheet) (index := 0 + 1) (right := -1) (row := 0) (number _) rfl]
   rw [page_at false]
-  simp only [sheet, Page.at_cons, Page.at_nil, Prod.mk.injEq]
+  rw [sign]
   by_cases row : y = 0
   · subst row
     simp only [finished, size, true_and, and_true, ite_true]
@@ -544,8 +553,8 @@ theorem drawn (problem : Problem) (site : Site) : (page problem).at site =
       rcases none_ with none_ | none_ <;> simp [one, two, three, Ne.symm one, none_] <;> grind
   · simp [row, Ne.symm row]
 
-theorem fits_iff {numbers : {divisor : Nat // divisor ∈ divisors} × Nat} {room : Kind → Nat} :
-    Fits (Kind := content.Kind) style room (content.question () numbers) ↔ width numbers.2 ≤ room .number := by
+theorem fits_iff {numbers : {divisor : Nat // divisor ∈ divisors} × Nat} {room : Nat} :
+    Fits (Kind := content.Kind) style room (content.question () numbers) ↔ width numbers.2 ≤ room := by
   refine ⟨fun fits => fits _ (.tail _ (.head _)), fun fits value member => ?_⟩
   cases member with
   | head => exact Nat.zero_le _
@@ -555,23 +564,39 @@ theorem fits_iff {numbers : {divisor : Nat // divisor ∈ divisors} × Nat} {roo
 
 def asks : Asks dividing content subject tasks where
   style := style
-  sheet _ room := sheet (room .number)
-  ask _ numbers room fits := ⟨numbers.1, numbers.2, room .number, fits_iff.mp fits⟩
-  every _ problem := ⟨fun _ => ⟨(problem.1, problem.2), fun _ => problem.places, fits_iff.mpr problem.fits, rfl⟩, fun _ => trivial⟩
+  sheet _ := sheet
+  ask _ numbers room fits := ⟨numbers.1, numbers.2, room, fits_iff.mp fits⟩
+  every _ problem := ⟨fun _ => ⟨(problem.1, problem.2), problem.places, fits_iff.mpr problem.fits, rfl⟩, fun _ => trivial⟩
   drawn _ _ _ _ site := drawn _ site
+  apart _ numbers room _ := by
+    intro one other first second ⟨x, y⟩ here there less
+    match one, other with
+    | 0, 1 =>
+      cases there
+      rw [Sheet.at_draw (sheet := sheet) (index := 0) (front room) rfl, Sheet.at_draw (sheet := sheet) (index := 1) (number room) rfl]
+      by_cases inside : x ≤ -(room : Int) - 2
+      · right; split
+        · exact List.getElem?_eq_none (by simp [style, padded]; omega)
+        · rfl
+      · left; rw [ite_eq_right (by omega)]
+    | _, _ + 2 => cases there
   right _ numbers room fits last fine := by
     simp only [subject, decide_eq_true_eq] at fine
-    refine ⟨_, rfl, fun index value here => ?_, fine.2⟩
+    have along : ∀ place : Nat, (sheet.answer 0).at room place = ((place : Int), 2) := fun place => by simp only [sheet, Track.at, Place.site]; ext <;> simp
+    refine ⟨_, rfl, fun index value here => ?_, by simpa [sheet, content, Track.at, Place.site] using fine.2⟩
     match index with
     | _ + 1 => cases here
-    | 0 => cases here; exact ⟨0, Nat.zero_le _, fun place few => match place with | 0 => fine.1 | 1 => fine.2 | _ + 2 => absurd few (by simp [style, Notation.plain])⟩
-  usual _ numbers
-    | .number => width numbers.2
-    | _ => 0
+    | 0 =>
+      cases here
+      refine ⟨0, Nat.zero_le _, fun place few => ?_⟩
+      rw [along]
+      match place with
+      | 0 => exact fine.1
+      | 1 => exact fine.2
+      | _ + 2 => exact absurd few (by simp [style, Notation.plain])
+  usual _ numbers := width numbers.2
   fits _ numbers := fits_iff.mpr (Nat.le_refl _)
-  tight _ numbers room fits
-    | .number => fits_iff.mp fits
-    | .divisor | .verdict => Nat.zero_le _
+  tight _ numbers room fits := fits_iff.mp fits
 
 theorem finished_right (bySum : Bool) {problem : Problem} {last : Page Mark} (ends : last.at = finished bySum problem) :
     subject.right problem last = true := by

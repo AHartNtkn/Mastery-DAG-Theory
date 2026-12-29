@@ -490,12 +490,12 @@ def tasks : Unit → Question → Prop := fun _ question => ∃ problem, questio
 
 /-- The numbers go under each other, left of the plus sign, and the answer goes in row 3. -/
 def sheet : Sheet Mark where
-  sign := [((0, 0), plus)]
-  value index := ⟨(-1, index), (-1, 0)⟩
-  answer index := if index = 0 then ⟨(-1, 3), (-1, 0)⟩ else ⟨(0, 3), (-1, 0)⟩
+  sign := some ({ first := (0, 0) }, plus)
+  value index := { first := (-1, index), step := (-1, 0) }
+  answer index := { first := if index = 0 then (-1, 3) else (0, 3), step := (-1, 0) }
 
 theorem drawn (problem : Problem) (site : Site) : (page problem).at site =
-    (sheet.page [(List.range problem.places).map fun place => digit (digitOf problem.1 place), (List.range problem.places).map fun place => digit (digitOf problem.2 place)]).at site := by
+    (sheet.page problem.places [(List.range problem.places).map fun place => digit (digitOf problem.1 place), (List.range problem.places).map fun place => digit (digitOf problem.2 place)]).at site := by
   obtain ⟨x, y⟩ := site
   rw [given_at, at_two_rows digit rfl (fun _ => rfl) fun _ => rfl]
   unfold finished size
@@ -521,7 +521,7 @@ theorem finished_right {problem : Problem} {page : Page Mark} (ends : ∀ x, pag
 
 abbrev written : ∀ kind : content.Kind, Notation Mark (content.Value kind) := fun _ => padded digit fun same => by injection same
 
-theorem fits_iff {numbers : Nat × Nat} {room : Unit → Nat} : Fits written room (content.question () numbers) ↔ width numbers.1 ≤ room () ∧ width numbers.2 ≤ room () := by
+theorem fits_iff {numbers : Nat × Nat} {room : Nat} : Fits written room (content.question () numbers) ↔ width numbers.1 ≤ room ∧ width numbers.2 ≤ room := by
   refine ⟨fun fits => ⟨fits _ (.head _), fits _ (.tail _ (.head _))⟩, fun ⟨one, two⟩ value member => ?_⟩
   cases member with
   | head => exact one
@@ -529,17 +529,20 @@ theorem fits_iff {numbers : Nat × Nat} {room : Unit → Nat} : Fits written roo
     | head => exact two
     | tail _ member => cases member
 
+theorem answers {room : Nat} (place : Nat) : (sheet.answer 0).at room place = (-1 - (place : Int), 3) := by
+  simp only [sheet, Track.at, Place.site]; ext <;> simp; omega
+
 theorem reads_sum {page : Page Mark} {places total : Nat} (some_ : 0 < places) (small : total < 2 * 10 ^ places) (here : ∀ column < places + 2, page.at (site column 3) =
     if column < places ∨ total / 10 ^ column ≠ 0 then some (digit (total / 10 ^ column % 10)) else none) :
-    ∃ room, width total ≤ room ∧ (Track.mk (-1, 3) (-1, 0)).Reads page ((written ()).writes room total) := by
+    ∃ room, width total ≤ room ∧ (sheet.answer 0).Reads places page ((written ()).writes room total) := by
   by_cases more : total / 10 ^ places = 0
   · have less := (Nat.div_eq_zero_iff_lt (Nat.pow_pos (by decide))).mp more
-    refine ⟨places, width_le some_ less, reads_padded fun column few => (here column (by omega)).trans ?_⟩
+    refine ⟨places, width_le some_ less, reads_padded answers fun column few => (here column (by omega)).trans ?_⟩
     by_cases inside : column < places
     · simp [inside, digitOf]
     · obtain rfl : column = places := by omega
       simp [more]
-  · refine ⟨places + 1, width_le (by omega) (by rw [Nat.pow_succ]; omega), reads_padded fun column few => (here column (by omega)).trans ?_⟩
+  · refine ⟨places + 1, width_le (by omega) (by rw [Nat.pow_succ]; omega), reads_padded answers fun column few => (here column (by omega)).trans ?_⟩
     by_cases inside : column < places
     · simp [inside, Nat.lt_succ_of_lt inside, digitOf]
     · by_cases last : column = places
@@ -551,25 +554,26 @@ theorem reads_sum {page : Page Mark} {places total : Nat} (some_ : 0 < places) (
 /-- The numbers are written with as many digits as there is room for. The learner has to cope with any number of zeros in front. -/
 def asks : Asks adding content subject tasks where
   style := written
-  sheet _ _ := sheet
-  ask _ numbers room fits := .add ⟨numbers.1, numbers.2, room (), fits_iff.mp fits⟩
-  every _ question := ⟨fun ⟨problem, same⟩ => ⟨(problem.1, problem.2), fun _ => problem.places, fits_iff.mpr problem.fits, same⟩,
+  sheet _ := sheet
+  ask _ numbers room fits := .add ⟨numbers.1, numbers.2, room, fits_iff.mp fits⟩
+  every _ question := ⟨fun ⟨problem, same⟩ => ⟨(problem.1, problem.2), problem.places, fits_iff.mpr problem.fits, same⟩,
     fun ⟨_, _, _, same⟩ => ⟨_, same⟩⟩
   drawn _ _ _ _ site := drawn _ site
+  apart _ _ room _ := two_rows_apart (fun _ => rfl) (fun _ => rfl) room _
   right _ numbers room fits last fine := by
     simp only [subject, decide_eq_true_eq, List.all_eq_true, List.mem_range] at fine
     obtain ⟨after, fine⟩ := fine
     have fits' := fits_iff.mp fits
     have one := Nat.lt_of_lt_of_le (lt_width numbers.1) (Nat.pow_le_pow_right (by decide) fits'.1)
     have two := Nat.lt_of_lt_of_le (lt_width numbers.2) (Nat.pow_le_pow_right (by decide) fits'.2)
-    have some_ : 0 < room () := Nat.lt_of_lt_of_le (width_pos numbers.1) fits'.1
-    refine ⟨_, rfl, fun index value here => ?_, after⟩
+    have some_ : 0 < room := Nat.lt_of_lt_of_le (width_pos numbers.1) fits'.1
+    refine ⟨_, rfl, fun index value here => ?_, by simpa [sheet, content, Track.at, Place.site] using after⟩
     match index with
     | _ + 1 => cases here
     | 0 => cases here; exact reads_sum some_ (show numbers.1 + numbers.2 < _ by omega) fine
-  usual _ numbers _ := max (width numbers.1) (width numbers.2)
+  usual _ numbers := max (width numbers.1) (width numbers.2)
   fits _ numbers := fits_iff.mpr ⟨Nat.le_max_left _ _, Nat.le_max_right _ _⟩
-  tight _ numbers room fits _ := Nat.max_le.mpr (fits_iff.mp fits)
+  tight _ numbers room fits := Nat.max_le.mpr (fits_iff.mp fits)
 
 /-- With these steps, every addition is solved. -/
 theorem solved_all {all : List (Step Mark)} (same : ∀ step, step ∈ all ↔ step ∈ addition) (problem : Problem) :

@@ -40,5 +40,4 @@ theorem only : ∀ gap ∈ [(6, 7), (6, 8), (6, 9), (7, 7), (7, 9), (8, 7), (8, 
 theorem sizes : (fact 7 8).cue = 4 ∧ (place 7 8).cue = 9 ∧
     (factors.flatMap fun a => factors.map fun b => (fact a b).cue).sum = 324 ∧ (factors.flatMap fun a => factors.map fun b => (place a b).cue).sum = 606 := by decide +kernel
 
-#print axioms fills
 end Ink.TimesTable

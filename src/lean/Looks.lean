@@ -106,6 +106,7 @@ theorem Path.mark_far (page : Page Mark) : ∀ {path : Path} {far : Site}, path.
   | .next _ :: _, _, same, _ => by cases same
   | .last _ :: _, _, same, _ => by cases same
 
+omit [DecidableEq Mark] in
 /-- What the learner sees is somewhere on the page. -/
 theorem Path.mark_at {page : Page Mark} {mark : Mark} : ∀ {path : Path} {here : Site}, path.mark page here = some mark → ∃ site, page.at site = some mark
   | [], here, seen => ⟨here, seen⟩

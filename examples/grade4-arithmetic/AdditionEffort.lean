@@ -1,5 +1,6 @@
 import ColumnAddition
 import Effort
+import Apart
 
 /-! Draft: learning digit sums before column addition takes less effort than learning to add both digits and the carry in one go.
 
@@ -212,6 +213,12 @@ theorem sums_first_better :
   have := learning_least other masters
   rwa [show ((fresh [] (steps (withoutSums.part ()))).map Entry.least).sum = 3607 by decide +kernel] at this
 
+/-- Telling the rules apart adds 308 to the first and 3804 to the second. Mostly these are the
+rules for writing the digit and for writing the carry, which go by the same marks. In one go there are 200 of each instead of 38. -/
+theorem to_tell_apart : apartCost (clashes (sumsFirst.part .digitSums ++ sumsFirst.part .columns)) = 308 ∧ apartCost (clashes (withoutSums.part ())) = 3804 := by
+  constructor <;> decide +kernel
+
 #print axioms sums_first_better
+#print axioms to_tell_apart
 
 end Ink.AdditionEffort

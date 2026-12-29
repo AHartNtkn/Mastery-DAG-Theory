@@ -60,6 +60,8 @@ These numbers come from [a program](effort.py) that follows the Lean definitions
 
 The sixth row is the order of the Oak course.
 
+[Telling the rules apart](../../docs/research/results/dag-comparison.md#a-tentative-definition-of-effort) comes on top. It costs 705 in every row, because all the rows teach the same rules. Most of it comes from the forms of *être* and *aller*, where all letters of a form go by the verb and the subject, and only their places differ. If each letter also went by the one before it, it would cost 159, and learning the forms would cost more.
+
 - **Dividing the verbs by singular and plural helps, and for the regular verbs singular first is better.** The course does both.
 - **The measure prefers *aller* before the regular verbs.** The course does the opposite. Nearly all of the difference comes from [recognizing *aller* twice](#the-exception), so this says little about real learners.
 - **The measure doesn't put *être* first.** Starting with the regular verbs costs 1558 instead of 1565. Courses probably start with *être* because it is so common, which the measure doesn't count. Here each of the two only helps the other by teaching the learner to keep the subject in mind.

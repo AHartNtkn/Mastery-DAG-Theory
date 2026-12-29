@@ -1248,10 +1248,42 @@ theorem within (skill : SmallSkill) :
   | withoutCarrying => rw [before_without]; exact without_costs.1
   | withCarrying => rw [before_with]; exact with_costs.1
 
-theorem gradually_total : totalLearning gradually questions 20 ≤ 7118 := by
-  refine Rat.le_trans (sum_le_sum _ limit _ fun skill _ => within skill) ?_
-  rw [show gradually.dag.vertices = [.timesTables, .addingTheCarry, .withoutCarrying, .withCarrying] from rfl]
-  decide +kernel
+/-- What it costs to tell all the rules apart. It is the same for both DAGs, because they teach the same rules. -/
+def toTellApart : Nat := apartCost (clashes inSteps)
+
+theorem gradually_apart : (gradually.dag.vertices.map fun skill => apartCost (firstMet gradually skill)).sum ≤ toTellApart := by
+  refine apart_most (fun skill _ rule member => ?_) ?_
+  · obtain ⟨other, _, taught⟩ := rule_from member
+    simp only [inSteps, List.mem_append]
+    cases other
+    · exact .inl (.inl (.inl (mem_steps.mp taught)))
+    · exact .inl (.inl (.inr (mem_steps.mp taught)))
+    · exact .inl (.inr (mem_steps.mp taught))
+    · exact .inr (mem_steps.mp taught)
+  · have apart : ∀ rule ∈ addingTheCarry, rule ∉ timesTables ∧ rule ∉ withoutCarrying := by decide +kernel
+    have one_side : ∀ {skill}, ¬ gradually.dag.before skill .addingTheCarry := by rintro (_ | _ | _ | _) <;> simp [gradually, gradual]
+    have adding : ∀ {rule}, rule ∈ rules (known gradually .addingTheCarry ++ gradually.part .addingTheCarry) → rule ∈ addingTheCarry := fun member => by
+      obtain ⟨other, rfl | before, taught⟩ := rule_from member
+      · exact mem_steps.mp taught
+      · exact absurd before one_side
+    have others : ∀ {skill}, skill = .timesTables ∨ skill = .withoutCarrying → ∀ {rule}, rule ∈ rules (known gradually skill ++ gradually.part skill) →
+        rule ∈ timesTables ∨ rule ∈ withoutCarrying := fun which rule member => by
+      obtain ⟨other, before, taught⟩ := rule_from member
+      rcases which with rfl | rfl <;> cases other <;> simp [gradually, gradual] at before <;> first | exact .inl (mem_steps.mp taught) | exact .inr (mem_steps.mp taught)
+    intro one _ other _ different before after rule first second
+    cases one <;> cases other <;> simp [gradually, gradual] at different before after
+    · exact (apart rule (adding second)).elim fun no no' => (others (.inl rfl) first).elim no no'
+    · exact (apart rule (adding first)).elim fun no no' => (others (.inl rfl) second).elim no no'
+    · exact (apart rule (adding first)).elim fun no no' => (others (.inr rfl) second).elim no no'
+    · exact (apart rule (adding second)).elim fun no no' => (others (.inr rfl) first).elim no no'
+
+theorem gradually_total : totalLearning gradually questions 20 ≤ 7118 + toTellApart := by
+  have new_ : (gradually.dag.vertices.map fun skill => learning subject (known gradually skill) (gradually.part skill) 20 (questions skill)).sum ≤ 7118 := by
+    refine Rat.le_trans (sum_le_sum _ limit _ fun skill _ => within skill) ?_
+    rw [show gradually.dag.vertices = [.timesTables, .addingTheCarry, .withoutCarrying, .withCarrying] from rfl]
+    decide +kernel
+  have apart : ((gradually.dag.vertices.map fun skill => apartCost (firstMet gradually skill)).sum : Rat) ≤ toTellApart := by exact_mod_cast gradually_apart
+  rw [totalLearning_is]; push_cast at apart ⊢; grind
 
 theorem gradually_load : maxLoad gradually questions 20 ≤ 11 := by
   refine highest_le_of fun value member => ?_
@@ -1280,7 +1312,7 @@ theorem tables_least {count : Nat} {weights : Weights Question} (masters : Maste
 
 /-- Learning the same rules at once, on any questions, costs at least 7422 with a load of at least 11. -/
 theorem whole_least {theirs : Skill → Weights Question} {count : Nat} (works : Works atOnceWith theirs count) :
-    7422 ≤ totalLearning atOnceWith theirs count ∧ 11 ≤ maxLoad atOnceWith theirs count := by
+    7422 + toTellApart ≤ totalLearning atOnceWith theirs count ∧ 11 ≤ maxLoad atOnceWith theirs count := by
   have before : known atOnceWith .multiplying = steps timesTables := List.append_nil _
   have multiplies : Multiplies (theirs .multiplying) := whole_questions (works.anchored ()).2.1
   have masters := works.mastered .multiplying (by simp [atOnceWith, whole, short])
@@ -1288,8 +1320,14 @@ theorem whole_least {theirs : Skill → Weights Question} {count : Nat} (works :
   have more := rest_least multiplies masters
   have tables := tables_least (works.mastered .timesTables (by simp [atOnceWith, whole, short]))
   constructor
-  · show 7422 ≤ learning subject [] (steps timesTables) _ _ + (learning subject (known atOnceWith .multiplying) (steps rest) _ _ + 0)
-    rw [before]; grind
+  · have apart : (toTellApart : Rat) ≤ ((atOnceWith.dag.vertices.map fun skill => apartCost (firstMet atOnceWith skill)).sum : Nat) := by
+      exact_mod_cast apart_least (course := atOnceWith) (skill := .multiplying) (by simp [atOnceWith, whole, short]) fun rule member => by
+        rw [before, show atOnceWith.part .multiplying = steps rest from rfl, ← steps_append, rules_steps]
+        simpa [rest, inSteps, or_assoc] using member
+    have new_ : 7422 ≤ (atOnceWith.dag.vertices.map fun skill => learning subject (known atOnceWith skill) (atOnceWith.part skill) count (theirs skill)).sum := by
+      show 7422 ≤ learning subject [] (steps timesTables) _ _ + (learning subject (known atOnceWith .multiplying) (steps rest) _ _ + 0)
+      rw [before]; grind
+    rw [totalLearning_is]; grind
   · refine le_highest (List.mem_map.mpr ⟨.multiplying, by simp [atOnceWith, whole, short], rfl⟩) ?_
     rw [before]; exact rest_load multiplies masters
 
@@ -1344,8 +1382,11 @@ theorem without_sums_least {theirs : Skill → Weights Question} {count : Nat} (
   rw [before] at masters
   have more := once_least multiplies masters
   have tables := tables_least (works.mastered .timesTables (by simp [atOnceWithout, short]))
-  show 8880 ≤ learning subject [] (steps timesTables) _ _ + (learning subject (known atOnceWithout .multiplying) (steps allAtOnce) _ _ + 0)
-  rw [before]; grind
+  have new_ : 8880 ≤ (atOnceWithout.dag.vertices.map fun skill => learning subject (known atOnceWithout skill) (atOnceWithout.part skill) count (theirs skill)).sum := by
+    show 8880 ≤ learning subject [] (steps timesTables) _ _ + (learning subject (known atOnceWithout .multiplying) (steps allAtOnce) _ _ + 0)
+    rw [before]; grind
+  have apart : (0 : Rat) ≤ ((atOnceWithout.dag.vertices.map fun skill => apartCost (firstMet atOnceWithout skill)).sum : Nat) := by exact_mod_cast Nat.zero_le _
+  rw [totalLearning_is]; grind
 
 /-! Every edge of `gradual` helps. -/
 

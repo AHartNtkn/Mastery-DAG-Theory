@@ -36,23 +36,23 @@ def subject : Subject Nat Bool where
 def numbers (known skill : List (Entry Nat)) (last : Bool) : Rat × Rat × Nat :=
   (learning subject known skill 14 [(last, 1)], use subject known skill 14 [(last, 1)], load subject known skill 14 [(last, 1)])
 
-/-- Learning the quick way after the slow one costs 15 if the learner keeps both, and 21 if they also learn to drop the slow one. -/
-theorem quick_after_slow : numbers (steps slow) (steps quick) false = (15, 8, 5) ∧ numbers (steps slow) (steps quick ++ drop slow) false = (21, 2, 5) := by
+/-- Learning the quick way after the slow one costs 5 if the learner keeps both, and 6 if they also learn to drop the slow one. -/
+theorem quick_after_slow : numbers (steps slow) (steps quick) false = (5, 8, 5) ∧ numbers (steps slow) (steps quick ++ drop slow) false = (6, 2, 5) := by
   decide +kernel
 
-/-- Then the next rule costs 4 if the slow way was dropped, as if it had never been learned, and 9 if it was kept. -/
-theorem next_costs : numbers (steps quick) next true = (4, 3, 2) ∧ numbers (steps slow) next true = (14, 13, 2) ∧
-    numbers (steps slow ++ steps quick) next true = (9, 9, 3) ∧ numbers (steps slow ++ steps quick ++ drop slow) next true = (4, 3, 2) := by decide +kernel
+/-- Then the next rule costs 3 if the slow way was dropped, as if it had never been learned, and 8 if it was kept. -/
+theorem next_costs : numbers (steps quick) next true = (3, 3, 2) ∧ numbers (steps slow) next true = (13, 13, 2) ∧
+    numbers (steps slow ++ steps quick) next true = (8, 9, 3) ∧ numbers (steps slow ++ steps quick ++ drop slow) next true = (3, 3, 2) := by decide +kernel
 
 theorem dropped_masters : Masters subject (steps slow) (steps quick ++ drop slow) 14 [(false, 1)] := ⟨by decide, by decide +kernel, by decide +kernel⟩
 
 /-- Learning the quick way again with other marks makes a learner who kept the slow way use it less often. Dropping the slow way costs
 less than that and does more. -/
-theorem copies_do_less : numbers (steps slow ++ steps quick ++ steps copies) next true = (6, 9, 6) := by decide +kernel
+theorem copies_do_less : numbers (steps slow ++ steps quick ++ steps copies) next true = (5, 9, 6) := by decide +kernel
 
 /-- Twenty ways to choose from get in each other's way. If each one replaces the one before, they don't. -/
-theorem twenty_ways : numbers (steps twenty.flatten) next true = (6, 24, 21) ∧
-    numbers (steps twenty.flatten ++ (twenty.dropLast.flatMap drop)) next true = (8, 7, 2) := by decide +kernel
+theorem twenty_ways : numbers (steps twenty.flatten) next true = (5, 24, 21) ∧
+    numbers (steps twenty.flatten ++ (twenty.dropLast.flatMap drop)) next true = (7, 7, 2) := by decide +kernel
 
 /-- Teaching a known rule again changes nothing. -/
 theorem again : numbers (steps slow ++ steps quick ++ steps quick ++ steps quick) next true = numbers (steps slow ++ steps quick) next true := by
@@ -68,8 +68,8 @@ def byLimit : List (Entry Nat) := steps ((List.range 3).map bare) ++ (List.range
 /-- Rules that were replaced long ago don't change that either. -/
 def replaced : List (Entry Nat) := steps ((List.range 3).map bare) ++ (List.range 3).map fun each => .limit ⟨bare each, []⟩
 
-theorem only_one : numbers byCue next true = (3, 4, 4) ∧ numbers byLimit next true = (3, 4, 4) ∧
-    numbers (replaced ++ byCue) next true = (3, 4, 4) := by decide +kernel
+theorem only_one : numbers byCue next true = (2, 4, 4) ∧ numbers byLimit next true = (2, 4, 4) ∧
+    numbers (replaced ++ byCue) next true = (2, 4, 4) := by decide +kernel
 
 /-- When two new limits are noticed at once, it doesn't matter which is listed first. The second one also looks at the start. -/
 theorem order :
@@ -94,15 +94,15 @@ def pages : Subject Nat Bool where
 
 def afterwards (known : List (Entry Nat)) : Rat × Rat := (learning pages known after 14 [(true, 1)], use pages known after 14 [(true, 1)])
 
-theorem stopping : afterwards (steps count ++ steps [ending]) = (13, 12) ∧ afterwards (steps [known]) = (3, 2) ∧
-    afterwards (steps count ++ steps [ending, known] ++ noCount) = (3, 2) := by decide +kernel
+theorem stopping : afterwards (steps count ++ steps [ending]) = (12, 12) ∧ afterwards (steps [known]) = (2, 2) ∧
+    afterwards (steps count ++ steps [ending, known] ++ noCount) = (2, 2) := by decide +kernel
 
 /-! A pointless edge. Knowing the answer for 0 doesn't make the last rule of counting any easier. It only takes away the question where the
 rule has to wait. -/
 
 def both : Weights Bool := [(false, 1), (true, 1)]
 
-theorem looks_cheaper : learning pages (steps count ++ steps [known] ++ noCount) (steps [ending]) 14 both = 2 ∧ learning pages (steps count) (steps [ending]) 14 both = 7 := by
+theorem looks_cheaper : learning pages (steps count ++ steps [known] ++ noCount) (steps [ending]) 14 both = 1 ∧ learning pages (steps count) (steps [ending]) 14 both = 6 := by
   decide +kernel
 
 theorem not_cheaper : ¬ Cheaper pages (steps count) (steps [known] ++ noCount) (steps [ending]) both := by
@@ -128,9 +128,9 @@ def full (carry : Nat) : Step Nat := see [((0, 0), some 15), ((0, -1), some (100
 def notWithCarry : Entry Nat := .limit ⟨shortcut, [((0, -1), some (.mark 101))]⟩
 
 theorem shortcut_costs :
-    learning adding [] (steps [shortcut]) 2 [(0, 1)] = 2 ∧ learning adding [] (steps [full 0]) 2 [(0, 1)] = 5 ∧
-      learning adding (steps [full 0]) (steps [full 1]) 2 [(0, 1), (1, 1)] = 5 ∧
-      learning adding (steps [shortcut]) (steps [full 1] ++ [notWithCarry]) 2 [(0, 1), (1, 1)] = 15 := by decide +kernel
+    learning adding [] (steps [shortcut]) 2 [(0, 1)] = 1 ∧ learning adding [] (steps [full 0]) 2 [(0, 1)] = 2 ∧
+      learning adding (steps [full 0]) (steps [full 1]) 2 [(0, 1), (1, 1)] = 2 ∧
+      learning adding (steps [shortcut]) (steps [full 1] ++ [notWithCarry]) 2 [(0, 1), (1, 1)] = 4 := by decide +kernel
 
 theorem shortcut_fails (count : Nat) : ¬ Masters adding (steps [shortcut]) (steps [full 1]) count [(0, 1), (1, 1)] :=
   not_masters adding (1, 1) (by simp) [0] (by decide +kernel) (by decide +kernel) count

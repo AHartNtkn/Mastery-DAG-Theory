@@ -118,8 +118,8 @@ theorem both_enough (mix : Mix tasks) : PractisedEnough parts questions mix ∧ 
   have only : ∀ tag, ∀ question ∈ (mix.problems tag).map (·.1), question ∈ [Question.both] := fun tag question member => by
     obtain ⟨pair, there, rfl⟩ := List.mem_map.mp member
     exact List.mem_singleton.mpr (mix.fair tag pair there).1
-  exact ⟨⟨3, fun tag => .only (only tag) (ready_of_check (by decide +kernel) (by decide +kernel) (by decide +kernel))⟩,
-    ⟨3, fun tag => .only (only tag) (ready_of_check (by decide +kernel) (by decide +kernel) (by decide +kernel))⟩⟩
+  exact ⟨⟨3, fun more tag => .only (only tag) (ready_always (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) more)⟩,
+    ⟨3, fun more tag => .only (only tag) (ready_always (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) more)⟩⟩
 
 /-- Learning one sum at a time is better, however often each problem comes up. The work of the tasks is the same, because the rules are. -/
 theorem parts_better (mix : Mix tasks) : Better mix parts whole questions atOnce := by

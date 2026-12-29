@@ -40,17 +40,6 @@ def note : Entry Nat := .step ⟨[((0, 1), some (.mark 9)), ((0, 0), some (.mark
 def helped : List (Entry Nat) := [note, .step ⟨[((0, 3), some (.mark 50))], [], .write (0, 2) (.mark 103)⟩, .step ⟨[((0, 0), some (.mark 4))], [], .write (0, 2) (.mark 104)⟩]
 theorem saves : (Practice.mk helped [3]).GoesWell divisor 3 [(note, 1)] ∧ ¬ (Practice.mk helped [3, 4]).GoesWell divisor 3 [(note, 1)] := by decide +kernel
 
-/-- Two ways of answering, each held back beside a mark of its own (21 and 22 beside the question, 20). A learner who holds back the first way
-everywhere still answers every question by the second. Practice shows it anyway, because the first way never gets used where it belongs. -/
-def ways_ : Subject Nat (Option Nat) where
-  page | none => [((0, 0), 20)] | some mark => [((0, 0), 20), ((0, 1), mark)]
-  right _ page := page.at (0, 2) = some 1 ∨ page.at (0, 3) = some 1
-def way (row : Int) : Step Nat := ⟨[((0, 0), some (.mark 20)), ((0, 2), none), ((0, 3), none)], [], .write (0, row) (.mark 1)⟩
-def held (row : Int) (mark : Nat) : Entry Nat := .limit ⟨way row, [((0, 1), some (.mark mark))]⟩
-def both (mark : Nat) : Practice Nat (Option Nat) := ⟨[.step (way 2), .step (way 3), held 2 21, held 3 22], [none, some mark]⟩
-theorem two_ways : (both 21).GoesWell ways_ 2 [] ∧ ¬ (both 21).GoesWell ways_ 2 [(held 2 21, 1)] ∧ ¬ (both 22).GoesWell ways_ 2 [(held 3 22, 1)] ∧
-    ∀ question ∈ (both 21).questions, EndsWell (both 21).all [(held 2 21, 1)] (ways_.right question) 2 (ways_.start question) := by decide +kernel
-
 /-- Using “0 × anything is 0” for both of these is no mistake. -/
 def products : Subject Nat (Nat × Nat) where
   page | (a, b) => [((0, 0), a), ((0, 1), b)]
@@ -74,15 +63,19 @@ theorem not_ready : ¬ Ready hidden 3 masked.all [masked] [[7, 3]] := fun ready 
 /-- A practice that can't be done with the rules as stated covers nothing. -/
 theorem impossible : ¬ Ready sums 2 [fact 7 8] [⟨[fact 7 8], [(7, 8), (2, 3)]⟩] four := fun ready => absurd ready.1 (by decide +kernel)
 
-/-- “Not beside 20” and “not beside 21” for the same exception. Neither covers for the other: the practice makes both necessary. -/
-def exception : Subject Nat Bool where
-  page | true => [((0, 0), 7), ((0, 1), 20), ((0, 2), 21)] | false => [((0, 0), 7)]
-  right beside page := page.at (0, 3) = some (if beside then 2 else 1)
-def seven : Step Nat := ⟨[((0, 0), some (.mark 7))], [], .write (0, 3) (.mark 1)⟩
-def beside_ (place : Int) (mark : Nat) : Entry Nat := .limit ⟨seven, [((0, place), some (.mark mark))]⟩
-def excepted : Practice Nat Bool := ⟨[.step seven, beside_ 1 20, beside_ 2 21, .step ⟨[((0, 1), some (.mark 20))], [], .write (0, 3) (.mark 2)⟩], [true, false]⟩
-theorem two_limits : Survives exception 2 [excepted] [] ∧
-    ∀ look ∈ [(beside_ 1 20, 0), (beside_ 1 20, 1), (beside_ 2 21, 0), (beside_ 2 21, 1)], ¬ Survives exception 2 [excepted] [look] := by decide +kernel
+/-- Two signs of the same thing that are never seen apart. A verb is plural after “les” (20) and after a noun in -s (21), and each of them holds back the
+singular. On pages with both signs or neither, a learner who has only picked up one of them gets everything right. So the practice isn't enough for a
+page with one sign. -/
+def verbs : Subject Nat (Bool × Bool) where
+  page | (first, second) => [((0, 0), 7)] ++ (if first then [((0, 1), 20)] else []) ++ if second then [((0, 2), 21)] else []
+  right | (first, second), page => page.at (0, 3) = some (if first || second then 2 else 1)
+def singular : Step Nat := ⟨[((0, 0), some (.mark 7))], [], .write (0, 3) (.mark 1)⟩
+def plural (place : Int) (mark : Nat) : Entry Nat := .step ⟨[((0, place), some (.mark mark))], [], .write (0, 3) (.mark 2)⟩
+def notBeside (place : Int) (mark : Nat) : Entry Nat := .limit ⟨singular, [((0, place), some (.mark mark))]⟩
+def signs : List (Entry Nat) := [.step singular, plural 1 20, notBeside 1 20, plural 2 21, notBeside 2 21]
+theorem never_apart : ¬ Ready verbs 2 signs [⟨signs, [(true, true), (false, false)]⟩] [(false, true)] := fun ready => by
+  have := ready.2 [(plural 2 21, 0), (notBeside 2 21, 0)] (by decide +kernel)
+  revert this; decide +kernel
 
 /-- A note that saves work for 3, and is wasted for 4. After pages of 3 and pages of 4, never mixed, a learner may still write it for both. They get every
 answer right, but the tasks take them more work than the DAG claims, so the DAG isn't ready. -/

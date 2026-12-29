@@ -102,10 +102,11 @@ structure Mix (tasks : Tag → Question → Prop) where
 /-- What a learner practises in a skill: its questions, with what the skill teaches and what the skills before it teach. -/
 def practiceOf (skill : Skill) : Practice Mark Question := ⟨known course skill ++ course.part skill, (questions skill).map (·.1)⟩
 
-/-- The practice in the DAG is enough for these problems of the tasks: every habit that survives all the skills does them as the DAG says. Otherwise a DAG
-could count on rules that its learners never had to learn in full. -/
-def PractisedEnough (mix : Mix tasks) : Prop := ∃ count, ∀ tag,
-  Ready subject count (everything course) (course.dag.vertices.map (practiceOf course questions)) ((mix.problems tag).map (·.1))
+/-- The practice in the DAG is enough for these problems of the tasks: every habit that survives all the skills gets them right, and does nothing there that no
+rule of the DAG would do. Otherwise a DAG could count on rules that its learners never had to learn in full. It has to hold for every large enough
+number of moves, so that no habit is ruled out only because it takes longer. -/
+def PractisedEnough (mix : Mix tasks) : Prop := ∃ enough, ∀ more, ∀ tag,
+  Ready subject (enough + more) (everything course) (course.dag.vertices.map (practiceOf course questions)) ((mix.problems tag).map (·.1))
 
 /-- The third axis: the work of doing the tasks with everything in the DAG mastered. For each task this is an average over its problems, and
 the tasks are added up. -/

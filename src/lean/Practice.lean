@@ -31,43 +31,30 @@ def Step.without (rule : Step Mark) (gone : Nat → Bool) : Option (Step Mark) :
 def Limit.without (limit : Limit Mark) (gone : Nat → Bool) : Option (List (Site × Option (Sign Mark))) :=
   if gone 0 then none else some (remaining (fun part => gone (part + 1)) limit.sees)
 
-/-- What a learner with some looks missing would do now, and by which of the rules. A limit holds back the rule that it is about, in whatever form the
-learner has that rule. -/
-def uses (all : List (Entry Mark)) (missing : List (Look Mark)) (work : Work Mark) : List (Step Mark × Act Mark) :=
+/-- What a learner with some looks missing would do now. A limit holds back the rule that it is about, in whatever form the learner has that rule. -/
+def acts (all : List (Entry Mark)) (missing : List (Look Mark)) (work : Work Mark) : List (Act Mark) :=
   (rules all).flatMap fun rule => match rule.without fun part => (.step rule, part) ∈ missing with
     | none => []
     | some mine => ((moves [mine] work).filter fun move => !(limits all).any fun limit => limit.rule = rule &&
         match limit.without fun part => (.limit limit, part) ∈ missing with
           | none => false
-          | some sees => (looks work.page move.place sees fun _ => none).isSome).map (rule, ·.act)
+          | some sees => (looks work.page move.place sees fun _ => none).isSome).map (·.act)
 
-/-- Everything that such a learner may do from here, whatever they choose. -/
-def everyUse (all : List (Entry Mark)) (missing : List (Look Mark)) : Nat → Work Mark → List (Step Mark × Done Mark)
+/-- Everything that such a learner may do from here within this many moves, whatever they choose. -/
+def everyAct (all : List (Entry Mark)) (missing : List (Look Mark)) : Nat → Work Mark → List (Done Mark)
   | 0, _ => []
-  | count + 1, work => (uses all missing work).flatMap fun use => (use.1, use.2.done) :: everyUse all missing count (work.after use.2)
-
-/-- What the limits hold back now, for such a learner. -/
-def heldBack (all : List (Entry Mark)) (missing : List (Look Mark)) (work : Work Mark) : List (Limit Mark × Act Mark) :=
-  ((limits all).filter fun limit => .step limit.rule ∈ all).flatMap fun limit => match limit.rule.without fun part => (.step limit.rule, part) ∈ missing, limit.without fun part => (.limit limit, part) ∈ missing with
-    | some mine, some sees => ((moves [mine] work).filter fun move => (looks work.page move.place sees fun _ => none).isSome).map (limit, ·.act)
-    | _, _ => []
-
-/-- Everything that the limits may hold back from here. -/
-def everyHeldBack (all : List (Entry Mark)) (missing : List (Look Mark)) : Nat → Work Mark → List (Limit Mark × Done Mark)
-  | 0, work => (heldBack all missing work).map fun held => (held.1, held.2.done)
-  | count + 1, work => (heldBack all missing work).map (fun held => (held.1, held.2.done)) ++
-      (uses all missing work).flatMap fun use => everyHeldBack all missing count (work.after use.2)
+  | count + 1, work => (acts all missing work).flatMap fun act => act.done :: everyAct all missing count (work.after act)
 
 /-- Whatever such a learner chooses, the work is over within this many moves and leaves a right answer. -/
 def EndsWell (all : List (Entry Mark)) (missing : List (Look Mark)) (right : Page Mark → Bool) : Nat → Work Mark → Prop
-  | 0, work => uses all missing work = [] ∧ right work.page
-  | count + 1, work => (uses all missing work = [] → right work.page) ∧ ∀ use ∈ uses all missing work, EndsWell all missing right count (work.after use.2)
+  | 0, work => acts all missing work = [] ∧ right work.page
+  | count + 1, work => (acts all missing work = [] → right work.page) ∧ ∀ act ∈ acts all missing work, EndsWell all missing right count (work.after act)
 
 instance (all : List (Entry Mark)) (missing : List (Look Mark)) (right : Page Mark → Bool) : ∀ count work, Decidable (EndsWell all missing right count work)
   | 0, _ => inferInstanceAs (Decidable (_ ∧ _))
   | count + 1, work =>
     have := fun act => instDecidableEndsWell all missing right count (work.after act)
-    inferInstanceAs (Decidable (_ ∧ ∀ use ∈ uses all missing work, EndsWell all missing right count (work.after use.2)))
+    inferInstanceAs (Decidable (_ ∧ ∀ act ∈ acts all missing work, EndsWell all missing right count (work.after act)))
 
 /-- Questions, and all the rules and limits that the learner knows or is learning while practising them. -/
 structure Practice (Mark Question : Type) where
@@ -76,14 +63,11 @@ structure Practice (Mark Question : Type) where
 
 variable (subject : Subject Mark Question) (count : Nat)
 
-/-- The practice goes as it should, although these looks are missing: every answer is right, everything stated still does its work, and nothing is done
-that no stated rule would do there. So a wasted move shows that something is missing, and so does a rule or a limit that never does its work because
-another one covers for it. -/
+/-- The practice goes as it should, although these looks are missing: every answer is right, and the learner does nothing that no rule as stated would do
+on that question. So a wrong answer shows that something is missing, and so does a move that is out of place there. -/
 def Practice.GoesWell (this : Practice Mark Question) (missing : List (Look Mark)) : Prop := ∀ question ∈ this.questions,
   EndsWell this.all missing (subject.right question) count (subject.start question) ∧
-    (∀ use ∈ everyUse this.all missing count (subject.start question), ∃ stated ∈ everyUse this.all [] count (subject.start question), stated.2 = use.2) ∧
-    (∀ use ∈ everyUse this.all [] count (subject.start question), use ∈ everyUse this.all missing count (subject.start question)) ∧
-    ∀ held ∈ everyHeldBack this.all [] count (subject.start question), held ∈ everyHeldBack this.all missing count (subject.start question)
+    ∀ act ∈ everyAct this.all missing count (subject.start question), act ∈ everyAct this.all [] count (subject.start question)
 
 instance (this : Practice Mark Question) (missing : List (Look Mark)) : Decidable (this.GoesWell subject count missing) :=
   inferInstanceAs (Decidable (∀ _ ∈ _, _))
@@ -106,8 +90,8 @@ def Survives (practised : List (Practice Mark Question)) (missing : List (Look M
 instance (practised : List (Practice Mark Question)) (missing : List (Look Mark)) : Decidable (Survives subject count practised missing) :=
   inferInstanceAs (Decidable (∀ _ ∈ _, _))
 
-/-- This practice is enough for these questions. It can be done with the rules as stated, and whoever has done it does the questions as stated too,
-with all these entries in mind. -/
+/-- This practice is enough for these questions, as far as this many moves show. It can be done with the rules as stated, and whoever has done it gets the
+questions right with all these entries in mind, and does nothing there that no rule as stated would do. -/
 def Ready (all : List (Entry Mark)) (practised : List (Practice Mark Question)) (questions : List Question) : Prop :=
   Survives subject count practised [] ∧ ∀ missing, Survives subject count practised missing → Practice.GoesWell subject count ⟨all, questions⟩ missing
 
@@ -176,9 +160,9 @@ theorem flatMap_congr_mem {A B : Type} (things : List A) (f g : A → List B) (e
   | nil => rfl
   | cons one rest ih => simp only [List.flatMap_cons]; rw [each one List.mem_cons_self, ih fun thing member => each thing (List.mem_cons_of_mem _ member)]
 
-theorem uses_congr (same : Same all missing missing') : uses all missing = uses all missing' := by
+theorem acts_congr (same : Same all missing missing') : acts all missing = acts all missing' := by
   funext work
-  unfold uses
+  unfold acts
   refine flatMap_congr_mem _ _ _ fun rule member => ?_
   have here : Entry.step rule ∈ all := by
     obtain ⟨entry, inside, found⟩ := List.mem_filterMap.mp member
@@ -198,33 +182,18 @@ theorem uses_congr (same : Same all missing missing') : uses all missing = uses 
       cases entry <;> simp at found; exact found ▸ inside
     rw [Limit.without_congr (gone' := fun part => decide ((.limit limit, part) ∈ missing')) limit fun part less => decide_eq_decide.mpr (same.part there less)]
 
-theorem heldBack_congr (same : Same all missing missing') : heldBack all missing = heldBack all missing' := by
-  funext work
-  unfold heldBack
-  refine flatMap_congr_mem _ _ _ fun limit member => ?_
-  obtain ⟨member, closed⟩ := List.mem_filter.mp member
-  have there : Entry.limit limit ∈ all := by
-    obtain ⟨entry, inside, found⟩ := List.mem_filterMap.mp member
-    cases entry <;> simp at found; exact found ▸ inside
-  rw [Limit.without_congr (gone' := fun part => decide ((.limit limit, part) ∈ missing')) limit fun part less => decide_eq_decide.mpr (same.part there less),
-    Step.without_congr (gone' := fun part => decide ((.step limit.rule, part) ∈ missing')) limit.rule fun part less => decide_eq_decide.mpr (same.part (of_decide_eq_true closed) less)]
-
 theorem endsWell_congr (same : Same all missing missing') (right : Page Mark → Bool) : ∀ count work,
     EndsWell all missing right count work ↔ EndsWell all missing' right count work
-  | 0, _ => by simp only [EndsWell, uses_congr same]
-  | count + 1, work => by simp only [EndsWell, uses_congr same, endsWell_congr same right count]
+  | 0, _ => by simp only [EndsWell, acts_congr same]
+  | count + 1, work => by simp only [EndsWell, acts_congr same, endsWell_congr same right count]
 
-theorem everyUse_congr (same : Same all missing missing') : ∀ count work, everyUse all missing count work = everyUse all missing' count work
+theorem everyAct_congr (same : Same all missing missing') : ∀ count work, everyAct all missing count work = everyAct all missing' count work
   | 0, _ => rfl
-  | count + 1, work => by simp only [everyUse, uses_congr same, everyUse_congr same count]
-
-theorem everyHeldBack_congr (same : Same all missing missing') : ∀ count work, everyHeldBack all missing count work = everyHeldBack all missing' count work
-  | 0, work => by simp only [everyHeldBack, heldBack_congr same]
-  | count + 1, work => by simp only [everyHeldBack, heldBack_congr same, uses_congr same, everyHeldBack_congr same count]
+  | count + 1, work => by simp only [everyAct, acts_congr same, everyAct_congr same count]
 
 theorem goesWell_congr {this : Practice Mark Question} (same : Same this.all missing missing') :
     this.GoesWell subject count missing ↔ this.GoesWell subject count missing' := by
-  simp only [Practice.GoesWell, endsWell_congr same, everyUse_congr same, everyHeldBack_congr same]
+  simp only [Practice.GoesWell, endsWell_congr same, everyAct_congr same]
 
 theorem survives_congr (inside : ∀ this ∈ practised, this.all ⊆ all) (same : Same all missing missing') :
     Survives subject count practised missing ↔ Survives subject count practised missing' := by
@@ -255,6 +224,73 @@ theorem ready_of_check {questions : List Question} (inside : ∀ this ∈ practi
   obtain ⟨choice, member, same⟩ := same_choice all missing
   exact (goesWell_congr same).mpr (check choice member ((survives_congr inside same).mp survives))
 
+/-! With enough moves for every habit, the number of moves makes no difference. -/
+
+/-- Whatever a learner without these looks chooses, there is nothing left to do after this many moves. -/
+def Finished (all : List (Entry Mark)) (missing : List (Look Mark)) : Nat → Work Mark → Prop
+  | 0, work => acts all missing work = []
+  | count + 1, work => ∀ act ∈ acts all missing work, Finished all missing count (work.after act)
+
+instance (all : List (Entry Mark)) (missing : List (Look Mark)) : ∀ count work, Decidable (Finished all missing count work)
+  | 0, _ => inferInstanceAs (Decidable (_ = _))
+  | count + 1, work =>
+    have := fun act => instDecidableFinished all missing count (work.after act)
+    inferInstanceAs (Decidable (∀ act ∈ acts all missing work, Finished all missing count (work.after act)))
+
+theorem finished_congr (same : Same all missing missing') : ∀ count work, Finished all missing count work ↔ Finished all missing' count work
+  | 0, _ => by simp only [Finished, acts_congr same]
+  | count + 1, work => by simp only [Finished, acts_congr same, finished_congr same count]
+
+theorem Finished.endsWell {right : Page Mark → Bool} (more : Nat) : ∀ {count : Nat} {work : Work Mark}, Finished all missing count work →
+    (EndsWell all missing right (count + more) work ↔ EndsWell all missing right count work)
+  | 0, work, over => by
+    have over : acts all missing work = [] := over
+    cases more <;> simp [EndsWell, over]
+  | count + 1, work, over => by
+    rw [Nat.add_right_comm]
+    simp only [EndsWell]
+    exact and_congr_right fun _ => forall_congr' fun act => forall_congr' fun member => (over act member).endsWell more
+
+theorem Finished.everyAct (more : Nat) : ∀ {count : Nat} {work : Work Mark}, Finished all missing count work →
+    Ink.everyAct all missing (count + more) work = Ink.everyAct all missing count work
+  | 0, work, over => by
+    have over : acts all missing work = [] := over
+    cases more <;> simp [Ink.everyAct, over]
+  | count + 1, work, over => by
+    rw [Nat.add_right_comm]
+    simp only [Ink.everyAct]
+    exact flatMap_congr_mem _ _ _ fun act member => by rw [(over act member).everyAct more]
+
+theorem goesWell_more {this : Practice Mark Question} (more : Nat) (over : ∀ question ∈ this.questions, Finished this.all missing count (subject.start question))
+    (stated : ∀ question ∈ this.questions, Finished this.all [] count (subject.start question)) :
+    this.GoesWell subject (count + more) missing ↔ this.GoesWell subject count missing :=
+  forall_congr' fun question => forall_congr' fun member => by
+    rw [(over question member).endsWell more, (over question member).everyAct more, (stated question member).everyAct more]
+
+theorem inMind_more {this : Practice Mark Question} (more : Nat) (ends : ∀ question ∈ this.questions, EndsRight this.all (subject.right question) count (subject.start question)) :
+    this.inMind subject (count + more) = this.inMind subject count := by
+  have same : ∀ entry, this.Uses subject (count + more) entry ↔ this.Uses subject count entry := fun entry =>
+    exists_congr fun question => and_congr_right fun member => by unfold waysWith; rw [ways_more more (ends question member)]
+  simp only [Practice.inMind, same]
+
+/-- Being ready can be settled for every large number of moves at once, if this many are enough for every habit. -/
+theorem ready_always {questions : List Question} (inside : ∀ this ∈ practised, this.all ⊆ all) (possible : Survives subject count practised [])
+    (check : ∀ missing ∈ everyChoice (all.flatMap (·.looks)), Survives subject count practised missing → Practice.GoesWell subject count ⟨all, questions⟩ missing)
+    (ends : ∀ this ∈ practised, ∀ question ∈ this.questions, EndsRight this.all (subject.right question) count (subject.start question))
+    (over : ∀ missing ∈ everyChoice (all.flatMap (·.looks)), (∀ this ∈ practised, ∀ question ∈ this.questions, Finished (this.inMind subject count).all missing count (subject.start question)) ∧
+      ∀ question ∈ questions, Finished all missing count (subject.start question)) (more : Nat) : Ready subject (count + more) all practised questions := by
+  have every : ∀ missing, (∀ this ∈ practised, ∀ question ∈ this.questions, Finished (this.inMind subject count).all missing count (subject.start question)) ∧
+      ∀ question ∈ questions, Finished all missing count (subject.start question) := fun missing => by
+    obtain ⟨choice, member, same⟩ := same_choice all missing
+    refine ⟨fun this here question asked => ?_, fun question asked => (finished_congr same _ _).mpr ((over choice member).2 question asked)⟩
+    exact (finished_congr (fun entry inside' => same entry (inside this here (List.mem_filter.mp inside').1)) _ _).mpr ((over choice member).1 this here question asked)
+  have survives : ∀ missing, Survives subject (count + more) practised missing ↔ Survives subject count practised missing := fun missing =>
+    forall_congr' fun this => forall_congr' fun here => by
+      rw [inMind_more more (ends this here)]
+      exact goesWell_more more ((every missing).1 this here) ((every []).1 this here)
+  have ready := ready_of_check inside possible check
+  exact ⟨(survives []).mpr ready.1, fun missing here => (goesWell_more more (every missing).2 (every []).2).mpr (ready.2 missing ((survives missing).mp here))⟩
+
 end Facts
-#print axioms ready_of_check
+#print axioms ready_always
 end Ink

@@ -99,6 +99,18 @@ theorem rule_stays : ∀ pair ∈ forms tuer, EndsRight (subjects ++ rule ++ byH
 theorem rule_alone (count : Nat) : ¬ Masters subject subjects rule count (forms .aller) :=
   not_masters subject ((.je, .aller), 1) (List.mem_map.mpr ⟨.je, by decide, rfl⟩) (List.replicate 14 0) (by decide +kernel) (by decide +kernel) count
 
+/-- Like `byHeart` for “aller”, but the learner notices the verb only with the subject already in mind. -/
+def late : List (Step Mark) := match byHeart .aller with
+  | notice :: forms => (learned.map fun person => { notice with recalls := [keep person] }) ++ forms
+  | [] => []
+
+/-- This can be mastered before the rule is known. -/
+theorem late_alone : Masters subject subjects late 14 (forms .aller) := ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
+
+/-- It can't be mastered after the rule. Before the learner has the subject in mind, only the rule fits, and it can be used first. -/
+theorem late_fails (count : Nat) : ¬ Masters subject (subjects ++ rule) late count (forms .aller) :=
+  not_masters subject ((.je, .aller), 1) (List.mem_map.mpr ⟨.je, by decide, rfl⟩) (1 :: List.replicate 13 0) (by decide +kernel) (by decide +kernel) count
+
 /-- Learning cost and maximum load: the rule and then “aller”, and the other order. Calculated, not proved. -/
 def costs : List (Rat × Nat) :=
   [(subjects, rule, tuer), (subjects ++ rule, byHeart .aller, .aller), (subjects, byHeart .aller, .aller), (subjects ++ byHeart .aller, rule, tuer)].map fun part =>
@@ -107,4 +119,5 @@ def costs : List (Rat × Nat) :=
 #eval costs
 #print axioms exception_masters
 #print axioms rule_alone
+#print axioms late_fails
 end French

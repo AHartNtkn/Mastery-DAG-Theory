@@ -6,13 +6,19 @@ import Comparing
 
 `split_better` compares `gradual` with `whole` from `Multiplying.lean`. The author of the other DAG may pick any
 questions for its skills. `gradual` costs at most 6438 to learn, and the other DAG at least 7390. The maximum load is at most 11, against at
-least 11. So the split is proved to lower the learning cost, and not to raise the load.
+least 11. So the split is proved to lower the learning cost, and not to raise the load. The other DAG isn't allowed to split the skill in some
+other way, and the measure tends to favor smaller skills.
 
 `short`, which never forms the sums, costs at least 8848. Its load isn't settled here, and it is calculated to be lower than that of
 `gradual`. So neither of those two is shown to be better.
 
 Which skills help which is proved for the questions given here. Multiplying with carrying needs both adding the carry and multiplying without
-carrying, which in turn needs the times tables. Adding the carry doesn't help with multiplying without carrying.
+carrying, which in turn needs the times tables. Adding the carry doesn't help with multiplying without carrying. In these DAGs the learner
+knows nothing but the skills for multiplying. A learner who can add in columns could work out some of what is missing, so the edges may help
+less in a larger DAG.
+
+In all of these DAGs the learner writes down a carry of 0 and adds it, also in multiplying without carrying. A learner who skipped it there
+would have to learn later when to look at the carry.
 
 Checking this takes several minutes and gigabytes of memory. `build.sh` leaves this file out. -/
 
@@ -1127,7 +1133,8 @@ theorem with_costs : learning subject (steps earlier) (steps withCarrying) 20 (e
 
 /-! Which skills help which. -/
 
-/-- 12 × 5 can't be done without adding the carry, because nothing says what to do with a product of 10. -/
+/-- 12 × 5 can't be done without adding the carry. The learner has to add the carry of 0 to the product 10, and that is one of the sums that
+`addingTheCarry` teaches. -/
 theorem carry_needed : Needs subject (steps (timesTables ++ withoutCarrying)) (steps addingTheCarry) (steps withCarrying) (each problems) :=
   ⟨⟨20, steps_append ▸ all_masters fun step => by simp only [inSteps, List.mem_append]; grind⟩,
     not_masters subject (.multiply (12, ⟨5, by decide⟩), 1) (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (List.replicate 20 0) (by decide +kernel) (by decide +kernel)⟩
@@ -1153,7 +1160,6 @@ theorem carry_no_help : ¬ Helps subject (steps timesTables) (steps addingTheCar
   · intro pair member; obtain ⟨_, there, rfl⟩ := mem_each member; exact easy_enough there
 
 /-! Comparing the DAGs. -/
-
 
 /-- The only task is multiplying a number of any length by a digit from 2 to 9. -/
 def tasks : Unit → Question → Prop := fun _ question => ∃ problem, question = .multiply problem

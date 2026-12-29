@@ -227,7 +227,7 @@
 <!-- times tables&#45;&gt;multiplying without carrying -->
 <g id="edge15" class="edge">
 <title>times tables&#45;&gt;multiplying without carrying</title>
-<path fill="none" stroke="#64748b" d="M849.85,-563.91C868.55,-552.3 893.39,-536.87 913.18,-524.58"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M849.85,-563.91C868.55,-552.3 893.39,-536.87 913.18,-524.58"/>
 <polygon fill="#64748b" stroke="#64748b" points="914.56,-526.4 918.89,-521.04 912.16,-522.54 914.56,-526.4"/>
 </g>
 <!-- quick divisibility tests -->
@@ -253,13 +253,13 @@
 <!-- adding a carry&#45;&gt;multiplying by one digit -->
 <g id="edge16" class="edge">
 <title>adding a carry&#45;&gt;multiplying by one digit</title>
-<path fill="none" stroke="#64748b" d="M980.14,-563.82C995.25,-553.56 1011.97,-539.01 1020.33,-521 1031.33,-497.3 1020.24,-468.07 1009.33,-448.13"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M980.14,-563.82C995.25,-553.56 1011.97,-539.01 1020.33,-521 1031.33,-497.3 1020.24,-468.07 1009.33,-448.13"/>
 <polygon fill="#64748b" stroke="#64748b" points="1011.17,-446.77 1005.97,-442.26 1007.22,-449.03 1011.17,-446.77"/>
 </g>
 <!-- multiplying without carrying&#45;&gt;multiplying by one digit -->
 <g id="edge17" class="edge">
 <title>multiplying without carrying&#45;&gt;multiplying by one digit</title>
-<path fill="none" stroke="#64748b" d="M956.98,-484.91C963.82,-473.95 972.77,-459.58 980.2,-447.67"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M956.98,-484.91C963.82,-473.95 972.77,-459.58 980.2,-447.67"/>
 <polygon fill="#64748b" stroke="#64748b" points="982.2,-448.76 983.71,-442.04 978.34,-446.35 982.2,-448.76"/>
 </g>
 <!-- long multiplication -->

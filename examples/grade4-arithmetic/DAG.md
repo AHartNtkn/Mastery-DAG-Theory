@@ -56,7 +56,7 @@ Each row says that the first skill is mastered before the second is learned. A s
 
 An edge marked **draft** is a judgment about what plausibly helps a learner, with the reason given. It becomes **proved** when there is a proof that mastering the first skill can reduce the effort of learning the second.
 
-The proofs so far are in [MultiplyingEffort.lean](MultiplyingEffort.lean), and they use a [draft definition of effort](../../docs/research/results/dag-comparison.md#a-tentative-definition-of-effort). They are about a small DAG with only the four skills for multiplying by a digit from 2 to 9, so they don't take the rest of this DAG into account.
+No edge here is proved yet. [MultiplyingEffort.lean](MultiplyingEffort.lean) proves, by a [draft definition of effort](../../docs/research/results/dag-comparison.md#a-tentative-definition-of-effort), that three of these edges help in a small DAG that has only the times tables and the three skills for multiplying by a digit from 2 to 9. Splitting the multiplication into those skills makes that small DAG better. That doesn't settle the edges here, because in this DAG the learner already knows column addition and could sometimes work out what is missing. The learner in the small DAG also writes down and adds a carry of 0.
 
 | Learn first | Then | Why it could help | Status |
 | --- | --- | --- | --- |
@@ -74,9 +74,9 @@ The proofs so far are in [MultiplyingEffort.lean](MultiplyingEffort.lean), and t
 | times tables | quick divisibility tests | The learner can see at once whether a small sum of digits is a multiple of 3 or 9. | draft |
 | digit differences | column subtraction | With the differences known, the only new thing is borrowing. | draft |
 | digit sums | adding a carry | 56 + 7 starts with 6 + 7 = 13. | draft |
-| times tables | multiplying without carrying | The learner can't fill in a column without the product. | proved |
-| adding a carry | multiplying by one digit | In 12 × 5 the learner has a product of 10 in the first column, and without this skill doesn't know what to do with it. | proved |
-| multiplying without carrying | multiplying by one digit | The columns are familiar, so the only new thing is what to do with sums of 10 or more. | proved |
+| times tables | multiplying without carrying | With the products known, the only new things are the columns. | draft |
+| adding a carry | multiplying by one digit | In 27 × 8 the learner has to add 5 to 16. With such sums known, that is no longer new. | draft |
+| multiplying without carrying | multiplying by one digit | The columns are familiar, so the only new thing is what to do with sums of 10 or more. | draft |
 | multiplying by one digit | long multiplication | Each line of a long multiplication is one of these. | draft |
 | multiplying by one digit | fitting a divisor | Trying a digit means multiplying the divisor by it. | draft |
 | multiplying by 10 and 100 | long multiplication | The line for the tens digit is a multiplication by one digit with a zero at the end. | draft |

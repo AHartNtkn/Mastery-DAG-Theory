@@ -1,17 +1,18 @@
 import Comparing
 import Filling
 
-/-! Why rules that only a place tells apart cost something.
+/-! A known limit: a fact that is put into a place looks easier than it is.
 
-“7 and 8 make 56” looks at two marks. “See 8, write 56 in the seventh place of a list” looks at one, so it costs less to learn by itself.
-The learner memorizes the same products either way. What was left out of the cue has gone into the place.
+“7 and 8 make 56” looks at two marks. “See 8, write 56 in the seventh place of a list” looks at one, so it costs less to learn. The
+learner memorizes the same products either way, but the measure doesn't count that they have to know the place as well.
 
 `facts` has six products. `recite` writes out the list for 6 (42 and 48), for 7 and for 8 as soon as that digit is seen, and `readOff`
-copies the entry whose place belongs to the top digit. -/
+copies the entry whose place belongs to the top digit. The lists cost less in total. They take more work to use, which isn't part of the
+comparison. -/
 
 set_option autoImplicit false
 
-namespace Ink.TellingApart
+namespace Ink.Places
 open Mastery
 
 inductive Mark where | top (n : Nat) | low (n : Nat) | product (n : Nat)
@@ -122,45 +123,16 @@ theorem read_masters : Masters subject (known table .read) (table.part .read) 3 
 theorem direct_works : Works direct theirs 3 := ⟨direct_covers, fun _ _ => direct_masters, anchors direct_masters direct_all⟩
 theorem table_works : Works table questions 3 := ⟨table_covers, fun | .recite, _ => recite_masters | .read, _ => read_masters | .whole, _ => whole_masters, anchors whole_masters whole_used⟩
 
-/-- Without what it costs to tell rules apart, the lists would be cheaper: 22 against 30. -/
-theorem alone : ([Skill.recite, .read, .whole].map fun skill => learning subject (known table skill) (table.part skill) 3 (questions skill)).sum = 22 ∧
-    learning subject (known direct ()) (direct.part ()) 3 (theirs ()) = 30 := by decide +kernel
-
-/-- The two entries that a digit brings to mind can only be told apart by their places. The products have nothing to be told apart. -/
-theorem numbers : totalLearning table questions 3 = 40 ∧ maxLoad table questions 3 = 3 ∧ totalLearning direct theirs 3 = 30 ∧ maxLoad direct theirs 3 = 3 := by
+theorem numbers : totalLearning table questions 3 = 22 ∧ maxLoad table questions 3 = 3 ∧ totalLearning direct theirs 3 = 30 ∧ maxLoad direct theirs 3 = 3 := by
   decide +kernel
 
-/-- So knowing the products is better than writing out these lists and reading them. A list in which each entry goes by the one before it is
-another matter: 7, 49, 56 has nothing that clashes. Saying a table in order can cost less than knowing its products one by one. -/
-theorem facts_better : Better direct table theirs questions :=
-  ⟨3, direct_works, table_works, by rw [numbers.1, numbers.2.2.1]; decide, by rw [numbers.2.1, numbers.2.2.2]; decide, .inl (by rw [numbers.1, numbers.2.2.1]; decide)⟩
+/-- So the lists count as better than knowing the products. -/
+theorem lists_better : Better table direct questions theirs :=
+  ⟨3, table_works, direct_works, by rw [numbers.1, numbers.2.2.1]; decide, by rw [numbers.2.1, numbers.2.2.2]; decide, .inl (by rw [numbers.1, numbers.2.2.1]; decide)⟩
 
-/-! It doesn't matter from which place an author counts the others. Here all the rules put a tick, and what they say is only where. Both
-versions of each rule do the same thing on every page. -/
+/-- But a product then takes more work: 3 with the lists, and 1 for a learner who knows it. -/
+theorem work : use subject (known table .whole) (table.part .whole) 3 (all .ask) = 3 ∧ use subject (known direct ()) (direct.part ()) 3 (all .ask) = 1 := by
+  decide +kernel
 
-def tick (place : Int) : Step Mark := { sees := [((0, 0), some (.mark (low 8)))], does := .write (0, place) (.mark (top 0)) }
-def tickFrom (place : Int) : Step Mark := { sees := [((0, -place), some (.mark (low 8)))], does := .write (0, 0) (.mark (top 0)) }
-
-theorem ticks_clash : (clashes [tick 1, tick 2, tick 3]).length = 6 ∧ (clashes [tickFrom 1, tickFrom 2, tickFrom 3]).length = 6 ∧
-    clashes [tick 1, tickFrom 1] = [] := by decide +kernel
-
-/-! Hiding part of a cue in places doesn't pay, as long as the rules still go by the same marks. This is only about the numbers. It takes the
-cost of a rule from `clashCost_is`, with nothing else on the learner's mind. -/
-
-/-- Suppose that a cue has `parts + 1` parts, that `alike` rules share it, and that one of its parts, with `choices` possible marks, goes
-into places instead. Then each rule costs one part less to learn, and has fewer others to be told from at a higher price. But it has more
-rules to be told from in all, and that costs at least as much as was saved. The rules that read the places come on top. -/
-theorem hiding_costs (parts alike choices : Nat) (some_ : 1 ≤ alike) (several : 2 ≤ choices) :
-    (parts + 2) + (alike - 1) * (parts + 3) ≤ (choices * alike - 1) * (parts + 2) := by
-  obtain ⟨more, rfl⟩ := Nat.exists_eq_add_of_le some_
-  obtain ⟨rest, rfl⟩ := Nat.exists_eq_add_of_le several
-  have one : 1 + more - 1 = more := by omega
-  have many : (2 + rest) * (1 + more) - 1 = 1 + 2 * more + rest * (1 + more) := by
-    rw [Nat.add_mul]; omega
-  rw [one, many, Nat.add_mul, Nat.add_mul, Nat.mul_add more parts 3, Nat.mul_add (2 * more) parts 2, Nat.mul_assoc 2 more parts]
-  omega
-
-#print axioms facts_better
-#print axioms ticks_clash
-#print axioms hiding_costs
-end Ink.TellingApart
+#print axioms lists_better
+end Ink.Places

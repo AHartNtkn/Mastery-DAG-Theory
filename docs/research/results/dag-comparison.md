@@ -195,7 +195,7 @@ Learning *je suis* letter by letter really is lighter by this measure, and costs
 
 Long division can't be mastered on all divisions of numbers below 100 without borrowing, because the learner can get stuck on 16% of them. Its own rules never come up in borrowing. So the edge is beneficial in one direction only.
 
-Open problem: **how much is new in one lesson isn't measured.** The load looks at one question at a time. If every question needs only one new rule, a lesson with 400 new facts has the same load as a lesson with 4, and the same facts cost the same however they are divided. In a small example, four sums in one skill have a load of 4, and learning them in smaller groups gives 4 at best. So on such questions, the comparison never rewards an author for teaching a few facts at a time, although a teacher would. Large lessons count against a DAG only when one question needs several new rules.
+Open problem: **a task can depend on things that it doesn't need, and that doesn't show.** Suppose that digit sums and times tables are one skill. Then nobody can learn column addition without the times tables. Someone who stops early, or who only needs addition, is worse off than with two skills. The learning cost and the work are the same, though, and the load can be too. So an author can't prove that splitting them is better. The number of facts in a skill isn't a problem by itself. The learner learns the same facts, and how practice is arranged within a skill isn't modeled.
 
 Known limits:
 

@@ -5,7 +5,7 @@ import Comparing
 /-! Draft: splitting “multiplying by one digit” into smaller skills is better than teaching the same rules at once.
 
 `split_better` compares `gradual` with `whole` from `Multiplying.lean`. The author of the other DAG may pick any
-questions for its skills. `gradual` costs at most 3496 to learn, and the other DAG at least 3748. The maximum load is at most 11, against at
+questions for its skills. `gradual` costs at most 3504 to learn, and the other DAG at least 3748. The maximum load is at most 11, against at
 least 11. So the split is proved to lower the learning cost, and not to raise the load. The other DAG isn't allowed to split the skill in some
 other way, and the measure favors small skills that are practiced on short questions.
 
@@ -569,10 +569,10 @@ def easy : List Problem := problems.filter fun problem => decide (problem.1 < 10
 
 def each (problems : List Problem) : Weights Question := problems.map fun problem => (.multiply problem, 1)
 
-/-- What a rule of multiplying with carrying costs at the most. The numbers from 100 on have more places to fill, and all their sums but the small
-ones are products. -/
+/-- What a rule of multiplying with carrying costs at the most. The numbers from 100 on have more places to fill. All their sums but the small
+ones are products, except for 1, which is a carry of 1 added to 0. -/
 def most (step : Step Mark) : Nat := match step.sees with
-  | [(_, some (.mark (.sum value)))] => if Product value then 16 else 12
+  | [(_, some (.mark (.sum value)))] => if Product value ∨ value = 1 then 16 else 12
   | _ => 14
 
 /-! Every rule comes up in these questions. -/
@@ -1007,9 +1007,9 @@ theorem all_suits {known skill : List (Step Mark)} (same : ∀ step, step ∈ kn
 theorem all_masters {known skill : List (Step Mark)} (same : ∀ step, step ∈ known ++ skill ↔ step ∈ inSteps) : Masters subject (steps known) (steps skill) 20 (each problems) :=
   (all_suits same).masters few_blanks fun step member => all_come step ((same step).mp (List.mem_append_right _ member))
 
-theorem with_costs : learning subject (steps earlier) (steps withCarrying) 20 (each problems) ≤ 2272 ∧ load subject (steps earlier) (steps withCarrying) 20 (each problems) ≤ 8 := by
+theorem with_costs : learning subject (steps earlier) (steps withCarrying) 20 (each problems) ≤ 2280 ∧ load subject (steps earlier) (steps withCarrying) 20 (each problems) ≤ 8 := by
   have := (all_suits later_mem).costs (parts := 3) (by decide) (fun step member => small_looks step ((later_mem step).mp member)) (all_masters later_mem) later_price later_news
-  rwa [show ((untaught earlier withCarrying).map most).sum = 2272 by decide +kernel] at this
+  rwa [show ((untaught earlier withCarrying).map most).sum = 2280 by decide +kernel] at this
 
 /-! Which skills help which. -/
 
@@ -1120,7 +1120,7 @@ theorem adding_costs : learning subject [] (steps addingTheCarry) 20 carryQuesti
   rwa [show (fresh [] (steps addingTheCarry)).length * 2 = 492 by decide +kernel] at this
 
 /-- What each skill costs at the most. -/
-def limit : SmallSkill → Rat | .timesTables => 160 | .addingTheCarry => 492 | .withoutCarrying => 572 | .withCarrying => 2272
+def limit : SmallSkill → Rat | .timesTables => 160 | .addingTheCarry => 492 | .withoutCarrying => 572 | .withCarrying => 2280
 
 theorem within (skill : SmallSkill) :
     learning subject (known gradually skill) (gradually.part skill) 20 (questions skill) ≤ limit skill := by
@@ -1130,7 +1130,7 @@ theorem within (skill : SmallSkill) :
   | withoutCarrying => rw [before_without]; exact without_costs.1
   | withCarrying => rw [before_with]; exact with_costs.1
 
-theorem gradually_total : totalLearning gradually questions 20 ≤ 3496 := by
+theorem gradually_total : totalLearning gradually questions 20 ≤ 3504 := by
   refine Rat.le_trans (sum_le_sum _ limit _ fun skill _ => within skill) ?_
   rw [show gradually.dag.vertices = [.timesTables, .addingTheCarry, .withoutCarrying, .withCarrying] from rfl]
   decide +kernel
@@ -1206,7 +1206,7 @@ theorem other_works : Works atOnceWith sameQuestions 20 where
     rw [show known atOnceWith .multiplying = steps timesTables from List.append_nil _]
     exact anchors fun step => by simp [rest, inSteps, or_assoc]
 
-/-- Splitting the skill is better than learning the same rules at once, whichever questions the other DAG uses. The total is at most 3496
+/-- Splitting the skill is better than learning the same rules at once, whichever questions the other DAG uses. The total is at most 3504
 against at least 3748, and the maximum load is at most 11 against at least 11. -/
 theorem split_better (theirs : Skill → Weights Question) (works : ∃ count, Works atOnceWith theirs count) (mix : Mix tasks) :
     Better mix gradually atOnceWith questions theirs := by

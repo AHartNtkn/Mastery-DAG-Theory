@@ -14,8 +14,8 @@ other way, and the measure tends to favor smaller skills.
 
 Which skills help which is proved for the questions given here. Multiplying with carrying needs both adding the carry and multiplying without
 carrying, which in turn needs the times tables. Adding the carry doesn't help with multiplying without carrying. In these DAGs the learner
-knows nothing but the skills for multiplying. `ColumnsDraft.lean` proves the same edges for a learner who also knows what comes before them in
-`DAG.md`.
+knows nothing but the skills for multiplying. `WritingSumsEffort.lean` splits off one more skill, and `ColumnsDraft.lean` proves the edges of that version for a
+learner who also knows what comes before them in `DAG.md`.
 
 In all of these DAGs the learner writes down a carry of 0 and adds it, also in multiplying without carrying. A learner who skipped it there
 would have to learn later when to look at the carry.
@@ -31,10 +31,12 @@ namespace Ink.MultiplyingEffort
 
 open Multiplying Decimal Columns Columns.Mark Mastery
 
-/-- A fact from the times tables, adding a carry to a product in its column, or multiplying a number by one digit. -/
+/-- A fact from the times tables, adding a carry to a product in its column, writing down the sum of a column, or multiplying a number by one
+digit. Only `WritingSumsEffort.lean` asks to write down a sum. -/
 inductive Question where
   | fact (value multiplier : Nat)
   | add (value over : Nat)
+  | write (value : Nat)
   | multiply (problem : Problem)
 
 /-- The page and the answer that is wanted. For a multiplication, the digits of the product have to be in the answer row. -/
@@ -42,10 +44,12 @@ def subject : Subject Mark Question where
   page
     | .fact value multiplier => [((0, 0), digit value), ((0, -2), times multiplier)]
     | .add value over => [((0, 3), product value), ((0, -1), carry over)]
+    | .write value => [((0, 4), sum value)]
     | .multiply problem => page problem
   right
     | .fact value multiplier, page => page.at (0, 3) = some (product (value * multiplier))
     | .add value over, page => page.at (0, 4) = some (sum (value + over))
+    | .write value, page => page.at (0, 5) = some (digit (value % 10)) ∧ page.at (-1, -1) = some (carry (value / 10))
     | .multiply problem, page =>
       let answer := problem.1 * problem.2.val
       (List.range (size problem + 1)).all fun column => page.at (site column 5) =
@@ -1070,6 +1074,7 @@ theorem rest_load {count : Nat} {weights : Weights Question} (multiplies : Multi
 def single : Question → Page Mark
   | .fact value multiplier => ((0, 3), product (value * multiplier)) :: subject.page (.fact value multiplier)
   | .add value over => ((0, 4), sum (value + over)) :: subject.page (.add value over)
+  | .write value => ((0, 5), digit (value % 10)) :: ((-1, -1), carry (value / 10)) :: subject.page (.write value)
   | .multiply problem => page problem
 
 def tableQuestions : Weights Question := multipliers.flatMap fun multiplier => (List.range 10).map fun value => (.fact value multiplier, 1)
@@ -1272,6 +1277,7 @@ theorem whole_questions {weights : Weights Question} (tasks_ : ∀ pair ∈ weig
   cases question : pair.1 with
   | fact value multiplier => rw [question] at here; simp [subject] at here
   | add value over => rw [question] at here; simp [subject] at here
+  | write value => rw [question] at here; simp [subject] at here
   | multiply other => exact ⟨other, rfl⟩
 
 theorem tables_least {count : Nat} {weights : Weights Question} (masters : Masters subject [] (steps timesTables) count weights) : 400 ≤ learning subject [] (steps timesTables) count weights := by

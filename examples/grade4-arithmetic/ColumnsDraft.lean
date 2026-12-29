@@ -1,22 +1,23 @@
 import SubtractingEffort
-import MultiplyingEffort
+import WritingSumsEffort
 import Carrying
 
-/-! Six edges help in the full draft DAG: the three to column subtraction and the three to multiplying by one digit.
+/-! Seven edges help in the full draft DAG: the three to column subtraction and the four to multiplying by one digit.
 
 Whether an edge helps depends only on what the learner knows before the later skill, and that is what the skills before it teach. So it is
-enough to write down those skills. `draft` has column subtraction, multiplying by one digit and all nine skills that come before either of
+enough to write down those skills. `draft` has column subtraction, multiplying by one digit and all ten skills that come before either of
 them in `DAG.md`, with the same prerequisites. The rest of the draft can't change the result, unless a new skill comes before one of these.
 
-`SubtractingEffort.lean` and `MultiplyingEffort.lean` prove the same edges for a learner who can't add. Here the learner also knows the digit
+`SubtractingEffort.lean` and `WritingSumsEffort.lean` prove the same edges for a learner who can't add. Here the learner also knows the digit
 places, the digit sums and column addition. The edges still help because each of those rules looks for a mark that only comes with a question
 about places or addition. For the digit sums that takes a note over each column that its digits are to be added. Without it, a learner who sees
 8 over 3 in a subtraction can start to add them (`loose_adds`).
 
-For the same reason, four other edges between these skills don't help.
+For the same reason, four other edges between these skills don't help with these rules. That says nothing about other ways to teach the same skills.
+For example, a learner who finds 56 + 7 from 6 + 7 needs the digit sums.
 
 The digit places and the digit sums can be mastered on the questions given here. For column addition that was only checked by running all 38 questions,
-and it isn't proved. The six edges don't depend on it.
+and it isn't proved. The seven edges don't depend on it.
 
 A learner who always gets the additions practiced here right still does after learning to subtract and to multiply (`additions_still`).
 
@@ -174,12 +175,13 @@ inductive Skill where
   | timesTables
   | addingCarry
   | withoutCarrying
+  | writingSums
   | byOneDigit
 deriving DecidableEq
 
 /-- What comes before each skill in `DAG.md`, with everything that comes before that. -/
 def Skill.before : Skill → List Skill
-  | .digitPlaces | .digitSums => []
+  | .digitPlaces | .digitSums | .writingSums => []
   | .columnAddition => [.digitPlaces, .digitSums]
   | .digitDifferences | .addingCarry => [.digitSums]
   | .withoutBorrowing => [.digitPlaces, .digitSums, .columnAddition, .digitDifferences]
@@ -187,7 +189,7 @@ def Skill.before : Skill → List Skill
   | .columnSubtraction => [.digitPlaces, .digitSums, .columnAddition, .digitDifferences, .withoutBorrowing, .borrowing]
   | .timesTables => [.digitPlaces, .digitSums, .columnAddition]
   | .withoutCarrying => [.digitPlaces, .digitSums, .columnAddition, .timesTables]
-  | .byOneDigit => [.digitPlaces, .digitSums, .columnAddition, .timesTables, .addingCarry, .withoutCarrying]
+  | .byOneDigit => [.digitPlaces, .digitSums, .columnAddition, .timesTables, .addingCarry, .withoutCarrying, .writingSums]
 
 inductive Task where
   | subtract
@@ -201,7 +203,7 @@ def tasks : Task → Asked → Prop
 The tasks play no part in whether an edge helps. -/
 def draft : Course (learner subject tasks) Skill where
   dag := {
-    vertices := [.digitDifferences, .withoutBorrowing, .borrowing, .columnSubtraction, .timesTables, .addingCarry, .withoutCarrying, .byOneDigit,
+    vertices := [.digitDifferences, .withoutBorrowing, .borrowing, .columnSubtraction, .timesTables, .addingCarry, .withoutCarrying, .writingSums, .byOneDigit,
       .digitPlaces, .digitSums, .columnAddition]
     nodup := by decide
     before := fun one other => one ∈ other.before
@@ -219,7 +221,8 @@ def draft : Course (learner subject tasks) Skill where
     | .timesTables => steps Multiplying.timesTables
     | .addingCarry => steps Multiplying.addingTheCarry
     | .withoutCarrying => steps Multiplying.withoutCarrying
-    | .byOneDigit => steps Multiplying.withCarrying
+    | .writingSums => steps MultiplyingEffort.writingSums
+    | .byOneDigit => steps Multiplying.lastCarries
   anchor
     | .subtract => .columnSubtraction
     | .multiply => .byOneDigit
@@ -228,7 +231,7 @@ def draft : Course (learner subject tasks) Skill where
 
 instance (first second : Skill) : Decidable (draft.dag.before first second) := inferInstanceAs (Decidable (first ∈ second.before))
 
-/-- For subtraction and multiplication, the same questions as in `SubtractingEffort.lean` and `MultiplyingEffort.lean`. -/
+/-- For subtraction and multiplication, the same questions as in `SubtractingEffort.lean`, `MultiplyingEffort.lean` and `WritingSumsEffort.lean`. -/
 def minus_ (weights : Weights SubtractingEffort.Question) : Weights Asked := weights.map fun pair => (.subtraction pair.1, pair.2)
 def times_ (weights : Weights MultiplyingEffort.Question) : Weights Asked := weights.map fun pair => (.multiplication pair.1, pair.2)
 
@@ -243,6 +246,7 @@ def questions : Skill → Weights Asked
   | .timesTables => times_ MultiplyingEffort.tableQuestions
   | .addingCarry => times_ MultiplyingEffort.carryQuestions
   | .withoutCarrying => times_ (MultiplyingEffort.each MultiplyingEffort.easy)
+  | .writingSums => times_ MultiplyingEffort.writeQuestions
   | .byOneDigit => times_ (MultiplyingEffort.each MultiplyingEffort.problems)
 
 theorem subtractions_clean {some_ : List Subtracting.Problem} : ∀ pair ∈ SubtractingEffort.each some_, ∀ item ∈ SubtractingEffort.subject.page pair.1, ¬ Added item.2 := by
@@ -332,15 +336,22 @@ theorem edge_tables : EdgeHelps draft questions .timesTables .withoutCarrying :=
 /-- Adding a carry helps with multiplying by one digit. -/
 theorem edge_carry : EdgeHelps draft questions .addingCarry .byOneDigit := by
   refine ⟨⟨by decide, by rintro ⟨middle, one, two⟩; cases middle <;> revert one two <;> decide⟩, .inl ?_⟩
-  have := multiplication_still (fun step member => by simp only [List.mem_append, Multiplying.inSteps] at member ⊢; grind) MultiplyingEffort.carry_needed
-  rwa [show knownWithout draft .addingCarry .byOneDigit = steps (Multiplying.timesTables ++ Multiplying.withoutCarrying) ++ steps extra by
+  have := multiplication_still (fun step member => by simp only [List.mem_append, MultiplyingEffort.writingSums, Multiplying.withCarrying, Multiplying.inSteps] at member ⊢; grind) MultiplyingEffort.adding_needed
+  rwa [show knownWithout draft .addingCarry .byOneDigit = steps (Multiplying.timesTables ++ Multiplying.withoutCarrying ++ MultiplyingEffort.writingSums) ++ steps extra by
     simp [knownWithout, draft, Skill.before, extra, steps_append]]
 
 /-- Multiplying without carrying helps with multiplying by one digit. -/
 theorem edge_withoutCarrying : EdgeHelps draft questions .withoutCarrying .byOneDigit := by
   refine ⟨⟨by decide, by rintro ⟨middle, one, two⟩; cases middle <;> revert one two <;> decide⟩, .inl ?_⟩
-  have := multiplication_still (fun step member => by simp only [List.mem_append, Multiplying.inSteps] at member ⊢; grind) MultiplyingEffort.without_needed
-  rwa [show knownWithout draft .withoutCarrying .byOneDigit = steps (Multiplying.timesTables ++ Multiplying.addingTheCarry) ++ steps extra by
+  have := multiplication_still (fun step member => by simp only [List.mem_append, MultiplyingEffort.writingSums, Multiplying.withCarrying, Multiplying.inSteps] at member ⊢; grind) MultiplyingEffort.easy_needed
+  rwa [show knownWithout draft .withoutCarrying .byOneDigit = steps (Multiplying.timesTables ++ Multiplying.addingTheCarry ++ MultiplyingEffort.writingSums) ++ steps extra by
+    simp [knownWithout, draft, Skill.before, extra, steps_append]]
+
+/-- Writing down the sum of a column helps with multiplying by one digit. -/
+theorem edge_writing : EdgeHelps draft questions .writingSums .byOneDigit := by
+  refine ⟨⟨by decide, by rintro ⟨middle, one, two⟩; cases middle <;> revert one two <;> decide⟩, .inl ?_⟩
+  have := multiplication_still (fun step member => by simp only [List.mem_append, MultiplyingEffort.writingSums, Multiplying.withCarrying, Multiplying.inSteps] at member ⊢; grind) MultiplyingEffort.writing_needed
+  rwa [show knownWithout draft .writingSums .byOneDigit = steps (Multiplying.timesTables ++ Multiplying.addingTheCarry ++ Multiplying.withoutCarrying) ++ steps extra by
     simp [knownWithout, draft, Skill.before, extra, steps_append]]
 
 /-! With these rules, four other edges between the skills of `draft` don't help, because no rule for addition is ever used in a subtraction or a
@@ -399,6 +410,7 @@ theorem loose_adds : ∃ move ∈ choices (steps (loose ++ Subtracting.inSteps))
 #print axioms edge_tables
 #print axioms edge_carry
 #print axioms edge_withoutCarrying
+#print axioms edge_writing
 #print axioms addition_no_help
 #print axioms sums_no_help
 #print axioms addition_no_help_tables

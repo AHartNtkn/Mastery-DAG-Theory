@@ -73,13 +73,38 @@ structure Works (count : Nat) : Prop where
   anchored : ∀ tag, Anchors subject (known course (course.anchor tag)) (course.part (course.anchor tag)) count
     (questions (course.anchor tag)) fun page => ∃ question, tasks tag question ∧ page = subject.page question
 
+/-- What a learner practises in a skill: its questions, with what the skill teaches and what the skills before it teach. -/
+def practiceOf (skill : Skill) : Practice Mark Question := ⟨known course skill ++ course.part skill, (questions skill).map (·.1)⟩
+
+/-- All the practice that comes before a skill. -/
+def practisedBefore (skill : Skill) : List (Practice Mark Question) := (course.dag.vertices.filter fun other => course.dag.before other skill).map (practiceOf course questions)
+
+open Classical in
+/-- What was taught before and is new again in this skill, because its practice corrects a habit that all the practice before let through. Until then nobody can
+say that the learner had the whole cue. It has to hold for every large enough number of moves, as in `PractisedEnough`. -/
+noncomputable def newAgain (skill : Skill) : List (Entry Mark) := (known course skill).eraseDups.filter fun entry =>
+  ∃ enough, ∀ more, Corrects subject (enough + more) (practisedBefore course questions skill) (practiceOf course questions skill) entry
+
+/-- What a skill costs to learn: what is new in it, and what is new again. -/
+noncomputable def skillCost (count : Nat) (skill : Skill) : Rat :=
+  cost subject (known course skill ++ course.part skill) count (questions skill) (fresh (known course skill) (course.part skill) ++ newAgain course questions skill)
+
 /-- The first axis for comparing DAGs: what all the skills cost to learn. -/
-def totalLearning (count : Nat) : Rat := (course.dag.vertices.map fun skill =>
-  learning subject (known course skill) (course.part skill) count (questions skill)).sum
+noncomputable def totalLearning (count : Nat) : Rat := (course.dag.vertices.map (skillCost course questions count)).sum
+
+/-- The most that the learner has to think about at any moment in a skill. -/
+noncomputable def skillLoad (count : Nat) (skill : Skill) : Nat :=
+  loadOf subject (known course skill ++ course.part skill) count (questions skill) (fresh (known course skill) (course.part skill) ++ newAgain course questions skill)
 
 /-- The second axis: the most that the learner has to think about at any moment, in any of the skills. -/
-def maxLoad (count : Nat) : Nat := highest (course.dag.vertices.map fun skill =>
-  load subject (known course skill) (course.part skill) count (questions skill))
+noncomputable def maxLoad (count : Nat) : Nat := highest (course.dag.vertices.map (skillLoad course questions count))
+
+/-! The part of these numbers that comes from what each skill teaches, and the part that comes from what is new again. -/
+
+def costOfTaught (count : Nat) : Rat := (course.dag.vertices.map fun skill => learning subject (known course skill) (course.part skill) count (questions skill)).sum
+def loadOfTaught (count : Nat) : Nat := highest (course.dag.vertices.map fun skill => load subject (known course skill) (course.part skill) count (questions skill))
+noncomputable def costOfAgain (count : Nat) : Rat := (course.dag.vertices.map fun skill =>
+  cost subject (known course skill ++ course.part skill) count (questions skill) (newAgain course questions skill)).sum
 
 /-- Everything that the DAG teaches. -/
 def everything : List (Entry Mark) := course.dag.vertices.flatMap course.part
@@ -98,9 +123,6 @@ structure Mix (tasks : Tag → Question → Prop) where
   problems : Tag → Weights Question
   some_ : ∀ tag, problems tag ≠ []
   fair : ∀ tag, ∀ pair ∈ problems tag, tasks tag pair.1 ∧ 0 < pair.2
-
-/-- What a learner practises in a skill: its questions, with what the skill teaches and what the skills before it teach. -/
-def practiceOf (skill : Skill) : Practice Mark Question := ⟨known course skill ++ course.part skill, (questions skill).map (·.1)⟩
 
 /-- The practice in the DAG is enough for these problems of the tasks: every habit that survives all the skills gets them right, and does nothing there that no
 rule of the DAG would do. Otherwise a DAG could count on rules that its learners never had to learn in full. It has to hold for every large enough
@@ -132,8 +154,57 @@ theorem Works.more {count : Nat} (works : Works course questions count) (more : 
 
 theorem Works.same {one other : Nat} (first : Works course questions one) (second : Works course questions other) :
     totalLearning course questions one = totalLearning course questions other ∧ maxLoad course questions one = maxLoad course questions other :=
+  ⟨congrArg List.sum (List.map_congr_left fun skill member => cost_same subject (first.mastered skill member) (second.mastered skill member) _),
+    congrArg highest (List.map_congr_left fun skill member => loadOf_same subject (first.mastered skill member) (second.mastered skill member) _)⟩
+
+theorem Works.same_taught {one other : Nat} (first : Works course questions one) (second : Works course questions other) :
+    costOfTaught course questions one = costOfTaught course questions other ∧ loadOfTaught course questions one = loadOfTaught course questions other :=
   ⟨congrArg List.sum (List.map_congr_left fun skill member => learning_same subject (first.mastered skill member) (second.mastered skill member)),
     congrArg highest (List.map_congr_left fun skill member => load_same subject (first.mastered skill member) (second.mastered skill member))⟩
+
+/-- The total is what the skills teach and what is new again, each at its own cost. -/
+theorem total_parts (count : Nat) : totalLearning course questions count = costOfTaught course questions count + costOfAgain course questions count := by
+  unfold totalLearning costOfTaught costOfAgain
+  induction course.dag.vertices with
+  | nil => exact (Rat.add_zero 0).symm
+  | cons skill rest ih => simp only [List.map_cons, List.sum_cons, ih, skillCost, split, learning]; grind
+
+theorem again_nonneg (count : Nat) : 0 ≤ costOfAgain course questions count := by
+  unfold costOfAgain
+  have : ∀ skills : List Skill, 0 ≤ (skills.map fun skill => cost subject (known course skill ++ course.part skill) count (questions skill) (newAgain course questions skill)).sum := fun skills => by
+    induction skills with
+    | nil => exact Rat.le_refl
+    | cons skill rest ih => have := cost_nonneg subject (known course skill ++ course.part skill) count (questions skill) (newAgain course questions skill); simp only [List.map_cons, List.sum_cons]; grind
+  exact this _
+
+/-- What is new again only adds to what the skills teach. -/
+theorem taught_le (count : Nat) : costOfTaught course questions count ≤ totalLearning course questions count ∧ loadOfTaught course questions count ≤ maxLoad course questions count := by
+  refine ⟨by have := again_nonneg (course := course) (questions := questions) count; rw [total_parts]; grind, highest_le_of fun value member => ?_⟩
+  obtain ⟨skill, there, rfl⟩ := List.mem_map.mp member
+  exact le_highest (List.mem_map.mpr ⟨skill, there, rfl⟩) (loadOf_more subject)
+
+/-- When no habit is corrected later, nothing is new again. -/
+theorem taught_only (count : Nat) (never : ∀ skill ∈ course.dag.vertices, newAgain course questions skill = []) :
+    totalLearning course questions count = costOfTaught course questions count ∧ maxLoad course questions count = loadOfTaught course questions count :=
+  ⟨congrArg List.sum (List.map_congr_left fun skill member => by simp only [skillCost, never skill member, List.append_nil, learning]),
+    congrArg highest (List.map_congr_left fun skill member => by simp only [skillLoad, never skill member, List.append_nil, load])⟩
+
+/-- What is new again can be worked out with any number of moves that is enough for every habit. -/
+theorem newAgain_is {skill : Skill} {count : Nat}
+    (ends : ∀ one ∈ practiceOf course questions skill :: practisedBefore course questions skill, ∀ question ∈ one.questions,
+      EndsRight one.all (subject.right question) count (subject.start question))
+    (over : ∀ missing ∈ [] :: everyChoice ((practiceOf course questions skill).all.flatMap (·.looks)), ∀ one ∈ practiceOf course questions skill :: practisedBefore course questions skill,
+      ∀ question ∈ one.questions, Finished (one.inMind subject count).all missing count (subject.start question)) :
+    newAgain course questions skill = (known course skill).eraseDups.filter fun entry =>
+      Corrects subject count (practisedBefore course questions skill) (practiceOf course questions skill) entry := by
+  refine List.filter_congr fun entry _ => decide_eq_decide.mpr ⟨fun ⟨enough, always⟩ => ?_, fun now => ⟨count, fun more => (corrects_always ends over more).mpr now⟩⟩
+  have := always count
+  rw [Nat.add_comm] at this
+  exact (corrects_always ends over enough).mp this
+
+/-- Before the first skill nothing is known, so nothing can be new again. -/
+theorem newAgain_first {skill : Skill} (first : ∀ other, ¬ course.dag.before other skill) : newAgain course questions skill = [] := by
+  simp [newAgain, known_first first]
 
 end More
 

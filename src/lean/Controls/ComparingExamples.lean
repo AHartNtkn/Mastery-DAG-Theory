@@ -109,9 +109,18 @@ theorem whole_works : Works whole atOnce 3 where
   anchored := fun _ => ⟨whole_masters, by simp [atOnce, tasks],
     fun _ _ _ _ entry member _ => ⟨(.both, 1), by simp [atOnce], all_used entry member⟩⟩
 
+/-- Nothing is new again on the page with both sums, because no shorter cue goes wrong there. The two sums have no number in common. -/
+theorem never_again : ∀ skill ∈ parts.dag.vertices, newAgain parts questions skill = [] := by
+  rintro (_ | _ | _) _
+  · exact newAgain_first (by simp [parts])
+  · exact newAgain_first (by simp [parts])
+  · rw [newAgain_is (count := 3) (by decide +kernel) (by decide +kernel)]; decide +kernel
+
 /-- One sum at a time costs 6 with a load of 4, and the last skill costs nothing. Both at once cost 7 with a load of 5. -/
 theorem numbers : totalLearning parts questions 3 = 6 ∧ maxLoad parts questions 3 = 4 ∧ totalLearning whole atOnce 3 = 7 ∧ maxLoad whole atOnce 3 = 5 := by
-  decide +kernel
+  have one := taught_only 3 never_again
+  have two := taught_only (course := whole) (questions := atOnce) 3 fun _ _ => newAgain_first (by simp [whole])
+  rw [one.1, one.2, two.1, two.2]; decide +kernel
 
 /-- In both DAGs the practice is enough for the page with both sums. The four habits that leave out one number of each sum are enough there. -/
 theorem both_enough (mix : Mix tasks) : PractisedEnough parts questions mix ∧ PractisedEnough whole atOnce mix := by

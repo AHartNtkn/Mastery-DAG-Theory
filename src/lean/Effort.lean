@@ -188,6 +188,17 @@ def highest : List Nat → Nat
   | [] => 0
   | value :: values => max value (highest values)
 
+theorem highest_le_of {most : Nat} : ∀ {values : List Nat}, (∀ value ∈ values, value ≤ most) → highest values ≤ most
+  | [], _ => Nat.zero_le _
+  | value :: _, less => Nat.max_le.mpr ⟨less value List.mem_cons_self, highest_le_of fun other member => less other (List.mem_cons_of_mem _ member)⟩
+
+theorem le_highest {least : Nat} : ∀ {values : List Nat} {value : Nat}, value ∈ values → least ≤ value → least ≤ highest values
+  | first :: rest, value, member, more => by
+    unfold highest
+    rcases List.mem_cons.mp member with rfl | member
+    · omega
+    · have := le_highest member more; omega
+
 /-! Learning a skill. -/
 
 variable (subject : Subject Mark Question)
@@ -230,10 +241,14 @@ questions within this many steps. -/
 def learning (known skill : List (Entry Mark)) (count : Nat) (weights : Weights Question) : Rat :=
   cost subject (known ++ skill) count weights (fresh known skill)
 
+/-- The most that the learner has to think about at any step of these questions while these entries are new. -/
+def loadOf (all : List (Entry Mark)) (count : Nat) (weights : Weights Question) (new : List (Entry Mark)) : Nat :=
+  highest (weights.map fun pair => highest ((ways all count (subject.start pair.1)).map fun way =>
+    peak new (timeline all [] (subject.start pair.1) way.1)))
+
 /-- The most that the learner has to think about at any step while learning the skill. -/
 def load (known skill : List (Entry Mark)) (count : Nat) (weights : Weights Question) : Nat :=
-  highest (weights.map fun pair => highest ((ways (known ++ skill) count (subject.start pair.1)).map fun way =>
-    peak (fresh known skill) (timeline (known ++ skill) [] (subject.start pair.1) way.1)))
+  loadOf subject (known ++ skill) count weights (fresh known skill)
 
 /-- The average work of a question once the skill is mastered. -/
 def use (known skill : List (Entry Mark)) (count : Nat) (weights : Weights Question) : Rat :=
@@ -424,6 +439,24 @@ learning cost only when a part can be mastered on questions that are shorter for
 theorem split {all one other : List (Entry Mark)} {count : Nat} {weights : Weights Question} :
     cost subject all count weights (one ++ other) = cost subject all count weights one + cost subject all count weights other := by
   simp [cost, List.map_append, List.sum_append]
+
+-- Waits for `cost` to become a sum of looks. Then this is immediate.
+theorem cost_nonneg (all : List (Entry Mark)) (count : Nat) (weights : Weights Question) (new : List (Entry Mark)) : 0 ≤ cost subject all count weights new := sorry
+
+/-- More that is new never makes a step easier. -/
+theorem peak_more {new more : List (Entry Mark)} : ∀ items : List (Moment Mark), peak new items ≤ peak (new ++ more) items
+  | [] => Nat.le_refl _
+  | item :: later => by
+    have := peak_more (new := new) (more := more) later
+    simp only [peak, demand, List.map_append, List.sum_append]; omega
+
+theorem loadOf_more {all new more : List (Entry Mark)} {count : Nat} {weights : Weights Question} :
+    loadOf subject all count weights new ≤ loadOf subject all count weights (new ++ more) := by
+  refine highest_le_of fun value member => ?_
+  obtain ⟨pair, there, rfl⟩ := List.mem_map.mp member
+  refine highest_le_of fun value member => ?_
+  obtain ⟨way, here, rfl⟩ := List.mem_map.mp member
+  exact le_highest (List.mem_map.mpr ⟨pair, there, rfl⟩) (le_highest (List.mem_map.mpr ⟨way, here, rfl⟩) (peak_more _))
 
 /-! Steps that can't come up make no difference. This makes the work of a question quicker to calculate, when it is known which marks
 can be written where. Different ways of working may write different marks at the same place. -/
@@ -810,9 +843,9 @@ theorem stays_start {question : Question} {final : Page Mark} (start : ∀ mark 
   exact this
 
 /-- So the cost of learning a skill and its load don't depend on how many steps are allowed, as long as they are enough. -/
-theorem learning_same {known skill : List (Entry Mark)} {one other : Nat} {weights : Weights Question}
-    (first : Masters subject known skill one weights) (second : Masters subject known skill other weights) :
-    learning subject known skill one weights = learning subject known skill other weights := by
+theorem cost_same {known skill : List (Entry Mark)} {one other : Nat} {weights : Weights Question}
+    (first : Masters subject known skill one weights) (second : Masters subject known skill other weights) (new : List (Entry Mark)) :
+    cost subject (known ++ skill) one weights new = cost subject (known ++ skill) other weights new := by
   have same : ∀ pair ∈ weights, ∀ entry, waysWith subject (known ++ skill) entry one pair.1 = waysWith subject (known ++ skill) entry other pair.1 := fun pair member _ =>
     congrArg (List.filter _) (ways_same (first.ends pair member) (second.ends pair member))
   refine congrArg List.sum (List.map_congr_left fun entry _ => ?_)
@@ -820,10 +853,18 @@ theorem learning_same {known skill : List (Entry Mark)} {one other : Nat} {weigh
   rw [List.filter_congr fun pair member => by rw [same pair member entry]]
   exact weighted_congr fun pair member => by rw [same pair (List.mem_filter.mp member).1 entry]
 
+theorem learning_same {known skill : List (Entry Mark)} {one other : Nat} {weights : Weights Question}
+    (first : Masters subject known skill one weights) (second : Masters subject known skill other weights) :
+    learning subject known skill one weights = learning subject known skill other weights := cost_same subject first second _
+
+theorem loadOf_same {known skill : List (Entry Mark)} {one other : Nat} {weights : Weights Question}
+    (first : Masters subject known skill one weights) (second : Masters subject known skill other weights) (new : List (Entry Mark)) :
+    loadOf subject (known ++ skill) one weights new = loadOf subject (known ++ skill) other weights new :=
+  congrArg highest (List.map_congr_left fun pair member => by rw [ways_same (first.ends pair member) (second.ends pair member)])
+
 theorem load_same {known skill : List (Entry Mark)} {one other : Nat} {weights : Weights Question}
     (first : Masters subject known skill one weights) (second : Masters subject known skill other weights) :
-    load subject known skill one weights = load subject known skill other weights :=
-  congrArg highest (List.map_congr_left fun pair member => by rw [ways_same (first.ends pair member) (second.ends pair member)])
+    load subject known skill one weights = load subject known skill other weights := loadOf_same subject first second _
 
 /-! And a skill that can be mastered within some number of steps can be mastered within more. -/
 
@@ -1027,17 +1068,6 @@ theorem use_is {known skill : List (Entry Mark)} {count : Nat} {weights : Weight
   refine weighted_congr fun pair member => ?_
   rw [← same pair member, ← ways_few marks member]
   exact weighted_congr fun way here => by rw [timeline_few marks member (mem_ways here).1]
-
-theorem highest_le_of {most : Nat} : ∀ {values : List Nat}, (∀ value ∈ values, value ≤ most) → highest values ≤ most
-  | [], _ => Nat.zero_le _
-  | value :: _, less => Nat.max_le.mpr ⟨less value List.mem_cons_self, highest_le_of fun other member => less other (List.mem_cons_of_mem _ member)⟩
-
-theorem le_highest {least : Nat} : ∀ {values : List Nat} {value : Nat}, value ∈ values → least ≤ value → least ≤ highest values
-  | first :: rest, value, member, more => by
-    unfold highest
-    rcases List.mem_cons.mp member with rfl | member
-    · omega
-    · have := le_highest member more; omega
 
 /-- The load, checked question by question with only what can come up. -/
 theorem load_most {known skill : List (Entry Mark)} {count : Nat} {weights : Weights Question} {final : Question → Page Mark}

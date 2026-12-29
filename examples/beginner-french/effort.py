@@ -36,26 +36,21 @@ class Step:
         site = (place[0] + self.does[1][0], place[1] + self.does[1][1])
         return None if site in page else ('write', site, mark)
 
-def wants(move):
-    step, place, act = move
-    return ([(act[1], None)] if act[0] == 'write' else []) + [((place[0] + dx, place[1] + dy), sign) for (dx, dy), sign in step.sees]
+class Limit:
+    """Don't use this rule where this is seen as well. The places are relative to where the rule is used, and there are no names."""
+    def __init__(self, label, rule, sees):
+        self.label, self.rule, self.sees, self.parts = label, rule, tuple(sees), 1 + len(sees)
 
-def fits_wherever(rule, exception):
-    ours, theirs = wants(rule), wants(exception)
-    def allows(one, other): return other is not None if is_name(one) else one == other
-    parts = all(any(at == place for at, _ in theirs) and all(at != place or allows(sign, other) for at, other in theirs) for place, sign in ours)
-    names = all(not is_name(one) or one != two or all(a != p or b != q or s == t for a, s in theirs for b, t in theirs)
-        for p, one in ours for q, two in ours)
-    return parts and names and all(held in exception[0].recalls for held in rule[0].recalls)
-
-def beats(one, other):
-    return one[2][0] == other[2][0] == 'write' and one[2][1] == other[2][1] and one[2] != other[2] and \
-        fits_wherever(other, one) and not fits_wherever(one, other)
+    def stops(self, page, move):
+        return move[0] is self.rule and all(page.get((move[1][0] + dx, move[1][1] + dy)) == mark for (dx, dy), mark in self.sees)
 
 class Exercise:
-    """One question, done by a learner who has mastered the known steps while the others are new."""
+    """One question, done by a learner who has mastered the known steps while the others are new. A skill has steps and
+    limits on steps."""
     def __init__(self, known, skill, page, right):
-        self.all = list(dict.fromkeys(list(known) + list(skill)))
+        everything = dict.fromkeys(list(known) + list(skill))
+        self.all = [entry for entry in everything if isinstance(entry, Step)]
+        self.limits = [entry for entry in everything if isinstance(entry, Limit)]
         self.new, self.right = {step for step in skill if step not in known}, right
         self.start = (frozenset(page.items()), ())
         self.cache = {}
@@ -71,43 +66,53 @@ class Exercise:
                     if (act := step.act(page, work[1], place))]
         return self.remember(('moves', work), find)
 
+    def stopped(self, work, move): return [limit for limit in self.limits if limit.stops(dict(work[0]), move)]
+
     def choices(self, work):
-        return self.remember(('choices', work), lambda: [move for move in self.moves(work)
-            if not any(beats(other, move) for other in self.moves(work))])
+        return self.remember(('choices', work), lambda: [move for move in self.moves(work) if not self.stopped(work, move)])
 
     def after(self, work, act):
         return (work[0] | {act[1:]}, work[1]) if act[0] == 'write' else (work[0], work[1] + (act[1],))
 
     def busy(self, work, move):
+        """What is in the head at every moment of a move. What a mastered limit stops is no option, and what a new one stops still is."""
         def find():
             still = {other[2] for other in self.moves(self.after(work, move[2]))}
-            return 1 + len(work[1]) + sum(act != move[2] and act not in still for act in {other[2] for other in self.moves(work)})
+            options = {other[2] for other in self.moves(work) if all(limit in self.new for limit in self.stopped(work, other))}
+            return 1 + len(work[1]) + sum(act != move[2] and act not in still for act in options)
         return self.remember(('busy', work, move[2]), find)
 
-    def charges(self, step, work):
-        """The lowest and highest charge of this step from here on: in ways that use it, and in ways that don't."""
+    def before(self, entry, busy, later):
+        """What `follow` gives for something that comes up, from what it gives for everything after it."""
+        charges, sets, load = later
+        new, parts = entry in self.new, entry.parts
+        found = {other: (used, charge + used * (1 + parts if new else 1)) for other, (used, charge) in charges.items() if other is not entry}
+        if new: found[entry] = 1, parts * busy + parts * (parts + 1) // 2 + charges.get(entry, (0, 0))[1]
+        return found, frozenset(steps | {entry} for steps in sets) if new else sets, \
+            max(load, busy + (parts if new else 0) + max(len(steps - {entry}) for steps in sets))
+
+    def follow(self, work=None, seen=frozenset()):
+        """What comes of working on from here: for everything new the chance that it comes up and its charge times that chance, the sets of
+        new things that can come up, one for each way, and the highest load. All the moves that no limit stops are equally likely."""
+        work = work or self.start
         def find():
-            if not self.choices(work): return {False: (0, 0)}
-            found = {}
-            for move in self.choices(work):
-                for used, (low, high) in self.charges(step, self.after(work, move[2])).items():
-                    now = move[0] is step
-                    if now: more = step.parts * self.busy(work, move) + len(step.sees) * (len(step.sees) + 1) // 2
-                    else: more = (1 + move[0].parts if move[0] in self.new else 1) if used else 0
-                    old = found.get(now or used, (low + more, high + more))
-                    found[now or used] = (min(old[0], low + more), max(old[1], high + more))
-            return found
-        return self.remember(('charges', step, work), find)
-
-    def charge(self, step):
-        """None if the step can't come up."""
-        found = self.charges(step, self.start).get(True)
-        return found and Q(sum(found), 2)
-
-    def later(self, work):
-        """Sets of new steps that can still be used from here on, one for each way."""
-        return self.remember(('later', work), lambda: frozenset(steps | ({move[0]} & self.new)
-            for move in self.choices(work) for steps in self.later(self.after(work, move[2]))) or frozenset([frozenset()]))
+            stopping = {limit for move in self.moves(work) for limit in self.stopped(work, move)}
+            noticed = [limit for limit in self.limits if limit in self.new and limit in stopping and limit not in seen]
+            now = self.choices(work)
+            if now:
+                charges, sets, load = {}, set(), 0
+                for move in now:
+                    each, more, most = self.before(move[0], self.busy(work, move), self.follow(self.after(work, move[2]), seen | frozenset(noticed)))
+                    sets |= more
+                    load = max(load, most)
+                    for entry, (used, charge) in each.items():
+                        old = charges.get(entry, (0, 0))
+                        charges[entry] = old[0] + Q(used) / len(now), old[1] + Q(charge) / len(now)
+                result = charges, frozenset(sets), load
+            else: result = {}, frozenset([frozenset()]), 0
+            for limit in reversed(noticed): result = self.before(limit, 1 + len(work[1]), result)
+            return result
+        return self.remember(('follow', work, seen), find)
 
     def reached(self):
         def find():
@@ -119,10 +124,6 @@ class Exercise:
                     if later not in seen: seen.add(later); todo.append(later)
             return seen
         return self.remember('reached', find)
-
-    def load(self):
-        return max((self.busy(work, move) + (len(move[0].sees) if move[0] in self.new else 0) +
-            max(len(steps - {move[0]}) for steps in self.later(self.after(work, move[2]))) for work in self.reached() for move in self.choices(work)), default=0)
 
     def answers(self): return [dict(work[0]) for work in self.reached() if not self.choices(work)]
     def solved(self): return all(map(self.right, self.answers()))
@@ -147,7 +148,8 @@ def reads(word, start=0): return [((start + place, 0), letter) for place, letter
 
 SUBJECT = {person: Step('subject ' + person, [((0, 0), ('subject', person))], ('hold', ('subject', person))) for person in PERSONS}
 def subjects(persons=PERSONS): return [SUBJECT[person] for person in persons]
-stem = [Step('ends in -er', reads('er') + [((2, 0), None)], ('write', (0, -1), 'regular'))] + \
+notice_er = Step('ends in -er', reads('er') + [((2, 0), None)], ('write', (0, -1), 'regular'))
+stem = [notice_er] + \
     [Step('stem before ' + note, [((1, -1), note), ((0, 0), name(0))], ('write', (0, -1), 'stem')) for note in ('regular', 'stem')] + \
     [Step('copy a letter', [((0, -1), 'stem'), ((0, 0), name(0))], ('write', (0, 1), name(0)))]
 ENDINGS = {person: [Step(f'{person} -{ENDING[person]} {place}', [((0, -1), 'regular')], ('write', (place, 1), letter), [('subject', person)])
@@ -160,67 +162,81 @@ def by_heart(verb, persons=PERSONS):
         [Step(f'{person} {form(person, verb)} {place}', [((0, -1), ('known', verb))], ('write', (start + place, 1), letter), [('subject', person)])
          for person in persons for place, letter in enumerate(form(person, verb))]
 
+def irregular(verb):
+    start = 2 - len(verb)
+    return [Limit(verb + ' is not regular', notice_er, reads(verb, start) + [((start - 1, 0), None)])]
+
 def learn(known, skill, *questions):
     """Learning cost and load of a skill on these questions, equally weighted. It has to be mastered on them."""
     exercises = [ask(known, skill, *question) for question in questions]
-    for question, exercise in zip(questions, exercises): assert exercise.solved(), question
-    cost = 0
-    for step in skill:
-        charges = [charge for exercise in exercises if (charge := exercise.charge(step)) is not None]
-        assert charges, step.label
-        if step not in known: cost += sum(charges) / len(charges)
-    return float(cost), max(exercise.load() for exercise in exercises)
+    charges, load = {entry: [] for entry in exercises[0].new}, 0
+    for question, exercise in zip(questions, exercises):
+        assert exercise.solved(), question
+        found, _, most = exercise.follow()
+        load = max(load, most)
+        for entry, (used, charge) in found.items(): charges[entry].append(charge / used)
+    assert all(charges.values()), [entry.label for entry, each in charges.items() if not each]
+    return float(sum(sum(each) / len(each) for each in charges.values())), load
 
 def all_of(verb, persons=PERSONS): return [(person, verb) for person in persons]
 
 if __name__ == '__main__':
     etre, aller = by_heart('être'), by_heart('aller')
     rule, base = stem + endings(), subjects() + etre
+    SKILLS = {'être': lambda persons: by_heart('être', persons), 'aller': lambda persons: by_heart('aller', persons),
+        'regular': lambda persons: stem + endings(persons)}
+    LIMIT = irregular('aller')
+    SHORT = [Limit('aller, without the letters that the rule has seen', notice_er, reads('all', -3) + [((-4, 0), None)])]
 
-    # The skills of each DAG in an order that respects prerequisites, each with its questions.
-    PARTS = {
-        'être': (etre, all_of('être')), 'aller': (aller, all_of('aller')), 'regular': (rule, all_of('tuer')),
-        **{f'{verb}, {which}': (by_heart(verb, persons), all_of(verb, persons)) for verb in FORMS for which, persons in (('singular', SINGULAR), ('plural', PLURAL))},
-        **{f'regular, {which}': (stem + endings(persons), all_of('tuer', persons)) for which, persons in (('singular', SINGULAR), ('plural', PLURAL))}}
-
-    def compare(*names):
-        """Whichever skill first needs a subject has the step for it."""
-        known, results = [], []
+    def compare(*names, limit=LIMIT, show=True):
+        """Whichever skill first needs a subject has the step for it. Whichever of the rule and aller comes second has the limit, and the
+        rule then needs questions about aller."""
+        known, results, had = [], [], {}
         for part in names:
-            steps, questions = PARTS[part]
-            steps = subjects([person for person in PERSONS if any(person == asked for asked, _ in questions)]) + steps
-            results.append(learn(known, steps, *questions))
-            known = list(dict.fromkeys(known + steps))
+            verb, _, which = part.partition(', ')
+            persons = {'': PERSONS, 'singular': SINGULAR, 'plural': PLURAL}[which]
+            skill, questions = subjects(persons) + SKILLS[verb](persons), all_of('tuer' if verb == 'regular' else verb, persons)
+            if verb == 'aller' and 'regular' in had: skill += limit
+            if verb == 'regular' and 'aller' in had:
+                skill += limit
+                if not set(limit) <= set(known): questions += all_of('aller', [person for person in persons if person in had['aller']])
+            results.append(learn(known, skill, *questions))
+            known = list(dict.fromkeys(known + skill))
+            had.setdefault(verb, []).extend(persons)
         assert all(ask(known, [], person, verb).solved() for person in PERSONS for verb in ('être', 'aller', 'tuer', 'parler', 'installer'))
-        print(' | '.join(f'{part} {cost:g}' for part, (cost, _) in zip(names, results)), '| total', f'{sum(cost for cost, _ in results):g}', '| load', max(load for _, load in results))
+        total, load = sum(cost for cost, _ in results), max(load for _, load in results)
+        if show: print(' | '.join(f'{part} {cost:g}' for part, (cost, _) in zip(names, results)), '| total', f'{total:g}', '| load', load)
+        return total, load
 
-    print('Only je, as in Skills.lean:', [learn(*part) for part in (
-        (subjects(['je']), stem + endings(['je']), ('je', 'tuer')),
-        (subjects(['je']) + stem + endings(['je']), by_heart('aller', ['je']), ('je', 'aller')),
-        (subjects(['je']), by_heart('aller', ['je']), ('je', 'aller')),
-        (subjects(['je']) + by_heart('aller', ['je']), stem + endings(['je']), ('je', 'tuer')))])
+    je = ['je']
+    first, regular, going = subjects(je), stem + endings(je), by_heart('aller', je)
+    late = [Step('aller, late', going[0].sees, going[0].does, [('subject', 'je')])] + going[1:]
+    for what, limit in ('Only je, as in Skills.lean:', LIMIT), ('With a limit that skips the letters that the rule has seen:', SHORT):
+        print(what)
+        for name, *part in (('the rule', first, regular, ('je', 'tuer')), ('then aller', first + regular, going + limit, ('je', 'aller')),
+                ('aller first', first, going, ('je', 'aller')), ('then the rule', first + going, regular + limit, ('je', 'tuer'), ('je', 'aller')),
+                ('aller noticed late, after the rule', first + regular, late + limit, ('je', 'aller'))): print(' ', name, *learn(*part))
+
     s, p = ', singular', ', plural'
-    compare('être', 'regular', 'aller')
-    compare('regular', 'être', 'aller')
-    compare('être', 'aller', 'regular')
-    compare('être', 'regular' + s, 'regular' + p, 'aller')
-    compare('être', 'regular' + p, 'regular' + s, 'aller')
-    compare('être' + s, 'regular' + s, 'regular' + p, 'être' + p, 'aller' + s, 'aller' + p)
-    compare('être' + s, 'aller' + s, 'regular' + s, 'regular' + p, 'être' + p, 'aller' + p)
+    print()
+    for order in (('être', 'regular', 'aller'), ('regular', 'être', 'aller'), ('être', 'aller', 'regular'),
+            ('être', 'regular' + s, 'regular' + p, 'aller'), ('être', 'regular' + p, 'regular' + s, 'aller'),
+            ('être' + s, 'regular' + s, 'regular' + p, 'être' + p, 'aller' + s, 'aller' + p),
+            ('être' + s, 'aller' + s, 'regular' + s, 'regular' + p, 'être' + p, 'aller' + p)):
+        compare(*order)
+        print('    with the shorter limit', *compare(*order, limit=SHORT, show=False))
 
     print('\ntuer and parler by heart, after être:', *(learn(base, by_heart(verb), *all_of(verb)) for verb in ('tuer', 'parler')))
-    FORMS['manger'] = dict(zip(PERSONS, ['mange', 'manges', 'mange', 'mangeons', 'mangez', 'mangent']))
-    geons = [Step(f'-geons {place}', [((0, -1), 'regular'), ((-1, 0), 'g')], ('write', (place, 1), letter), [('subject', 'nous')]) for place, letter in enumerate('eons')]
-    print('nous mangeons, after the rule:', learn(base + rule, geons, ('nous', 'manger')), 'all of manger right:', all(ask(base + rule + geons, [], person, 'manger').solved() for person in PERSONS))
+    print('aller after être, without the rule and with it:', learn(base, aller, *all_of('aller')), learn(base + rule, aller + LIMIT, *all_of('aller')))
 
-    print('\nTwo ways of noticing aller that come too late, with the rule mastered:')
-    irregular = ['je', 'tu', 'il', 'ils']
-    notice, forms = by_heart('aller')[0], by_heart('aller', irregular)[1:]
-    late = [Step('aller, ' + person, notice.sees, notice.does, [('subject', person)]) for person in irregular] + forms
-    halves = [Step('al-', [((-4, 0), None), ((-3, 0), 'a'), ((-2, 0), 'l')], ('write', (-3, -1), 'al')),
-        Step('al-ler', [((-3, -1), 'al'), ((-1, 0), 'l'), *reads('er'), ((2, 0), None)], ('write', (0, -1), ('known', 'aller')))] + forms
-    at_once = [Step('aller, ' + person, (((-5, 0), ('subject', person)), *notice.sees), notice.does) for person in irregular] + forms
-    for what, steps in (('subject in mind', late), ('in two halves', halves), ('subject seen at once', at_once)):
-        ends = ask(base + rule + steps, [], 'je', 'aller').answers()
-        print(' ', what, sorted({''.join(last.get((place, 1), '') for place in range(5)) for last in ends}))
-    print('Seen at once, the rule does nous and vous:', learn(base + rule, at_once, *all_of('aller', irregular)), all(ask(base + rule + at_once, [], person, 'aller').solved() for person in PERSONS))
+    persons = ['je', 'tu', 'il', 'ils']
+    some = by_heart('aller', persons)
+    some = [Step('aller, ' + person, (((-5, 0), ('subject', person)), *some[0].sees), some[0].does) for person in persons] + some[1:] + \
+        [Limit('aller, ' + person, notice_er, [((-5, 0), ('subject', person)), *LIMIT[0].sees]) for person in persons]
+    print('only je, tu, il and ils irregular:', learn(base + rule, some, *all_of('aller', persons)),
+        'all of aller right:', all(ask(base + rule + some, [], person, 'aller').solved() for person in PERSONS))
+
+    FORMS['manger'] = dict(zip(PERSONS, ['mange', 'manges', 'mange', 'mangeons', 'mangez', 'mangent']))
+    geons = [Step(f'-geons {place}', [((0, -1), 'regular'), ((-1, 0), 'g')], ('write', (place, 1), letter), [('subject', 'nous')]) for place, letter in enumerate('eons')] + \
+        [Limit(f'-ons {place} after g', step, [((-1, 0), 'g')]) for place, step in enumerate(ENDINGS['nous'])]
+    print('nous mangeons, after the rule:', learn(base + rule, geons, ('nous', 'manger')), 'all of manger right:', all(ask(base + rule + geons, [], person, 'manger').solved() for person in PERSONS))

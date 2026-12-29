@@ -48,11 +48,11 @@ def sums : List (Step Mark) := (List.range 10).flatMap fun first => (List.range 
 The last carried 1 is written in front only if the column before it was added. A multiplication can end with a carried 1 too. -/
 def columns : List (Step Mark) :=
   [see [((0, 0), some plus)] (-1, -2) adding, see [((0, 0), some plus)] (-1, -1) (carry 0),
-    see [((0, -1), some (carry 1)), ((0, 0), none), ((1, -2), some adding)] (0, 3) (digit 1)] ++
+    see [((0, 0), some (carry 1)), ((0, 1), none), ((1, -1), some adding)] (0, 4) (digit 1)] ++
   (List.range 10).map (fun value => see [((0, 0), some adding), ((-1, 2), some (digit value))] (-1, 0) adding) ++
   (List.range 19).flatMap fun value => (List.range 2).flatMap fun carried =>
-    [see [((0, 2), some (both value)), ((0, -1), some (carry carried))] (0, 3) (digit ((value + carried) % 10)),
-      see [((0, 2), some (both value)), ((0, -1), some (carry carried))] (-1, -1) (carry ((value + carried) / 10))]
+    [see [((0, 0), some (both value)), ((0, -3), some (carry carried))] (0, 1) (digit ((value + carried) % 10)),
+      see [((0, 0), some (both value)), ((0, -3), some (carry carried))] (-1, -3) (carry ((value + carried) / 10))]
 
 /-- What the learner knows in addition. -/
 def extra : List (Step Mark) := places ++ sums ++ columns
@@ -66,9 +66,13 @@ instance : DecidablePred Added := fun mark => by cases mark <;> simp only [Added
 
 /-- Every rule for places or addition looks for such a mark. -/
 theorem extra_looks : ∀ step ∈ extra, Looks Added step := by
+  have checked : ∀ step ∈ extra, ∃ look ∈ step.sees, (match look.2 with | some (.mark mark) => decide (Added mark) | _ => false) = true := by
+    decide +kernel
   intro step member
-  simp only [extra, places, sums, columns, List.mem_append, List.mem_flatMap, List.mem_map, List.mem_range, List.mem_cons, List.not_mem_nil, or_false] at member
-  rcases member with (⟨place, _, rfl | ⟨_, _, rfl⟩⟩ | ⟨_, _, _, _, rfl⟩) | ((rfl | rfl | rfl) | ⟨_, _, rfl⟩) | ⟨_, _, _, _, rfl | rfl⟩ <;> simp [Looks, see, Added]
+  obtain ⟨look, seen, added⟩ := checked step member
+  split at added
+  · rename_i mark same; exact ⟨look, seen, mark, same, of_decide_eq_true added⟩
+  · cases added
 
 /-- The rule neither writes nor looks for such a mark. -/
 def Other (step : Step Mark) : Prop := (match step.does with | .write _ (.mark mark) => ¬ Added mark | _ => False) ∧

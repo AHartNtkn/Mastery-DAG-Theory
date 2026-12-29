@@ -1,14 +1,14 @@
 import Comparing
 import Filling
 
-/-! A fact that is put into a place is cheaper to learn and takes more work to use.
+/-! A fact that is put into a place far away is harder to learn, and it takes more work to use.
 
-“7 and 8 make 56” looks at two marks. “See 8, write 56 in the seventh place of a list” looks at one, so it costs less to learn. The
-learner memorizes the same products either way, but the learning cost doesn't count that they have to know the place as well.
+“7 above 8: write 56 below” takes three looks. “See 8, write 56 in the seventeenth square below” takes eighteen, because the learner
+sees no distances and has to go there square by square.
 
 `facts` has six products. `recite` writes out the list for 6 (42 and 48), for 7 and for 8 as soon as that digit is seen, and `readOff`
-copies the entry whose place belongs to the top digit. The lists cost less in total, with the same load. But each product takes more
-work, so the lists don't count as better. -/
+copies the entry whose place belongs to the top digit. The lists cost more to learn, with a higher load, and each product takes more
+work. -/
 
 set_option autoImplicit false
 
@@ -42,7 +42,9 @@ def tasks : Unit → Question → Prop := fun _ question => question ∈ asks
 
 def facts : List (Entry Mark) := steps ([7, 8].flatMap fun a => [6, 7, 8].map fun b => see [((0, 0), some (top a)), ((0, 1), some (low b))] (0, 2) (product (a * b)))
 def recite : List (Entry Mark) := steps ([7, 8].flatMap fun a => [6, 7, 8].map fun b => see [((0, 0), some (low b))] (0, entry a - 1) (product (a * b)))
-def readOff : List (Entry Mark) := [7, 8].map fun a => .step { sees := [((0, 0), some (.mark (top a))), ((0, entry a), some (.name 0))], does := .write (0, 2) (.name 0) }
+def readOff : List (Entry Mark) := [7, 8].map fun a => 
+  let cue : List (Site × Option (Sign Mark)) := [((0, 0), some (.mark (top a))), ((0, entry a), some (.name 0))]
+  .step { sees := near cue, does := .write (nearTo cue (0, 2)) (.name 0) }
 
 def direct : Course (learner subject tasks) Unit where
   dag := { vertices := [()], nodup := by decide, before := fun _ _ => False, ends := by simp, irrefl := by simp, trans := by simp }
@@ -123,10 +125,11 @@ theorem read_masters : Masters subject (known table .read) (table.part .read) 3 
 theorem direct_works : Works direct theirs 3 := ⟨direct_covers, fun _ _ => direct_masters, anchors direct_masters direct_all⟩
 theorem table_works : Works table questions 3 := ⟨table_covers, fun | .recite, _ => recite_masters | .read, _ => read_masters | .whole, _ => whole_masters, anchors whole_masters whole_used⟩
 
-theorem numbers : totalLearning table questions 3 = 10 ∧ maxLoad table questions 3 = 3 ∧ totalLearning direct theirs 3 = 12 ∧ maxLoad direct theirs 3 = 3 := by
-  decide +kernel
+theorem numbers : totalLearning table = 142 ∧ 20 ≤ maxLoad table questions 3 ∧ totalLearning direct = 18 ∧ maxLoad direct theirs 3 = 4 := by
+  rw [taught_only (course := direct) (questions := theirs) 3 fun _ _ => newAgain_first (by simp [direct])]
+  exact ⟨by decide +kernel, Nat.le_trans (by decide +kernel) (taught_le (course := table) (questions := questions) 3), by decide +kernel, by decide +kernel⟩
 
-/-- But each product then takes more work: 3 with the lists, and 1 for a learner who knows it. -/
+/-- Each product also takes more work with the lists: 3 with the lists, and 1 for a learner who knows it. -/
 theorem work : ∀ question ∈ asks, weighted (ways (everything table) 3 (subject.start question)) (fun way =>
       ((((timeline (everything table) [] (subject.start question) way).map (·.busy)).sum : Nat) : Rat)) = 3 ∧
     weighted (ways (everything direct) 3 (subject.start question)) (fun way =>
@@ -134,9 +137,9 @@ theorem work : ∀ question ∈ asks, weighted (ways (everything table) 3 (subje
     EndsRight (everything table) (subject.right question) 3 (subject.start question) ∧ EndsRight (everything direct) (subject.right question) 3 (subject.start question) := by
   decide +kernel
 
-/-- So the lists don't count as better than knowing the products, however often each product is asked for. It is a tradeoff. -/
-theorem lists_not_better (mix : Mix tasks) : ¬ Better mix table direct questions theirs := by
-  rintro ⟨_, count, ⟨_, ours⟩, ⟨_, rival⟩, ⟨_, _, less⟩, _⟩
+/-- So knowing the products is better than the lists, however often each product is asked for. That the practice is enough in both DAGs is only
+calculated: no habit of leaving something out survives it. Checking that here takes too much memory. -/
+theorem facts_better (mix : Mix tasks) (practised : PractisedEnough direct theirs mix ∧ PractisedEnough table questions mix) : Better mix direct table theirs questions := by
   have tags : mix.tags = [()] := by
     have here := mix.every (); have once := mix.once
     match tags : mix.tags with
@@ -145,15 +148,17 @@ theorem lists_not_better (mix : Mix tasks) : ¬ Better mix table direct question
     | () :: () :: _ => rw [tags] at once; simp at once
   have asked : ∀ pair ∈ mix.problems (), pair.1 ∈ asks := fun pair member => (mix.fair () pair member).1
   have fair : ∀ pair ∈ mix.problems (), 0 < pair.2 := fun pair member => (mix.fair () pair member).2
-  have lists : taskWork table mix count = 3 := by
+  have lists : taskWork table mix 3 = 3 := by
     simp only [taskWork, tags, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Rat.add_zero, use, List.nil_append]
     refine Eq.trans (weighted_congr fun pair member => ?_) (weighted_const fair (mix.some_ ()) _)
-    rw [ways_same (ours () pair member) (work _ (asked pair member)).2.2.1]; exact (work _ (asked pair member)).1
-  have knows : taskWork direct mix count = 1 := by
+    exact (work _ (asked pair member)).1
+  have knows : taskWork direct mix 3 = 1 := by
     simp only [taskWork, tags, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Rat.add_zero, use, List.nil_append]
     refine Eq.trans (weighted_congr fun pair member => ?_) (weighted_const fair (mix.some_ ()) _)
-    rw [ways_same (rival () pair member) (work _ (asked pair member)).2.2.2]; exact (work _ (asked pair member)).2.1
-  rw [lists, knows] at less
-  exact absurd less (by decide)
+    exact (work _ (asked pair member)).2.1
+  refine ⟨practised, 3, ⟨direct_works, fun _ pair member => (work _ (asked pair member)).2.2.2⟩, ⟨table_works, fun _ pair member => (work _ (asked pair member)).2.2.1⟩, ?_, .inl ?_⟩
+  · rw [numbers.1, numbers.2.2.1, numbers.2.2.2, lists, knows]
+    exact ⟨by decide, Nat.le_trans (by decide) numbers.2.1, by decide⟩
+  · rw [numbers.1, numbers.2.2.1]; decide
 
 end Ink.Places

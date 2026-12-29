@@ -6,7 +6,7 @@ There, the numbers are averages over every way of working on. When five marks ca
 question has too many to list. But the page looks the same in the end, whatever the order was. So here each situation that the learner can
 get into is looked at only once, and its numbers come from those of the situations that can follow it.
 
-The definitions in `Effort.lean` stay what they are. This file proves that the fast way gives the same numbers for `learning`, `load` and
+The definitions in `Effort.lean` stay what they are. This file proves that the fast way gives the same numbers for `load` and
 `use`. From here on, `#eval` works them out in the fast way by itself, and so does `decide +kernel` for `Answers` and `Masters`. For a proof about
 the numbers, use `work_out`.
 
@@ -93,16 +93,91 @@ structure Alike (one other : Work Mark) : Prop where
   page : one.page.Perm other.page
   seen : ∀ place, one.page.at place = other.page.at place
 
+theorem along_same {line : Line} {here one other : Site} {far : Nat} (first : line.along here one = some far) (second : line.along here other = some far) : one = other := by
+  unfold Line.along at first second
+  dsimp only at first second
+  split at first <;> split at second <;> cases line <;> simp_all <;> (apply Prod.ext <;> omega)
+
+/-- This is the nearest or the farthest of these places on the line. -/
+def Picked (line : Line) (farthest : Bool) (here : Site) (sites : List Site) (site : Site) : Prop :=
+  site ∈ sites ∧ ∃ far, line.along here site = some far ∧ ∀ other ∈ sites, ∀ far', line.along here other = some far' → if farthest then far' ≤ far else far ≤ far'
+
+theorem pick_spec {line : Line} {farthest : Bool} {here : Site} : ∀ sites : List Site,
+    (pick line farthest here sites = none ∧ ∀ site ∈ sites, line.along here site = none) ∨ ∃ site, pick line farthest here sites = some site ∧ Picked line farthest here sites site
+  | [] => .inl ⟨rfl, by simp⟩
+  | site :: rest => by
+    unfold pick
+    rcases pick_spec (line := line) (farthest := farthest) (here := here) rest with ⟨none_, off⟩ | ⟨other, found, there, two, far, best⟩
+    · rw [none_]
+      cases on : line.along here site with
+      | none => exact .inl ⟨rfl, by simpa [on] using off⟩
+      | some one =>
+        refine .inr ⟨site, rfl, List.mem_cons_self, one, on, fun other member far' far => ?_⟩
+        rcases List.mem_cons.mp member with rfl | member
+        · rw [on] at far; cases far; split <;> exact Nat.le_refl _
+        · rw [off other member] at far; cases far
+    · rw [found]
+      cases on : line.along here site with
+      | none =>
+        refine .inr ⟨other, rfl, List.mem_cons_of_mem _ there, two, far, fun third member far' far => ?_⟩
+        rcases List.mem_cons.mp member with rfl | member
+        · rw [on] at far; cases far
+        · exact best third member far' far
+      | some one =>
+        simp only [far]
+        by_cases first : ((one < two) != farthest) = true
+        · refine .inr ⟨site, by simp [first], List.mem_cons_self, one, on, fun third member far' far => ?_⟩
+          rcases List.mem_cons.mp member with rfl | member
+          · rw [on] at far; cases far; split <;> exact Nat.le_refl _
+          · have := best third member far' far
+            cases farthest <;> simp at first this ⊢ <;> omega
+        · refine .inr ⟨other, by simp [first], List.mem_cons_of_mem _ there, two, far, fun third member far' far => ?_⟩
+          rcases List.mem_cons.mp member with rfl | member
+          · rw [on] at far; cases far
+            cases farthest <;> simp at first ⊢ <;> omega
+          · exact best third member far' far
+
+theorem pick_iff {line : Line} {farthest : Bool} {here site : Site} {sites : List Site} : pick line farthest here sites = some site ↔ Picked line farthest here sites site := by
+  rcases pick_spec (line := line) (farthest := farthest) (here := here) sites with ⟨none_, off⟩ | ⟨other, found, picked⟩
+  · rw [none_]
+    refine ⟨fun same => by cases same, fun ⟨there, _, far, _⟩ => ?_⟩
+    rw [off site there] at far; cases far
+  · rw [found, Option.some.injEq]
+    refine ⟨fun same => same ▸ picked, fun ⟨there, far, on, best⟩ => ?_⟩
+    obtain ⟨there', far', on', best'⟩ := picked
+    have one := best other there' far' on'
+    have two := best' site there far on
+    have : far = far' := by cases farthest <;> simp at one two <;> omega
+    exact along_same on' (this ▸ on)
+
+theorem pick_perm {line : Line} {farthest : Bool} {here : Site} {one other : List Site} (same : one.Perm other) : pick line farthest here one = pick line farthest here other :=
+  Option.ext fun site => by simp only [pick_iff, Picked, same.mem_iff]
+
 section Alike
 
 variable {one other : Work Mark} (alike : Alike one other)
 include alike
 
-theorem Alike.looks (place : Site) : ∀ (sees : List (Site × Option (Sign Mark))) (names : Names Mark), looks one.page place sees names = looks other.page place sees names
+theorem Alike.goes (here : Site) (goes : Goes) : goes.to one.page here = goes.to other.page here := by
+  cases goes with
+  | beside => rfl
+  | next line => exact pick_perm (alike.page.map _)
+  | last line => exact pick_perm (alike.page.map _)
+
+theorem Alike.to : ∀ (path : Path) (here : Site), path.to one.page here = path.to other.page here
   | [], _ => rfl
-  | (far, sign) :: rest, names => by
+  | goes :: rest, here => by simp only [Path.to, alike.goes]; exact Alike.to rest _
+
+theorem Alike.mark : ∀ (path : Path) (here : Site), path.mark one.page here = path.mark other.page here
+  | [], here => alike.seen here
+  | [goes], here => by simp only [Path.mark, alike.goes, funext alike.seen]
+  | goes :: next :: rest, here => by simp only [Path.mark, alike.goes]; exact Alike.mark (next :: rest) _
+
+theorem Alike.looks (place : Site) : ∀ (sees : List (Path × Option (Sign Mark))) (names : Names Mark), looks one.page place sees names = looks other.page place sees names
+  | [], _ => rfl
+  | (way, sign) :: rest, names => by
     unfold Ink.looks
-    rw [alike.seen]
+    rw [alike.mark]
     split
     · exact Alike.looks place rest names
     · exact congrArg _ (funext fun names => Alike.looks place rest names)
@@ -113,14 +188,14 @@ theorem Alike.moves (all : List (Step Mark)) : (moves all one).Perm (moves all o
   refine flatMap_perm _ fun step _ => ?_
   have here : ∀ place, step.here one place = step.here other place := fun place => by
     have does : ∀ names, step.does.here one place names = step.does.here other place names := fun names => by
-      unfold Doing.here; split <;> simp only [alike.seen, alike.mind]
+      unfold Doing.here; split <;> simp only [alike.seen, alike.to, alike.mind]
     simp only [Step.here, Step.fits, alike.looks, alike.mind, does]
   simp only [here]
   refine List.Perm.flatMap_right _ ?_
   unfold Step.places
   split
-  · exact alike.page.map _
   · exact .refl _
+  · exact alike.page.map _
 
 theorem Alike.stops (limit : Limit Mark) (move : Move Mark) : limit.stops one move = limit.stops other move := by
   simp only [Limit.stops, alike.looks]
@@ -357,8 +432,6 @@ theorem highest_perm {one other : List Nat} (same : ∀ value, value ∈ one ↔
 structure Reckoning where
   /-- The average work. -/
   work : Rat
-  /-- How likely it is that the entry comes up, and the average charge for it. -/
-  costs : List (Rat × Rat)
   /-- The highest load. -/
   peak : Nat
   /-- Which new entries come up together in some way of working on. -/
@@ -367,22 +440,18 @@ structure Reckoning where
 /-- When nothing is left to do, the learner may still notice limits. -/
 def Reckoning.last (parts : List Nat) (noticed : List Bool) : Reckoning where
   work := 0
-  costs := (noticed.zip parts).map fun new => if new.1 then (1, (new.2 : Rat)) else (0, 0)
   peak := ((noticed.zip parts).map fun new => if new.1 then new.2 else 0).sum
   later := [noticed]
 
 /-- One step first, in which these new entries are used, and then the rest. -/
 def Reckoning.before (parts : List Nat) (uses : List Bool) (busy : Nat) (rest : Reckoning) : Reckoning where
   work := busy + rest.work
-  costs := ((uses.zip parts).zip rest.costs).map fun new => if new.1.1 then (1, (new.1.2 : Rat) + new.2.2) else (new.2.1, new.2.1 + new.2.2)
   peak := max (busy + highest (rest.later.map fun later => (((uses.zip parts).zip later).map fun new => if new.1.1 then new.1.2 else if new.2 then 1 else 0).sum)) rest.peak
   later := rest.later.map fun later => (uses.zip later).map fun new => new.1 || new.2
 
 /-- One of these, all equally likely. -/
-def Reckoning.either (parts : List Nat) (each : List Reckoning) : Reckoning where
+def Reckoning.either (each : List Reckoning) : Reckoning where
   work := (each.map (·.work)).sum / each.length
-  costs := (each.foldr (fun one all => (one.costs.zip all).map fun both => (both.1.1 + both.2.1, both.1.2 + both.2.2)) (parts.map fun _ => (0, 0))).map
-    fun sums => (sums.1 / each.length, sums.2 / each.length)
   peak := highest (each.map (·.peak))
   later := (each.flatMap (·.later)).eraseDups
 
@@ -392,7 +461,6 @@ def up (entry : Entry Mark) (items : List (Moment Mark)) : Bool := items.any (en
 /-- The numbers are right for this distribution. -/
 structure Reckons (new : List (Entry Mark)) (runs : Weights (List (Moment Mark))) (this : Reckoning) : Prop where
   work : this.work = summed runs fun items => (((items.map (·.busy)).sum : Nat) : Rat)
-  costs : this.costs = new.map fun entry => (summed runs fun items => if up entry items then 1 else 0, summed runs fun items => (charge entry items : Rat))
   peak : this.peak = highest (runs.map fun run => peak new run.1)
   later : ∀ mask, mask ∈ this.later ↔ ∃ run ∈ runs, mask = new.map (up · run.1)
 
@@ -405,17 +473,12 @@ theorem zip_same {One Other Item : Type} (one : Item → One) (other : Item → 
 theorem Reckons.perm {new : List (Entry Mark)} {one other : Weights (List (Moment Mark))} {this : Reckoning} (reckons : Reckons new one this) (same : one.Perm other) :
     Reckons new other this where
   work := reckons.work.trans (summed_perm same _)
-  costs := by simp only [reckons.costs, summed_perm same]
   peak := reckons.peak.trans (highest_perm fun value => (same.map _).mem_iff)
   later mask := (reckons.later mask).trans (exists_congr fun run => and_congr_left fun _ => same.mem_iff)
 
 theorem Reckons.last (new uses : List (Entry Mark)) :
     Reckons new [([⟨uses, 0⟩], 1)] (.last (new.map Entry.parts) (new.map fun entry => decide (entry ∈ uses))) where
   work := by simp [Reckoning.last, summed, Rat.add_zero]
-  costs := by
-    simp only [Reckoning.last, zip_same, List.map_map]
-    refine List.map_congr_left fun entry _ => ?_
-    by_cases here : entry ∈ uses <;> simp [here, summed, up, charge, newness, Rat.add_zero]
   peak := by
     simp only [Reckoning.last, zip_same, List.map_map, List.map_cons, List.map_nil, highest, Ink.peak, demand, Nat.zero_add, Nat.max_zero]
     refine congrArg List.sum (List.map_congr_left fun entry _ => ?_)
@@ -435,16 +498,8 @@ theorem Reckons.before {new : List (Entry Mark)} {runs : Weights (List (Moment M
     Reckons new (runs.map fun run => (item :: run.1, run.2)) (.before (new.map Entry.parts) (new.map fun entry => decide (entry ∈ item.uses)) item.busy rest) := by
   have through : ∀ value : List (Moment Mark) → Rat, summed (runs.map fun run => (item :: run.1, run.2)) value = summed runs fun items => value (item :: items) := fun value => by
     simp only [summed, List.map_map]; rfl
-  refine ⟨?_, ?_, ?_, fun mask => ?_⟩
+  refine ⟨?_, ?_, fun mask => ?_⟩
   · simp only [Reckoning.before, through, List.map_cons, List.sum_cons, Rat.natCast_add, summed_added, summed_const, sure, Rat.one_mul, reckons.work]
-  · simp only [Reckoning.before, through, reckons.costs, zip_same, List.map_map]
-    refine List.map_congr_left fun entry _ => ?_
-    simp only [Function.comp, up, List.any_cons, charge, newness, Rat.natCast_add, summed_added]
-    by_cases here : entry ∈ item.uses
-    · simp [here, summed_const, sure]
-    · simp only [here, decide_false, Bool.false_eq_true, ite_false, Bool.false_or, Prod.mk.injEq]
-      refine ⟨rfl, congrArg (· + _) (summed_congr fun run _ => ?_)⟩
-      by_cases later : (run.1.any fun item => decide (entry ∈ item.uses)) = true <;> simp [later]
   · simp only [Reckoning.before, List.map_map]
     have := highest_added item.busy (fun run : List (Moment Mark) × Rat => (new.map (newness · item run.1)).sum) (fun run => Ink.peak new run.1) some_
     simp only [Function.comp_def, Ink.peak, demand, this, reckons.peak]
@@ -476,22 +531,11 @@ theorem highest_flatMap {Item : Type} (parts : Item → List Nat) : ∀ items : 
 
 theorem Reckons.either {Item : Type} {new : List (Entry Mark)} (items : List Item) {runs : Item → Weights (List (Moment Mark))} {each : Item → Reckoning}
     (reckons : ∀ item ∈ items, Reckons new (runs item) (each item)) :
-    Reckons new (items.flatMap fun item => (runs item).map fun run => (run.1, run.2 / (items.length : Rat))) (.either (new.map Entry.parts) (items.map each)) := by
+    Reckons new (items.flatMap fun item => (runs item).map fun run => (run.1, run.2 / (items.length : Rat))) (.either (items.map each)) := by
   have through := fun value => summed_next items runs (fun _ run => run) items.length value
-  refine ⟨?_, ?_, ?_, fun mask => ?_⟩
+  refine ⟨?_, ?_, fun mask => ?_⟩
   · simp only [Reckoning.either, through, List.map_map, List.length_map]
     exact congrArg (fun values => List.sum values / _) (List.map_congr_left fun item member => (reckons item member).work)
-  · simp only [Reckoning.either, through, List.length_map, List.foldr_map]
-    have sums : items.foldr (fun one all => ((each one).costs.zip all).map fun both => (both.1.1 + both.2.1, both.1.2 + both.2.2)) ((new.map Entry.parts).map fun _ => ((0 : Rat), (0 : Rat))) =
-        new.map fun entry => ((items.map fun item => summed (runs item) fun items => if up entry items then 1 else 0).sum,
-          (items.map fun item => summed (runs item) fun items => (charge entry items : Rat)).sum) := by
-      clear through
-      induction items with
-      | nil => simp
-      | cons item rest ih =>
-        rw [List.foldr_cons, ih fun other member => reckons other (List.mem_cons_of_mem _ member), (reckons item List.mem_cons_self).costs, zip_same, List.map_map]
-        rfl
-    rw [sums, List.map_map]; rfl
   · simp only [Reckoning.either, List.map_map, List.map_flatMap, highest_flatMap]
     exact congrArg highest (List.map_congr_left fun item member => (reckons item member).peak)
   · simp only [Reckoning.either, List.mem_eraseDups, List.mem_flatMap, List.mem_map]
@@ -535,10 +579,10 @@ theorem is_eq (entry : Entry Mark) (rule : Step Mark) : entry.is rule = decide (
 /-- The rules, and for each one which new entry it is. -/
 def markedRules (all new : List (Entry Mark)) : List (Step Mark × List Bool) := (rules all).map fun rule => (rule, new.map fun entry => entry.is rule)
 
-/-- Where a rule can be used. Only places with the first mark that it looks for are worth a closer look. -/
+/-- Where a rule can be used. If it looks for a mark where it is used, only places with that mark are worth a closer look. -/
 def Step.likely (step : Step Mark) (page : Page Mark) : List Site :=
-  match step.sees.find? (·.2.isSome) with
-  | some (far, some (.mark mark)) => (page.filter (·.2 = mark)).map fun item => (item.1.1 - far.1, item.1.2 - far.2)
+  match step.sees.find? (·.1 = []) with
+  | some ([], some (.mark mark)) => (page.filter (·.2 = mark)).map (·.1)
   | _ => step.places page
 
 /-- All that this rule offers now. -/
@@ -568,16 +612,16 @@ def tallyPlan (all new : List (Entry Mark)) (right : Page Mark → Bool) : Plan 
       let each := (scene.now.zip after).map fun (move, rest) =>
         let ruledOut := acts.filter fun act => act ≠ move.1.act ∧ act ∉ rest.acts
         rest.reckoning.before parts ((move.2.zip scene.noticed).map fun new => new.1 || new.2) (1 + scene.work.mind.length + ruledOut.length)
-      ⟨acts, after.all (·.right), .either parts each⟩ }
+      ⟨acts, after.all (·.right), .either each⟩ }
 
 section Scene
 
 variable {all new : List (Entry Mark)} {now : Work Mark × List (Entry Mark)}
 
 omit [DecidableEq Mark] in
-theorem sees_first {page : Page Mark} [DecidableEq Mark] {place : Site} {far : Site} {mark : Mark} : ∀ {sees : List (Site × Option (Sign Mark))} {names last : Names Mark},
-    (far, some (Sign.mark mark)) ∈ sees → looks page place sees names = some last → page.at (shift place far) = some mark
-  | (far', sign) :: rest, names, last, member, found => by
+theorem sees_first {page : Page Mark} [DecidableEq Mark] {place : Site} {way : Path} {mark : Mark} : ∀ {sees : List (Path × Option (Sign Mark))} {names last : Names Mark},
+    (way, some (Sign.mark mark)) ∈ sees → looks page place sees names = some last → way.mark page place = some mark
+  | (_, sign) :: rest, names, last, member, found => by
     unfold looks at found
     rcases List.mem_cons.mp member with same | there
     · cases same
@@ -601,24 +645,24 @@ theorem mem_offers {step : Step Mark} {work : Work Mark} {move : Move Mark} : mo
   refine exists_congr fun place => and_congr_left fun here => ?_
   unfold Step.likely Step.places
   split
-  · rename_i far mark first
-    simp only [first, List.mem_map, List.mem_filter, decide_eq_true_eq]
+  · rename_i mark first
+    have there := List.mem_of_find?_eq_some first
+    have sees : ¬ (step.sees = [] && !step.does.writes) = true := by
+      intro none_; simp only [Bool.and_eq_true, decide_eq_true_eq] at none_; rw [none_.1] at there; cases there
+    simp only [sees, ite_false, List.mem_map, List.mem_filter, decide_eq_true_eq]
     constructor
     · rintro ⟨item, ⟨member, _⟩, same⟩; exact ⟨item, member, same⟩
-    · rintro ⟨item, _, same⟩
+    · rintro _
       obtain ⟨act, can, _⟩ := List.mem_map.mp here
       obtain ⟨found, fits, _⟩ := List.mem_filterMap.mp can
       unfold Step.fits at fits
       split at fits
       · cases fits
       · rename_i seen
-        have := sees_first (List.mem_of_find?_eq_some first) seen
-        simp only [Page.at, Option.map_eq_some_iff] at this
+        have := sees_first there seen
+        simp only [Path.mark, Page.at, Option.map_eq_some_iff] at this
         obtain ⟨other, there, rfl⟩ := this
-        have at_ := List.find?_some there
-        simp only [decide_eq_true_eq] at at_
-        refine ⟨other, ⟨List.mem_of_find?_eq_some there, rfl⟩, ?_⟩
-        rw [at_]; simp only [shift]; ext <;> simp <;> omega
+        exact ⟨other, ⟨List.mem_of_find?_eq_some there, rfl⟩, by simpa using List.find?_some there⟩
   · rfl
 
 theorem mem_offered {pair : Move Mark × List Bool} : pair ∈ ((markedRules all new).flatMap fun rule => (rule.1.offers now.1).map (·, rule.2)) ↔
@@ -748,7 +792,7 @@ theorem tally_right (all new : List (Entry Mark)) (right : Page Mark → Bool) :
         | nil => exact absurd perm.symm.eq_nil none_
         | cons _ _ => rfl
       have value : (tallyPlan all new right).direct (count + 1) now =
-          ⟨acts, moves.all fun move => (tallies move).right, .either (new.map Entry.parts) (moves.map fun move =>
+          ⟨acts, moves.all fun move => (tallies move).right, .either (moves.map fun move =>
             (tallies move).reckoning.before (new.map Entry.parts)
               (((new.map fun entry => decide (entry = .step move.step)).zip (scene all new (markedRules all new) now).noticed).map fun new => new.1 || new.2)
               (1 + now.1.mind.length + (acts.filter fun act => act ≠ move.act ∧ act ∉ (tallies move).acts).length))⟩ := by
@@ -805,6 +849,29 @@ where
 
 /-! The numbers of a skill. -/
 
+/-- For each place, whether one of these lists says true there. -/
+def anyOf (size : Nat) (masks : List (List Bool)) : List Bool := masks.foldr (fun mask any => (mask.zip any).map fun both => both.1 || both.2) (List.replicate size false)
+
+theorem anyOf_map {Item Other : Type} (value : Item → Other → Bool) {items : List Item} : ∀ others : List Other,
+    anyOf items.length (others.map fun other => items.map (value · other)) = items.map fun item => others.any (value item)
+  | [] => by simp [anyOf, List.map_const']
+  | other :: rest => by
+    have := anyOf_map value (items := items) rest
+    unfold anyOf at this ⊢
+    rw [List.map_cons, List.foldr_cons, this, zip_same, List.map_map]; rfl
+
+theorem masks_from {Item Other : Type} {items : List Item} {value : Item → Other} : ∀ {masks : List Other}, (∀ mask ∈ masks, ∃ item ∈ items, mask = value item) →
+    ∃ some_ : List Item, (∀ item ∈ some_, item ∈ items) ∧ masks = some_.map value
+  | [], _ => ⟨[], by simp, rfl⟩
+  | _ :: _, from_ => by
+    obtain ⟨item, there, rfl⟩ := from_ _ List.mem_cons_self
+    obtain ⟨some_, inside, rfl⟩ := masks_from fun mask member => from_ mask (List.mem_cons_of_mem _ member)
+    exact ⟨item :: some_, by simpa using ⟨there, inside⟩, rfl⟩
+
+/-- The entry comes up in some way of doing this question. -/
+def comesUp (subject : Subject Mark Question) (all : List (Entry Mark)) (count : Nat) (question : Question) (entry : Entry Mark) : Bool :=
+  waysWith subject all entry count question ≠ []
+
 section Skill
 
 variable (subject : Subject Mark Question) (all new : List (Entry Mark)) (count : Nat)
@@ -852,61 +919,30 @@ theorem summed_runs (value : List (Moment Mark) → Rat) (work : Work Mark) :
     summed (runs all count [] work) value = summed (ways all count work) fun way => value (timeline all [] work way) := by
   simp only [summed, runs, List.map_map]; rfl
 
-theorem summed_filter {Item : Type} (value : Item → Rat) (keep : Item → Bool) : ∀ {weights : Weights Item}, (∀ pair ∈ weights, keep pair.1 = false → value pair.1 = 0) →
-    summed weights value = ((weights.filter fun pair => keep pair.1).map fun pair => pair.2 * value pair.1).sum
-  | [], _ => rfl
-  | pair :: rest, zero => by
-    have ih := summed_filter value keep (weights := rest) fun other member => zero other (List.mem_cons_of_mem _ member)
-    unfold summed at ih ⊢
-    rw [List.map_cons, List.sum_cons, ih, List.filter_cons]
-    split
-    · rfl
-    · rename_i out
-      rw [zero pair List.mem_cons_self (by simpa using out), Rat.mul_zero, Rat.zero_add]
-
 variable {subject all new count}
 
-/-- How likely it is that an entry comes up in a question, and its average charge there. -/
-def share (subject : Subject Mark Question) (all : List (Entry Mark)) (count : Nat) (question : Question) (entry : Entry Mark) : Rat × Rat :=
-  let found := waysWith subject all entry count question
-  ((found.map (·.2)).sum, (found.map fun way => way.2 * (charge entry (timeline all [] (subject.start question) way.1) : Rat)).sum)
-
-theorem costs_spec {this : Tally Mark} (known : ∀ entry ∈ new, entry ∈ all) {question : Question} (counts : Counts subject all new count question this) :
-    this.reckoning.costs = new.map (share subject all count question) := by
-  rw [counts.reckons.costs]
+/-- Which of the new entries come up in some way of doing a question. -/
+theorem uses_counts {this : Tally Mark} (known : ∀ entry ∈ new, entry ∈ all) {question : Question} (counts : Counts subject all new count question this) :
+    anyOf new.length this.reckoning.later = new.map (comesUp subject all count question) := by
+  obtain ⟨some_, inside, same⟩ := masks_from (masks := this.reckoning.later) (value := fun run : List (Moment Mark) × Rat => new.map (up · run.1))
+    fun mask member => (counts.reckons.later mask).mp member
+  rw [same, anyOf_map (fun entry run => up entry run.1)]
   refine List.map_congr_left fun entry member => ?_
-  simp only [summed_runs, up_comes all (known entry member), share]
-  refine Prod.ext ?_ ?_ <;> dsimp only
-  · rw [summed_filter _ (comes all entry (subject.start question))]
-    · refine congrArg List.sum (List.map_congr_left fun way there => ?_)
-      have := (List.mem_filter.mp there).2
-      simp only [this, ite_true, Rat.mul_one]
-    · intro way _ never; simp [never]
-  · rw [summed_filter _ (comes all entry (subject.start question))]
-    · rfl
-    · intro way _ never
-      rw [← up_comes all (known entry member)] at never
-      rw [charge_none never]; rfl
-
-theorem chance_zero {entry : Entry Mark} {question : Question} : (share subject all count question entry).1 = 0 ↔ waysWith subject all entry count question = [] := by
-  dsimp only [share]
+  rw [Bool.eq_iff_iff, List.any_eq_true, comesUp, decide_eq_true_eq, List.ne_nil_iff_exists_mem]
   constructor
-  · intro zero
-    refine Classical.byContradiction fun some_ => ?_
-    have := total_pos (waysWith_fair subject) some_
-    rw [zero] at this; exact absurd this (by decide)
-  · intro none_; rw [none_]; rfl
+  · rintro ⟨run, there, here⟩
+    obtain ⟨way, can, rfl⟩ := List.mem_map.mp (inside run there)
+    exact ⟨way, List.mem_filter.mpr ⟨can, (up_comes all (known entry member) _ _).symm.trans here⟩⟩
+  · rintro ⟨way, there⟩
+    obtain ⟨can, here⟩ := List.mem_filter.mp there
+    have mask := (counts.reckons.later _).mpr ⟨_, List.mem_map.mpr ⟨way, can, rfl⟩, rfl⟩
+    rw [same] at mask
+    obtain ⟨run, there, alike⟩ := List.mem_map.mp mask
+    exact ⟨run, there, (List.map_inj_left.mp alike entry member).trans ((up_comes all (known entry member) _ _).trans here)⟩
 
 end Skill
 
-/-- The learning cost, from how likely each new entry is to come up in each question and its average charge there. -/
-def averageCosts (size : Nat) (each : Weights (List (Rat × Rat))) : Rat :=
-  ((each.foldr (fun question sums => (question.1.zip sums).map fun both =>
-    if both.1.1 = 0 then both.2 else (question.2 * (both.1.2 / both.1.1) + both.2.1, question.2 + both.2.2)) (List.replicate size (0, 0))).map fun sums => sums.1 / sums.2).sum
-
-/-- Everything comes up in some question. -/
-def allUsed (size : Nat) (each : List (List (Rat × Rat))) : Bool :=
-  (each.foldr (fun costs used => (costs.zip used).map fun both => both.1.1 ≠ 0 || both.2) (List.replicate size false)).all id
+theorem mem_fresh {known skill : List (Entry Mark)} {entry : Entry Mark} : entry ∈ fresh known skill ↔ entry ∈ skill ∧ entry ∉ known := by simp [fresh]
 
 theorem fresh_all {known skill : List (Entry Mark)} : ∀ entry ∈ fresh known skill, entry ∈ known ++ skill := fun _ member =>
   List.mem_append_right _ (mem_fresh.mp member).1
@@ -929,33 +965,8 @@ section Whole
 
 variable {subject : Subject Mark Question} {known skill : List (Entry Mark)} {count : Nat} {weights : Weights Question} {each : Question → Tally Mark}
 
-theorem learning_shares {costs : Question → List (Rat × Rat)} (same : ∀ pair ∈ weights, costs pair.1 = (fresh known skill).map (share subject (known ++ skill) count pair.1)) :
-    learning subject known skill count weights = averageCosts (fresh known skill).length (weights.map fun pair => (costs pair.1, pair.2)) := by
-  rw [List.map_congr_left fun pair member => by rw [same pair member]]
-  clear same
-  simp only [learning, cost, averageCosts]
-  generalize fresh known skill = new
-  have sums : (weights.map fun pair => (new.map (share subject (known ++ skill) count pair.1), pair.2)).foldr
-      (fun question sums => (question.1.zip sums).map fun both =>
-        if both.1.1 = 0 then both.2 else (question.2 * (both.1.2 / both.1.1) + both.2.1, question.2 + both.2.2)) (List.replicate new.length ((0 : Rat), (0 : Rat))) =
-      new.map fun entry =>
-        let found := weights.filter fun pair => waysWith subject (known ++ skill) entry count pair.1 ≠ []
-        ((found.map fun pair => pair.2 * weighted (waysWith subject (known ++ skill) entry count pair.1) fun way =>
-          (charge entry (timeline (known ++ skill) [] (subject.start pair.1) way) : Rat)).sum, (found.map (·.2)).sum) := by
-    induction weights with
-    | nil => simp [List.map_const']
-    | cons pair rest ih =>
-      rw [List.map_cons, List.foldr_cons, ih, zip_same, List.map_map]
-      refine List.map_congr_left fun entry _ => ?_
-      simp only [Function.comp, chance_zero, List.filter_cons]
-      by_cases none_ : waysWith subject (known ++ skill) entry count pair.1 = []
-      · simp [none_]
-      · simp [none_, weighted, share]
-  rw [sums, List.map_map]
-  rfl
-
-theorem load_counts (counts : ∀ pair ∈ weights, Counts subject (known ++ skill) (fresh known skill) count pair.1 (each pair.1)) :
-    load subject known skill count weights = highest (weights.map fun pair => (each pair.1).reckoning.peak) := by
+theorem load_counts {all new : List (Entry Mark)} (counts : ∀ pair ∈ weights, Counts subject all new count pair.1 (each pair.1)) :
+    loadOf subject all count weights new = highest (weights.map fun pair => (each pair.1).reckoning.peak) := by
   refine congrArg highest (List.map_congr_left fun pair member => ?_)
   rw [(counts pair member).reckons.peak]
   simp only [runs, List.map_map]; rfl
@@ -975,48 +986,27 @@ theorem answers_counts [reads : subject.Reads] {all new : List (Entry Mark)} (co
   simp only [List.all_eq_true]
   exact forall_congr' fun pair => forall_congr' fun member => (counts pair member).right (reads.same pair.1)
 
-theorem masters_shares {right : Question → Bool} (ends : (weights.all fun pair => right pair.1) = true ↔ Answers subject (known ++ skill) count weights)
-    {costs : Question → List (Rat × Rat)} (same : ∀ pair ∈ weights, costs pair.1 = skill.map (share subject (known ++ skill) count pair.1)) :
-    ((weights.all (0 < ·.2) && weights.all fun pair => right pair.1) && allUsed skill.length (weights.map fun pair => costs pair.1)) = true ↔
+theorem masters_counts {right : Question → Bool} (ends : (weights.all fun pair => right pair.1) = true ↔ Answers subject (known ++ skill) count weights)
+    {uses : Question → List Bool} (same : ∀ pair ∈ weights, uses pair.1 = skill.map (comesUp subject (known ++ skill) count pair.1)) :
+    ((weights.all (0 < ·.2) && weights.all fun pair => right pair.1) && (anyOf skill.length (weights.map fun pair => uses pair.1)).all id) = true ↔
       Masters subject known skill count weights := by
-  have used : allUsed skill.length (weights.map fun pair => costs pair.1) =
-      (skill.map fun entry => weights.any fun pair => waysWith subject (known ++ skill) entry count pair.1 ≠ []).all id := by
-    rw [List.map_congr_left same]
-    unfold allUsed
-    clear same ends
-    refine congrArg (List.all · id) ?_
-    induction weights with
-    | nil => simp [List.map_const']
-    | cons pair rest ih =>
-      rw [List.map_cons, List.foldr_cons, ih, zip_same, List.map_map]
-      refine List.map_congr_left fun entry _ => ?_
-      simp only [Function.comp, List.any_cons, chance_zero, ne_eq]
-  rw [Bool.and_eq_true, Bool.and_eq_true, ends, used]
-  simp only [List.all_map, List.all_eq_true, decide_eq_true_eq, Function.comp, id, List.any_eq_true]
+  rw [List.map_congr_left same, anyOf_map (fun entry pair => comesUp subject (known ++ skill) count pair.1 entry), Bool.and_eq_true, Bool.and_eq_true, ends]
+  simp only [List.all_map, List.all_eq_true, decide_eq_true_eq, Function.comp, id, List.any_eq_true, comesUp]
   exact ⟨fun ⟨⟨fair, ends⟩, used⟩ => ⟨fair, ends, used⟩, fun ⟨fair, ends, used⟩ => ⟨⟨fair, ends⟩, used⟩⟩
 
 end Whole
 
 /-! So these are the same as the definitions. -/
 
-def learningQuick (subject : Subject Mark Question) (known skill : List (Entry Mark)) (count : Nat) (weights : Weights Question) : Rat :=
-  let new := fresh known skill
-  averageCosts new.length (weights.map fun pair => ((tally subject (known ++ skill) new count pair.1).reckoning.costs, pair.2))
-
-def loadQuick (subject : Subject Mark Question) (known skill : List (Entry Mark)) (count : Nat) (weights : Weights Question) : Nat :=
-  let new := fresh known skill
-  highest (weights.map fun pair => (tally subject (known ++ skill) new count pair.1).reckoning.peak)
+def loadQuick (subject : Subject Mark Question) (all : List (Entry Mark)) (count : Nat) (weights : Weights Question) (new : List (Entry Mark)) : Nat :=
+  highest (weights.map fun pair => (tally subject all new count pair.1).reckoning.peak)
 
 def useQuick (subject : Subject Mark Question) (known skill : List (Entry Mark)) (count : Nat) (weights : Weights Question) : Rat :=
   weighted weights fun question => (tally subject (known ++ skill) [] count question).reckoning.work
 
-@[csimp] theorem learning_quick : @learning = @learningQuick := by
-  funext Mark Question _ subject known skill count weights
-  exact learning_shares (costs := fun question => (tally subject (known ++ skill) (fresh known skill) count question).reckoning.costs) fun pair _ => costs_spec fresh_all (tally_spec ..)
-
-@[csimp] theorem load_quick : @load = @loadQuick := by
-  funext Mark Question _ subject known skill count weights
-  exact load_counts (each := tally subject (known ++ skill) (fresh known skill) count) fun pair _ => tally_spec ..
+@[csimp] theorem load_quick : @loadOf = @loadQuick := by
+  funext Mark Question _ subject all count weights new
+  exact load_counts (each := tally subject all new count) fun pair _ => tally_spec ..
 
 @[csimp] theorem use_quick : @use = @useQuick := by
   funext Mark Question _ subject known skill count weights
@@ -1026,19 +1016,20 @@ instance {subject : Subject Mark Question} [subject.Reads] {all : List (Entry Ma
   decidable_of_iff _ (answers_counts fun pair _ => tally_spec subject all [] count pair.1)
 
 instance {subject : Subject Mark Question} [subject.Reads] {known skill : List (Entry Mark)} {count : Nat} {weights : Weights Question} :
-    Decidable (Masters subject known skill count weights) := decidable_of_iff _ (masters_shares (right := fun question => (tally subject (known ++ skill) skill count question).right)
-    (costs := fun question => (tally subject (known ++ skill) skill count question).reckoning.costs) (answers_counts fun pair _ => tally_spec subject (known ++ skill) skill count pair.1)
-    fun pair _ => costs_spec (fun _ => List.mem_append_right _) (tally_spec subject (known ++ skill) skill count pair.1))
+    Decidable (Masters subject known skill count weights) := decidable_of_iff _ (masters_counts (right := fun question => (tally subject (known ++ skill) skill count question).right)
+    (uses := fun question => anyOf skill.length (tally subject (known ++ skill) skill count question).reckoning.later)
+    (answers_counts fun pair _ => tally_spec subject (known ++ skill) skill count pair.1)
+    fun pair _ => uses_counts (fun _ => List.mem_append_right _) (tally_spec subject (known ++ skill) skill count pair.1))
 
 /-! And these leave out what can't come up in a question. That is quicker for a large skill, when it is known which marks can be written where. -/
 
-/-- Put these back at the places where it says true, with nothing at the others. -/
-def scatter : List Bool → List (Rat × Rat) → List (Rat × Rat)
+/-- Put these back at the places where it says true, with false at the others. -/
+def scatter : List Bool → List Bool → List Bool
   | true :: places, item :: items => item :: scatter places items
-  | _ :: places, items => (0, 0) :: scatter places items
+  | _ :: places, items => false :: scatter places items
   | [], _ => []
 
-theorem scatter_filter {Item : Type} (value : Item → Rat × Rat) (keep : Item → Bool) : ∀ {items : List Item}, (∀ item ∈ items, keep item = false → value item = (0, 0)) →
+theorem scatter_filter {Item : Type} (value keep : Item → Bool) : ∀ {items : List Item}, (∀ item ∈ items, keep item = false → value item = false) →
     scatter (items.map keep) ((items.filter keep).map value) = items.map value
   | [], _ => rfl
   | item :: rest, zero => by
@@ -1054,8 +1045,10 @@ section Few
 def tallyFew (subject : Subject Mark Question) (final : Question → Page Mark) (all new : List (Entry Mark)) (count : Nat) (question : Question) : Tally Mark :=
   tally subject (few subject final all question) (few subject final new question) count question
 
-def costsFew (subject : Subject Mark Question) (final : Question → Page Mark) (all new : List (Entry Mark)) (count : Nat) (question : Question) : List (Rat × Rat) :=
-  scatter (new.map (·.canCome (subject.page question) (final question))) (tallyFew subject final all new count question).reckoning.costs
+/-- Which of the new entries come up. -/
+def usesFew (subject : Subject Mark Question) (final : Question → Page Mark) (all new : List (Entry Mark)) (count : Nat) (question : Question) : List Bool :=
+  scatter (new.map (·.canCome (subject.page question) (final question)))
+    (anyOf (few subject final new question).length (tallyFew subject final all new count question).reckoning.later)
 
 variable {subject : Subject Mark Question} {known skill : List (Entry Mark)} {count : Nat} {weights : Weights Question} {final : Question → Page Mark}
   (marks : Known subject (known ++ skill) weights final)
@@ -1065,22 +1058,19 @@ theorem counts_few (new : List (Entry Mark)) (count : Nat) : ∀ pair ∈ weight
     (tallyFew subject final (known ++ skill) new count pair.1) :=
   fun pair member => tally_few _ _ _ _ (marks pair member).1 (marks pair member).2
 
-theorem costs_few {new : List (Entry Mark)} (known_ : ∀ entry ∈ new, entry ∈ known ++ skill) (count : Nat) : ∀ pair ∈ weights,
-    costsFew subject final (known ++ skill) new count pair.1 = new.map (share subject (known ++ skill) count pair.1) := fun pair member => by
-  unfold costsFew
-  rw [costs_spec (fun entry there => known_ entry (List.mem_filter.mp there).1) (counts_few marks new count pair member)]
+theorem uses_few {new : List (Entry Mark)} (known_ : ∀ entry ∈ new, entry ∈ known ++ skill) (count : Nat) : ∀ pair ∈ weights,
+    usesFew subject final (known ++ skill) new count pair.1 = new.map (comesUp subject (known ++ skill) count pair.1) := fun pair member => by
+  unfold usesFew
+  rw [uses_counts (fun entry there => known_ entry (List.mem_filter.mp there).1) (counts_few marks new count pair member)]
   refine scatter_filter _ _ fun entry _ never => ?_
   have none_ : waysWith subject (known ++ skill) entry count pair.1 = [] := List.filter_eq_nil_iff.mpr fun way there up => by
     rw [canCome_of_comes (marks pair member).1 (stays_start subject (marks pair member).2) (mem_ways there).1 up] at never; cases never
-  simp [share, none_]
+  simp [comesUp, none_]
 
-theorem learning_few : learning subject known skill count weights = averageCosts (fresh known skill).length
-    (weights.map fun pair => (costsFew subject final (known ++ skill) (fresh known skill) count pair.1, pair.2)) := learning_shares (costs_few marks fresh_all count)
-
-theorem load_few : load subject known skill count weights =
-    highest (weights.map fun pair => (tallyFew subject final (known ++ skill) (fresh known skill) count pair.1).reckoning.peak) := by
+theorem load_few (new : List (Entry Mark)) : loadOf subject (known ++ skill) count weights new =
+    highest (weights.map fun pair => (tallyFew subject final (known ++ skill) new count pair.1).reckoning.peak) := by
   refine congrArg highest (List.map_congr_left fun pair member => ?_)
-  rw [(counts_few marks (fresh known skill) count pair member).reckons.peak]
+  rw [(counts_few marks new count pair member).reckons.peak]
   simp only [runs, List.map_map]
   exact congrArg highest (List.map_congr_left fun way here =>
     peak_new (timeline_canCome (marks pair member).1 (stays_start subject (marks pair member).2) (mem_ways here).1))
@@ -1092,28 +1082,26 @@ theorem use_few (new : List (Entry Mark)) : use subject known skill count weight
   exact work_counts (counts_few marks new count pair member)
 
 theorem masters_few [subject.Reads] : ((weights.all (0 < ·.2) && weights.all fun pair => (tallyFew subject final (known ++ skill) skill count pair.1).right) &&
-      allUsed skill.length (weights.map fun pair => costsFew subject final (known ++ skill) skill count pair.1)) = true ↔
+      (anyOf skill.length (weights.map fun pair => usesFew subject final (known ++ skill) skill count pair.1)).all id) = true ↔
     Masters subject known skill count weights := by
   have counts := counts_few marks skill count
-  refine masters_shares (right := fun question => (tallyFew subject final (known ++ skill) skill count question).right) ?_ (costs_few marks (fun _ => List.mem_append_right _) count)
+  refine masters_counts (right := fun question => (tallyFew subject final (known ++ skill) skill count question).right) ?_ (uses_few marks (fun _ => List.mem_append_right _) count)
   simp only [List.all_eq_true]
   exact forall_congr' fun pair => forall_congr' fun member => (counts pair member).right (Subject.Reads.same pair.1)
 
 /-- All at once, for a skill with nothing in it that is known already. What it asks for can be decided. -/
-theorem numbers_few [subject.Reads] {cost work : Rat} {most : Nat} (new : fresh known skill = skill) (found :
+theorem numbers_few [subject.Reads] {work : Rat} {most : Nat} (new : fresh known skill = skill) (found :
     ((weights.all (0 < ·.2) && weights.all fun pair => (tallyFew subject final (known ++ skill) skill count pair.1).right) &&
-      allUsed skill.length (weights.map fun pair => costsFew subject final (known ++ skill) skill count pair.1)) = true ∧
-    averageCosts skill.length (weights.map fun pair => (costsFew subject final (known ++ skill) skill count pair.1, pair.2)) = cost ∧
+      (anyOf skill.length (weights.map fun pair => usesFew subject final (known ++ skill) skill count pair.1)).all id) = true ∧
     highest (weights.map fun pair => (tallyFew subject final (known ++ skill) skill count pair.1).reckoning.peak) = most ∧
     (weighted weights fun question => (tallyFew subject final (known ++ skill) skill count question).reckoning.work) = work) :
-    Masters subject known skill count weights ∧ learning subject known skill count weights = cost ∧ load subject known skill count weights = most ∧
-      use subject known skill count weights = work := by
-  obtain ⟨masters, cost, most, work⟩ := found
-  exact ⟨(masters_few marks).mp masters, by rw [learning_few marks, new]; exact cost, by rw [load_few marks, new]; exact most, (use_few marks skill).trans work⟩
+    Masters subject known skill count weights ∧ load subject known skill count weights = most ∧ use subject known skill count weights = work := by
+  obtain ⟨masters, most, work⟩ := found
+  exact ⟨(masters_few marks).mp masters, by rw [load, new, load_few marks]; exact most, (use_few marks skill).trans work⟩
 
 end Few
 
-/-- Works out `learning`, `load` and `use`, and checks what is said about them. -/
-macro "work_out" : tactic => `(tactic| (simp only [learning_quick, load_quick, use_quick]; decide +kernel))
+/-- Works out `load` and `use`, and checks what is said about them. -/
+macro "work_out" : tactic => `(tactic| (simp only [load, load_quick, use_quick]; decide +kernel))
 
 end Ink

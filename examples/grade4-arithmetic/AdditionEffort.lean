@@ -1,9 +1,13 @@
 import ColumnAddition
-import Quick
+import Effort
 
-/-! Draft: learning digit sums before column addition takes less effort than learning to add both digits and the carry in one go. -/
+/-! Draft: learning digit sums before column addition takes less effort than learning to add both digits and the carry in one go.
+
+The questions are checked one by one, which takes a while. Only `make everything` includes this file. -/
 
 set_option autoImplicit false
+set_option maxHeartbeats 0
+set_option Elab.async false
 
 namespace Ink.AdditionEffort
 
@@ -34,8 +38,6 @@ def subject : Subject Mark Question where
       (List.range (columns.length + 1)).all fun column => page.at (site column 3) =
         if column < columns.length ∨ answer / 10 ^ column ≠ 0 then some (.digit (answer / 10 ^ column % 10)) else none
 
-instance : subject.Reads := ⟨fun question _ _ alike => by cases question <;> simp only [subject, alike.seen]⟩
-
 /-- The finished page of an addition. -/
 def final (columns : List (Nat × Nat)) : Page Mark :=
   let first := number (columns.map (·.1))
@@ -63,34 +65,128 @@ def marksOf : Question → Page Mark
   | .sum first second => ((0, 2), .sum (first + second)) :: subject.page (.sum first second)
   | .add columns => final columns
 
-theorem columns_known : Known subject (sums ++ rest) questions marksOf := by decide +kernel
-theorem columns_fresh : fresh sums rest = rest := by decide +kernel
+def all (columns_ : List (Nat × Nat)) : List (Entry Mark) := few subject marksOf (sums ++ rest) (.add columns_)
+def new (columns_ : List (Nat × Nat)) : List (Entry Mark) := few subject marksOf (fresh sums rest) (.add columns_)
 
-/-- With the digit sums mastered, the columns cost about 463, with a load of 7. -/
-theorem columns_cost : Masters subject sums rest 9 questions ∧ learning subject sums rest 9 questions = 6335887 / 13680 ∧ load subject sums rest 9 questions = 7 := by
-  rw [← masters_few columns_known, learning_few columns_known, load_few columns_known, columns_fresh]; decide +kernel
+/-- What has to be checked for each question. The learner always gets it right, and the load is at most 10. -/
+def Fine (numbers : List (Nat × Nat)) : Prop :=
+  Checked subject sums rest 9 marksOf (.add numbers) ∧
+    ∀ way ∈ ways (all numbers) 9 (subject.start (.add numbers)),
+      peak (new numbers) (timeline (all numbers) [] (subject.start (.add numbers)) way.1) ≤ 10
+
+instance (numbers : List (Nat × Nat)) : Decidable (Fine numbers) := inferInstanceAs (Decidable (_ ∧ ∀ way ∈ _, _))
+
+theorem plain_0 : Fine [pair 0] := by decide +kernel
+theorem plain_1 : Fine [pair 1] := by decide +kernel
+theorem plain_2 : Fine [pair 2] := by decide +kernel
+theorem plain_3 : Fine [pair 3] := by decide +kernel
+theorem plain_4 : Fine [pair 4] := by decide +kernel
+theorem plain_5 : Fine [pair 5] := by decide +kernel
+theorem plain_6 : Fine [pair 6] := by decide +kernel
+theorem plain_7 : Fine [pair 7] := by decide +kernel
+theorem plain_8 : Fine [pair 8] := by decide +kernel
+theorem plain_9 : Fine [pair 9] := by decide +kernel
+theorem plain_10 : Fine [pair 10] := by decide +kernel
+theorem plain_11 : Fine [pair 11] := by decide +kernel
+theorem plain_12 : Fine [pair 12] := by decide +kernel
+theorem plain_13 : Fine [pair 13] := by decide +kernel
+theorem plain_14 : Fine [pair 14] := by decide +kernel
+theorem plain_15 : Fine [pair 15] := by decide +kernel
+theorem plain_16 : Fine [pair 16] := by decide +kernel
+theorem plain_17 : Fine [pair 17] := by decide +kernel
+theorem plain_18 : Fine [pair 18] := by decide +kernel
+theorem carried_0 : Fine [(5, 5), pair 0] := by decide +kernel
+theorem carried_1 : Fine [(5, 5), pair 1] := by decide +kernel
+theorem carried_2 : Fine [(5, 5), pair 2] := by decide +kernel
+theorem carried_3 : Fine [(5, 5), pair 3] := by decide +kernel
+theorem carried_4 : Fine [(5, 5), pair 4] := by decide +kernel
+theorem carried_5 : Fine [(5, 5), pair 5] := by decide +kernel
+theorem carried_6 : Fine [(5, 5), pair 6] := by decide +kernel
+theorem carried_7 : Fine [(5, 5), pair 7] := by decide +kernel
+theorem carried_8 : Fine [(5, 5), pair 8] := by decide +kernel
+theorem carried_9 : Fine [(5, 5), pair 9] := by decide +kernel
+theorem carried_10 : Fine [(5, 5), pair 10] := by decide +kernel
+theorem carried_11 : Fine [(5, 5), pair 11] := by decide +kernel
+theorem carried_12 : Fine [(5, 5), pair 12] := by decide +kernel
+theorem carried_13 : Fine [(5, 5), pair 13] := by decide +kernel
+theorem carried_14 : Fine [(5, 5), pair 14] := by decide +kernel
+theorem carried_15 : Fine [(5, 5), pair 15] := by decide +kernel
+theorem carried_16 : Fine [(5, 5), pair 16] := by decide +kernel
+theorem carried_17 : Fine [(5, 5), pair 17] := by decide +kernel
+theorem carried_18 : Fine [(5, 5), pair 18] := by decide +kernel
+
+theorem fine : ∀ numbers ∈ additions, Fine numbers := by
+  simp only [additions, List.mem_flatMap, List.mem_range, List.mem_cons, List.not_mem_nil, or_false]
+  rintro _ ⟨value, small, rfl | rfl⟩
+  · match value, small with
+    | 0, _ => exact plain_0
+    | 1, _ => exact plain_1
+    | 2, _ => exact plain_2
+    | 3, _ => exact plain_3
+    | 4, _ => exact plain_4
+    | 5, _ => exact plain_5
+    | 6, _ => exact plain_6
+    | 7, _ => exact plain_7
+    | 8, _ => exact plain_8
+    | 9, _ => exact plain_9
+    | 10, _ => exact plain_10
+    | 11, _ => exact plain_11
+    | 12, _ => exact plain_12
+    | 13, _ => exact plain_13
+    | 14, _ => exact plain_14
+    | 15, _ => exact plain_15
+    | 16, _ => exact plain_16
+    | 17, _ => exact plain_17
+    | 18, _ => exact plain_18
+    | value + 19, small => omega
+  · match value, small with
+    | 0, _ => exact carried_0
+    | 1, _ => exact carried_1
+    | 2, _ => exact carried_2
+    | 3, _ => exact carried_3
+    | 4, _ => exact carried_4
+    | 5, _ => exact carried_5
+    | 6, _ => exact carried_6
+    | 7, _ => exact carried_7
+    | 8, _ => exact carried_8
+    | 9, _ => exact carried_9
+    | 10, _ => exact carried_10
+    | 11, _ => exact carried_11
+    | 12, _ => exact carried_12
+    | 13, _ => exact carried_13
+    | 14, _ => exact carried_14
+    | 15, _ => exact carried_15
+    | 16, _ => exact carried_16
+    | 17, _ => exact carried_17
+    | 18, _ => exact carried_18
+    | value + 19, small => omega
+
+theorem each : ∀ pair ∈ questions, Checked subject sums rest 9 marksOf pair.1 := fun _ member => by
+  obtain ⟨numbers, there, rfl⟩ := List.mem_map.mp member
+  exact (fine numbers there).1
+
+theorem columns_masters : Masters subject sums rest 9 questions :=
+  .of subject (fun _ member => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp member; exact (by decide : (0 : Rat) < 1)) each (by decide +kernel)
+
+theorem columns_load : load subject sums rest 9 questions ≤ 10 := load_most subject (Known.of subject each) fun _ member => by
+  obtain ⟨numbers, there, rfl⟩ := List.mem_map.mp member
+  exact (fine numbers there).2
 
 /-! Learning the digit sums. -/
 
 def sumQuestions : Weights Question := (List.range 10).flatMap fun first => (List.range 10).map fun second => (.sum first second, 1)
 
-theorem sums_known : Known subject ([] ++ sums) sumQuestions marksOf := by decide +kernel
-theorem sums_fresh : fresh [] sums = sums := by decide +kernel
-theorem sums_cost : Masters subject [] sums 2 sumQuestions ∧ learning subject [] sums 2 sumQuestions = 200 ∧ load subject [] sums 2 sumQuestions = 3 := by
-  rw [← masters_few sums_known, learning_few sums_known, load_few sums_known, sums_fresh]; decide +kernel
-
+theorem easy : ∀ pair ∈ sumQuestions, Checked subject [] sums 2 marksOf pair.1 := by decide +kernel
+theorem sums_masters : Masters subject [] sums 2 sumQuestions := .of subject (by decide +kernel) easy (by decide +kernel)
 /-! The comparison. -/
 
-/-- Learning the digit sums and then the columns costs 200 + 463 = 663 in total. Learning to add in one go, as a single skill,
-costs at least 1203 on any questions at all. Both DAGs cover addition, by `sumsFirst_valid` and `withoutSums_valid`. -/
-theorem sums_first_better :
-    (Masters subject [] (steps (sumsFirst.part .digitSums)) 2 sumQuestions ∧ learning subject [] (steps (sumsFirst.part .digitSums)) 2 sumQuestions = 200) ∧
-      (Masters subject (steps (sumsFirst.part .digitSums)) (steps (sumsFirst.part .columns)) 9 questions ∧
-        learning subject (steps (sumsFirst.part .digitSums)) (steps (sumsFirst.part .columns)) 9 questions = 6335887 / 13680) ∧
-      ∀ {AnyQuestion : Type} (other : Subject Mark AnyQuestion) (count : Nat) (weights : Weights AnyQuestion),
-        Masters other [] (steps (withoutSums.part ())) count weights → 1203 ≤ learning other [] (steps (withoutSums.part ())) count weights := by
-  refine ⟨⟨sums_cost.1, sums_cost.2.1⟩, ⟨columns_cost.1, columns_cost.2.1⟩, fun other count weights masters => ?_⟩
-  have := learning_least other masters
-  rwa [show ((fresh [] (steps (withoutSums.part ()))).map Entry.parts).sum = 1203 by decide +kernel] at this
+/-- Learning the digit sums and then the columns costs 300 + 387 = 687 in total. Learning to add in one go, as a single skill, costs 1807. Both
+DAGs cover addition, by `sumsFirst_valid` and `withoutSums_valid`. -/
+theorem sums_first_cheaper :
+    Masters subject [] (steps (sumsFirst.part .digitSums)) 2 sumQuestions ∧ learning [] (steps (sumsFirst.part .digitSums)) = 300 ∧
+      Masters subject (steps (sumsFirst.part .digitSums)) (steps (sumsFirst.part .columns)) 9 questions ∧
+      learning (steps (sumsFirst.part .digitSums)) (steps (sumsFirst.part .columns)) = 387 ∧ learning [] (steps (withoutSums.part ())) = 1807 :=
+  ⟨sums_masters, by decide +kernel, columns_masters, by decide +kernel, by decide +kernel⟩
+
 
 end Ink.AdditionEffort

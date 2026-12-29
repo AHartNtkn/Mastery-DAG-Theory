@@ -45,18 +45,18 @@ theorem read_clean {names after : Names Mark} {seen : Mark} (clean : CleanNames 
       · exact clean other mark
     · split at reads <;> simp_all
 
-theorem looks_clean {page : Page Mark} (clean : ∀ item ∈ page, ¬ strange item.2) {place : Site} : ∀ {sees : List (Site × Option (Sign Mark))} {names after : Names Mark},
+theorem looks_clean {page : Page Mark} (clean : ∀ item ∈ page, ¬ strange item.2) {place : Site} : ∀ {sees : List (Path × Option (Sign Mark))} {names after : Names Mark},
     CleanNames strange names → looks page place sees names = some after →
       CleanNames strange after ∧ ∀ look ∈ sees, ∀ mark, look.2 = some (.mark mark) → ¬ strange mark
   | [], _, _, fine, found => by cases found; exact ⟨fine, by simp⟩
-  | (far, sign) :: rest, names, after, fine, found => by
+  | (way, sign) :: rest, names, after, fine, found => by
     unfold looks at found
     split at found
     · obtain ⟨one, two⟩ := looks_clean clean fine found
       exact ⟨one, by simpa using two⟩
     · rename_i sign seen here
       obtain ⟨names', reads, found⟩ := Option.bind_eq_some_iff.mp found
-      have seen_ : ¬ strange seen := clean _ (Page.mem_of_at here)
+      have seen_ : ¬ strange seen := let ⟨_, there⟩ := Path.mark_at here; clean _ (Page.mem_of_at there)
       obtain ⟨one, two⟩ := looks_clean clean (read_clean fine seen_ reads) found
       refine ⟨one, List.forall_mem_cons.mpr ⟨fun mark same => ?_, two⟩⟩
       cases same

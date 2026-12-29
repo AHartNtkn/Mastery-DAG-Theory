@@ -68,13 +68,16 @@ def asking : Asks groups content subject tasks := .plain (fun | .groups, number 
     match one, other with
     | 0, 1 => simp [Track.at, Place.site]
     | _, _ + 2 => simp at inside; omega
-    | _ + 1, 1 => omega) (fun _ _ index place => by
-    simp [content, Sheet.page, Sheet.draw, Sheet.printed, Track.at, Place.site, Page.at]; grind) (by
+    | _ + 1, 1 => omega) (by
     intro _ question page fine
     simp only [subject, decide_eq_true_eq] at fine
-    refine ⟨_, rfl, fun index value here => ?_, fine.2⟩
+    refine ⟨_, rfl, fun index value here => ?_, Sheet.separate_one, fine.2⟩
     match index with
-    | 0 => cases here; refine ⟨List.cons_ne_nil _ _, ?_⟩; intro place few; match place with | 0 => exact fine.1 | 1 => exact fine.2
+    | 0 => 
+      cases here
+      refine ⟨List.cons_ne_nil _ _, fun place few => ?_, fun place few => ?_, by decide, fun given => (by simp [content, Sheet.page, Sheet.draw, Sheet.printed, Track.at, Track.front, Place.site, Page.at] at given)⟩
+      · match place with | 0 => exact fine.1 | 1 => exact fine.2
+      · match place with | 0 | 1 => simp [content, Sheet.page, Sheet.draw, Sheet.printed, Track.at, Place.site, Page.at]
     | _ + 1 => cases here)
 
 def facts : List (Entry Mark) := steps ([7, 8].flatMap fun a => [6, 7, 8].map fun b => see [((0, 0), some (top a)), ((0, 1), some (low b))] (0, 2) (product (a * b)))

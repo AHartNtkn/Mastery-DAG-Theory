@@ -421,16 +421,21 @@ def asks : Asks subtraction content subject tasks where
   drawn _ numbers room fits site := by
     rw [written_two (fits_iff.mp fits)]; exact drawn ⟨numbers.val.1, numbers.val.2, numbers.property, room, (fits_iff.mp fits).1⟩ site
   apart _ _ room _ := two_rows_apart (fun _ => rfl) (fun _ => rfl) room _
-  blank _ numbers room fits := by
-    rw [written_two (fits_iff.mp fits)]
-    exact two_rows_blank digit rfl (fun _ => rfl) (fun _ => rfl) fun index place => by simp only [sheet, Track.at, Place.site]; try split <;> simp
   right _ numbers room fits last fine := by
     simp only [subject, decide_eq_true_eq, List.all_eq_true, List.mem_range] at fine
     obtain ⟨after, fine⟩ := fine
-    refine ⟨_, rfl, fun index value here => ?_, by simpa [sheet, content, Track.at, Place.site] using after⟩
-    match index with
-    | _ + 1 => cases here
-    | 0 => cases here; exact ⟨room, Nat.lt_of_lt_of_le (width_pos _) (Nat.le_of_eq (padded_least digit (fun same => by injection same) _).symm), Nat.le_trans (Nat.le_of_eq (padded_least digit (fun same => by injection same) _)) (shorter (Nat.sub_le _ _) (fits_iff.mp fits).1), reads_padded (shorter (Nat.sub_le _ _) (fits_iff.mp fits).1) (fun place => by simp only [sheet, Track.at, Place.site]; ext <;> simp; omega) fun column few => fine column (Nat.lt_succ_of_le few)⟩
+    have enough := shorter (Nat.sub_le numbers.val.1 numbers.val.2) (fits_iff.mp fits).1
+    have positive := width_pos (numbers.val.1 - numbers.val.2)
+    refine ⟨_, rfl, Sheet.shows_one written_ (places := room) (Nat.le_trans (Nat.le_of_eq (padded_least digit (fun same => by injection same) _)) enough)
+      ⟨?_, reads_padded enough (fun place => by simp only [sheet, Track.at, Place.site]; ext <;> simp; omega) fun column few => fine column (Nat.lt_succ_of_le few),
+        fun place _ => ?_, by decide, fun _ mark here => ?_⟩ (by simpa [sheet, Track.at, Place.site] using after)⟩
+    · intro none_
+      rw [show (written_ ()).writes room (numbers.val.1 - numbers.val.2) = _ from padded_writes digit (fun same => by injection same) enough] at none_
+      have := congrArg List.length none_
+      simp at this; omega
+    · rw [written_two (fits_iff.mp fits)]
+      exact two_rows_blank digit rfl (fun _ => rfl) (fun _ => rfl) (fun index place => by simp only [sheet, Track.at, Place.site]; try split <;> simp) 0 place
+    · rw [show (sheet.answer 0).front room = (0, 3) by simp [sheet, Track.front, Place.site], after] at here; cases here
 
 theorem usually (numbers : Numbers) : asks.usually () numbers = .subtract ⟨numbers.val.1, numbers.val.2, numbers.property, width numbers.val.1, Nat.le_refl _⟩ :=
   asks.usually_is (fits_iff.mpr ⟨Nat.le_refl _, shorter numbers.property (Nat.le_refl _)⟩) fun _ fits => (fits_iff.mp fits).1

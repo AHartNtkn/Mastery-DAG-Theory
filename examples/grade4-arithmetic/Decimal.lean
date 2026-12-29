@@ -224,7 +224,8 @@ theorem at_two_rows {Mark : Type} {sheet : Sheet Mark} {sign : Mark} (mark : Nat
 theorem two_rows_blank {Mark : Type} [DecidableEq Mark] {sheet : Sheet Mark} {sign : Mark} (mark : Nat → Mark) (signs : sheet.sign = some (⟨(0, 0), (0, 0)⟩, sign))
     (value : ∀ index : Nat, sheet.value index = { first := (-1, index), step := (-1, 0) }) (plain : ∀ index, sheet.beside index = none) {room one two places : Nat}
     (low : ∀ index place : Nat, 1 < ((sheet.answer index).at room place).2) :
-    sheet.Blank room [(List.range places).map fun place => mark (digitOf one place), (List.range places).map fun place => mark (digitOf two place)] := by
+    ∀ index place : Nat, (sheet.page room [(List.range places).map fun place => mark (digitOf one place), (List.range places).map fun place => mark (digitOf two place)]).at
+      ((sheet.answer index).at room place) = none := by
   intro index place
   have := low index place
   rw [show (sheet.answer index).at room place = (((sheet.answer index).at room place).1, ((sheet.answer index).at room place).2) from rfl, at_two_rows mark signs value plain]

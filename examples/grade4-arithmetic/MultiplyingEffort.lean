@@ -971,14 +971,11 @@ def asks : Asks multiplication content subject tasks := .plain word
       · right; rw [ite_eq_right (by omega)]
     | _ + 1, 1 => omega
     | _, 0 => omega
-    | _, _ + 2 => cases there) (fun _ problem index place => by
-    refine (drawn problem _).symm.trans ?_
-    rw [show (sheet.answer index).at 0 place = (((sheet.answer index).at 0 place).1, ((sheet.answer index).at 0 place).2) from rfl, given_at true]
-    rw [ite_eq_right (by simp [sheet, Track.at, Place.site])]) (by
+    | _, _ + 2 => cases there) (by
     intro _ problem last fine
     simp only [subject, decide_eq_true_eq, List.all_eq_true, List.mem_range] at fine
     obtain ⟨after, fine⟩ := fine
-    refine ⟨_, rfl, fun index value here => ?_, after⟩
+    refine ⟨_, rfl, fun index value here => ?_, Sheet.separate_one, after⟩
     match index with
     | _ + 1 => cases here
     | 0 =>
@@ -989,7 +986,12 @@ def asks : Asks multiplication content subject tasks := .plain word
         refine width_le (by omega) ?_
         rw [Nat.pow_succ]
         exact Nat.mul_lt_mul_of_lt_of_le (lt_width problem.1) (by omega) (by decide)
-      refine ⟨fun same => by have := congrArg List.length same; simp [word, digits] at this; have := width_pos (problem.1 * problem.2.val); omega, ?_⟩
+      refine ⟨fun same => by have := congrArg List.length same; simp [word, digits] at this; have := width_pos (problem.1 * problem.2.val); omega, ?_, fun place _ => ?_, by decide,
+        fun _ mark here => absurd (here.symm.trans after) nofun⟩
+      rotate_left
+      · refine (drawn problem _).symm.trans ?_
+        rw [show (sheet.answer 0).at 0 place = (((sheet.answer 0).at 0 place).1, ((sheet.answer 0).at 0 place).2) from rfl, given_at true]
+        rw [ite_eq_right (by simp [sheet, Track.at, Place.site])]
       refine reads_digits answers fun column few => (fine column (by have : column ≤ width (problem.1 * problem.2.val) := few; omega)).trans ?_
       have same : (column < size problem ∨ problem.1 * problem.2.val / 10 ^ column ≠ 0) ↔ column < width (problem.1 * problem.2.val) := by
         refine ⟨fun which => ?_, fun inside => (lt_width_iff.mp inside).imp (fun zero => by have := size_pos problem; omega) id⟩

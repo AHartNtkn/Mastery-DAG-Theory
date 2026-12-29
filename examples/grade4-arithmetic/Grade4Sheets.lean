@@ -171,9 +171,8 @@ theorem apart (tag : Tag) (input : Input tag) (room : Nat) (fits : Fits (Kind :=
     · exact List.getElem?_eq_none (by omega)
     · rfl
 
-/-- The answers go in a line of their own. -/
-theorem blank (tag : Tag) (room : Nat) (words : List (List Mark)) : (sheet tag).Blank room words := by
-  intro index place
+/-- The answers go in a line of their own, which starts blank. -/
+theorem blank (tag : Tag) (room : Nat) (words : List (List Mark)) (index place : Nat) : ((sheet tag).page room words).at (((sheet tag).answer index).at room place) = none := by
   have low : ((sheet tag).answer index).at room place = ((((sheet tag).answer index).at room place).1, 1) := by simp [sheet, Track.at, Place.site]
   rw [low]
   generalize (((sheet tag).answer index).at room place).1 = x
@@ -186,7 +185,7 @@ theorem blank (tag : Tag) (room : Nat) (words : List (List Mark)) : (sheet tag).
   simp [Sheet.printed, sheet, Place.site, Page.at]
 
 /-- All 22 tasks can be asked in this way. -/
-noncomputable def asks := Asks.any tasks content style sheet apart fun tag _ room _ => blank tag room _
+noncomputable def asks := Asks.any tasks content style sheet apart
 
 /-- Every given value can be read in its place. The learner sees all of the question, and no two values run into each other. -/
 theorem legible (tag : Tag) (input : Input tag) (room : Nat) (fits : Fits (Kind := content.Kind) style room (content.question tag input)) (index : Nat)

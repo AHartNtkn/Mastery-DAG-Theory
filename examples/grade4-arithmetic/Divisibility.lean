@@ -482,7 +482,7 @@ theorem fills (bySum : Bool) (problem : Problem) {all : List (Step Mark)} {start
 /-- The verdict has to be in row 2 behind the number, with nothing after it. -/
 def subject : Subject Mark Problem where
   page := page
-  right problem last := last.at (0, 2) = some (verdict (problem.2 % problem.1.val = 0)) ∧ last.at (1, 2) = none
+  right problem last := last.at (0, 2) = some (verdict (problem.2 % problem.1.val = 0)) ∧ last.at (1, 2) = none ∧ ∀ divides, last.at (-1, 2) ≠ some (verdict divides)
 
 /-- Does the divisor go into the number without anything left over? -/
 def dividing (_ : Unit) : Contracts.Task ({divisor : Nat // divisor ∈ divisors} × Nat) Bool :=
@@ -578,9 +578,6 @@ def asks : Asks dividing content subject tasks where
   every _ problem := ⟨fun _ => ⟨(problem.1, problem.2), problem.places, fits_iff.mpr problem.fits, rfl⟩, fun _ => trivial⟩
   drawn := fun () numbers room fits site => (drawn ⟨numbers.1, numbers.2, room, fits_iff.mp fits⟩ site).trans
     (congrArg (fun words => (sheet.page room words).at site) (written (fits_iff.mp fits)).symm)
-  blank := fun () numbers room fits index place => (congrArg (fun words => (sheet.page room words).at _) (written (fits_iff.mp fits))).trans (by
-    rw [show (sheet.answer index).at room place = ((index : Int) + place, 2) by simp [sheet, Track.at, Place.site]]
-    exact (drawn ⟨numbers.1, numbers.2, room, fits_iff.mp fits⟩ _).symm.trans (by rw [page_at false]; simp [finished]))
   apart := fun () numbers room fits => (congrArg (sheet.Apart room) (written (fits_iff.mp fits))).mpr (by
     intro one other first second ⟨x, y⟩ here there less
     match one, other with
@@ -598,22 +595,25 @@ def asks : Asks dividing content subject tasks where
   right _ numbers room fits last fine := by
     simp only [subject, decide_eq_true_eq] at fine
     have along : ∀ place : Nat, (sheet.answer 0).at room place = ((place : Int), 2) := fun place => by simp only [sheet, Track.at, Place.site]; ext <;> simp
-    refine ⟨_, rfl, fun index value here => ?_, by simpa [sheet, content, Track.at, Place.site] using fine.2⟩
-    match index with
-    | _ + 1 => cases here
-    | 0 =>
-      cases here
-      refine ⟨1, Nat.one_pos, Nat.le_refl _, fun place few => ?_⟩
-      rw [along]
+    refine ⟨_, rfl, Sheet.shows_one (Kind := content.Kind) style (places := 1) (Nat.le_refl _)
+      ⟨List.cons_ne_nil _ _, fun place few => ?_, fun place _ => ?_, by decide, fun _ mark here => ⟨nofun, fun divides there => ?_⟩⟩
+      (by simpa [sheet, Track.at, Place.site] using fine.2.1)⟩
+    · rw [along]
       match place with
       | 0 => exact fine.1
-      | 1 => exact fine.2
+      | 1 => exact fine.2.1
       | _ + 2 => exact absurd few (by simp [style, Notation.plain, Notation.writes, fill])
+    · refine (congrArg (fun words => (sheet.page room words).at _) (written (fits_iff.mp fits))).trans ?_
+      rw [along]
+      exact (drawn ⟨numbers.1, numbers.2, room, fits_iff.mp fits⟩ _).symm.trans (by rw [page_at false]; simp [finished])
+    · rw [show (sheet.answer 0).front room = (-1, 2) by simp [sheet, Track.front, Place.site]] at here
+      cases List.mem_singleton.mp there
+      exact fine.2.2 _ here
 
 theorem finished_right (bySum : Bool) {problem : Problem} {last : Page Mark} (ends : last.at = finished bySum problem) :
     subject.right problem last = true := by
   simp only [subject, decide_eq_true_eq, ends]
-  exact ⟨at_verdict, by cases bySum <;> simp [finished]⟩
+  exact ⟨at_verdict, by cases bySum <;> simp [finished], fun divides => by cases bySum <;> simp [finished] <;> split <;> simp⟩
 
 /-! The work, whatever the learner chooses. -/
 

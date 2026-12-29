@@ -10,10 +10,10 @@ The grader can use the original request privately to check an answer. Giving the
 
 How hard it is to work out what a page says doesn't decide whether the way of writing is legitimate. What matters is the capability being claimed and what the recipient must actually be able to do with the result. Deferred computation can be entirely legitimate.
 
-**A sheet does no work for the learner (tentative).** Whoever fills in a question sheet only copies the given values to their places. Otherwise the sheet could contain the answer, and a DAG that teaches nothing would cover the tasks. So a DAG supplies only this:
+**A sheet works nothing out for the learner (tentative).** Whoever fills in a question sheet only copies the given values to their places. Otherwise the sheet could contain the answer, and a DAG that teaches nothing would cover the tasks. So a DAG supplies only this:
 
 - **Notations.** A notation says how the values of one kind are written. Each value has one word, and no word stands for two values. The values of a kind are written in the same way on all of the DAG's sheets. Zero can be written as nothing, for example with strokes, but then it can't be an answer, because nobody could tell it from no answer.
-- **Sheets.** There is one sheet for each task. It says in which squares each given value goes, and where each value of the answer goes. The marks of a value are evenly spaced, and no square belongs to two values. The squares for the answer start blank. The sheet can also show one mark that says what is asked, and put one fixed mark beside every mark of a value, such as a line under each digit.
+- **Sheets.** There is one sheet for each task. It says in which squares each given value goes, and where each value of the answer goes. The marks of a value are evenly spaced, and no square belongs to two values. The learner writes the answer on squares that were blank in the question. The sheet can also show one mark that says what is asked, and put one fixed mark beside every mark of a value, such as a line under each digit.
 - **Room.** A notation can have a mark that fills up the places in front of a word. So numbers can be written with leading zeros, and something can stand in front of them. All values on a page get the same number of places. The learner has to cope with any number that is enough. The work is counted with the smallest.
 
 Each of these limits closes a way to do the learner's work or to hide what it costs:
@@ -21,17 +21,18 @@ Each of these limits closes a way to do the learner's work or to hide what it co
 - The sheet is told neither the values nor how long they are. If it knew the length of a number that is written in strokes, it would know the number, and it could print the answer.
 - There is no space for help that is the same on every question, such as a times table in the corner. Such help is useful, but nothing would count it. A learner who needs a table writes it, and that takes steps.
 - Values can't be drawn over each other. With strokes on top of strokes, a sheet would show the larger of two numbers.
+- An answer is the whole of what the learner wrote in its place: marks beside each other, with nothing of the same kind in front and a blank behind. No mark counts for two values. Otherwise the learner could copy 6 strokes, and a sheet that reads only every other stroke would call that half of 6.
 - The answer can't be read from marks that are given or printed. Otherwise a sheet could print one more stroke behind the given ones and call the whole row the answer to "one more".
 - A value has only one word. If "yes" could be written as any prime number, the 17 in the question could be the yes to "is 17 prime?", and nobody would have to test it.
 
-So an untouched question never counts as answered (`Asks.untouched`), and a DAG has to teach something for every task that wants an answer. How much it has to teach still depends on the notation. If a sheet puts a printed stroke behind the given ones, the learner only has to copy strokes to answer "one more". And two rows of strokes laid end to end are already their sum. That is a way of writing that makes adding easy, and not a trick. The price is that every number takes that many strokes.
+So an untouched question doesn't count as answered, unless the task accepts an answer without any values (`Asks.untouched`). Whether these limits stop every trick isn't proved. Two reviews looked for tricks, and the limits above close the ones that they found. How much it has to teach still depends on the notation. If a sheet puts a printed stroke behind the given ones, the learner only has to copy strokes to answer "one more". And two rows of strokes laid end to end are already their sum. That is a way of writing that makes adding easy, and not a trick. The price is that every number takes that many strokes.
 
-Any tasks can be asked with any notations, on any sheets that keep the values apart and the squares for the answer blank (`Asks.any`). Some usual ways of asking can't be written down yet:
+Any tasks can be asked with any notations, on any sheets that keep the values apart (`Asks.any`). That doesn't mean that a DAG can cover them. If 0 is written as nothing, nobody can answer 3 − 3. Some usual ways of asking can't be written down yet:
 
 - more than one printed mark, such as "=" and "+" together, or "yes" and "no" to circle;
 - a value whose marks don't lie on one line, such as dots in rows. A mark can be anything, though, also a whole clock face;
 - adding to a row that is given, such as "make one more stroke here";
-- decimal numbers under each other with their points aligned, unless the empty places are filled with zeros.
+- decimal numbers under each other with their points aligned, unless a mark of its own fills the empty places.
 
 **Values in two notations.** A DAG may teach other notations as well. The learner then rewrites on the page, with steps that some skill teaches, so the rewriting has to be learned. Without this, a DAG could take numbers in prime factors for primality and in decimal for addition, and make both easy without ever teaching the factoring. If the values in two tasks, or in a question and its answer, never need to be the same thing, the tasks can list them as two kinds, each with its own notation. A learner who reads clock faces and answers in digits then does not have to learn to draw clock faces.
 

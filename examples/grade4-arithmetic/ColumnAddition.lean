@@ -566,9 +566,6 @@ def asks : Asks adding content subject tasks where
     fun ⟨_, _, _, same⟩ => ⟨_, same⟩⟩
   drawn _ numbers room fits site := by rw [written_two (fits_iff.mp fits)]; exact drawn ⟨numbers.1, numbers.2, room, fits_iff.mp fits⟩ site
   apart _ _ room _ := two_rows_apart (fun _ => rfl) (fun _ => rfl) room _
-  blank _ numbers room fits := by
-    rw [written_two (fits_iff.mp fits)]
-    exact two_rows_blank digit rfl (fun _ => rfl) (fun _ => rfl) fun index place => by simp only [sheet, Track.at, Place.site]; split <;> simp
   right _ numbers room fits last fine := by
     simp only [subject, decide_eq_true_eq, List.all_eq_true, List.mem_range] at fine
     obtain ⟨after, fine⟩ := fine
@@ -576,10 +573,17 @@ def asks : Asks adding content subject tasks where
     have one := Nat.lt_of_lt_of_le (lt_width numbers.1) (Nat.pow_le_pow_right (by decide) fits'.1)
     have two := Nat.lt_of_lt_of_le (lt_width numbers.2) (Nat.pow_le_pow_right (by decide) fits'.2)
     have some_ : 0 < room := Nat.lt_of_lt_of_le (width_pos numbers.1) fits'.1
-    refine ⟨_, rfl, fun index value here => ?_, by simpa [sheet, content, Track.at, Place.site] using after⟩
-    match index with
-    | _ + 1 => cases here
-    | 0 => cases here; rw [show ((written ()).least (numbers.1 + numbers.2)) = _ from padded_least digit (fun same => by injection same) _]; obtain ⟨places, enough, reads⟩ := reads_sum some_ (show numbers.1 + numbers.2 < _ by omega) fine; exact ⟨places, width_pos _, enough, reads⟩
+    obtain ⟨places, enough, reads⟩ := reads_sum some_ (show numbers.1 + numbers.2 < _ by omega) fine
+    have positive := width_pos (numbers.1 + numbers.2)
+    refine ⟨_, rfl, Sheet.shows_one written (places := places) (Nat.le_trans (Nat.le_of_eq (padded_least digit (fun same => by injection same) _)) enough)
+      ⟨?_, reads, fun place _ => ?_, by decide, fun _ mark here => ?_⟩ (by simpa [sheet, Track.at, Place.site] using after)⟩
+    · intro none_
+      rw [show (written ()).writes places (numbers.1 + numbers.2) = _ from padded_writes digit (fun same => by injection same) enough] at none_
+      have := congrArg List.length none_
+      simp at this; omega
+    · rw [written_two fits']
+      exact two_rows_blank digit rfl (fun _ => rfl) (fun _ => rfl) (fun index place => by simp only [sheet, Track.at, Place.site]; split <;> simp) 0 place
+    · rw [show (sheet.answer 0).front room = (0, 3) by simp [sheet, Track.front, Place.site], after] at here; cases here
 
 /-- With these steps, every addition is solved. -/
 theorem solved_all {all : List (Step Mark)} (same : ∀ step, step ∈ all ↔ step ∈ addition) (problem : Problem) :

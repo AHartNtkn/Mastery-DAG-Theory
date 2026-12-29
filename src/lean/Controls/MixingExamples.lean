@@ -43,15 +43,30 @@ def asks : Asks pairs content subject tasks := .plain (fun _ number => [number])
     match one, other with
     | 0, 1 | 0, 2 | 0, 3 | 1, 2 | 1, 3 | 2, 3 => decide
     | _, _ + 4 => simp at inside; omega
-    | _ + 1, 1 | _ + 2, 2 | _ + 3, 3 => omega) (fun _ _ index place => by
-    match index with
-    | 0 | 1 | _ + 2 => simp [content, Sheet.page, Sheet.draw, Sheet.printed, Track.at, Place.site, Page.at]; grind) (by
+    | _ + 1, 1 | _ + 2, 2 | _ + 3, 3 => omega) (by
     intro _ _ page fine
     simp [subject] at fine
-    refine ⟨_, rfl, fun index value here => ?_, fine.1.2⟩
+    refine ⟨_, rfl, fun index value here => ?_, fun one other first second here there less place few place' few' => ?_, fine.1.2⟩
+    rotate_left
+    · match one, other with
+      | 0, 1 =>
+        cases here; cases there
+        obtain rfl : place = 0 := Nat.lt_one_iff.mp few
+        obtain rfl : place' = 0 := Nat.lt_one_iff.mp few'
+        decide
+      | _ + 1, 1 | _, 0 => omega
+      | _, _ + 2 => cases there
     match index with
-    | 0 => cases here; refine ⟨List.cons_ne_nil _ _, ?_⟩; intro place few; match place with | 0 => exact fine.1.1.1 | 1 => exact fine.1.2
-    | 1 => cases here; refine ⟨List.cons_ne_nil _ _, ?_⟩; intro place few; match place with | 0 => exact fine.1.1.2 | 1 => exact fine.2
+    | 0 =>
+      cases here
+      refine ⟨List.cons_ne_nil _ _, fun place few => ?_, fun place few => ?_, by decide, fun given => (by simp [content, Sheet.page, Sheet.draw, Sheet.printed, Track.at, Track.front, Place.site, Page.at] at given)⟩
+      · match place with | 0 => exact fine.1.1.1 | 1 => exact fine.1.2
+      · match place with | 0 | 1 => simp [content, Sheet.page, Sheet.draw, Sheet.printed, Track.at, Place.site, Page.at]
+    | 1 =>
+      cases here
+      refine ⟨List.cons_ne_nil _ _, fun place few => ?_, fun place few => ?_, by decide, fun given => (by simp [content, Sheet.page, Sheet.draw, Sheet.printed, Track.at, Track.front, Place.site, Page.at] at given)⟩
+      · match place with | 0 => exact fine.1.1.2 | 1 => exact fine.2
+      · match place with | 0 | 1 => simp [content, Sheet.page, Sheet.draw, Sheet.printed, Track.at, Place.site, Page.at]
     | _ + 2 => cases here)
 
 def fifteen : List (Entry Nat) := steps [see [((0, 0), some 7), ((0, 1), some 8)] (0, 2) 15]

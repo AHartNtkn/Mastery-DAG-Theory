@@ -57,7 +57,7 @@ deriving DecidableEq
 
 def strokes : Subject Stroke Nat where
   page amount := (List.range amount).map fun (place : Nat) => ((place, 0), .before)
-  right amount page := page.at (0, 2) = none ∧ (List.range (amount + 2)).all fun (place : Nat) => page.at (place, 1) = if place < amount + 1 then some .after else none
+  right amount page := page.at (0, 2) = none ∧ page.at (-1, 1) = none ∧ (List.range (amount + 2)).all fun (place : Nat) => page.at (place, 1) = if place < amount + 1 then some .after else none
 
 def copying : List (Entry Stroke) := steps [see [((0, 0), some .before)] (0, 1) .after, see [((0, 0), some .before)] (1, 1) .after]
 
@@ -147,13 +147,16 @@ def withDigits (most : Nat) (some_) : Asks (oneMore most some_) (content most) d
     (fun kind _ _ same => by cases kind <;> exact by injection List.singleton_inj.mp same)
     (fun _ => { value := fun _ => { first := (0, 0), step := (0, 1) }, answer := fun index => { first := (0, 1 + index), step := (0, 1) } })
     (fun _ => ⟨fun _ same => (by cases same), fun _ => ⟨rfl, rfl⟩⟩)
-    (fun _ input => input.val) (fun _ => asks_same) (fun _ _ _ => rfl) (fun _ _ => Sheet.apart_one) (fun _ _ index place => by
-      simp [content, Sheet.page, Sheet.draw, Sheet.printed, Track.at, Place.site, Page.at]; try grind) (by
+    (fun _ input => input.val) (fun _ => asks_same) (fun _ _ _ => rfl) (fun _ _ => Sheet.apart_one) (by
       intro _ input page fine
       simp only [digits, decide_eq_true_eq] at fine
-      refine ⟨_, rfl, fun index value here => ?_, fine.2⟩
+      refine ⟨_, rfl, fun index value here => ?_, Sheet.separate_one, fine.2⟩
       match index with
-      | 0 => cases here; refine ⟨List.cons_ne_nil _ _, ?_⟩; intro place few; match place with | 0 => exact fine.1 | 1 => exact fine.2
+      | 0 => 
+        cases here
+        refine ⟨List.cons_ne_nil _ _, fun place few => ?_, fun place few => ?_, by decide, fun given => (by simp [content, Sheet.page, Sheet.draw, Sheet.printed, Track.at, Track.front, Place.site, Page.at] at given)⟩
+        · match place with | 0 => exact fine.1 | 1 => exact fine.2
+        · match place with | 0 | 1 => simp [content, Sheet.page, Sheet.draw, Sheet.printed, Track.at, Place.site, Page.at]
       | _ + 1 => cases here)
 
 theorem row {mark : Stroke} (value : Nat) : ((List.replicate value mark).zipIdx.flatMap fun (mark, place) => [(((place : Int), (0 : Int)), mark)]) =
@@ -172,17 +175,19 @@ def withStrokes (most : Nat) (some_) : Asks (oneMore most some_) (content most) 
     (fun _ => ⟨fun _ same => (by cases same), fun _ => ⟨rfl, rfl⟩⟩)
     (fun _ input => input.val) (fun _ => asks_same) (fun _ input site => by
       have := row (mark := .before) input.val
-      simp [strokes, content, Sheet.page, Sheet.draw, Sheet.printed, Track.at, Place.site, ← this]) (fun _ _ => Sheet.apart_one) (fun _ input index place => by
-      have := row (mark := .before) input.val
-      simp [content, Sheet.page, Sheet.draw, Sheet.printed, Track.at, Place.site, Page.at]; omega) (by
+      simp [strokes, content, Sheet.page, Sheet.draw, Sheet.printed, Track.at, Place.site, ← this]) (fun _ _ => Sheet.apart_one) (by
       intro _ input page fine
       simp only [strokes, decide_eq_true_eq, List.all_eq_true, List.mem_range] at fine
-      refine ⟨_, rfl, fun index value here => ?_, fine.1⟩
+      refine ⟨_, rfl, fun index value here => ?_, Sheet.separate_one, fine.1⟩
       match index with
       | 0 =>
-        cases here; refine ⟨List.cons_ne_nil _ _, ?_⟩; intro place few
+        cases here
+        refine ⟨List.cons_ne_nil _ _, fun place few => ?_, fun place _ => ?_, by decide, fun _ mark here => absurd (here.symm.trans fine.2.1) nofun⟩
+        rotate_left
+        · have := row (mark := .before) input.val
+          simp [content, Sheet.page, Sheet.draw, Sheet.printed, Track.at, Place.site, Page.at]
         simp only [List.length_replicate] at few
-        have := fine.2 place (by omega)
+        have := fine.2.2 place (by omega)
         simp only [Track.at, Place.site, Int.mul_one, Int.zero_add, Int.mul_zero, Int.add_zero, Int.natCast_zero]
         rw [this, List.getElem?_replicate]
       | _ + 1 => cases here)

@@ -114,21 +114,23 @@ theorem never_again : ∀ skill ∈ parts.dag.vertices, newAgain parts questions
   rintro (_ | _ | _) _
   · exact newAgain_first (by simp [parts])
   · exact newAgain_first (by simp [parts])
-  · rw [newAgain_is (count := 3) (by decide +kernel) (by decide +kernel)]; decide +kernel
+  · rw [newAgain_is (count := 3) (by decide +kernel) (by decide +kernel) (by decide +kernel)]; decide +kernel
 
 /-- There is as much to learn either way: 6. One sum at a time has a load of 4, and both at once have a load of 5. -/
-theorem numbers : totalLearning parts questions = 6 ∧ maxLoad parts questions 3 = 4 ∧ totalLearning whole atOnce = 6 ∧ maxLoad whole atOnce 3 = 5 := by
-  have one := taught_only 3 never_again
-  have two := taught_only (course := whole) (questions := atOnce) 3 fun _ _ => newAgain_first (by simp [whole])
-  rw [one.1, one.2, two.1, two.2]; decide +kernel
+theorem numbers : totalLearning parts = 6 ∧ maxLoad parts questions 3 = 4 ∧ totalLearning whole = 6 ∧ maxLoad whole atOnce 3 = 5 := by
+  rw [taught_only 3 never_again, taught_only (course := whole) (questions := atOnce) 3 fun _ _ => newAgain_first (by simp [whole])]; decide +kernel
 
-/-- In both DAGs the practice is enough for the page with both sums. The four habits that leave out one number of each sum are enough there. -/
+/-- In both DAGs the practice is enough for the page with both sums. Looking at one number of each sum would be enough there. -/
 theorem both_enough (mix : Mix tasks) : PractisedEnough parts questions mix ∧ PractisedEnough whole atOnce mix := by
   have only : ∀ tag, ∀ question ∈ (mix.problems tag).map (·.1), question ∈ [Question.both] := fun tag question member => by
     obtain ⟨pair, there, rfl⟩ := List.mem_map.mp member
     exact List.mem_singleton.mpr (mix.fair tag pair there).1
-  exact ⟨⟨3, fun more tag => .only (only tag) (ready_always (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) more)⟩,
-    ⟨3, fun more tag => .only (only tag) (ready_always (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) more)⟩⟩
+  have one : Ready subject 3 (everything parts) (parts.dag.vertices.map (practiceOf parts questions)) [.both] :=
+    ready_of_one (one := practiceOf parts questions .together) (by decide +kernel) (List.mem_map.mpr ⟨_, by decide, rfl⟩) (by decide +kernel) (by decide +kernel)
+  have two : Ready subject 3 (everything whole) (whole.dag.vertices.map (practiceOf whole atOnce)) [.both] :=
+    ready_of_one (one := practiceOf whole atOnce ()) (by decide +kernel) (List.mem_map.mpr ⟨_, by decide, rfl⟩) (by decide +kernel) (by decide +kernel)
+  exact ⟨⟨3, fun more tag => (one.always (by decide +kernel) (by decide +kernel) (by decide +kernel) more).only (only tag)⟩,
+    ⟨3, fun more tag => (two.always (by decide +kernel) (by decide +kernel) (by decide +kernel) more).only (only tag)⟩⟩
 
 /-- Learning one sum at a time is better, however often each problem comes up. The work of the tasks is the same, because the rules are. -/
 theorem parts_better (mix : Mix tasks) : Better mix parts whole questions atOnce := by

@@ -85,25 +85,19 @@ say that the learner had the whole cue. It has to hold for every large enough nu
 noncomputable def newAgain (skill : Skill) : List (Entry Mark) := (known course skill).eraseDups.filter fun entry =>
   ∃ enough, ∀ more, Corrects subject (enough + more) (practisedBefore course questions skill) (practiceOf course questions skill) entry
 
-/-- What a skill costs to learn: what is new in it, and what is new again. -/
-noncomputable def skillCost (skill : Skill) : Nat :=
-  cost (fresh (known course skill) (course.part skill) ++ newAgain course questions skill)
+/-- The first axis for comparing DAGs: what all the skills cost to learn. What is new again isn't paid for twice, because the learner only learns later
+what they could have learned before. -/
+def totalLearning : Nat := (course.dag.vertices.map fun skill => learning (known course skill) (course.part skill)).sum
 
-/-- The first axis for comparing DAGs: what all the skills cost to learn. -/
-noncomputable def totalLearning : Nat := (course.dag.vertices.map (skillCost course questions)).sum
-
-/-- The most that the learner has to think about at any moment in a skill. -/
+/-- The most that the learner has to think about at any moment in a skill, while something is new or new again. -/
 noncomputable def skillLoad (count : Nat) (skill : Skill) : Nat :=
   loadOf subject (known course skill ++ course.part skill) count (questions skill) (fresh (known course skill) (course.part skill) ++ newAgain course questions skill)
 
 /-- The second axis: the most that the learner has to think about at any moment, in any of the skills. -/
 noncomputable def maxLoad (count : Nat) : Nat := highest (course.dag.vertices.map (skillLoad course questions count))
 
-/-! The part of these numbers that comes from what each skill teaches, and the part that comes from what is new again. -/
-
-def costOfTaught : Nat := (course.dag.vertices.map fun skill => learning (known course skill) (course.part skill)).sum
+/-- The part of the load that comes from what each skill teaches. -/
 def loadOfTaught (count : Nat) : Nat := highest (course.dag.vertices.map fun skill => load subject (known course skill) (course.part skill) count (questions skill))
-noncomputable def costOfAgain : Nat := (course.dag.vertices.map fun skill => cost (newAgain course questions skill)).sum
 
 /-- Everything that the DAG teaches. -/
 def everything : List (Entry Mark) := course.dag.vertices.flatMap course.part
@@ -159,37 +153,30 @@ theorem Works.same_taught {one other : Nat} (first : Works course questions one)
     loadOfTaught course questions one = loadOfTaught course questions other :=
   congrArg highest (List.map_congr_left fun skill member => load_same subject (first.mastered skill member) (second.mastered skill member))
 
-/-- The total is what the skills teach and what is new again, each at its own cost. -/
-theorem total_parts : totalLearning course questions = costOfTaught course + costOfAgain course questions := by
-  unfold totalLearning costOfTaught costOfAgain
-  induction course.dag.vertices with
-  | nil => rfl
-  | cons skill rest ih => simp only [List.map_cons, List.sum_cons, ih, skillCost, cost_append, learning]; omega
-
-/-- What is new again only adds to what the skills teach. -/
-theorem taught_le (count : Nat) : costOfTaught course ≤ totalLearning course questions ∧ loadOfTaught course questions count ≤ maxLoad course questions count := by
-  refine ⟨by rw [total_parts]; omega, highest_le_of fun value member => ?_⟩
+/-- What is new again only adds to the load of what the skills teach. -/
+theorem taught_le (count : Nat) : loadOfTaught course questions count ≤ maxLoad course questions count := by
+  refine highest_le_of fun value member => ?_
   obtain ⟨skill, there, rfl⟩ := List.mem_map.mp member
   exact le_highest (List.mem_map.mpr ⟨skill, there, rfl⟩) (loadOf_more subject)
 
-/-- When no habit is corrected later, nothing is new again. -/
+/-- When no habit is corrected later, that is all. -/
 theorem taught_only (count : Nat) (never : ∀ skill ∈ course.dag.vertices, newAgain course questions skill = []) :
-    totalLearning course questions = costOfTaught course ∧ maxLoad course questions count = loadOfTaught course questions count :=
-  ⟨congrArg List.sum (List.map_congr_left fun skill member => by simp only [skillCost, never skill member, List.append_nil, learning]),
-    congrArg highest (List.map_congr_left fun skill member => by simp only [skillLoad, never skill member, List.append_nil, load])⟩
+    maxLoad course questions count = loadOfTaught course questions count :=
+  congrArg highest (List.map_congr_left fun skill member => by simp only [skillLoad, never skill member, List.append_nil, load])
 
 /-- What is new again can be worked out with any number of moves that is enough for every habit. -/
 theorem newAgain_is {skill : Skill} {count : Nat}
+    (inside : ∀ one ∈ practiceOf course questions skill :: practisedBefore course questions skill, one.all ⊆ (practiceOf course questions skill).all)
     (ends : ∀ one ∈ practiceOf course questions skill :: practisedBefore course questions skill, ∀ question ∈ one.questions,
       EndsRight one.all (subject.right question) count (subject.start question))
-    (over : ∀ missing ∈ [] :: everyChoice ((practiceOf course questions skill).all.flatMap (·.looks)), ∀ one ∈ practiceOf course questions skill :: practisedBefore course questions skill,
+    (over : ∀ missing ∈ everyChoice ((practiceOf course questions skill).all.flatMap (·.looks)), ∀ one ∈ practiceOf course questions skill :: practisedBefore course questions skill,
       ∀ question ∈ one.questions, Finished (one.inMind subject count).all missing count (subject.start question)) :
     newAgain course questions skill = (known course skill).eraseDups.filter fun entry =>
       Corrects subject count (practisedBefore course questions skill) (practiceOf course questions skill) entry := by
-  refine List.filter_congr fun entry _ => decide_eq_decide.mpr ⟨fun ⟨enough, always⟩ => ?_, fun now => ⟨count, fun more => (corrects_always ends over more).mpr now⟩⟩
+  refine List.filter_congr fun entry _ => decide_eq_decide.mpr ⟨fun ⟨enough, always⟩ => ?_, fun now => ⟨count, fun more => (corrects_always inside ends over more).mpr now⟩⟩
   have := always count
   rw [Nat.add_comm] at this
-  exact (corrects_always ends over enough).mp this
+  exact (corrects_always inside ends over enough).mp this
 
 /-- Before the first skill nothing is known, so nothing can be new again. -/
 theorem newAgain_first {skill : Skill} (first : ∀ other, ¬ course.dag.before other skill) : newAgain course questions skill = [] := by
@@ -223,7 +210,7 @@ omit same in
 theorem endsRight_same {one other : List (Entry Mark)} (same : ∀ entry, entry ∈ one ↔ entry ∈ other) {right : Page Mark → Bool} :
     ∀ {count : Nat} {work : Work Mark}, EndsRight one right count work → EndsRight other right count work
   | 0, _, ends => ⟨none_same same ends.1, ends.2⟩
-  | count + 1, work, ends => ⟨fun none_ => ends.1 (none_same (fun entry => (same entry).symm) none_),
+  | _ + 1, work, ends => ⟨fun none_ => ends.1 (none_same (fun entry => (same entry).symm) none_),
       fun move member => endsRight_same same (ends.2 move ((choices_perm same work).mem_iff.mpr member))⟩
 
 omit same in
@@ -278,9 +265,9 @@ def Better {Other : Type} (mix : Mix tasks) (course : Course (learner subject ta
     (questions : Skill → Weights Question) (theirs : Other → Weights Question) : Prop :=
   (PractisedEnough course questions mix ∧ PractisedEnough rival theirs mix) ∧
   ∃ count, (Works course questions count ∧ EnoughMoves course mix count) ∧ (Works rival theirs count ∧ EnoughMoves rival mix count) ∧
-    (totalLearning course questions ≤ totalLearning rival theirs ∧ maxLoad course questions count ≤ maxLoad rival theirs count ∧
+    (totalLearning course ≤ totalLearning rival ∧ maxLoad course questions count ≤ maxLoad rival theirs count ∧
       taskWork course mix count ≤ taskWork rival mix count) ∧
-    (totalLearning course questions < totalLearning rival theirs ∨ maxLoad course questions count < maxLoad rival theirs count ∨
+    (totalLearning course < totalLearning rival ∨ maxLoad course questions count < maxLoad rival theirs count ∨
       taskWork course mix count < taskWork rival mix count)
 
 section Finite
@@ -327,8 +314,8 @@ theorem EnoughMoves.more {count : Nat} (enough : EnoughMoves course mix count) (
 theorem better_of_same {Other : Type} {rival : Course (learner subject tasks) Other} [∀ first second, Decidable (rival.dag.before first second)]
     {theirs : Other → Weights Question} {count : Nat} (ours : Works course questions count) (works : Works rival theirs count)
     (same : ∀ entry, entry ∈ everything course ↔ entry ∈ everything rival)
-    (total : totalLearning course questions ≤ totalLearning rival theirs) (load_ : maxLoad course questions count ≤ maxLoad rival theirs count)
-    (less : totalLearning course questions < totalLearning rival theirs ∨ maxLoad course questions count < maxLoad rival theirs count)
+    (total : totalLearning course ≤ totalLearning rival) (load_ : maxLoad course questions count ≤ maxLoad rival theirs count)
+    (less : totalLearning course < totalLearning rival ∨ maxLoad course questions count < maxLoad rival theirs count)
     (mix : Mix tasks) (practised : PractisedEnough course questions mix ∧ PractisedEnough rival theirs mix) : Better mix course rival questions theirs := by
   obtain ⟨more, enough⟩ := enough_of_covers ours.covers mix
   have enough : EnoughMoves course mix (count + more) := Nat.add_comm more count ▸ enough.more count

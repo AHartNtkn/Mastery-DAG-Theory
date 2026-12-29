@@ -125,11 +125,9 @@ theorem read_masters : Masters subject (known table .read) (table.part .read) 3 
 theorem direct_works : Works direct theirs 3 := ⟨direct_covers, fun _ _ => direct_masters, anchors direct_masters direct_all⟩
 theorem table_works : Works table questions 3 := ⟨table_covers, fun | .recite, _ => recite_masters | .read, _ => read_masters | .whole, _ => whole_masters, anchors whole_masters whole_used⟩
 
-theorem numbers : 142 ≤ totalLearning table questions ∧ 20 ≤ maxLoad table questions 3 ∧ totalLearning direct theirs = 18 ∧ maxLoad direct theirs 3 = 4 := by
-  have lists := taught_le (course := table) (questions := questions) 3
-  have facts_ := taught_only (course := direct) (questions := theirs) 3 fun _ _ => newAgain_first (by simp [direct])
-  rw [facts_.1, facts_.2]
-  exact ⟨Nat.le_trans (by decide +kernel) lists.1, Nat.le_trans (by decide +kernel) lists.2, by decide +kernel, by decide +kernel⟩
+theorem numbers : totalLearning table = 142 ∧ 20 ≤ maxLoad table questions 3 ∧ totalLearning direct = 18 ∧ maxLoad direct theirs 3 = 4 := by
+  rw [taught_only (course := direct) (questions := theirs) 3 fun _ _ => newAgain_first (by simp [direct])]
+  exact ⟨by decide +kernel, Nat.le_trans (by decide +kernel) (taught_le (course := table) (questions := questions) 3), by decide +kernel, by decide +kernel⟩
 
 /-- Each product also takes more work with the lists: 3 with the lists, and 1 for a learner who knows it. -/
 theorem work : ∀ question ∈ asks, weighted (ways (everything table) 3 (subject.start question)) (fun way =>
@@ -159,9 +157,9 @@ theorem facts_better (mix : Mix tasks) (practised : PractisedEnough direct their
     refine Eq.trans (weighted_congr fun pair member => ?_) (weighted_const fair (mix.some_ ()) _)
     exact (work _ (asked pair member)).2.1
   refine ⟨practised, 3, ⟨direct_works, fun _ pair member => (work _ (asked pair member)).2.2.2⟩, ⟨table_works, fun _ pair member => (work _ (asked pair member)).2.2.1⟩, ?_, .inl ?_⟩
-  · rw [numbers.2.2.1, numbers.2.2.2, lists, knows]
-    exact ⟨Nat.le_trans (by decide) numbers.1, Nat.le_trans (by decide) numbers.2.1, by decide⟩
-  · rw [numbers.2.2.1]; have := numbers.1; omega
+  · rw [numbers.1, numbers.2.2.1, numbers.2.2.2, lists, knows]
+    exact ⟨by decide, Nat.le_trans (by decide) numbers.2.1, by decide⟩
+  · rw [numbers.1, numbers.2.2.1]; decide
 
 #print axioms facts_better
 end Ink.Places

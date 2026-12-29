@@ -21,7 +21,8 @@ theorem alone : Survives sums 2 [ask [(7, 8)]] (misses true false) ∧ Survives 
 theorem beside : ¬ Survives sums 2 [ask [(7, 8), (7, 3)]] (misses false true) ∧ Survives sums 2 [ask [(7, 8), (7, 3)]] (misses true false) ∧
     ¬ Survives sums 2 [ask [(7, 8), (2, 8)]] (misses true false) := by decide +kernel
 /-- All four together are enough. -/
-theorem mixed : Ready sums 2 (ask []).all [ask four] four := ready_of_check (by decide +kernel) (by decide +kernel) (by decide +kernel)
+theorem mixed : Ready sums 2 (ask []).all [ask four] four :=
+  ready_of_one (by decide +kernel) List.mem_cons_self (by decide +kernel) (by decide +kernel)
 /-- Neither do they have to come all together. The four pairs that share a number are enough. -/
 theorem in_pairs : Ready sums 2 (ask []).all [ask [(7, 8), (7, 3)], ask [(7, 8), (2, 8)], ask [(2, 3), (7, 3)], ask [(2, 3), (2, 8)]] four :=
   ready_of_check (by decide +kernel) (by decide +kernel) (by decide +kernel)
@@ -55,14 +56,26 @@ theorem zeros : Survives products 2 [⟨[product 0 3, product 0 4], [(0, 3), (0,
 holds back beside 20 alone, passes this practice. The practice isn't enough, because they get 7 + 3 wrong when there is no 20. -/
 def hidden : Subject Nat (List Nat) where
   page marks := marks.zipIdx.map fun (mark, place) => ((0, (place : Int)), mark)
-  right marks page := page.at (0, 9) = some (match marks with | [7, 8] => 115 | [7, 8, 20, 21] => 200 | _ => 110)
+  right marks page := page.at (0, 9) = some (match marks with | [7, 8] => 115 | [7, 8, 20] => 115 | [7, 8, 20, 21] => 200 | _ => 110)
 def sum : Step Nat := rule [((0, 0), some (.mark 7)), ((0, 1), some (.mark 8))] (0, 9) 115
 def other (place : Int) (mark answer : Nat) : Entry Nat := .step <| rule [((0, 0), some (.mark mark))] (0, 9 - place) answer
+def notBoth : Limit Nat := ⟨sum, near [((0, 2), some (.mark 20)), ((0, 3), some (.mark 21))]⟩
+def sevenThree : Entry Nat := other 1 3 110
 def masked : Practice Nat (List Nat) :=
-  ⟨[.step sum, .limit ⟨sum, near [((0, 2), some (.mark 20)), ((0, 3), some (.mark 21))]⟩, other 1 3 110, other 3 21 200], [[7, 8], [7, 3, 20], [7, 8, 20, 21]]⟩
+  ⟨[.step sum, .limit notBoth, sevenThree, other 3 21 200], [[7, 8], [7, 3, 20], [7, 8, 20, 21]]⟩
 theorem not_ready : ¬ Ready hidden 3 masked.all [masked] [[7, 3]] := fun ready => by
-  have := ready.2 [(.step sum, 1), (.limit ⟨sum, near [((0, 2), some (.mark 20)), ((0, 3), some (.mark 21))]⟩, 2)] (by decide +kernel)
+  have := ready.2 [(.step sum, 1), (.limit notBoth, 2)] (by decide +kernel)
   revert this; decide +kernel
+
+/-- Later practice can put one of the two gaps right and leave the other. Whoever then still looks only at the 7 has nothing to hide it any more. -/
+def onlyTheLimit : Practice Nat (List Nat) := ⟨masked.all, [[7, 8, 20], [7, 8, 20, 21]]⟩
+theorem still_not_ready : ¬ Ready hidden 3 masked.all [masked, onlyTheLimit] [[7, 3]] := fun ready => by
+  have := ready.2 [(.step sum, 1)] (by decide +kernel)
+  revert this; decide +kernel
+
+/-- Pages of 7 + 8 and 7 + 3 correct the other gap. The sum is to blame for that, and the limit isn't. -/
+theorem blame : Corrects hidden 3 [masked] ⟨[.step sum, .limit notBoth, sevenThree], [[7, 8], [7, 3]]⟩ (.step sum) ∧
+    ¬ Corrects hidden 3 [masked] ⟨[.step sum, .limit notBoth, sevenThree], [[7, 8], [7, 3]]⟩ (.limit notBoth) := by decide +kernel
 
 /-- A practice that can't be done with the rules as stated covers nothing. -/
 theorem impossible : ¬ Ready sums 2 [fact 7 8] [⟨[fact 7 8], [(7, 8), (2, 3)]⟩] four := fun ready => absurd ready.1 (by decide +kernel)

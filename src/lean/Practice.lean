@@ -4,7 +4,7 @@ import Effort
 
 A skill states whole rules, but a learner may be using shorter cues. As long as the practice comes out the same with them, nobody notices, the
 learner included. Someone who has practised 7 + 8 alone may be answering 15 to every 7. A habit is a choice of looks that the learner leaves
-out. It survives the practice if the practice goes as it should all the same. Practice is enough for some questions when every habit that
+out. It survives the practice if the practice can go as it should all the same. Practice is enough for some questions when every habit that
 survives it is good enough for them. So telling a learner the whole rule doesn't count. What counts is that a shorter cue went wrong somewhere. -/
 
 set_option autoImplicit false
@@ -89,9 +89,21 @@ answering 15 to every 7 stays out of the way, so the page is no practice of 7 + 
 def Practice.inMind (this : Practice Mark Question) : Practice Mark Question :=
   { this with all := this.all.filter fun entry => this.Uses subject count entry ∨ ∃ limit ∈ limits this.all, entry = .step limit.rule ∧ this.Uses subject count (.limit limit) }
 
+/-- Every choice of things from a list. -/
+def everyChoice {Thing : Type} : List Thing → List (List Thing)
+  | [] => [[]]
+  | one :: rest => everyChoice rest ++ (everyChoice rest).map (one :: ·)
+
+/-- This practice can go as it should for a learner without these looks. Something else can be missing at the time as well and hide it. If later practice
+puts only that right, these looks are still missing. -/
+def Practice.Passes (this : Practice Mark Question) (missing : List (Look Mark)) : Prop :=
+  ∃ also_ ∈ everyChoice (this.all.flatMap (·.looks)), this.GoesWell subject count (missing ++ also_)
+
+instance (this : Practice Mark Question) (missing : List (Look Mark)) : Decidable (this.Passes subject count missing) := inferInstanceAs (Decidable (∃ _ ∈ _, _))
+
 /-- A learner can have done all this practice and still be without these looks. -/
 def Survives (practised : List (Practice Mark Question)) (missing : List (Look Mark)) : Prop :=
-  ∀ this ∈ practised, (this.inMind subject count).GoesWell subject count missing
+  ∀ this ∈ practised, (this.inMind subject count).Passes subject count missing
 
 instance (practised : List (Practice Mark Question)) (missing : List (Look Mark)) : Decidable (Survives subject count practised missing) :=
   inferInstanceAs (Decidable (∀ _ ∈ _, _))
@@ -99,19 +111,14 @@ instance (practised : List (Practice Mark Question)) (missing : List (Look Mark)
 /-- This practice is enough for these questions, as far as this many moves show. It can be done with the rules as stated, and whoever has done it gets the
 questions right with all these entries in mind, and does nothing there that no rule as stated would do. -/
 def Ready (all : List (Entry Mark)) (practised : List (Practice Mark Question)) (questions : List Question) : Prop :=
-  Survives subject count practised [] ∧ ∀ missing, Survives subject count practised missing → Practice.GoesWell subject count ⟨all, questions⟩ missing
-
-/-- Every choice of things from a list. -/
-def everyChoice {Thing : Type} : List Thing → List (List Thing)
-  | [] => [[]]
-  | one :: rest => everyChoice rest ++ (everyChoice rest).map (one :: ·)
+  (∀ this ∈ practised, (this.inMind subject count).GoesWell subject count []) ∧ ∀ missing, Survives subject count practised missing → Practice.GoesWell subject count ⟨all, questions⟩ missing
 
 /-- This practice shows a learner that they have been using too little of the cue of this entry. There is a habit that survived all the practice before
-and goes wrong here. Leaving out only a part of the same looks wouldn't have gone wrong, so each of them is to blame. -/
+and goes wrong here, and it wouldn't if the learner looked at any one of the same things again. So each of them is to blame. -/
 def Corrects (before : List (Practice Mark Question)) (this : Practice Mark Question) (entry : Entry Mark) : Prop :=
   ∃ missing ∈ everyChoice (this.all.flatMap (·.looks)), (∃ look ∈ missing, look.1 = entry) ∧ Survives subject count before missing ∧
     ¬ (this.inMind subject count).GoesWell subject count missing ∧
-    ∀ less ∈ everyChoice missing, less ≠ missing → Survives subject count before less → (this.inMind subject count).GoesWell subject count less
+    ∀ less ∈ everyChoice missing, less ≠ missing → (this.inMind subject count).GoesWell subject count less
 
 instance (before : List (Practice Mark Question)) (this : Practice Mark Question) (entry : Entry Mark) : Decidable (Corrects subject count before this entry) :=
   inferInstanceAs (Decidable (∃ _ ∈ _, _))
@@ -126,12 +133,8 @@ variable {practised more : List (Practice Mark Question)} {missing : List (Look 
 theorem Survives.fewer (sub : practised ⊆ more) (all : Survives subject count more missing) : Survives subject count practised missing :=
   fun this member => all this (sub member)
 
-/-- Practice makes a learner ready for its own questions, with what comes up in it in mind. -/
-theorem ready_for_itself {this : Practice Mark Question} (possible : Survives subject count [this] []) :
-    Ready subject count (this.inMind subject count).all [this] this.questions := ⟨possible, fun _ survives => survives this List.mem_cons_self⟩
-
 /-- What is ready stays ready after more practice, as long as that can be done. -/
-theorem Ready.after {all : List (Entry Mark)} {questions : List Question} (sub : practised ⊆ more) (possible : Survives subject count more [])
+theorem Ready.after {all : List (Entry Mark)} {questions : List Question} (sub : practised ⊆ more) (possible : ∀ this ∈ more, (this.inMind subject count).GoesWell subject count [])
     (ready : Ready subject count all practised questions) : Ready subject count all more questions :=
   ⟨possible, fun _ survives => ready.2 _ (survives.fewer sub)⟩
 
@@ -216,10 +219,14 @@ theorem goesWell_congr {this : Practice Mark Question} (same : Same this.all mis
     this.GoesWell subject count missing ↔ this.GoesWell subject count missing' := by
   simp only [Practice.GoesWell, endsWell_congr same, everyAct_congr same]
 
+omit [DecidableEq Mark] in
+theorem Same.append {also_ : List (Look Mark)} (same : Same all missing missing') : Same all (missing ++ also_) (missing' ++ also_) := fun entry member look here => by
+  simp only [List.mem_append, same entry member look here]
+
 theorem survives_congr (inside : ∀ this ∈ practised, this.all ⊆ all) (same : Same all missing missing') :
     Survives subject count practised missing ↔ Survives subject count practised missing' := by
-  refine forall_congr' fun this => forall_congr' fun member => ?_
-  exact goesWell_congr fun entry here => same entry (inside this member (List.mem_filter.mp here).1)
+  refine forall_congr' fun this => forall_congr' fun member => exists_congr fun also_ => and_congr_right fun _ => ?_
+  exact goesWell_congr (Same.append fun entry here => same entry (inside this member (List.mem_filter.mp here).1))
 
 theorem filter_mem_everyChoice {Thing : Type} (keep : Thing → Bool) : ∀ things : List Thing, things.filter keep ∈ everyChoice things
   | [] => by simp [everyChoice]
@@ -227,31 +234,31 @@ theorem filter_mem_everyChoice {Thing : Type} (keep : Thing → Bool) : ∀ thin
     have := filter_mem_everyChoice keep rest
     cases kept : keep one <;> simp [everyChoice, kept, this]
 
-/-- A choice from a choice is a choice. -/
-theorem everyChoice_trans {Thing : Type} : ∀ {things some_ fewer : List Thing}, some_ ∈ everyChoice things → fewer ∈ everyChoice some_ → fewer ∈ everyChoice things
-  | [], some_, fewer, one, two => by
-    simp only [everyChoice, List.mem_singleton] at one; subst one; exact two
-  | first :: rest, some_, fewer, one, two => by
-    simp only [everyChoice, List.mem_append, List.mem_map] at one ⊢
-    rcases one with one | ⟨some_, one, rfl⟩
-    · exact .inl (everyChoice_trans one two)
-    · simp only [everyChoice, List.mem_append, List.mem_map] at two
-      rcases two with two | ⟨fewer, two, rfl⟩
-      · exact .inl (everyChoice_trans one two)
-      · exact .inr ⟨_, everyChoice_trans one two, rfl⟩
-
 /-- A habit is a choice of looks to be without. -/
 theorem same_choice (all : List (Entry Mark)) (missing : List (Look Mark)) : ∃ choice ∈ everyChoice (all.flatMap (·.looks)), Same all missing choice := by
   refine ⟨_, filter_mem_everyChoice (fun look => decide (look ∈ missing)) _, fun entry member look here => ?_⟩
   simp only [List.mem_filter, decide_eq_true_eq]
   exact ⟨fun gone => ⟨List.mem_flatMap.mpr ⟨entry, member, here⟩, gone⟩, And.right⟩
 
-theorem ready_of_check {questions : List Question} (inside : ∀ this ∈ practised, this.all ⊆ all) (possible : Survives subject count practised [])
+theorem ready_of_check {questions : List Question} (inside : ∀ this ∈ practised, this.all ⊆ all) (possible : ∀ this ∈ practised, (this.inMind subject count).GoesWell subject count [])
     (check : ∀ missing ∈ everyChoice (all.flatMap (·.looks)), Survives subject count practised missing → Practice.GoesWell subject count ⟨all, questions⟩ missing) :
     Ready subject count all practised questions := by
   refine ⟨possible, fun missing survives => ?_⟩
   obtain ⟨choice, member, same⟩ := same_choice all missing
   exact (goesWell_congr same).mpr (check choice member ((survives_congr inside same).mp survives))
+
+/-- One piece of practice can be enough by itself, if every habit that goes well in it does the questions, and so does every part of that habit. -/
+theorem ready_of_one {questions : List Question} (possible : ∀ this ∈ practised, (this.inMind subject count).GoesWell subject count [])
+    {one : Practice Mark Question} (there : one ∈ practised) (covers : all ⊆ (one.inMind subject count).all)
+    (check : ∀ missing ∈ everyChoice ((one.inMind subject count).all.flatMap (·.looks)), (one.inMind subject count).GoesWell subject count missing →
+      ∀ less ∈ everyChoice missing, Practice.GoesWell subject count ⟨all, questions⟩ less) : Ready subject count all practised questions := by
+  refine ⟨possible, fun missing survives => ?_⟩
+  obtain ⟨also_, _, goes⟩ := survives one there
+  obtain ⟨choice, member, same⟩ := same_choice (one.inMind subject count).all (missing ++ also_)
+  refine (goesWell_congr fun entry inside look here => ?_).mpr
+    (check choice member ((goesWell_congr same).mp goes) _ (filter_mem_everyChoice (fun look => decide (look ∈ missing)) choice))
+  simp only [List.mem_filter, decide_eq_true_eq]
+  exact ⟨fun gone => ⟨(same entry (covers inside) look here).mp (List.mem_append_left _ gone), gone⟩, And.right⟩
 
 /-! With enough moves for every habit, the number of moves makes no difference. -/
 
@@ -303,8 +310,7 @@ theorem inMind_more {this : Practice Mark Question} (more : Nat) (ends : ∀ que
   simp only [Practice.inMind, same]
 
 /-- Being ready can be settled for every large number of moves at once, if this many are enough for every habit. -/
-theorem ready_always {questions : List Question} (inside : ∀ this ∈ practised, this.all ⊆ all) (possible : Survives subject count practised [])
-    (check : ∀ missing ∈ everyChoice (all.flatMap (·.looks)), Survives subject count practised missing → Practice.GoesWell subject count ⟨all, questions⟩ missing)
+theorem Ready.always {questions : List Question} (inside : ∀ this ∈ practised, this.all ⊆ all) (ready : Ready subject count all practised questions)
     (ends : ∀ this ∈ practised, ∀ question ∈ this.questions, EndsRight this.all (subject.right question) count (subject.start question))
     (over : ∀ missing ∈ everyChoice (all.flatMap (·.looks)), (∀ this ∈ practised, ∀ question ∈ this.questions, Finished (this.inMind subject count).all missing count (subject.start question)) ∧
       ∀ question ∈ questions, Finished all missing count (subject.start question)) (more : Nat) : Ready subject (count + more) all practised questions := by
@@ -316,28 +322,28 @@ theorem ready_always {questions : List Question} (inside : ∀ this ∈ practise
   have survives : ∀ missing, Survives subject (count + more) practised missing ↔ Survives subject count practised missing := fun missing =>
     forall_congr' fun this => forall_congr' fun here => by
       rw [inMind_more more (ends this here)]
-      exact goesWell_more more ((every missing).1 this here) ((every []).1 this here)
-  have ready := ready_of_check inside possible check
-  exact ⟨(survives []).mpr ready.1, fun missing here => (goesWell_more more (every missing).2 (every []).2).mpr (ready.2 missing ((survives missing).mp here))⟩
+      exact exists_congr fun also_ => and_congr_right fun _ => goesWell_more more ((every (missing ++ also_)).1 this here) ((every []).1 this here)
+  exact ⟨fun this here => by rw [inMind_more more (ends this here)]; exact (goesWell_more more ((every []).1 this here) ((every []).1 this here)).mpr (ready.1 this here), fun missing here => (goesWell_more more (every missing).2 (every []).2).mpr (ready.2 missing ((survives missing).mp here))⟩
 
 /-- The same for being corrected. -/
-theorem corrects_always {before : List (Practice Mark Question)} {this : Practice Mark Question}
+theorem corrects_always {before : List (Practice Mark Question)} {this : Practice Mark Question} (inside : ∀ one ∈ this :: before, one.all ⊆ this.all)
     (ends : ∀ one ∈ this :: before, ∀ question ∈ one.questions, EndsRight one.all (subject.right question) count (subject.start question))
-    (over : ∀ missing ∈ [] :: everyChoice (this.all.flatMap (·.looks)), ∀ one ∈ this :: before, ∀ question ∈ one.questions,
+    (over : ∀ missing ∈ everyChoice (this.all.flatMap (·.looks)), ∀ one ∈ this :: before, ∀ question ∈ one.questions,
       Finished (one.inMind subject count).all missing count (subject.start question)) (more : Nat) :
     Corrects subject (count + more) before this entry ↔ Corrects subject count before this entry := by
-  have goes : ∀ missing ∈ [] :: everyChoice (this.all.flatMap (·.looks)), ∀ one ∈ this :: before,
-      ((one.inMind subject (count + more)).GoesWell subject (count + more) missing ↔ (one.inMind subject count).GoesWell subject count missing) := fun missing choice one here => by
+  have goes : ∀ missing, ∀ one ∈ this :: before,
+      ((one.inMind subject (count + more)).GoesWell subject (count + more) missing ↔ (one.inMind subject count).GoesWell subject count missing) := fun missing one here => by
+    have every : ∀ missing, ∀ question ∈ one.questions, Finished (one.inMind subject count).all missing count (subject.start question) := fun missing question asked => by
+      obtain ⟨choice, member, same⟩ := same_choice this.all missing
+      exact (finished_congr (fun entry there => same entry (inside one here (List.mem_filter.mp there).1)) _ _).mpr (over choice member one here question asked)
     rw [inMind_more more (ends one here)]
-    exact goesWell_more more (over missing choice one here) (over [] List.mem_cons_self one here)
-  have survives : ∀ missing ∈ [] :: everyChoice (this.all.flatMap (·.looks)), (Survives subject (count + more) before missing ↔ Survives subject count before missing) :=
-    fun missing choice => forall_congr' fun one => forall_congr' fun here => goes missing choice one (List.mem_cons_of_mem _ here)
-  refine exists_congr fun missing => and_congr_right fun choice => and_congr_right fun _ => ?_
-  have inside := List.mem_cons_of_mem [] choice
-  rw [survives missing inside, goes missing inside this List.mem_cons_self]
-  refine and_congr_right fun _ => and_congr_right fun _ => forall_congr' fun less => forall_congr' fun part => forall_congr' fun _ => ?_
-  have inside := List.mem_cons_of_mem [] (everyChoice_trans choice part)
-  rw [survives less inside, goes less inside this List.mem_cons_self]
+    exact goesWell_more more (every missing) (every [])
+  have survives : ∀ missing, (Survives subject (count + more) before missing ↔ Survives subject count before missing) := fun missing =>
+    forall_congr' fun one => forall_congr' fun here => by
+      have := fun also_ => goes (missing ++ also_) one (List.mem_cons_of_mem _ here)
+      rw [inMind_more more (ends one (List.mem_cons_of_mem _ here))] at this ⊢
+      exact exists_congr fun also_ => and_congr_right fun _ => this also_
+  simp only [Corrects, survives, goes _ this List.mem_cons_self]
 
 /-- Nothing is corrected by practice in which no habit goes wrong that survived what came before. -/
 theorem not_corrects {before : List (Practice Mark Question)} {this : Practice Mark Question}
@@ -345,5 +351,5 @@ theorem not_corrects {before : List (Practice Mark Question)} {this : Practice M
   fun ⟨missing, _, _, survives, wrong, _⟩ => wrong (well missing survives)
 
 end Facts
-#print axioms ready_always
+#print axioms Ready.always
 end Ink

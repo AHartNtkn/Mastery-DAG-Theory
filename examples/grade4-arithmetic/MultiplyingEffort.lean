@@ -1305,8 +1305,9 @@ theorem other_works : Works atOnceWith sameQuestions 20 where
     exact anchors fun step => by simp [rest, inSteps, or_assoc]
 
 /-- Splitting the skill is better than learning the same rules at once, whichever questions the other DAG uses. The total is at most 5507
-against at least 5726, and the maximum load is at most 14 against at least 14. -/
-theorem split_better (theirs : Skill → Weights Question) (works : ∃ count, Works atOnceWith theirs count) (mix : Mix tasks) :
+against at least 5726, and the maximum load is at most 14 against at least 14. That the practice is enough in both DAGs isn't proved here. -/
+theorem split_better (theirs : Skill → Weights Question) (works : ∃ count, Works atOnceWith theirs count) (mix : Mix tasks)
+    (practised : PractisedEnough gradually questions mix ∧ PractisedEnough atOnceWith theirs mix) :
     Better mix gradually atOnceWith questions theirs := by
   obtain ⟨count, works⟩ := works
   have ours := gradually_works.more count
@@ -1316,7 +1317,7 @@ theorem split_better (theirs : Skill → Weights Question) (works : ∃ count, W
   have total_ := gradually_total
   have load_ := gradually_load
   rw [same.1] at total_; rw [same.2] at load_
-  refine better_of_same ours works (fun entry => ?_) (by grind) (by omega) (.inl (by grind)) mix
+  refine better_of_same ours works (fun entry => ?_) (by grind) (by omega) (.inl (by grind)) mix practised
   show entry ∈ steps timesTables ++ (steps addingTheCarry ++ (steps withoutCarrying ++ (steps withCarrying ++ []))) ↔ entry ∈ steps timesTables ++ (steps rest ++ [])
   simp only [rest, steps_append, List.mem_append, List.not_mem_nil, or_false, or_assoc]
 

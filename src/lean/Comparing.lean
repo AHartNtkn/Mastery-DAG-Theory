@@ -1,4 +1,5 @@
 import Helping
+import Practice
 import Programs
 
 /-! Draft: when one mastery DAG is better than another.
@@ -97,6 +98,15 @@ structure Mix (tasks : Tag → Question → Prop) where
   problems : Tag → Weights Question
   some_ : ∀ tag, problems tag ≠ []
   fair : ∀ tag, ∀ pair ∈ problems tag, tasks tag pair.1 ∧ 0 < pair.2
+
+/-- What a learner practises in a skill: its questions, with what the skill teaches and what the skills before it teach. -/
+def practiceOf (skill : Skill) : Practice Mark Question := ⟨known course skill ++ course.part skill, (questions skill).map (·.1)⟩
+
+/-- The practice in the DAG is enough for these problems of the tasks: every habit that survives all the skills gets them right, and does nothing there that no
+rule of the DAG would do. Otherwise a DAG could count on rules that its learners never had to learn in full. It has to hold for every large enough
+number of moves, so that no habit is ruled out only because it takes longer. -/
+def PractisedEnough (mix : Mix tasks) : Prop := ∃ enough, ∀ more, ∀ tag,
+  Ready subject (enough + more) (everything course) (course.dag.vertices.map (practiceOf course questions)) ((mix.problems tag).map (·.1))
 
 /-- The third axis: the work of doing the tasks with everything in the DAG mastered. For each task this is an average over its problems, and
 the tasks are added up. -/
@@ -201,10 +211,12 @@ theorem use_same {Question : Type} (subject : Subject Mark Question) (count : Na
 
 end SameRules
 
-/-- One DAG is better than another for the same tasks: no worse on any of the three axes, and better on one. -/
+/-- One DAG is better than another for the same tasks: both teach what they say and their practice is enough, and one is no worse on any of the three axes
+and better on one. -/
 def Better {Other : Type} (mix : Mix tasks) (course : Course (learner subject tasks) Skill) (rival : Course (learner subject tasks) Other)
     [∀ first second, Decidable (course.dag.before first second)] [∀ first second, Decidable (rival.dag.before first second)]
     (questions : Skill → Weights Question) (theirs : Other → Weights Question) : Prop :=
+  (PractisedEnough course questions mix ∧ PractisedEnough rival theirs mix) ∧
   ∃ count, (Works course questions count ∧ EnoughMoves course mix count) ∧ (Works rival theirs count ∧ EnoughMoves rival mix count) ∧
     (totalLearning course questions count ≤ totalLearning rival theirs count ∧ maxLoad course questions count ≤ maxLoad rival theirs count ∧
       taskWork course mix count ≤ taskWork rival mix count) ∧
@@ -257,13 +269,13 @@ theorem better_of_same {Other : Type} {rival : Course (learner subject tasks) Ot
     (same : ∀ entry, entry ∈ everything course ↔ entry ∈ everything rival)
     (total : totalLearning course questions count ≤ totalLearning rival theirs count) (load_ : maxLoad course questions count ≤ maxLoad rival theirs count)
     (less : totalLearning course questions count < totalLearning rival theirs count ∨ maxLoad course questions count < maxLoad rival theirs count)
-    (mix : Mix tasks) : Better mix course rival questions theirs := by
+    (mix : Mix tasks) (practised : PractisedEnough course questions mix ∧ PractisedEnough rival theirs mix) : Better mix course rival questions theirs := by
   obtain ⟨more, enough⟩ := enough_of_covers ours.covers mix
   have enough : EnoughMoves course mix (count + more) := Nat.add_comm more count ▸ enough.more count
   have mine := ours.same (ours.more more)
   have other := works.same (works.more more)
   rw [mine.1, other.1] at total less; rw [mine.2, other.2] at load_ less
-  refine ⟨count + more, ⟨ours.more more, enough⟩, ⟨works.more more, fun tag pair member => endsRight_same same (enough tag pair member)⟩, ⟨total, load_, ?_⟩, ?_⟩
+  refine ⟨practised, count + more, ⟨ours.more more, enough⟩, ⟨works.more more, fun tag pair member => endsRight_same same (enough tag pair member)⟩, ⟨total, load_, ?_⟩, ?_⟩
   · rw [show taskWork course mix (count + more) = taskWork rival mix (count + more) from congrArg List.sum (List.map_congr_left fun tag _ => use_same same subject _ _)]
     exact Rat.le_refl
   · exact less.elim .inl fun less => .inr (.inl less)

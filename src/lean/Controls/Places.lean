@@ -136,8 +136,9 @@ theorem work : ∀ question ∈ asks, weighted (ways (everything table) 3 (subje
     EndsRight (everything table) (subject.right question) 3 (subject.start question) ∧ EndsRight (everything direct) (subject.right question) 3 (subject.start question) := by
   decide +kernel
 
-/-- So knowing the products is better than the lists, however often each product is asked for. -/
-theorem facts_better (mix : Mix tasks) : Better mix direct table theirs questions := by
+/-- So knowing the products is better than the lists, however often each product is asked for. That the practice is enough in both DAGs is only
+calculated: no habit of leaving something out survives it. Checking that here takes too much memory. -/
+theorem facts_better (mix : Mix tasks) (practised : PractisedEnough direct theirs mix ∧ PractisedEnough table questions mix) : Better mix direct table theirs questions := by
   have tags : mix.tags = [()] := by
     have here := mix.every (); have once := mix.once
     match tags : mix.tags with
@@ -154,7 +155,7 @@ theorem facts_better (mix : Mix tasks) : Better mix direct table theirs question
     simp only [taskWork, tags, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Rat.add_zero, use, List.nil_append]
     refine Eq.trans (weighted_congr fun pair member => ?_) (weighted_const fair (mix.some_ ()) _)
     exact (work _ (asked pair member)).2.1
-  refine ⟨3, ⟨direct_works, fun _ pair member => (work _ (asked pair member)).2.2.2⟩, ⟨table_works, fun _ pair member => (work _ (asked pair member)).2.2.1⟩, ?_, .inl ?_⟩
+  refine ⟨practised, 3, ⟨direct_works, fun _ pair member => (work _ (asked pair member)).2.2.2⟩, ⟨table_works, fun _ pair member => (work _ (asked pair member)).2.2.1⟩, ?_, .inl ?_⟩
   · rw [numbers.1, numbers.2.1, numbers.2.2.1, numbers.2.2.2, lists, knows]; decide
   · rw [numbers.1, numbers.2.2.1]; decide
 

@@ -33,13 +33,13 @@ def sums : List (Entry Mark) := steps trick
 def written (question : Problem) : Page Mark := page question ++ (if question.1.val = 3 then [false, true] else [false]).flatMap fun bySum =>
   (blanks bySum question).filterMap fun place => (finished bySum question place).map (place, ·)
 
-/-- What there is to check for a question when this is known already. The learner gets it right, each new rule costs 9 to learn whichever
+/-- What there is to check for a question when this is known already. The learner gets it right, each new rule costs 10 to learn whichever
 way they take, and this is the average work once testing is mastered. -/
 def Fine (known : List (Entry Mark)) (work : Rat) (question : Problem) : Prop :=
   Checked subject known testing 12 written question ∧
     (∀ entry ∈ few subject written (fresh known testing) question, ∀ way ∈ waysWith subject (few subject written (known ++ testing) question) entry 12 question,
       charge entry
-        (timeline (few subject written (known ++ testing) question) [] (subject.start question) way.1) = 9) ∧
+        (timeline (few subject written (known ++ testing) question) [] (subject.start question) way.1) = 10) ∧
     weighted (ways (few subject written (known ++ testing) question) 12 (subject.start question)) (fun way =>
       ((((timeline (few subject written (known ++ testing) question) [] (subject.start question) way).map (·.busy)).sum : Nat) : Rat)) = work
 
@@ -164,8 +164,8 @@ theorem without : ∀ pair ∈ questions, Fine long 8 pair.1 := by
 
 theorem without_masters : Masters subject long testing 12 questions := .of subject (by decide +kernel) (fun pair member => (without pair member).1) (by decide +kernel)
 
-theorem without_learning : learning subject long testing 12 questions = 396 := by
-  rw [learning_is subject (Known.of subject fun pair member => (without pair member).1) without_masters (fun _ => 9) fun pair member => (without pair member).2.1, without_fresh]
+theorem without_learning : learning subject long testing 12 questions = 440 := by
+  rw [learning_is subject (Known.of subject fun pair member => (without pair member).1) without_masters (fun _ => 10) fun pair member => (without pair member).2.1, without_fresh]
   decide +kernel
 
 theorem without_use : use subject long testing 12 questions = weighted questions fun _ => 8 :=
@@ -291,8 +291,8 @@ theorem withTrick : ∀ pair ∈ questions, Fine (long ++ sums) (if pair.1.1.val
 
 theorem withTrick_masters : Masters subject (long ++ sums) testing 12 questions := .of subject (by decide +kernel) (fun pair member => (withTrick pair member).1) (by decide +kernel)
 
-theorem withTrick_learning : learning subject (long ++ sums) testing 12 questions = 396 := by
-  rw [learning_is subject (Known.of subject fun pair member => (withTrick pair member).1) withTrick_masters (fun _ => 9) fun pair member => (withTrick pair member).2.1, withTrick_fresh]
+theorem withTrick_learning : learning subject (long ++ sums) testing 12 questions = 440 := by
+  rw [learning_is subject (Known.of subject fun pair member => (withTrick pair member).1) withTrick_masters (fun _ => 10) fun pair member => (withTrick pair member).2.1, withTrick_fresh]
   decide +kernel
 
 theorem withTrick_use : use subject (long ++ sums) testing 12 questions = weighted questions fun question => if question.1.val = 3 then 7 else 8 :=

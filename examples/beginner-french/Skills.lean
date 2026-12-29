@@ -44,9 +44,15 @@ def learned : List Person := [.je]
 
 /-! The skills. -/
 
+/-- See these squares, and write a mark at the place that lies here. Everything is seen from the mark at (0, 0). -/
+def write (sees : List (Site × Option (Sign Mark))) (place : Site) (sign : Sign Mark) (recalls : List (Sign Mark × Bool) := []) : Step Mark where
+  sees := near sees
+  recalls := recalls
+  does := .write (nearTo sees place) sign
+
 /-- Keep the subject in mind. -/
 def subjects : List (Step Mark) := learned.map fun person =>
-  { sees := [((0, 0), some (.mark (.subject person)))], does := .hold (.mark (.subject person)) }
+  { sees := near [((0, 0), some (.mark (.subject person)))], does := .hold (.mark (.subject person)) }
 
 def keep (person : Person) : Sign Mark × Bool := (.mark (.subject person), true)
 
@@ -55,33 +61,34 @@ def reads (word : Word) (start : Int) : List (Site × Option (Sign Mark)) :=
   word.zipIdx.map fun (char, place) => ((start + place, 0), some (.mark (letter char)))
 
 /-- “Ends in -er: a regular verb.” The place is that of the e. -/
-def noticeEr : Step Mark := { sees := reads "er".toList 0 ++ [((2, 0), none)], does := .write (0, -1) (.mark .regular) }
+def noticeEr : Step Mark := write (reads "er".toList 0 ++ [((2, 0), none)]) (0, -1) (.mark .regular)
 
 /-- What comes before the ending is the stem. These are two steps for every letter. -/
 def findStem : List (Step Mark) := [.regular, .stem].map fun note =>
-  { sees := [((1, -1), some (.mark note)), ((0, 0), some (.name 0))], does := .write (0, -1) (.mark .stem) }
+  write [((0, 0), some (.name 0)), ((1, -1), some (.mark note))] (0, -1) (.mark .stem)
 
 /-- Copy the stem. This is one step for every letter. -/
-def copyLetter : Step Mark := { sees := [((0, -1), some (.mark .stem)), ((0, 0), some (.name 0))], does := .write (0, 1) (.name 0) }
+def copyLetter : Step Mark := write [((0, 0), some (.name 0)), ((0, -1), some (.mark .stem))] (0, 1) (.name 0)
 
-/-- Write the endings under the -er. -/
+/-- Write the endings under the -er. The place is that of the note over the e. -/
 def endings : List (Step Mark) := learned.flatMap fun person => (ending person).zipIdx.map fun (char, place) =>
-  { sees := [((0, -1), some (.mark .regular))], recalls := [keep person], does := .write ((place : Int), 1) (.mark (letter char)) }
+  write [((0, 0), some (.mark .regular))] ((place : Int), 2) (.mark (letter char)) [keep person]
 
 /-- The rule for regular verbs, as it is usually taught. -/
 def rule : List (Step Mark) := [noticeEr] ++ findStem ++ [copyLetter] ++ endings
 
-/-- Recognize this verb, and know its forms by heart. The place is that of the e in the ending. -/
+/-- Recognize this verb by its letters, and know its forms by heart. The verb is noticed at the e in the ending, and the forms are written from the
+note over it. -/
 def byHeart (verb : Verb) : List (Step Mark) :=
   let start : Int := 2 - verb.infinitive.length
-  { sees := reads verb.infinitive start ++ [((2, 0), none), ((start - 1, 0), none)], does := .write (0, -1) (.mark (known verb.infinitive)) } ::
+  write (reads verb.infinitive start ++ [((2, 0), none), ((start - 1, 0), none)]) (0, -1) (.mark (known verb.infinitive)) ::
     learned.flatMap fun person => (verb.form person).zipIdx.map fun (char, place) =>
-      { sees := [((0, -1), some (.mark (known verb.infinitive)))], recalls := [keep person], does := .write (start + place, 1) (.mark (letter char)) }
+      write [((0, 0), some (.mark (known verb.infinitive)))] (start + place, 2) (.mark (letter char)) [keep person]
 
 /-- “It isn't regular if it is this verb.” The learner has already seen the -er, so what counts is the letters before it. -/
 def irregular (verb : Verb) : Entry Mark :=
   let start : Int := 2 - verb.infinitive.length
-  .limit ⟨noticeEr, reads (verb.infinitive.take (verb.infinitive.length - 2)) start ++ [((start - 1, 0), none)]⟩
+  .limit ⟨noticeEr, near (reads (verb.infinitive.take (verb.infinitive.length - 2)) start ++ [((start - 1, 0), none)])⟩
 
 /-! The rule and its exception. -/
 

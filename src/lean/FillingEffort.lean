@@ -14,6 +14,23 @@ namespace Ink
 
 variable {Mark Question : Type} [DecidableEq Mark]
 
+/-! What a rule costs to look at depends only on where its marks are. -/
+
+/-- How many squares the learner goes through to look at these places and write at that one. -/
+def squares (places : List Site) (target : Site) : Nat :=
+  looked (routes [((0, 0), [])] places ++ [(routes [((0, 0), [])] (places ++ [target])).getLastD []])
+
+omit [DecidableEq Mark] in
+theorem see_parts (sees : List (Site × Option Mark)) (target : Site) (mark : Mark) : (see sees target mark).parts = squares (sees.map (·.1)) target := by
+  have ways := congrArg List.length (routes_far (sites := sees.map (·.1)) (known := [((0, 0), [])]) (by intro one member; cases List.mem_singleton.mp member; rfl))
+  simp only [List.length_map] at ways
+  have ways_ : ((near (sees.map fun look => (look.1, look.2.map Sign.mark))).map (·.1)) = routes [((0, 0), [])] (sees.map (·.1)) := by
+    unfold near
+    rw [List.map_map]
+    exact List.map_fst_zip (by simp [Function.comp_def, ways])
+  simp only [Step.parts, Step.cue, see, Doing.writes, Bool.not_true, Bool.and_false, Bool.false_eq_true, ite_false, ways_, List.length_nil, Nat.add_zero, nearTo, squares,
+    List.map_map, Function.comp_def]
+
 /-! Skills that only have rules. Nothing is limited, so the learner may do whatever the rules offer. -/
 
 omit [DecidableEq Mark] in
@@ -186,9 +203,9 @@ theorem next {now : Page Mark} (midway : Midway page now finished) {move : Move 
   refine ⟨none_, at_ ▸ member, at_ ▸ blank, written now midway move can, (mem_moves can).1, mark, by rw [same, at_]; simp [Work.after], at_ ▸ go, ?_⟩
   simp only [moves, List.mem_flatMap, List.mem_map] at can
   obtain ⟨step, there, place, _, act, offers, rfl⟩ := can
-  obtain ⟨far, first, rest, target, mark', rfl⟩ := completes.seeing _ there
+  obtain ⟨sees, target, mark', rfl, rooted⟩ := completes.seeing _ there
   obtain ⟨seen, _, made⟩ := see_here.mp offers
-  exact ⟨_, _, _, rfl, by simp [Move.site, made], by simp, seen⟩
+  exact ⟨_, _, _, rfl, by simp [Move.site, made], (by rintro rfl; simp [Rooted] at rooted), seen⟩
 
 theorem grounded_next {now : Page Mark} (midway : Midway page now finished) (grounded : Grounded page writer now) {move : Move Mark}
     (can : move ∈ moves all ⟨now, []⟩) (mark : Mark) : Grounded page writer ((move.site, mark) :: now) := by
@@ -208,8 +225,10 @@ omit completes written in
 theorem grounded_start : Grounded page writer page := fun _ here => .inl here
 
 theorem parts_pos {step : Step Mark} (member : step ∈ all) : 1 ≤ step.parts := by
-  obtain ⟨far, first, rest, target, mark, rfl⟩ := completes.seeing _ member
-  simp [Step.parts, see]
+  obtain ⟨sees, target, mark, rfl, _⟩ := completes.seeing _ member
+  have := looked_pos ((see sees target mark).sees.map (·.1) ++ [nearTo (sees.map fun look => (look.1, look.2.map .mark)) target])
+  simp only [Step.parts, Step.cue, see, Doing.writes, Bool.not_true, Bool.and_false, Bool.false_eq_true, ite_false] at this ⊢
+  omega
 
 /-- If all of these places have to be filled before this one can be, then the step that fills it waits for every one of them. -/
 theorem charge_waits {use : Site} {before : List Site} (distinct : before.Nodup)
@@ -367,7 +386,7 @@ theorem sum_newness {move : Step Mark} {later : Step Mark → Bool} : ∀ {new :
     · simp only [List.mem_cons, same, false_or, ite_false]
       split <;> simp_all <;> omega
 
-theorem peak_adds {most parts : Nat} (some_ : 0 < parts) (small : ∀ step ∈ all, step.parts ≤ parts) (distinct : new.Nodup) : ∀ {way : List (Move Mark)} {now : Page Mark}, Midway page now finished →
+theorem peak_adds {most parts : Nat} (some_ : 0 < parts) (small : ∀ step ∈ new, step.parts ≤ parts) (distinct : new.Nodup) : ∀ {way : List (Move Mark)} {now : Page Mark}, Midway page now finished →
     Way (steps all) ⟨now, []⟩ way → Completes.left places (fun site => if writer site ∈ new then 1 else 0) now ≤ most → peak (steps new) (events all ⟨now, []⟩ way) ≤ most + parts
   | [], _, _, _, _ => by rw [peak_nil]; exact Nat.zero_le _
   | move :: later, now, midway, can, few => by
@@ -381,14 +400,13 @@ theorem peak_adds {most parts : Nat} (some_ : 0 < parts) (small : ∀ step ∈ a
       obtain ⟨inside, uses⟩ := List.mem_filter.mp inside
       obtain ⟨other, there, same⟩ := List.any_eq_true.mp uses
       exact List.mem_filter.mpr ⟨List.mem_map.mpr ⟨other, there, of_decide_eq_true same⟩, decide_eq_true inside⟩
-    have := small _ there
     have sum := sum_newness (move := move.step) (later := fun step => later.any (·.step = step)) distinct
     rw [peak_cons, after_]
     refine Nat.max_le.mpr ⟨?_, rest⟩
     rw [none_]
     simp only [List.length_nil]
     by_cases fresh_ : move.step ∈ new
-    · rw [ite_eq_left fresh_] at drop sum; omega
+    · have := small _ fresh_; rw [ite_eq_left fresh_] at drop sum; omega
     · rw [ite_eq_right fresh_] at drop sum; omega
 
 /-- Every place that has to be filled is filled at some point. -/
@@ -580,6 +598,79 @@ theorem flatMap_keep {Item Other : Type} (keep : Item → Bool) (value : Item �
     have rest := flatMap_keep keep value items fun other member => none_ other (List.mem_cons_of_mem _ member)
     cases here : keep item <;> simp [here, rest]
     exact none_ item List.mem_cons_self here
+
+
+section Order
+
+variable {all new : List (Step Mark)} {page : Page Mark} {finished : Site → Option Mark} {places : List Site} {writer : Site → Step Mark}
+  (completes : Completes all page finished places) (written : Written all page finished writer)
+include completes written
+
+/-- When a place is filled, the new steps still to come are at most those for the other places, without the ones that are always filled
+before it. -/
+theorem peak_order {before : Site → List Site} {most : Nat} (distinct : new.Nodup)
+    (early : ∀ now, Midway page now finished → Grounded page writer now → ∀ use ∈ places, now.at use ≠ none → ∀ place ∈ before use, now.at place ≠ none)
+    (fits : ∀ use ∈ places, (if writer use ∈ new then (writer use).parts else 0) +
+      (places.filter fun place => place ≠ use ∧ place ∉ before use ∧ writer place ∈ new).length + 1 ≤ most) :
+    ∀ {way : List (Move Mark)} {now : Page Mark}, Midway page now finished → Grounded page writer now → Way (steps all) ⟨now, []⟩ way →
+      peak (steps new) (events all ⟨now, []⟩ way) ≤ most
+  | [], _, _, _, _ => by rw [peak_nil]; exact Nat.zero_le _
+  | move :: later, now, midway, grounded, can => by
+    obtain ⟨none_, member, blank, writes, there, mark, after_, go, _⟩ := next completes written midway (moves_of can.1)
+    have ground := grounded_next completes written midway grounded (moves_of can.1) mark
+    have way_ := can.2; rw [after_] at way_
+    have rest := peak_order distinct early fits go ground way_
+    have shown : Page.at ((move.site, mark) :: now) move.site ≠ none := by rw [Page.at_cons, ite_eq_left rfl]; simp
+    have still : (new.filter fun step => later.any (·.step = step)).length ≤
+        (places.filter fun place => place ≠ move.site ∧ place ∉ before move.site ∧ writer place ∈ new).length := by
+      rw [← List.length_map (f := writer)]
+      refine List.Nodup.length_le_of_subset (distinct.filter _) fun step inside => ?_
+      obtain ⟨inside, uses⟩ := List.mem_filter.mp inside
+      obtain ⟨other, there, same⟩ := List.any_eq_true.mp uses
+      have same := of_decide_eq_true same
+      obtain ⟨due, writes', empty⟩ := fills_blank completes written go way_ other there
+      refine List.mem_map.mpr ⟨other.site, List.mem_filter.mpr ⟨due, ?_⟩, by rw [← writes', same]⟩
+      simp only [decide_eq_true_eq]
+      exact ⟨fun goes => shown (goes ▸ empty), fun inside => early _ go ground _ member shown _ inside empty, by rw [← writes', same]; exact inside⟩
+    have sum := sum_newness (move := move.step) (later := fun step => later.any (·.step = step)) distinct
+    have fits := fits _ member
+    rw [← writes] at fits
+    rw [peak_cons, after_]
+    refine Nat.max_le.mpr ⟨?_, rest⟩
+    rw [none_]
+    simp only [List.length_nil]
+    omega
+
+/-- When this place is filled, all the steps for places that can only be filled after it are still to be used. -/
+theorem peak_waits {use : Site} {others : List (Step Mark)} (due : use ∈ places) (new_ : writer use ∈ new) (distinct : others.Nodup)
+    (wait : ∀ step ∈ others, step ∈ new ∧ step ≠ writer use ∧ ∃ place ∈ places, writer place = step ∧
+      ∀ now, Midway page now finished → Grounded page writer now → now.at place ≠ none → now.at use ≠ none) :
+    ∀ {way : List (Move Mark)} {now : Page Mark}, Midway page now finished → Grounded page writer now → Full all ⟨now, []⟩ way → now.at use = none →
+      (writer use).parts + others.length + 1 ≤ peak (steps new) (events all ⟨now, []⟩ way)
+  | [], now, midway, _, .over done, empty => absurd empty ((completes.over_iff midway).mp done use due)
+  | move :: later, now, midway, grounded, .step can rest, empty => by
+    obtain ⟨none_, member, blank, writes, there, mark, after_, go, _⟩ := next completes written midway can
+    have ground := grounded_next completes written midway grounded can mark
+    rw [after_] at rest
+    rw [peak_cons, after_]
+    by_cases here : move.site = use
+    · refine Nat.le_trans ?_ (Nat.le_max_left _ _)
+      have sum := sum_some (some_ := writer use :: others) (List.nodup_cons.mpr ⟨fun inside => (wait _ inside).2.1 rfl, distinct⟩)
+        (List.forall_mem_cons.mpr ⟨new_, fun step inside => (wait step inside).1⟩)
+        fun step => if move.step = step then step.parts else if later.any (·.step = step) then 1 else 0
+      have each : others.length ≤ (others.map fun step => if move.step = step then step.parts else if later.any (·.step = step) then 1 else 0).sum := by
+        refine length_le_sum _ fun step inside => ?_
+        obtain ⟨_, other, place, due_, rfl, waits⟩ := wait step inside
+        have apart : move.site ≠ place := by rintro rfl; rw [here] at other; exact other rfl
+        have blank_ : now.at place = none := Classical.byContradiction fun shown => waits _ midway grounded shown empty
+        obtain ⟨last, moved, _, same⟩ := filled completes written due_ go (by rw [Page.at_cons, ite_eq_right apart]; exact blank_) rest
+        rw [ite_eq_right (by rw [writes, here]; exact other.symm), ite_eq_left (List.any_eq_true.mpr ⟨last, moved, by simpa using same⟩)]
+        exact Nat.le_refl 1
+      rw [List.map_cons, List.sum_cons, ite_eq_left (by rw [writes, here])] at sum
+      omega
+    · exact Nat.le_trans (peak_waits due new_ distinct wait go ground rest (by rw [Page.at_cons, ite_eq_right here]; exact empty)) (Nat.le_max_right _ _)
+
+end Order
 
 /-- A skill helps if the learner can get a question wrong without it, and with it a rule of the later skill is used at one of the places. -/
 theorem helps_of_wrong {known first second : List (Step Mark)} {weights : Weights Question} {count : Nat} (masters : Masters subject (steps (known ++ first)) (steps second) count weights)

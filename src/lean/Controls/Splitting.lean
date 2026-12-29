@@ -19,11 +19,11 @@ def first : List (Entry Nat) := steps [see [((0, 0), some 10)] (0, 1) 11]
 def second : List (Entry Nat) := steps [see [((0, 0), some 11), ((1, 0), some 13)] (0, 1) 12]
 
 theorem together : Masters subject counting (first ++ second) 12 [(false, 1), (true, 1)] ∧
-    learning subject counting (first ++ second) 12 [(false, 1), (true, 1)] = 9 :=
+    learning subject counting (first ++ second) 12 [(false, 1), (true, 1)] = 11 :=
   ⟨⟨by decide +kernel, by decide +kernel, by decide +kernel⟩, by decide +kernel⟩
 
-theorem apart : Masters subject counting first 12 [(true, 1)] ∧ learning subject counting first 12 [(true, 1)] = 11 ∧
-    Masters subject (counting ++ first) second 12 [(false, 1)] ∧ learning subject (counting ++ first) second 12 [(false, 1)] = 3 :=
+theorem apart : Masters subject counting first 12 [(true, 1)] ∧ learning subject counting first 12 [(true, 1)] = 12 ∧
+    Masters subject (counting ++ first) second 12 [(false, 1)] ∧ learning subject (counting ++ first) second 12 [(false, 1)] = 4 :=
   ⟨⟨by decide +kernel, by decide +kernel, by decide +kernel⟩, by decide +kernel,
     ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩, by decide +kernel⟩
 

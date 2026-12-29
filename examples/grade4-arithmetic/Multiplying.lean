@@ -38,32 +38,32 @@ def fact (value multiplier : Nat) : Step Mark :=
 /-- Recall the product of a digit and the multiplier. -/
 def timesTables : List (Step Mark) := multipliers.flatMap fun multiplier => (List.range 10).map (fact · multiplier)
 
-def firstCarry : Step Mark := see [((0, 1), cross)] (-1, -1) (carry 0)
-def note (multiplier : Nat) : Step Mark := see [((0, 1), cross), ((-1, 1), digit multiplier)] (-1, -2) (times multiplier)
-def noteNext (multiplier : Nat) : Step Mark := see [((0, -2), times multiplier), ((-1, 2), line)] (-1, -2) (times multiplier)
+def firstCarry : Step Mark := see [((0, 0), cross)] (-1, -2) (carry 0)
+def note (multiplier : Nat) : Step Mark := see [((0, 0), cross), ((-1, 0), digit multiplier)] (-1, -3) (times multiplier)
+def noteNext (multiplier : Nat) : Step Mark := see [((0, 0), times multiplier), ((-1, 4), line)] (-1, 0) (times multiplier)
 
 /-- Start with nothing to carry, and multiply every digit by the same number. -/
 def everyDigit : List (Step Mark) := firstCarry :: multipliers.flatMap fun multiplier => [note multiplier, noteNext multiplier]
 
 /-- After the leftmost digit, write the carry in front. The line under that digit tells the learner that this is a multiplication, because additions
 are written without a line here. They can end with a carried 1 too. -/
-def lastCarry (value : Nat) : Step Mark := see [((0, -1), carry value), ((0, 2), none), ((1, 2), line)] (0, 5) (digit value)
+def lastCarry (value : Nat) : Step Mark := see [((0, 0), carry value), ((0, 3), none), ((1, 3), line)] (0, 6) (digit value)
 def lastCarries : List (Step Mark) := (List.range 8).map fun value => lastCarry (value + 1)
 
 /-- Every product with a carry that can be added to it. A carry is always smaller than the multiplier. -/
 def carried : List (Nat × Nat) := (List.range 82).flatMap fun value => (List.range 9).filterMap fun over =>
   if multipliers.any fun multiplier => value % multiplier = 0 ∧ value / multiplier < 10 ∧ over < multiplier then some (value, over) else none
 
-def add (value over : Nat) : Step Mark := see [((0, 3), product value), ((0, -1), carry over)] (0, 4) (sum (value + over))
+def add (value over : Nat) : Step Mark := see [((0, 0), product value), ((0, -4), carry over)] (0, 1) (sum (value + over))
 
 /-- See 63, write 3 below and carry 6. -/
 def split (value : Nat) : List (Step Mark) :=
-  [see [((0, 4), sum value)] (0, 5) (digit (value % 10)), see [((0, 4), sum value)] (-1, -1) (carry (value / 10))]
+  [see [((0, 0), sum value)] (0, 1) (digit (value % 10)), see [((0, 0), sum value)] (-1, -5) (carry (value / 10))]
 
 /-- See 56 and a carry of 7, write 3 below and carry 6. -/
 def splitAtOnce (value over : Nat) : List (Step Mark) :=
-  let seen := [((0, 3), some (product value)), ((0, -1), some (carry over))]
-  [see seen (0, 5) (digit ((value + over) % 10)), see seen (-1, -1) (carry ((value + over) / 10))]
+  let seen := [((0, 0), some (product value)), ((0, -4), some (carry over))]
+  [see seen (0, 2) (digit ((value + over) % 10)), see seen (-1, -4) (carry ((value + over) / 10))]
 
 /-! The skills. -/
 
@@ -410,101 +410,101 @@ theorem right {sums : Bool} (problem : Problem) {sees : List (Site × Option Mar
     simp only [Int.add_zero] at left few one row ⊢
     obtain rfl : y = 0 := by omega
     refine ⟨?_, by simp⟩
-    simp only [shift, Int.add_zero, Int.zero_add]
+    simp only [shift, Int.add_zero, Int.zero_add, Int.reduceAdd, Int.reduceNeg]
     obtain rfl : value = digitOf problem.1 (-1 - x).toNat := by omega
     exact at_product left few
   · obtain ⟨rfl, rfl, rfl⟩ := see_inj.mp same
-    obtain ⟨one, two⟩ := of_cross (known (look := ((0, 1), cross)) (by simp))
+    obtain ⟨one, two⟩ := of_cross (known (look := ((0, 0), cross)) (by simp))
     simp only [Int.add_zero] at one two
-    obtain rfl : y = 0 := by omega
+    obtain rfl : y = 1 := by omega
     subst one
     exact ⟨at_carry (x := -1) (by omega) (by simp), by simp⟩
   · obtain ⟨rfl, rfl, rfl⟩ := see_inj.mp same
-    obtain ⟨one, two⟩ := of_cross (known (look := ((0, 1), cross)) (by simp))
-    have three := of_digit (known (look := ((-1, 1), digit multiplier)) (by simp))
+    obtain ⟨one, two⟩ := of_cross (known (look := ((0, 0), cross)) (by simp))
+    have three := of_digit (known (look := ((-1, 0), digit multiplier)) (by simp))
     simp only [Int.add_zero] at one two three
-    obtain rfl : y = 0 := by omega
+    obtain rfl : y = 1 := by omega
     subst one
     obtain rfl : multiplier = problem.2.val := by omega
     exact ⟨at_times (x := -1) (by omega) (by have := width_pos problem.1; simpa [size] using this), by simp⟩
   · obtain ⟨rfl, rfl, rfl⟩ := see_inj.mp same
-    obtain ⟨_, row, _, rfl⟩ := of_times (known (look := ((0, -2), times multiplier)) (by simp))
-    obtain ⟨left, _, few⟩ := of_line (known (look := ((-1, 2), line)) (by simp))
+    obtain ⟨_, row, _, rfl⟩ := of_times (known (look := ((0, 0), times multiplier)) (by simp))
+    obtain ⟨left, _, few⟩ := of_line (known (look := ((-1, 4), line)) (by simp))
     simp only [Int.add_zero] at row
-    obtain rfl : y = 0 := by omega
+    obtain rfl : y = -2 := by omega
     exact ⟨at_times left few, by simp⟩
   · obtain ⟨rfl, rfl, rfl⟩ := see_inj.mp same
-    obtain ⟨left, row, few, over⟩ := of_carry (known (look := ((0, -1), carry (value + 1))) (by simp))
+    obtain ⟨left, row, few, over⟩ := of_carry (known (look := ((0, 0), carry (value + 1))) (by simp))
     simp only [Int.add_zero] at left row few over
-    obtain rfl : y = 0 := by omega
-    have past := none_ (far := (0, 2)) (by simp) (by simpa using left) (by simp)
+    obtain rfl : y = -1 := by omega
+    have past := none_ (far := (0, 3)) (by simp) (by simpa using left) (by simp)
     simp only [Int.add_zero] at past
     have last : (-1 - x).toNat = size problem := by omega
     rw [last] at over
     refine ⟨?_, fun far member => ?_⟩
-    · simp only [shift, Int.add_zero, Int.zero_add]
+    · simp only [shift, Int.add_zero, Int.zero_add, Int.reduceAdd, Int.reduceNeg]
       rw [at_last left last, ite_eq_left (by omega), over]
     · simp at member; subst member
-      simp only [shift, Int.add_zero, Int.zero_add]
+      simp only [shift, Int.add_zero, Int.zero_add, Int.reduceAdd, Int.reduceNeg]
       exact no_line past
   · cases sums with
     | true =>
       rcases rule with ⟨value, over, same⟩ | ⟨value, member⟩
       · obtain ⟨rfl, rfl, rfl⟩ := see_inj.mp same
-        obtain ⟨left, row, few, one⟩ := of_product (known (look := ((0, 3), product value)) (by simp))
-        obtain ⟨_, _, _, two⟩ := of_carry (known (look := ((0, -1), carry over)) (by simp))
+        obtain ⟨left, row, few, one⟩ := of_product (known (look := ((0, 0), product value)) (by simp))
+        obtain ⟨_, _, _, two⟩ := of_carry (known (look := ((0, -4), carry over)) (by simp))
         simp only [Int.add_zero] at left row few one two
-        obtain rfl : y = 0 := by omega
+        obtain rfl : y = 3 := by omega
         subst one two
         refine ⟨?_, by simp⟩
-        simp only [shift, Int.add_zero, Int.zero_add]
+        simp only [shift, Int.add_zero, Int.zero_add, Int.reduceAdd, Int.reduceNeg]
         exact at_sum left few
       · simp only [split, List.mem_cons, List.not_mem_nil, or_false] at member
         rcases member with same | same <;>
           obtain ⟨rfl, rfl, rfl⟩ := see_inj.mp same <;>
-          obtain ⟨_, left, row, few, one⟩ := of_sum (known (look := ((0, 4), sum value)) (by simp)) <;>
+          obtain ⟨_, left, row, few, one⟩ := of_sum (known (look := ((0, 0), sum value)) (by simp)) <;>
           simp only [Int.add_zero] at left row few one <;>
-          obtain rfl : y = 0 := by omega
+          obtain rfl : y = 4 := by omega
         all_goals subst one
         · refine ⟨?_, by simp⟩
-          simp only [shift, Int.add_zero, Int.zero_add]
+          simp only [shift, Int.add_zero, Int.zero_add, Int.reduceAdd, Int.reduceNeg]
           exact at_answer left few
         · refine ⟨?_, by simp⟩
           have next : (-1 - (x + -1)).toNat = (-1 - x).toNat + 1 := by omega
-          simp only [shift, Int.zero_add]
+          simp only [shift, Int.zero_add, Int.reduceAdd, Int.reduceNeg]
           rw [at_carry (by omega) (by omega), next]; rfl
     | false =>
       obtain ⟨value, over, member⟩ := rule
       simp only [splitAtOnce, List.mem_cons, List.not_mem_nil, or_false] at member
       rcases member with same | same <;>
         obtain ⟨rfl, rfl, rfl⟩ := see_inj.mp same <;>
-        obtain ⟨left, row, few, one⟩ := of_product (known (look := ((0, 3), product value)) (by simp)) <;>
-        obtain ⟨_, _, _, two⟩ := of_carry (known (look := ((0, -1), carry over)) (by simp)) <;>
+        obtain ⟨left, row, few, one⟩ := of_product (known (look := ((0, 0), product value)) (by simp)) <;>
+        obtain ⟨_, _, _, two⟩ := of_carry (known (look := ((0, -4), carry over)) (by simp)) <;>
         simp only [Int.add_zero] at left row few one two <;>
-        obtain rfl : y = 0 := by omega
+        obtain rfl : y = 3 := by omega
       all_goals subst one two
       · refine ⟨?_, by simp⟩
-        simp only [shift, Int.add_zero, Int.zero_add]
+        simp only [shift, Int.add_zero, Int.zero_add, Int.reduceAdd, Int.reduceNeg]
         exact at_answer left few
       · refine ⟨?_, by simp⟩
         have next : (-1 - (x + -1)).toNat = (-1 - x).toNat + 1 := by omega
-        simp only [shift, Int.zero_add]
+        simp only [shift, Int.zero_add, Int.reduceAdd, Int.reduceNeg]
         rw [at_carry (by omega) (by omega), next]; rfl
 
 theorem seeing {sums : Bool} {step : Step Mark} (rule : Rule sums step) : Seeing step := by
   unfold Rule at rule
   rcases rule with ⟨_, _, rfl⟩ | rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rule
-  any_goals exact ⟨_, _, _, _, _, rfl⟩
+  any_goals first | exact ⟨_, _, _, rfl, _, .head _⟩ | exact ⟨_, _, _, rfl, _, .tail _ (.head _)⟩
   cases sums with
   | true =>
     rcases rule with ⟨_, _, rfl⟩ | ⟨_, member⟩
-    · exact ⟨_, _, _, _, _, rfl⟩
+    · first | exact ⟨_, _, _, rfl, _, .head _⟩ | exact ⟨_, _, _, rfl, _, .tail _ (.head _)⟩
     · simp only [split, List.mem_cons, List.not_mem_nil, or_false] at member
-      rcases member with rfl | rfl <;> exact ⟨_, _, _, _, _, rfl⟩
+      rcases member with rfl | rfl <;> first | exact ⟨_, _, _, rfl, _, .head _⟩ | exact ⟨_, _, _, rfl, _, .tail _ (.head _)⟩
   | false =>
     obtain ⟨_, _, member⟩ := rule
     simp only [splitAtOnce, List.mem_cons, List.not_mem_nil, or_false] at member
-    rcases member with rfl | rfl <;> exact ⟨_, _, _, _, _, rfl⟩
+    rcases member with rfl | rfl <;> first | exact ⟨_, _, _, rfl, _, .head _⟩ | exact ⟨_, _, _, rfl, _, .tail _ (.head _)⟩
 
 theorem first_missing {here : Nat → Prop} {count : Nat} (missing : ¬ ∀ place < count, here place) :
     ∃ place < count, ¬ here place ∧ ∀ other < place, here other := by
@@ -538,13 +538,13 @@ theorem fills {sums : Bool} {all : List (Step Mark)} (enough : Enough sums all) 
       cases seen : now.at place with
       | none => exact absurd seen there
       | some other => rw [← becomes _ _ seen, here]
-    have fits : ∀ {sees target mark}, see sees target mark ∈ all → ∀ column : Nat,
-        (∀ look ∈ sees, now.at (shift (-1 - column, 0) look.1) = look.2) → now.at (shift (-1 - column, 0) target) = none →
+    have fits : ∀ {sees target mark}, see sees target mark ∈ all → ∀ (column : Nat) (row : Int),
+        (∀ look ∈ sees, now.at (shift (-1 - column, row) look.1) = look.2) → now.at (shift (-1 - column, row) target) = none →
         ∃ sees target mark place, see sees target mark ∈ all ∧ (∀ look ∈ sees, now.at (shift place look.1) = look.2) ∧
-          now.at (shift place target) = none := fun member place seen blank => ⟨_, _, _, _, member, seen, blank⟩
+          now.at (shift place target) = none := fun member _ _ seen blank => ⟨_, _, _, _, member, seen, blank⟩
     have cross_ : now.at (0, 1) = some cross := given (mem_given.mpr (.inl ⟨rfl, rfl⟩)) at_cross
     have positive : 0 < size problem := width_pos _
-    have next : ∀ (column : Nat) (row : Int), (-1 - (column : Int) + -1, (0 : Int) + row) = (-1 - ((column + 1 : Nat) : Int), row) := by
+    have next : ∀ (column : Nat) (row : Int), (-1 - (column : Int) + -1, row) = (-1 - ((column + 1 : Nat) : Int), row) := by
       intro column row; ext <;> simp; omega
     have small_ := digit_lt problem.1
     have over := carry_lt problem
@@ -555,11 +555,11 @@ theorem fills {sums : Bool} {all : List (Step Mark)} (enough : Enough sums all) 
       have empty : now.at (-1 - (column : Int), -2) = none := by simpa using empty
       cases column with
       | zero =>
-        refine ⟨_, _, _, (0, 0), enough.note _ problem.2.property, ?_, by simpa [shift] using empty⟩
+        refine ⟨_, _, _, (0, 1), enough.note _ problem.2.property, ?_, by simpa [shift] using empty⟩
         simpa [shift] using ⟨cross_, given (mem_given.mpr (.inr (.inl ⟨rfl, rfl⟩))) at_multiplier⟩
       | succ column =>
-        refine fits (enough.next _ problem.2.property) column ?_ (by simp only [shift, next]; exact empty)
-        simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, shift, next, Int.add_zero, Int.zero_add]
+        refine fits (enough.next _ problem.2.property) column (-2) ?_ (by simp only [shift, Int.reduceAdd, Int.reduceNeg, next]; exact empty)
+        simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, shift, next, Int.add_zero, Int.zero_add, Int.reduceAdd, Int.reduceNeg]
         exact ⟨full (before column (by omega)) (at_times (by omega) (by omega)),
           given (mem_given.mpr (.inr (.inr ⟨by omega, by omega, .inr rfl⟩))) (at_line (by omega) (by omega))⟩
     /- Then every product can be written. -/
@@ -567,7 +567,7 @@ theorem fills {sums : Bool} {all : List (Step Mark)} (enough : Enough sums all) 
     case neg =>
       simp only [Classical.not_forall, Decidable.not_not] at products
       obtain ⟨column, few, empty⟩ := products
-      refine fits (enough.facts _ (small_ column) _ problem.2.property) column ?_ (by simpa [shift] using empty)
+      refine fits (enough.facts _ (small_ column) _ problem.2.property) column 0 ?_ (by simpa [shift] using empty)
       simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, shift, Int.add_zero, Int.zero_add]
       exact ⟨given (mem_given.mpr (.inr (.inr ⟨by omega, by omega, .inl rfl⟩))) (by rw [at_digit (by omega) (by omega), back]),
         full (noted column few) (at_times (by omega) (by omega))⟩
@@ -589,23 +589,23 @@ theorem fills {sums : Bool} {all : List (Step Mark)} (enough : Enough sums all) 
       | false =>
         rcases missing with ⟨no, _⟩ | empty | empty
         · cases no
-        · exact fits (can _ (List.mem_cons_self ..)) column (by simpa [shift] using ⟨one, two⟩) (by simpa [shift] using empty)
-        · exact fits (can _ (List.mem_cons_of_mem _ (List.mem_cons_self ..))) column (by simpa [shift] using ⟨one, two⟩) (by simp only [shift, next]; exact empty)
+        · exact fits (can _ (List.mem_cons_self ..)) column 3 (by simpa [shift] using ⟨one, two⟩) (by simpa [shift] using empty)
+        · exact fits (can _ (List.mem_cons_of_mem _ (List.mem_cons_self ..))) column 3 (by simpa [shift] using ⟨one, two⟩) (by simp only [shift, Int.reduceAdd, Int.reduceNeg, next]; exact empty)
       | true =>
         by_cases blank : now.at (-1 - (column : Int), 4) = none
-        · exact fits can.1 column (by simpa [shift] using ⟨one, two⟩) (by simpa [shift] using blank)
+        · exact fits can.1 column 3 (by simpa [shift] using ⟨one, two⟩) (by simpa [shift] using blank)
         have three : now.at (-1 - (column : Int), 4) = some (sum (columnSum problem column)) :=
           full blank (by rw [at_sum (by omega) (by omega), back])
         rcases missing with ⟨_, empty⟩ | empty | empty
         · exact absurd empty blank
-        · exact fits (can.2 _ (List.mem_cons_self ..)) column (by simpa [shift, columnSum] using three) (by simpa [shift] using empty)
-        · exact fits (can.2 _ (List.mem_cons_of_mem _ (List.mem_cons_self ..))) column (by simpa [shift, columnSum] using three) (by simp only [shift, next]; exact empty)
+        · exact fits (can.2 _ (List.mem_cons_self ..)) column 4 (by simpa [shift, columnSum] using three) (by simpa [shift] using empty)
+        · exact fits (can.2 _ (List.mem_cons_of_mem _ (List.mem_cons_self ..))) column 4 (by simpa [shift, columnSum] using three) (by simp only [shift, Int.reduceAdd, Int.reduceNeg, next]; exact empty)
     by_cases carries : ∀ column < size problem + 1, now.at (-1 - (column : Int), -1) ≠ none
     case neg =>
       obtain ⟨column, few, empty, before⟩ := first_missing carries
       have empty : now.at (-1 - (column : Int), -1) = none := by simpa using empty
       cases column with
-      | zero => exact ⟨_, _, _, (0, 0), enough.first, by simpa [shift] using cross_, by simpa [shift] using empty⟩
+      | zero => exact ⟨_, _, _, (0, 1), enough.first, by simpa [shift] using cross_, by simpa [shift] using empty⟩
       | succ column => exact column_ column (by omega) (before column (by omega)) (.inr (.inr empty))
     obtain ⟨left, member⟩ := mem_blanks.mp member
     have same : -1 - (((-1 - x).toNat : Nat) : Int) = x := by omega
@@ -620,7 +620,7 @@ theorem fills {sums : Bool} {all : List (Step Mark)} (enough : Enough sums all) 
       have less := over (size problem)
       have pred : carryInto problem (size problem) = (carryInto problem (size problem) - 1) + 1 := by omega
       rw [pred] at there
-      refine fits (enough.last (carryInto problem (size problem) - 1) (by omega)) (size problem) ?_ (by rw [← last, same]; simpa [shift] using empty)
+      refine fits (enough.last (carryInto problem (size problem) - 1) (by omega)) (size problem) (-1) ?_ (by rw [← last, same]; simpa [shift] using empty)
       have blank : now.at (-1 - (size problem : Int), 2) = none := by
         cases here : now.at (-1 - (size problem : Int), 2) with
         | none => rfl

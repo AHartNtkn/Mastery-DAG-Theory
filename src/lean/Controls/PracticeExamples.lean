@@ -1,14 +1,18 @@
 import Practice
+import Filling
 
 /-! Small examples of what practice is enough for. -/
 
 set_option autoImplicit false
 namespace Ink.PracticeExamples
 
+/-- See these marks, and write one at the place that lies here. -/
+def rule (sees : List (Site × Option (Sign Nat))) (place : Site) (mark : Nat) : Step Nat := { sees := near sees, does := .write (nearTo sees place) (.mark mark) }
+
 def sums : Subject Nat (Nat × Nat) where
   page | (a, b) => [((0, 0), a), ((0, 1), b)]
   right | (a, b), page => page.at (0, 2) = some (100 + a + b)
-def fact (a b : Nat) : Entry Nat := .step ⟨[((0, 0), some (.mark a)), ((0, 1), some (.mark b))], [], .write (0, 2) (.mark (100 + a + b))⟩
+def fact (a b : Nat) : Entry Nat := .step <| rule [((0, 0), some (.mark a)), ((0, 1), some (.mark b))] (0, 2) (100 + a + b)
 def four : List (Nat × Nat) := [(7, 8), (7, 3), (2, 8), (2, 3)]
 def ask (questions : List (Nat × Nat)) : Practice Nat (Nat × Nat) := ⟨four.map fun pair => fact pair.1 pair.2, questions⟩
 /-- 7 + 8 alone can be answered from one of the two numbers, whichever. Beside 7 + 3 it needs the 8, and beside 2 + 8 it needs the 7. -/
@@ -27,24 +31,24 @@ theorem one_at_a_time : ¬ Ready sums 2 (ask []).all (four.map fun pair => ask [
   revert this; decide +kernel
 
 /-- Telling isn't enough: “not just the 7, and not just the 8”, with 7 + 8 alone, leaves either number enough. -/
-def short (site : Site) (mark : Nat) : Step Nat := ⟨[(site, some (.mark mark))], [], .write (0, 2) (.mark 115)⟩
+def short (below : Int) (mark : Nat) : Step Nat := rule [((0, 0), some (.mark mark))] (0, below) 115
 def warned : Practice Nat (Nat × Nat) :=
-  ⟨[.step (short (0, 0) 7), .step (short (0, 1) 8), .limit ⟨short (0, 0) 7, []⟩, .limit ⟨short (0, 1) 8, []⟩, fact 7 8], [(7, 8)]⟩
+  ⟨[.step (short 2 7), .step (short 1 8), .limit ⟨short 2 7, []⟩, .limit ⟨short 1 8, []⟩, fact 7 8], [(7, 8)]⟩
 theorem telling : Survives sums 2 [warned] (misses true false) ∧ Survives sums 2 [warned] (misses false true) := by decide +kernel
 
 /-- A cue can be there only to save work. A helper note is worth writing for 3 and not for 4, and only practice with both shows that. -/
 def divisor : Subject Nat Nat where
   page n := [((0, 0), n), ((0, 1), 9)]
   right n page := page.at (0, 2) = some (100 + n)
-def note : Entry Nat := .step ⟨[((0, 1), some (.mark 9)), ((0, 0), some (.mark 3))], [], .write (0, 3) (.mark 50)⟩
-def helped : List (Entry Nat) := [note, .step ⟨[((0, 3), some (.mark 50))], [], .write (0, 2) (.mark 103)⟩, .step ⟨[((0, 0), some (.mark 4))], [], .write (0, 2) (.mark 104)⟩]
+def note : Entry Nat := .step <| rule [((0, 1), some (.mark 9)), ((0, 0), some (.mark 3))] (0, 3) 50
+def helped : List (Entry Nat) := [note, .step <| rule [((0, 0), some (.mark 50))] (0, -1) 103, .step <| rule [((0, 0), some (.mark 4))] (0, 2) 104]
 theorem saves : (Practice.mk helped [3]).GoesWell divisor 3 [(note, 1)] ∧ ¬ (Practice.mk helped [3, 4]).GoesWell divisor 3 [(note, 1)] := by decide +kernel
 
 /-- Using “0 × anything is 0” for both of these is no mistake. -/
 def products : Subject Nat (Nat × Nat) where
   page | (a, b) => [((0, 0), a), ((0, 1), b)]
   right | (a, b), page => page.at (0, 2) = some (100 + a * b)
-def product (a b : Nat) : Entry Nat := .step ⟨[((0, 0), some (.mark a)), ((0, 1), some (.mark b))], [], .write (0, 2) (.mark (100 + a * b))⟩
+def product (a b : Nat) : Entry Nat := .step <| rule [((0, 0), some (.mark a)), ((0, 1), some (.mark b))] (0, 2) (100 + a * b)
 theorem zeros : Survives products 2 [⟨[product 0 3, product 0 4], [(0, 3), (0, 4)]⟩] [(product 0 3, 1), (product 0 4, 1)] := by decide +kernel
 
 /-- Two gaps that hide each other. 7 + 8 is held back beside 20 and 21 together, where something else is wanted. Someone who looks only at the 7, and
@@ -52,12 +56,12 @@ holds back beside 20 alone, passes this practice. The practice isn't enough, bec
 def hidden : Subject Nat (List Nat) where
   page marks := marks.zipIdx.map fun (mark, place) => ((0, (place : Int)), mark)
   right marks page := page.at (0, 9) = some (match marks with | [7, 8] => 115 | [7, 8, 20, 21] => 200 | _ => 110)
-def sum : Step Nat := ⟨[((0, 0), some (.mark 7)), ((0, 1), some (.mark 8))], [], .write (0, 9) (.mark 115)⟩
-def other (place : Int) (mark answer : Nat) : Entry Nat := .step ⟨[((0, place), some (.mark mark))], [], .write (0, 9) (.mark answer)⟩
+def sum : Step Nat := rule [((0, 0), some (.mark 7)), ((0, 1), some (.mark 8))] (0, 9) 115
+def other (place : Int) (mark answer : Nat) : Entry Nat := .step <| rule [((0, 0), some (.mark mark))] (0, 9 - place) answer
 def masked : Practice Nat (List Nat) :=
-  ⟨[.step sum, .limit ⟨sum, [((0, 2), some (.mark 20)), ((0, 3), some (.mark 21))]⟩, other 1 3 110, other 3 21 200], [[7, 8], [7, 3, 20], [7, 8, 20, 21]]⟩
+  ⟨[.step sum, .limit ⟨sum, near [((0, 2), some (.mark 20)), ((0, 3), some (.mark 21))]⟩, other 1 3 110, other 3 21 200], [[7, 8], [7, 3, 20], [7, 8, 20, 21]]⟩
 theorem not_ready : ¬ Ready hidden 3 masked.all [masked] [[7, 3]] := fun ready => by
-  have := ready.2 [(.step sum, 1), (.limit ⟨sum, [((0, 2), some (.mark 20)), ((0, 3), some (.mark 21))]⟩, 2)] (by decide +kernel)
+  have := ready.2 [(.step sum, 1), (.limit ⟨sum, near [((0, 2), some (.mark 20)), ((0, 3), some (.mark 21))]⟩, 2)] (by decide +kernel)
   revert this; decide +kernel
 
 /-- A practice that can't be done with the rules as stated covers nothing. -/
@@ -69,9 +73,9 @@ page with one sign. -/
 def verbs : Subject Nat (Bool × Bool) where
   page | (first, second) => [((0, 0), 7)] ++ (if first then [((0, 1), 20)] else []) ++ if second then [((0, 2), 21)] else []
   right | (first, second), page => page.at (0, 3) = some (if first || second then 2 else 1)
-def singular : Step Nat := ⟨[((0, 0), some (.mark 7))], [], .write (0, 3) (.mark 1)⟩
-def plural (place : Int) (mark : Nat) : Entry Nat := .step ⟨[((0, place), some (.mark mark))], [], .write (0, 3) (.mark 2)⟩
-def notBeside (place : Int) (mark : Nat) : Entry Nat := .limit ⟨singular, [((0, place), some (.mark mark))]⟩
+def singular : Step Nat := rule [((0, 0), some (.mark 7))] (0, 3) 1
+def plural (place : Int) (mark : Nat) : Entry Nat := .step <| rule [((0, 0), some (.mark mark))] (0, 3 - place) 2
+def notBeside (place : Int) (mark : Nat) : Entry Nat := .limit ⟨singular, near [((0, place), some (.mark mark))]⟩
 def signs : List (Entry Nat) := [.step singular, plural 1 20, notBeside 1 20, plural 2 21, notBeside 2 21]
 theorem never_apart : ¬ Ready verbs 2 signs [⟨signs, [(true, true), (false, false)]⟩] [(false, true)] := fun ready => by
   have := ready.2 [(plural 2 21, 0), (notBeside 2 21, 0)] (by decide +kernel)

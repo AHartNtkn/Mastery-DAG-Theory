@@ -11,11 +11,32 @@ sys.setrecursionlimit(100000)
 def name(label): return ('name', label)
 def is_name(sign): return isinstance(sign, tuple) and sign[0] == 'name'
 
+def side(far): return (far > 0) - (far < 0)
+
+def prefixes(path): return [path[:count] for count in range(len(path) + 1)]
+
+def routes(places):
+    """Ways to these squares, as in Looks.lean: each goes from the nearest square that was already looked at, slanting first and then straight."""
+    known, found = [((0, 0), ())], []
+    for to in places:
+        start, path = min(known, key=lambda one: max(abs(to[0] - one[0][0]), abs(to[1] - one[0][1])))
+        far = to[0] - start[0], to[1] - start[1]
+        while far != (0, 0):
+            move = side(far[0]), side(far[1])
+            path, far = path + (move,), (far[0] - move[0], far[1] - move[1])
+        found.append(path)
+        known = [((sum(x for x, _ in part), sum(y for _, y in part)), part) for part in prefixes(path)] + known
+    return found
+
+def looked(places):
+    """How many squares the learner goes through to get to these."""
+    return len({(), *(part for path in routes(places) for part in prefixes(path))})
+
 class Step:
     """sees: ((dx, dy), mark, name or None); does: ('write', (dx, dy), sign) or ('hold', sign); recalls stay in mind."""
     def __init__(self, label, sees, does, recalls=()):
         self.label, self.sees, self.does, self.recalls = label, tuple(sees), does, tuple(recalls)
-        self.parts = len(self.sees) + len(self.recalls)
+        self.parts = looked([place for place, _ in self.sees] + ([does[1]] if does[0] == 'write' else [])) + len(self.recalls)
         self.key = self.sees, self.does, self.recalls
         self.hash = hash(self.key)
 
@@ -45,7 +66,7 @@ class Step:
 class Limit:
     """Don't use this rule where this is seen as well. The places are relative to where the rule is used, and there are no names."""
     def __init__(self, label, rule, sees):
-        self.label, self.rule, self.sees, self.parts = label, rule, tuple(sees), 1 + len(sees)
+        self.label, self.rule, self.sees, self.parts = label, rule, tuple(sees), looked([place for place, _ in sees])
 
     def stops(self, page, move):
         return move[0] == self.rule and all(page.get((move[1][0] + dx, move[1][1] + dy)) == mark for (dx, dy), mark in self.sees)
@@ -147,16 +168,16 @@ SUBJECT = {person: Step('subject ' + person, [((0, 0), ('subject', person))], ('
 def subjects(persons=PERSONS): return [SUBJECT[person] for person in persons]
 notice_er = Step('ends in -er', reads('er') + [((2, 0), None)], ('write', (0, -1), 'regular'))
 stem = [notice_er] + \
-    [Step('stem before ' + note, [((1, -1), note), ((0, 0), name(0))], ('write', (0, -1), 'stem')) for note in ('regular', 'stem')] + \
-    [Step('copy a letter', [((0, -1), 'stem'), ((0, 0), name(0))], ('write', (0, 1), name(0)))]
-ENDINGS = {person: [Step(f'{person} -{ENDING[person]} {place}', [((0, -1), 'regular')], ('write', (place, 1), letter), [('subject', person)])
+    [Step('stem before ' + note, [((0, 0), name(0)), ((1, -1), note)], ('write', (0, -1), 'stem')) for note in ('regular', 'stem')] + \
+    [Step('copy a letter', [((0, 0), name(0)), ((0, -1), 'stem')], ('write', (0, 1), name(0)))]
+ENDINGS = {person: [Step(f'{person} -{ENDING[person]} {place}', [((0, 0), 'regular')], ('write', (place, 2), letter), [('subject', person)])
     for place, letter in enumerate(ENDING[person])] for person in PERSONS}
 def endings(persons=PERSONS): return [step for person in persons for step in ENDINGS[person]]
 
 def by_heart(verb, persons=PERSONS):
     start = 2 - len(verb)
     return [Step(verb, reads(verb, start) + [((2, 0), None), ((start - 1, 0), None)], ('write', (0, -1), ('known', verb)))] + \
-        [Step(f'{person} {form(person, verb)} {place}', [((0, -1), ('known', verb))], ('write', (start + place, 1), letter), [('subject', person)])
+        [Step(f'{person} {form(person, verb)} {place}', [((0, 0), ('known', verb))], ('write', (start + place, 2), letter), [('subject', person)])
          for person in persons for place, letter in enumerate(form(person, verb))]
 
 def irregular(verb):
@@ -224,12 +245,12 @@ if __name__ == '__main__':
 
     persons = ['je', 'tu', 'il', 'ils']
     some = by_heart('aller', persons)
-    some = [Step('aller, ' + person, (((-5, 0), ('subject', person)), *some[0].sees), some[0].does) for person in persons] + some[1:] + \
-        [Limit('aller, ' + person, notice_er, [((-5, 0), ('subject', person)), *LIMIT[0].sees]) for person in persons]
+    some = [Step('aller, ' + person, (*some[0].sees, ((-5, 0), ('subject', person))), some[0].does) for person in persons] + some[1:] + \
+        [Limit('aller, ' + person, notice_er, [*LIMIT[0].sees, ((-5, 0), ('subject', person))]) for person in persons]
     print('only je, tu, il and ils irregular:', learn(base + rule, some, *all_of('aller', persons)),
         'all of aller right:', all(ask(base + rule + some, [], person, 'aller').solved() for person in PERSONS))
 
     FORMS['manger'] = dict(zip(PERSONS, ['mange', 'manges', 'mange', 'mangeons', 'mangez', 'mangent']))
-    geons = [Step(f'-geons {place}', [((0, -1), 'regular'), ((-1, 0), 'g')], ('write', (place, 1), letter), [('subject', 'nous')]) for place, letter in enumerate('eons')] + \
-        [Limit(f'-ons {place} after g', step, [((-1, 0), 'g')]) for place, step in enumerate(ENDINGS['nous'])]
+    geons = [Step(f'-geons {place}', [((0, 0), 'regular'), ((-1, 1), 'g')], ('write', (place, 2), letter), [('subject', 'nous')]) for place, letter in enumerate('eons')] + \
+        [Limit(f'-ons {place} after g', step, [((-1, 1), 'g')]) for place, step in enumerate(ENDINGS['nous'])]
     print('nous mangeons, after the rule:', learn(base + rule, geons, ('nous', 'manger')), 'all of manger right:', all(ask(base + rule + geons, [], person, 'manger').solved() for person in PERSONS))

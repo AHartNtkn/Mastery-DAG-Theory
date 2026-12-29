@@ -1,4 +1,4 @@
-import Board
+import Looks
 
 /-! The learner's paper and mind, and the attention that working on them takes.
 
@@ -18,11 +18,6 @@ section Definitions
 
 variable {Mark : Type} [DecidableEq Mark]
 
-/-- Marks at places. Marks are never erased. -/
-abbrev Page (Mark : Type) := List (Site × Mark)
-
-def Page.at (page : Page Mark) (site : Site) : Option Mark := (page.find? (·.1 = site)).map (·.2)
-
 /-- The paper, and the marks held in mind. -/
 structure Work (Mark : Type) where
   page : Page Mark
@@ -35,16 +30,16 @@ inductive Sign (Mark : Type) where
   | name (name : Nat)
 deriving DecidableEq
 
-/-- What to do. Places are given relative to the place where the step is taken. -/
+/-- What to do. The place to write at is given by the way to it from the mark where the step is taken. -/
 inductive Doing (Mark : Type) where
-  | write (place : Site) (sign : Sign Mark)
+  | write (place : Path) (sign : Sign Mark)
   | hold (sign : Sign Mark)
 deriving DecidableEq
 
 /-- “In this situation, do this.” The situation is the cue. -/
 structure Step (Mark : Type) where
-  /-- Marks seen at places, and places seen to be blank. -/
-  sees : List (Site × Option (Sign Mark)) := []
+  /-- Marks and blanks, and the way to each from the mark where the step is taken. -/
+  sees : List (Path × Option (Sign Mark)) := []
   /-- Marks held in mind, and whether they stay in mind. -/
   recalls : List (Sign Mark × Bool) := []
   does : Doing Mark
@@ -64,15 +59,15 @@ def Sign.read (names : Names Mark) (seen : Mark) : Sign Mark → Option (Names M
     | none => some fun other => if other = label then some seen else names other
     | some known => if known = seen then some names else none
 
-def shift (place far : Site) : Site := (place.1 + far.1, place.2 + far.2)
-
-/-- Look at the places in turn. -/
-def looks (page : Page Mark) (place : Site) : List (Site × Option (Sign Mark)) → Names Mark → Option (Names Mark)
+/-- Look at the squares in turn. -/
+def looks (page : Page Mark) (place : Site) : List (Path × Option (Sign Mark)) → Names Mark → Option (Names Mark)
   | [], names => some names
-  | (far, sign) :: rest, names => match sign, page.at (shift place far) with
-    | none, none => looks page place rest names
-    | some sign, some mark => (sign.read names mark).bind (looks page place rest)
-    | _, _ => none
+  | (way, sign) :: rest, names => match way.to page place with
+    | none => none
+    | some site => match sign, page.at site with
+      | none, none => looks page place rest names
+      | some sign, some mark => (sign.read names mark).bind (looks page place rest)
+      | _, _ => none
 
 /-- Ways of finding the marks in mind, with the marks let go of. -/
 def finds : List (Sign Mark × Bool) → List Mark → Names Mark → List (Names Mark × List Mark)
@@ -101,8 +96,8 @@ def Step.fits (step : Step Mark) (work : Work Mark) (place : Site) : List (Names
 
 /-- What the step does here, if it is something new. -/
 def Doing.here (work : Work Mark) (place : Site) (names : Names Mark) : Doing Mark → Option (Done Mark)
-  | .write far sign => (sign.value names).bind fun mark =>
-      if work.page.at (shift place far) = none then some (.written (shift place far) mark) else none
+  | .write way sign => (sign.value names).bind fun mark => (way.to work.page place).bind fun site =>
+      if work.page.at site = none then some (.written site mark) else none
   | .hold sign => (sign.value names).bind fun mark => if mark ∈ work.mind then none else some (.held mark)
 
 def Doing.writes : Doing Mark → Bool
@@ -114,12 +109,9 @@ def Step.here (step : Step Mark) (work : Work Mark) (place : Site) : List (Act M
   (step.fits work place).filterMap fun found =>
     (step.does.here work place found.1).map fun done => ⟨work.mind.filter (· ∈ found.2), done⟩
 
-/-- Where a step could be taken: wherever the first mark that it looks for is on the page. If it looks for no mark on the
-page, it can only hold something in mind. -/
+/-- Where a step could be taken: at any mark on the page. A step that looks at nothing on the page can only hold something in mind. -/
 def Step.places (step : Step Mark) (page : Page Mark) : List Site :=
-  match step.sees.find? (·.2.isSome) with
-  | some look => page.map fun mark => (mark.1.1 - look.1.1, mark.1.2 - look.1.2)
-  | none => if step.sees = [] && !step.does.writes then [(0, 0)] else []
+  if step.sees = [] && !step.does.writes then [(0, 0)] else page.map (·.1)
 
 /-- Everything that a step offers to do. -/
 def Step.acts (step : Step Mark) (work : Work Mark) : List (Act Mark) := (step.places work.page).flatMap (step.here work)
@@ -159,8 +151,10 @@ theorem run_reaches (all : List (Step Mark)) : ∀ count work, Reaches all work 
 def ruledOut (all : List (Step Mark)) (work : Work Mark) (act : Act Mark) : Nat :=
   ((options all work).filter fun other => other ≠ act ∧ other ∉ options all (work.after act)).length
 
-/-- What a step goes by: each mark or blank that it looks for. Marks in mind are counted anyway. -/
-def Step.cue (step : Step Mark) : Nat := step.sees.length
+/-- The squares that the learner goes through to take the step: the mark where it is taken, and those on the ways to everything that it
+looks for and to the place where it writes. Marks in mind are counted anyway. -/
+def Step.cue (step : Step Mark) : Nat :=
+  if step.sees = [] && !step.does.writes then 0 else looked (step.sees.map (·.1) ++ match step.does with | .write way _ => [way] | .hold _ => [])
 
 /-- What taking a step costs on top of the work itself: nothing if it is automatic, and otherwise its cue. If several steps
 offer the same thing, the easiest counts. -/

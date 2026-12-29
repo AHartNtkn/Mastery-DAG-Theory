@@ -186,11 +186,18 @@ omit [DecidableEq Mark] in
 theorem mem_fresh [DecidableEq Mark] {known skill : List (Entry Mark)} {entry : Entry Mark} : entry ∈ fresh known skill ↔ entry ∈ skill ∧ entry ∉ known := by
   simp [fresh]
 
+/-- The learner always answers every question in the distribution, within this many steps. -/
+def Answers (all : List (Entry Mark)) (count : Nat) (weights : Weights Question) : Prop :=
+  ∀ pair ∈ weights, EndsRight all (subject.right pair.1) count (subject.start pair.1)
+
+instance (all : List (Entry Mark)) (count : Nat) (weights : Weights Question) : Decidable (Answers subject all count weights) :=
+  inferInstanceAs (Decidable (∀ pair ∈ weights, _))
+
 /-- The skill can be mastered on its distribution. The learner always answers every question in it, within this many steps, and everything
 in the skill can come up in some question, whether it is new or not. -/
 structure Masters (known skill : List (Entry Mark)) (count : Nat) (weights : Weights Question) : Prop where
   fair : ∀ pair ∈ weights, 0 < pair.2
-  ends : ∀ pair ∈ weights, EndsRight (known ++ skill) (subject.right pair.1) count (subject.start pair.1)
+  ends : Answers subject (known ++ skill) count weights
   used : ∀ entry ∈ skill, ∃ pair ∈ weights, waysWith subject (known ++ skill) entry count pair.1 ≠ []
 
 /-- What it costs to learn the skill when this is known. This and the load mean something only when the skill can be mastered on these
@@ -217,9 +224,10 @@ def Anchors (known skill : List (Entry Mark)) (count : Nat) (weights : Weights Q
 
 /-! Three ways in which mastering A can help with B, all judged on B's own distribution. -/
 
-/-- B can be mastered with A, and not without it. -/
+/-- B can be mastered with A, and without A the learner can't always answer B's questions. It isn't enough that something in B never comes
+up without A. A limit that only undoes A is like that, and undoing A isn't help. -/
 def Needs (known first second : List (Entry Mark)) (weights : Weights Question) : Prop :=
-  (∃ count, Masters subject (known ++ first) second count weights) ∧ ∀ count, ¬ Masters subject known second count weights
+  (∃ count, Masters subject (known ++ first) second count weights) ∧ ∀ count, ¬ Answers subject (known ++ second) count weights
 
 /-- B costs less to learn with A. Everything new in B has to come up in the same questions with A as without it. Otherwise A could make B
 look cheaper by answering B's harder questions, although nothing in B gets easier. A can still take over one of several uses in the same
@@ -231,9 +239,9 @@ def Cheaper (known first second : List (Entry Mark)) (weights : Weights Question
       waysWith subject (known ++ first ++ second) entry count pair.1 ≠ [] ↔ waysWith subject (known ++ second) entry count pair.1 ≠ []) ∧
     learning subject (known ++ first) second count weights < learning subject known second count weights
 
-/-- B takes less work to use with A. -/
+/-- B's questions can be answered without A, and with A they take less work. -/
 def Quicker (known first second : List (Entry Mark)) (weights : Weights Question) : Prop :=
-  ∃ count, Masters subject (known ++ first) second count weights ∧ Masters subject known second count weights ∧
+  ∃ count, Masters subject (known ++ first) second count weights ∧ Answers subject (known ++ second) count weights ∧
     use subject (known ++ first) second count weights < use subject known second count weights
 
 /-- Mastering A helps with B. -/
@@ -880,10 +888,15 @@ theorem right_of_ends {all : List (Entry Mark)} {right : Page Mark → Bool} : �
     · rename_i move some_; exact right_of_ends picks (ends.2 _ (List.mem_of_getElem? some_)) over
 
 /-- One way of doing one question that ends with a wrong answer is enough. -/
+theorem not_answers {all : List (Entry Mark)} {weights : Weights Question} (pair : Question × Rat) (member : pair ∈ weights) (picks : List Nat)
+    (over : choices all (follow all picks (subject.start pair.1)) = []) (wrong : ¬ subject.right pair.1 (follow all picks (subject.start pair.1)).page) (count : Nat) :
+    ¬ Answers subject all count weights :=
+  fun answers => wrong (right_of_ends picks (answers pair member) over)
+
 theorem not_masters {known skill : List (Entry Mark)} {weights : Weights Question} (pair : Question × Rat) (member : pair ∈ weights) (picks : List Nat)
     (over : choices (known ++ skill) (follow (known ++ skill) picks (subject.start pair.1)) = [])
     (wrong : ¬ subject.right pair.1 (follow (known ++ skill) picks (subject.start pair.1)).page) (count : Nat) : ¬ Masters subject known skill count weights :=
-  fun masters => wrong (right_of_ends picks (masters.ends pair member) over)
+  fun masters => not_answers subject pair member picks over wrong count masters.ends
 
 /-! Once the work is sure to be over, allowing more steps changes nothing. -/
 

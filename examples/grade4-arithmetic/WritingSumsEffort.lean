@@ -6,14 +6,11 @@ In `gradual` from `Multiplying.lean`, multiplying by one digit brings two new th
 multiplication ends. Here the first comes before it as a skill of its own. The learner sees 63 in a column, writes 3 below and carries 6.
 The rules are the same as before.
 
-Whichever questions `gradual` uses, the new DAG can use the same ones for the times tables, for adding a carry and for multiplying without
-carrying. Its total is then lower by at least 870 (`apart_total`), and its load is no higher (`apart_better`). Each of its edges helps with
-the questions given here (`edge_writing` and the theorems after it). `ColumnsDraft.lean` proves the edges for the draft DAG.
-
-What the split saves is this. In a whole multiplication, the learner first notes the multiplier, recalls the product and adds the carry. All that
-time, they have to stay ready for a new rule about the sum. In a question that shows only the sum, they use it right away. `gradual` can't ask such questions, because
-its last skill has to be mastered on whole multiplications. The measure favors small skills with short questions in general, so whether a split makes sense to a
-teacher has to be judged as well. `DAG.md` gives the reason for this one.
+Both DAGs teach the same rules, so what they teach costs the same (`apart_cost`). Whichever questions `gradual` uses, the new DAG can use the same
+ones for the times tables, for adding a carry and for multiplying without carrying, and the load of what the skills teach is then no higher
+(`apart_no_heavier`). By calculation the last skill's load falls from 6 to 3, but in both DAGs multiplying without carrying is the heaviest skill, so the
+maximum doesn't change. Each edge of the new DAG helps with the questions given here (`edge_writing` and the theorems after it).
+`ColumnsDraft.lean` proves the edges for the draft DAG.
 
 Checking this takes a few minutes with the files that it imports. `build.sh` leaves it out. -/
 
@@ -78,9 +75,11 @@ theorem writing_simple : ∀ pair ∈ writeQuestions, Simple writingSums pair.1 
 theorem writing_masters : Masters subject [] (steps writingSums) 20 writeQuestions :=
   .of subject (by decide +kernel) (fun pair member => (writing_simple pair member).1) (by decide +kernel)
 
-theorem writing_costs : learning subject [] (steps writingSums) 20 writeQuestions ≤ 324 ∧ load subject [] (steps writingSums) 20 writeQuestions ≤ 3 := by
-  have := simple_costs writing_simple writing_masters
-  rwa [show (fresh [] (steps writingSums)).length * 2 = 324 by decide +kernel] at this
+theorem writing_peak : ∀ pair ∈ writeQuestions, ∀ way ∈ ways (few subject single ([] ++ steps writingSums) pair.1) 20 (subject.start pair.1),
+    peak (few subject single (fresh [] (steps writingSums)) pair.1) (timeline (few subject single ([] ++ steps writingSums) pair.1) [] (subject.start pair.1) way.1) ≤ 3 := by decide +kernel
+
+theorem writing_load : load subject [] (steps writingSums) 20 writeQuestions ≤ 3 :=
+  load_most subject (Known.of subject fun pair member => (writing_simple pair member).1) writing_peak
 
 /-! Multiplying by one digit, once sums can be written down. -/
 
@@ -111,37 +110,14 @@ theorem only_last {problem : Problem} {place : Site} (due : place ∈ blanks tru
 
 theorem last_news : ∀ problem ∈ problems, ((blanks true problem).map fun place => if ruleAt true problem place ∈ lastCarries then 1 else 0).sum ≤ 1 := by decide +kernel
 
-theorem last_price : ∀ problem ∈ problems, ∀ place ∈ blanks true problem, ruleAt true problem place ∈ lastCarries → price problem (ruleAt true problem place) ≤ 14 :=
-  fun problem there place due last => later_price problem there place due (List.mem_append_left _ last) |> fun less => by
-    obtain rfl := only_last due last
-    rw [rule_last] at less ⊢; exact less
-
 theorem last_masters : Masters subject (steps soFar) (steps lastCarries) 20 (each problems) := all_masters soFar_mem
 
-theorem last_costs : learning subject (steps soFar) (steps lastCarries) 20 (each problems) ≤ 112 ∧ load subject (steps soFar) (steps lastCarries) 20 (each problems) ≤ 4 := by
-  have := (all_suits soFar_mem).costs (parts := 3) (by decide) (fun step member => small_looks step ((soFar_mem step).mp member)) last_masters (top := fun _ => 14)
-    last_price last_news
-  rwa [show ((untaught soFar lastCarries).map fun _ => 14).sum = 112 by decide +kernel] at this
+theorem last_load : load subject (steps soFar) (steps lastCarries) 20 (each problems) ≤ 4 :=
+  (all_suits soFar_mem).load_most (parts := 3) (by decide) (by decide +kernel) last_news
 
-/-! At least this much has to be learned when writing sums is not a skill of its own. -/
+/-! The load when writing sums is not a skill of its own. -/
 
 theorem later_enough_ : Enough true (earlier ++ withCarrying) := Enough.perm inSteps_enough fun step => (later_mem step).symm
-
-theorem later_facts : ∀ step ∈ withCarrying, ∀ value multiplier, step ≠ fact value multiplier := by
-  intro step member value multiplier same
-  subst same
-  simp only [withCarrying, lastCarries, List.mem_append, List.mem_map, List.mem_flatMap, Multiplying.split, List.mem_cons, List.not_mem_nil, or_false] at member
-  rcases member with ⟨_, _, same⟩ | ⟨_, _, same | same⟩ <;> simp [lastCarry, fact, see_inj] at same
-
-theorem later_sum : ((untaught earlier withCarrying).map (below true)).sum = 1306 := by decide +kernel
-
-theorem later_least {count : Nat} {weights : Weights Question} (multiplies : Multiplies weights) (masters : Masters subject (steps earlier) (steps withCarrying) count weights) :
-    1306 ≤ learning subject (steps earlier) (steps withCarrying) count weights := by
-  have := learning_from subject masters (below true) fun pair member way can step fresh_ used => by
-    obtain ⟨problem, same⟩ := multiplies pair member
-    rw [same] at can ⊢
-    exact below_charge later_enough_ (later_facts step (mem_untaught.mp fresh_).1) can used
-  rwa [later_sum] at this
 
 theorem sums_new : ∀ value ∈ otherSums, ∀ step ∈ Multiplying.split value, step ∈ untaught earlier withCarrying := by decide +kernel
 theorem lasts_new : ∀ value < 8, lastCarry (value + 1) ∈ untaught earlier withCarrying := by decide +kernel
@@ -179,8 +155,7 @@ theorem later_load {count : Nat} {weights : Weights Question} (multiplies : Mult
   have fresh_ : ∀ step ∈ used_, step ∈ untaught earlier withCarrying := fun step member =>
     (List.mem_cons.mp member).elim (fun same => same ▸ lasts_new 0 (by decide)) (sums_new _ sum_ _)
   refine peak_least (some_ := used_) (by simp [used_, Multiplying.split, lastCarry, see_inj]) fresh_ (fun step member => ?_) (fun step member => ?_) (by simp [used_])
-  · obtain ⟨_, _, _, rfl, _⟩ := done.seeing _ (List.mem_append_right _ (mem_untaught.mp member).1)
-    simp [see, Step.parts]
+  · exact parts_pos done writes (List.mem_append_right _ (mem_untaught.mp member).1)
   · obtain ⟨place, due, rfl⟩ : ∃ place ∈ blanks true problem, ruleAt true problem place = step := by
       simp only [used_, Multiplying.split, List.mem_cons, List.not_mem_nil, or_false] at member
       rcases member with rfl | rfl | rfl
@@ -241,70 +216,21 @@ theorem apart_works {theirs : SmallSkill → Weights Question} {count : Nat} (wo
     obtain ⟨pair, there, uses⟩ := all page task way can entry member up
     exact ⟨pair, there, by unfold waysWith at uses ⊢; rwa [ways_more count (masters.ends pair there)]⟩
 
-/-- With the same questions for the skills that the two DAGs share, the total is lower by at least 870. The new skill costs at most 324 and what is left
-of multiplying by one digit at most 112, against at least 1306 for both at once. -/
-theorem apart_total {theirs : SmallSkill → Weights Question} {count : Nat} (works : Works gradually theirs count) :
-    totalLearning apart (sharing theirs) (20 + count) + 870 ≤ totalLearning gradually theirs (20 + count) := by
-  have works : Works gradually theirs (20 + count) := Nat.add_comm count 20 ▸ works.more 20
-  have masters := works.mastered .withCarrying (by simp [gradually, gradual])
-  rw [before_with] at masters
-  have multiplies : Multiplies (theirs .withCarrying) := whole_questions (works.anchored ()).2.1
-  have least := later_least multiplies masters
-  have writing_ := writing_costs.1
-  rw [learning_same subject writing_masters (writing_masters.more subject count)] at writing_
-  have last_ := last_costs.1
-  rw [learning_same subject last_masters (last_masters.more subject count)] at last_
-  show learning subject [] (steps timesTables) _ _ + (learning subject [] (steps addingTheCarry) _ _ + (learning subject (known apart .withoutCarrying) (steps withoutCarrying) _ _ +
-      (learning subject [] (steps writingSums) _ writeQuestions + (learning subject (known apart .byOneDigit) (steps lastCarries) _ (each problems) + 0)))) + 870 ≤
-    learning subject [] (steps timesTables) _ _ + (learning subject [] (steps addingTheCarry) _ _ + (learning subject (known gradually .withoutCarrying) (steps withoutCarrying) _ _ +
-      (learning subject (known gradually .withCarrying) (steps withCarrying) _ _ + 0)))
-  rw [apart_without, before_without, apart_with, before_with]
-  dsimp only [sharing]
-  grind
+/-- Both DAGs teach the same rules, so these cost the same. -/
+theorem apart_cost : costOfTaught apart = costOfTaught gradually := by decide +kernel
 
-/-- Writing down sums is better learned as a skill of its own, whichever questions the other DAG uses. That the practice is enough in both DAGs isn't
-proved here. -/
-theorem apart_better (theirs : SmallSkill → Weights Question) (works : ∃ count, Works gradually theirs count) (mix : Mix tasks)
-    (practised : PractisedEnough apart (sharing theirs) mix ∧ PractisedEnough gradually theirs mix) :
-    Better mix apart gradually (sharing theirs) theirs := by
-  obtain ⟨count, works⟩ := works
-  have total_ := apart_total works
-  have ours := apart_works works
+/-- With the same questions for the skills that the two DAGs share, writing down sums as a skill of its own doesn't raise the load. -/
+theorem apart_no_heavier {theirs : SmallSkill → Weights Question} {count : Nat} (works : Works gradually theirs count) :
+    loadOfTaught apart (sharing theirs) (20 + count) ≤ loadOfTaught gradually theirs (20 + count) := by
   have works : Works gradually theirs (20 + count) := Nat.add_comm count 20 ▸ works.more 20
   have masters := works.mastered .withCarrying (by simp [gradually, gradual])
   rw [before_with] at masters
   have multiplies : Multiplies (theirs .withCarrying) := whole_questions (works.anchored ()).2.1
   have heavy := later_load multiplies masters
-  have writing_ := writing_costs.2
+  have writing_ := writing_load
   rw [load_same subject writing_masters (writing_masters.more subject count)] at writing_
-  have last_ := last_costs.2
+  have last_ := last_load
   rw [load_same subject last_masters (last_masters.more subject count)] at last_
-  refine better_of_same ours works (fun entry => ?_) (by grind) ?_ (.inl (by grind)) mix practised
-  · simp only [everything, List.mem_flatMap]
-    constructor
-    · rintro ⟨skill, _, member⟩
-      obtain ⟨rule, rfl⟩ : ∃ rule, entry = .step rule := by
-        cases skill <;> obtain ⟨rule, _, rfl⟩ := List.mem_map.mp member <;> exact ⟨rule, rfl⟩
-      have there := (apart_rules rule).mp ⟨skill, member⟩
-      simp only [inSteps, List.mem_append] at there
-      rcases there with ((there | there) | there) | there
-      · exact ⟨.timesTables, by simp [gradually, gradual], mem_steps.mpr there⟩
-      · exact ⟨.addingTheCarry, by simp [gradually, gradual], mem_steps.mpr there⟩
-      · exact ⟨.withoutCarrying, by simp [gradually, gradual], mem_steps.mpr there⟩
-      · exact ⟨.withCarrying, by simp [gradually, gradual], mem_steps.mpr there⟩
-    · rintro ⟨skill, _, member⟩
-      obtain ⟨rule, rfl⟩ : ∃ rule, entry = .step rule := by
-        cases skill <;> obtain ⟨rule, _, rfl⟩ := List.mem_map.mp member <;> exact ⟨rule, rfl⟩
-      have there : rule ∈ inSteps := by
-        have : rule ∈ timesTables ∨ rule ∈ addingTheCarry ∨ rule ∈ withoutCarrying ∨ rule ∈ withCarrying := by
-          cases skill
-          · exact .inl (mem_steps.mp member)
-          · exact .inr (.inl (mem_steps.mp member))
-          · exact .inr (.inr (.inl (mem_steps.mp member)))
-          · exact .inr (.inr (.inr (mem_steps.mp member)))
-        simpa only [inSteps, List.mem_append, or_assoc] using this
-      obtain ⟨skill, member⟩ := (apart_rules rule).mpr there
-      exact ⟨skill, by cases skill <;> simp [apart], member⟩
   show max (load subject [] (steps timesTables) _ _) (max (load subject [] (steps addingTheCarry) _ _) (max (load subject (known apart .withoutCarrying) (steps withoutCarrying) _ _)
       (max (load subject [] (steps writingSums) _ writeQuestions) (max (load subject (known apart .byOneDigit) (steps lastCarries) _ (each problems)) 0)))) ≤
     max (load subject [] (steps timesTables) _ _) (max (load subject [] (steps addingTheCarry) _ _) (max (load subject (known gradually .withoutCarrying) (steps withoutCarrying) _ _)
@@ -361,8 +287,9 @@ theorem edge_products : EdgeHelps apart (sharing questions) .timesTables .withou
   rw [show knownWithout apart .timesTables .withoutCarrying = [] from rfl]
   exact tables_help
 
-#print axioms apart_total
-#print axioms apart_better
+#print axioms apart_works
+#print axioms apart_cost
+#print axioms apart_no_heavier
 #print axioms edge_writing
 #print axioms edge_adding
 #print axioms edge_easy

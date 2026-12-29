@@ -64,11 +64,27 @@ def Added : Mark → Prop
 
 instance : DecidablePred Added := fun mark => by cases mark <;> simp only [Added] <;> infer_instance
 
+theorem looks_added {sees : List (Site × Option Mark)} {target place : Site} {writes mark : Mark} (added : Added mark) (inside : (place, some mark) ∈ sees) :
+    Looks Added (see sees target writes) := by
+  have there : (some place, some (Sign.mark mark)) ∈ (see sees target writes).sees.map fun look => (look.1.far, look.2) := by
+    rw [show (see sees target writes).sees = near (sees.map fun look => (look.1, look.2.map .mark)) from rfl, near_far, List.map_map]
+    exact List.mem_map.mpr ⟨_, inside, rfl⟩
+  obtain ⟨look, seen, same⟩ := List.mem_map.mp there
+  exact ⟨look, seen, mark, congrArg Prod.snd same, added⟩
+
 /-- Every rule for places or addition looks for such a mark. -/
 theorem extra_looks : ∀ step ∈ extra, Looks Added step := by
   intro step member
   simp only [extra, places, sums, columns, List.mem_append, List.mem_flatMap, List.mem_map, List.mem_range, List.mem_cons, List.not_mem_nil, or_false] at member
-  rcases member with (⟨place, _, rfl | ⟨_, _, rfl⟩⟩ | ⟨_, _, _, _, rfl⟩) | ((rfl | rfl | rfl) | ⟨_, _, rfl⟩) | ⟨_, _, _, _, rfl | rfl⟩ <;> simp [Looks, see, Added]
+  rcases member with (⟨place, _, rfl | ⟨_, _, rfl⟩⟩ | ⟨_, _, _, _, rfl⟩) | ((rfl | rfl | rfl) | ⟨_, _, rfl⟩) | ⟨_, _, _, _, rfl | rfl⟩
+  · exact looks_added (mark := asked place) trivial (List.mem_cons_self ..)
+  · exact looks_added (mark := asked place) trivial (List.mem_cons_self ..)
+  · exact looks_added (place := (0, -2)) (mark := adding) trivial (by simp)
+  · exact looks_added (mark := plus) trivial (List.mem_cons_self ..)
+  · exact looks_added (mark := plus) trivial (List.mem_cons_self ..)
+  · exact looks_added (place := (1, -2)) (mark := adding) trivial (by simp)
+  · exact looks_added (mark := adding) trivial (List.mem_cons_self ..)
+  all_goals exact looks_added (mark := both _) trivial (List.mem_cons_self ..)
 
 /-- The rule neither writes nor looks for such a mark. -/
 def Other (step : Step Mark) : Prop := (match step.does with | .write _ (.mark mark) => ¬ Added mark | _ => False) ∧

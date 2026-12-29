@@ -180,7 +180,7 @@ theorem rest_load {count : Nat} {weights : Weights Question} (subtracts : Subtra
     simp only [used_, List.mem_cons, List.not_mem_nil, or_false] at member
     rw [same] at member
     simp [firstLent, keep, lend, take, fromZero, lendNine, takeNine, oneLess, difference, see_inj] at member
-  · exact parts_pos done (List.mem_append_right _ (mem_untaught.mp member).1)
+  · exact parts_pos done writes (List.mem_append_right _ (mem_untaught.mp member).1)
   · obtain ⟨place, due, rfl⟩ := places step member
     obtain ⟨move, moved, _, same⟩ := filled done writes due done.begin ((done.listed place).mp due).1 (full_of_ways ends here)
     exact ⟨move, moved, same⟩

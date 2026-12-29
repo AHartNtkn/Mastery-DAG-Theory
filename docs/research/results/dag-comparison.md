@@ -105,6 +105,7 @@ Known limits:
 - **What a limit can say.** It looks only at the page, not at marks in mind, and it is about one rule. Dropping a method that can start in several ways takes a limit for each. Noticing a limit costs the same however many other options there are.
 - **An invented mark can stand for progress.** Recognizing eight letters at once has a load of 9. Doing it letter by letter, with a made-up mark after each, has a load of 3 and costs more to learn. The learner's work in giving the marks a meaning isn't counted.
 - **An average can hide what is rare.** If long questions have little weight, a slow method that B relies on hardly shows in B's learning cost.
+- **A method that makes sense costs no less than one that doesn't.** Listing factors shows what a greatest common divisor is, so a learner can check the method or rebuild it. Repeated division looks arbitrary until someone explains why it works. The measure treats both as rules that end in a right answer, because [marks say nothing](#paper-and-mind). So teaching listing first, only to give the answer a meaning, looks like pure cost. If learners should be able to say why a method works, that can be a question of its own, with skills that answer it. Whether knowing why makes the method easier to learn still isn't measured.
 - **Mixing up similar rules costs nothing** unless both fit in the same question.
 - **The author supplies how questions look and which answers are right.** Two DAGs can only be compared if these are the same for both.
 

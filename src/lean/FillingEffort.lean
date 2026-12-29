@@ -437,43 +437,6 @@ theorem Written.only (written : Written all page finished writer) {some_ : List 
   obtain ⟨step, member, rest⟩ := can
   exact ⟨step, sub step member, rest⟩)
 
-/-! Steps that never come up change nothing. -/
-
-theorem options_of_moves (all : List (Step Mark)) (work : Work Mark) : options all work = ((moves all work).map (·.act)).eraseDups := by
-  simp only [options, moves, Step.acts, List.map_flatMap, List.map_map]
-  congr 1
-  refine congrArg (fun value => List.flatMap value all) (funext fun step => congrArg (fun value => List.flatMap value _) (funext fun place => ?_))
-  exact (List.map_id _).symm
-
-section Same
-
-variable {one other : List (Step Mark)} (completes : Completes one page finished places) (written : Written one page finished writer)
-  (same : ∀ now, Midway page now finished → moves one ⟨now, []⟩ = moves other ⟨now, []⟩)
-include completes written same
-
-theorem ways_agree : ∀ (count : Nat) {now : Page Mark}, Midway page now finished → ways (steps one) count ⟨now, []⟩ = ways (steps other) count ⟨now, []⟩
-  | 0, _, _ => rfl
-  | count + 1, now, midway => by
-    have agree : choices (steps one) ⟨now, []⟩ = choices (steps other) ⟨now, []⟩ := by rw [choices_steps, choices_steps, same now midway]
-    unfold ways
-    rw [← agree]
-    split
-    · rfl
-    · refine congrArg List.flatten (List.map_congr_left fun move can => ?_)
-      obtain ⟨_, _, _, _, _, mark, after_, go, _⟩ := next completes written midway (moves_of can)
-      rw [after_, ways_agree count go]
-
-theorem events_agree : ∀ {way : List (Move Mark)} {now : Page Mark}, Midway page now finished → Way (steps one) ⟨now, []⟩ way →
-    events one new ⟨now, []⟩ way = events other new ⟨now, []⟩ way
-  | [], _, _, _ => by rw [events_nil, events_nil]
-  | move :: later, now, midway, can => by
-    obtain ⟨_, _, _, _, _, mark, after_, go, _⟩ := next completes written midway (moves_of can.1)
-    have out : ruledOut one ⟨now, []⟩ move.act = ruledOut other ⟨now, []⟩ move.act := by
-      rw [ruledOut, ruledOut, after_]; simp only [options_of_moves, same _ midway, same _ go]
-    rw [events_cons, events_cons, out, after_, events_agree go (after_ ▸ can.2)]
-
-end Same
-
 end Consequences
 
 /-! Limits for a skill. -/
@@ -600,7 +563,7 @@ theorem flatMap_keep {Item Other : Type} (keep : Item → Bool) (value : Item �
     exact none_ item List.mem_cons_self here
 
 /-- A skill that only adds steps that never come up in B's questions doesn't help with B. -/
-theorem not_helps {known first second : List (Step Mark)} {weights : Weights Question} {count : Nat} (masters : Masters subject (steps known) (steps second) count weights)
+theorem not_helps {known first second : List (Step Mark)} {weights : Weights Question}
     {finished : Question → Site → Option Mark} {places : Question → List Site} {writer : Question → Site → Step Mark}
     (completes : ∀ pair ∈ weights, Completes (known ++ first ++ second) (subject.page pair.1) (finished pair.1) (places pair.1))
     (written : ∀ pair ∈ weights, Written (known ++ first ++ second) (subject.page pair.1) (finished pair.1) (writer pair.1))
@@ -619,33 +582,16 @@ theorem not_helps {known first second : List (Step Mark)} {weights : Weights Que
     have := never pair member _ due
     rw [← writes, is_] at this
     simp [this] at gone
-  have ways_ : ∀ count, ∀ pair ∈ weights, ways (steps (known ++ first ++ second)) count (subject.start pair.1) = ways (steps (known ++ second)) count (subject.start pair.1) :=
-    fun count pair member => ways_agree (completes pair member) (written pair member) (same pair member) count (completes pair member).begin
-  have with_ : ∀ count step, ∀ pair ∈ weights, waysWith subject (steps (known ++ first ++ second)) (.step step) count pair.1 =
-      waysWith subject (steps (known ++ second)) (.step step) count pair.1 := fun count step pair member => by
-    unfold waysWith; rw [ways_ count pair member]; simp only [comes_steps]
-  rintro (needs | ⟨count, _, _, _, _, less⟩ | ⟨count, _, _, less⟩)
-  · exact needs.2 _ masters.ends
-  · suffices same_ : learning subject (steps known ++ steps first) (steps second) count weights = learning subject (steps known) (steps second) count weights by
-      rw [same_] at less; exact Rat.lt_irrefl less
-    unfold learning
-    simp only [← steps_append, fresh_steps, new]
-    refine congrArg List.sum (List.map_congr_left fun entry there => ?_)
-    obtain ⟨step, _, rfl⟩ := List.mem_map.mp there
-    unfold entryCost
-    rw [List.filter_congr fun pair member => by rw [with_ count step pair member]]
-    refine weighted_congr fun pair there => ?_
-    have member := (List.mem_filter.mp there).1
-    rw [← with_ count step pair member]
-    exact weighted_congr fun way here => congrArg (fun items => ((charge _ _ items : Nat) : Rat))
-      (events_agree (completes pair member) (written pair member) (same pair member) (completes pair member).begin (mem_ways (List.mem_filter.mp here).1).1)
-  · suffices same_ : use subject (steps known ++ steps first) (steps second) count weights = use subject (steps known) (steps second) count weights by
-      rw [same_] at less; exact Rat.lt_irrefl less
-    unfold use
-    simp only [← steps_append]
-    refine weighted_congr fun pair member => ?_
-    rw [← ways_ count pair member]
-    exact weighted_congr fun way here => congrArg (fun items => (((List.map (·.busy) items).sum : Nat) : Rat))
-      (events_agree (new := []) (completes pair member) (written pair member) (same pair member) (completes pair member).begin (mem_ways here).1)
+  have limits_ : ∀ all : List (Step Mark), limits (steps all) = [] := fun _ => limits_steps
+  refine not_helps_of subject fun pair member entry _ => ?_
+  refine not_eases_alike (fine := fun work => Midway (subject.page pair.1) work.page (finished pair.1) ∧ work.mind = []) ?_ ?_ ?_ ⟨(completes pair member).begin, rfl⟩ ?_ entry
+  · simp only [← steps_append, limits_]
+  · rintro ⟨now, _⟩ ⟨midway, rfl⟩
+    simpa only [← steps_append, rules_steps] using same pair member now midway
+  · rintro ⟨now, _⟩ ⟨midway, rfl⟩ move can
+    simp only [← steps_append] at can
+    obtain ⟨_, _, _, _, _, mark, after_, go, _⟩ := next (completes pair member) (written pair member) midway (moves_of can)
+    rw [after_]; exact ⟨go, rfl⟩
+  · simp only [← steps_append, fresh_steps, new]
 
 end Ink

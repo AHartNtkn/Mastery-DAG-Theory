@@ -415,19 +415,22 @@ theorem apart_better (theirs : SmallSkill → Weights Question) (works : ∃ cou
   dsimp only [sharing]
   omega
 
-/-! Every edge helps. 12 × 5 can't be done if any one of the three skills before multiplying by one digit is missing. -/
+/-! Every edge helps. 35 × 4 can't be done if any one of the three skills before multiplying by one digit is missing. -/
 
-theorem writing_needed : Needs subject (steps (timesTables ++ addingTheCarry ++ withoutCarrying)) (steps writingSums) (steps lastCarries) (each problems) :=
-  ⟨⟨20, steps_append ▸ all_masters fun step => by simp only [writingSums, inSteps, withCarrying, List.mem_append]; grind⟩,
-    not_answers subject (.multiply (12, ⟨5, by decide⟩), 1) (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (List.replicate 20 0) (by decide +kernel) (by decide +kernel)⟩
+theorem writing_helps : Helps subject (steps (timesTables ++ addingTheCarry ++ withoutCarrying)) (steps writingSums) (steps lastCarries) (each problems) :=
+  helps_if_stuck (all_suits fun step => by simp only [writingSums, inSteps, withCarrying, List.mem_append]; grind)
+    (all_masters fun step => by simp only [writingSums, inSteps, withCarrying, List.mem_append]; grind)
+    (35, ⟨4, by decide⟩) (by decide +kernel) (place := site 2 5) (by decide +kernel) (by decide +kernel) (List.replicate 8 0) 0 (by decide +kernel) (by decide +kernel)
 
-theorem adding_needed : Needs subject (steps (timesTables ++ withoutCarrying ++ writingSums)) (steps addingTheCarry) (steps lastCarries) (each problems) :=
-  ⟨⟨20, steps_append ▸ all_masters fun step => by simp only [writingSums, inSteps, withCarrying, List.mem_append]; grind⟩,
-    not_answers subject (.multiply (12, ⟨5, by decide⟩), 1) (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (List.replicate 20 0) (by decide +kernel) (by decide +kernel)⟩
+theorem adding_helps : Helps subject (steps (timesTables ++ withoutCarrying ++ writingSums)) (steps addingTheCarry) (steps lastCarries) (each problems) :=
+  helps_if_stuck (all_suits fun step => by simp only [writingSums, inSteps, withCarrying, List.mem_append]; grind)
+    (all_masters fun step => by simp only [writingSums, inSteps, withCarrying, List.mem_append]; grind)
+    (35, ⟨4, by decide⟩) (by decide +kernel) (place := site 2 5) (by decide +kernel) (by decide +kernel) (List.replicate 8 0) 0 (by decide +kernel) (by decide +kernel)
 
-theorem easy_needed : Needs subject (steps (timesTables ++ addingTheCarry ++ writingSums)) (steps withoutCarrying) (steps lastCarries) (each problems) :=
-  ⟨⟨20, steps_append ▸ all_masters fun step => by simp only [writingSums, inSteps, withCarrying, List.mem_append]; grind⟩,
-    not_answers subject (.multiply (12, ⟨5, by decide⟩), 1) (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (List.replicate 20 0) (by decide +kernel) (by decide +kernel)⟩
+theorem easy_helps : Helps subject (steps (timesTables ++ addingTheCarry ++ writingSums)) (steps withoutCarrying) (steps lastCarries) (each problems) :=
+  helps_if_stuck (all_suits fun step => by simp only [writingSums, inSteps, withCarrying, List.mem_append]; grind)
+    (all_masters fun step => by simp only [writingSums, inSteps, withCarrying, List.mem_append]; grind)
+    (35, ⟨4, by decide⟩) (by decide +kernel) (place := site 2 5) (by decide +kernel) (by decide +kernel) (List.replicate 8 0) 0 (by decide +kernel) (by decide +kernel)
 
 /-- No skill comes between the two. -/
 theorem apart_direct {first second : Finer} (edge : (first, second) ∈ [(Finer.writingSums, Finer.byOneDigit), (.addingTheCarry, .byOneDigit),
@@ -438,24 +441,24 @@ theorem apart_direct {first second : Finer} (edge : (first, second) ∈ [(Finer.
   rcases edge with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> cases middle <;> simp [apart] at one two
 
 theorem edge_writing : EdgeHelps apart (sharing questions) .writingSums .byOneDigit := by
-  refine ⟨⟨.inr ⟨by decide, rfl⟩, apart_direct⟩, .inl ?_⟩
+  refine ⟨⟨.inr ⟨by decide, rfl⟩, apart_direct⟩, ?_⟩
   rw [show knownWithout apart .writingSums .byOneDigit = steps (timesTables ++ addingTheCarry ++ withoutCarrying) by simp [knownWithout, apart, steps_append]]
-  exact writing_needed
+  exact writing_helps
 
 theorem edge_adding : EdgeHelps apart (sharing questions) .addingTheCarry .byOneDigit := by
-  refine ⟨⟨.inr ⟨by decide, rfl⟩, apart_direct⟩, .inl ?_⟩
+  refine ⟨⟨.inr ⟨by decide, rfl⟩, apart_direct⟩, ?_⟩
   rw [show knownWithout apart .addingTheCarry .byOneDigit = steps (timesTables ++ withoutCarrying ++ writingSums) by simp [knownWithout, apart, steps_append]]
-  exact adding_needed
+  exact adding_helps
 
 theorem edge_easy : EdgeHelps apart (sharing questions) .withoutCarrying .byOneDigit := by
-  refine ⟨⟨.inr ⟨by decide, rfl⟩, apart_direct⟩, .inl ?_⟩
+  refine ⟨⟨.inr ⟨by decide, rfl⟩, apart_direct⟩, ?_⟩
   rw [show knownWithout apart .withoutCarrying .byOneDigit = steps (timesTables ++ addingTheCarry ++ writingSums) by simp [knownWithout, apart, steps_append]]
-  exact easy_needed
+  exact easy_helps
 
 theorem edge_products : EdgeHelps apart (sharing questions) .timesTables .withoutCarrying := by
-  refine ⟨⟨.inl ⟨rfl, rfl⟩, apart_direct⟩, .inl ?_⟩
+  refine ⟨⟨.inl ⟨rfl, rfl⟩, apart_direct⟩, ?_⟩
   rw [show knownWithout apart .timesTables .withoutCarrying = [] from rfl]
-  exact tables_needed
+  exact tables_help
 
 #print axioms apart_total
 #print axioms apart_better

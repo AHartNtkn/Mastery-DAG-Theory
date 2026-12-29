@@ -2,7 +2,7 @@
 
 A small example outside arithmetic, for testing the [tentative definition of effort](../../docs/research/results/dag-comparison.md#a-tentative-definition-of-effort). The task is to write the right form of a verb, given the subject and the infinitive: *nous, parler* gives *parlons*. It covers *être*, *aller*, and the regular verbs in -er whose spelling never changes. [Tasks](Verbs.lean) · [Skills](Skills.lean)
 
-**The main result is that a rule and its exception can be learned one after the other**, in either order.
+**A rule and its exception can be learned one after the other, in either order, as long as the learner can recognize the exception at a glance.** If recognizing it takes two steps, the rule can get there first, and then the exception can't be learned after the rule.
 
 ## The skills
 
@@ -34,11 +34,41 @@ These numbers are calculated and not proved. *Aller* costs a little more after t
 
 **This isn't about French.** Any subject has rules with exceptions, and "use a quick test if there is one, otherwise divide" has the same form.
 
+### An exception that is noticed too late
+
+The exception wins only if the learner can use it at the same moment as the rule. Suppose that the learner notices *aller* only once they have the subject in mind. That is a natural way to learn that only *je, tu, il* and *ils* are irregular. Before the subject is in mind, only the rule fits, so the learner may already have noted "regular". For *je*, it is [proved](Skills.lean) that this version of *aller* can be mastered without the rule (`late_alone`) and can't be mastered after it (`late_fails`). Reading *aller* in two halves fails in the same way: *je alle* can still come out.
+
+An author can avoid this by putting everything that marks the exception into one cue, here the letters and the subject together. Then *nous allons* and *vous allez* come from the rule, and learning *aller* costs 469 instead of 505.
+
+That way out isn't always there. An exception can depend on something that has to be worked out first. Real learners check whether a verb is irregular before they start, and the definitions have no way to say that.
+
+## Order and division, for all six subjects
+
+These numbers come from [a program](effort.py) that follows the Lean definitions, and they are not proved. For *je* alone it gives the same numbers as Lean. The regular verb is *tuer*, and each skill is mastered on one question for each of its subjects. In every row, all six forms of *être*, *aller* and three regular verbs come out right in the end.
+
+| Order of the skills | Learning cost | Maximum load |
+| --- | --- | --- |
+| *être*, regular verbs, *aller* | 497 + 284 + 505 = 1286 | 16 |
+| regular verbs, *être*, *aller* | 358 + 440.5 + 505 = 1303.5 | 16 |
+| *être*, *aller*, regular verbs | 497 + 498 + 284 = 1279 | 15 |
+| *être*, regular singular, regular plural, *aller* | 497 + 132 + 93 + 505 = 1227 | 16 |
+| *être*, regular plural, regular singular, *aller* | 497 + 220 + 39 + 505 = 1261 | 16 |
+| *être* singular, regular singular, regular plural, *être* plural, *aller* singular, *aller* plural | 1200 | 16 |
+| the same, with *aller* singular second | 1193 | 16 |
+
+The sixth row is the order of the Oak course.
+
+- **Dividing the verbs by singular and plural helps, and singular first is better.** The course does both.
+- **The measure slightly prefers *aller* before the regular verbs.** The course does the opposite. The whole difference comes from ruling the rule out when *aller* comes second, and it is about half a percent.
+- **The measure doesn't say why *être* comes first.** Courses probably start with it because it is so common. Here it only helps by teaching the learner to keep the subject in mind, and the regular verbs would do the same for *être*.
+- **The rule is worth learning.** After *être* it costs 284, against 456.5 to know just *tuer* by heart.
+- **A small exception is cheap.** *Nous mangeons* costs 93 after the rule, and the other five forms of *manger* already come out right.
+
 ## Choices in this example
 
 - The subject is one mark, and the verb is written letter by letter. A learner who sees *aller* as one unit is modeled by a step that recognizes the word and makes a note over it.
 - *Je* is not shortened to *j'*.
-- Verbs with spelling changes, such as *manger* and *acheter*, are left out. *Nous mangeons* is another exception to the same rule.
+- Verbs with spelling changes, such as *manger* and *acheter*, are left out of the tasks.
 - Any string of letters with a vowel can be the stem of a regular verb, because new verbs in -er keep being made.
 
-`build.sh` checks the Lean files and prints the numbers.
+`build.sh` checks the Lean files and prints the numbers for *je*. `effort.py` prints the others in about half a minute.

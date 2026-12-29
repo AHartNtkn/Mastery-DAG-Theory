@@ -59,7 +59,7 @@ theorem here_blank {work : Work Mark} {place : Site} {drops : List Mark} {site :
   cases doing : step.does with
   | write way sign =>
     simp only [doing, Doing.here, Option.bind_eq_some_iff] at made
-    obtain ⟨_, _, _, _, made⟩ := made
+    obtain ⟨_, _, made⟩ := made
     split at made <;> simp_all
   | hold sign =>
     simp only [doing, Doing.here, Option.bind_eq_some_iff] at made
@@ -149,7 +149,7 @@ theorem looks_far (now : Page Mark) (place : Site) (names last : Names Mark) : �
     simp only [List.map_cons, List.cons.injEq, Prod.mk.injEq] at same
     obtain ⟨⟨at_, rfl⟩, same⟩ := same
     have ih := looks_far now place names last same
-    simp only [looks, Path.to_far now at_]
+    simp only [looks, Path.mark_far now at_]
     cases mark with
     | none => cases here : now.at (shift place far) <;> simp [here, ih]
     | some mark =>

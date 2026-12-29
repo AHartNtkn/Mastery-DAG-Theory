@@ -14,7 +14,7 @@ its cue. It makes no difference how the author cuts the subject into skills, whi
 How often something is practised is not modelled.
 
 How much the learner has to think about at a step is the act, the marks held in mind, the other options that are ruled out, and what comes
-from being new. Something new that is used at this step takes one look at each part of its cue, because the learner can't yet see the cue as
+from being new. Something new that is used at this step takes one look for each square that its cue goes through, because the learner can't yet see the cue as
 one thing. Something new that is still needed later in the question takes one, because the learner can't yet count on it to come to mind.
 Something mastered takes nothing of its own.
 
@@ -115,8 +115,8 @@ def timeline (all : List (Entry Mark)) : List (Entry Mark) → Work Mark → Lis
   | seen, work, move :: later =>
       ⟨.step move.step :: noticed all seen work, busy all work move⟩ :: timeline all (noticed all seen work ++ seen) (work.after move.act) later
 
-/-- What the learner has to think about in addition at a step because this entry is new. If it is used now, they look at each part of its
-cue. If it is only needed later, they have to keep in mind that it is. -/
+/-- What the learner has to think about in addition at a step because this entry is new. If it is used now, they look at each square
+that its cue goes through. If it is only needed later, they have to keep in mind that it is. -/
 def newness (entry : Entry Mark) (item : Moment Mark) (later : List (Moment Mark)) : Nat :=
   if entry ∈ item.uses then entry.parts else if later.any (entry ∈ ·.uses) then 1 else 0
 
@@ -500,35 +500,30 @@ theorem looks_canFit {start final : Page Mark} {work : Work Mark} (inside : Stay
   | (way, sign) :: rest, names, last, found => by
     unfold looks at found
     rw [List.all_cons, Bool.and_eq_true]
-    cases to : way.to work.page place with
-    | none => simp [to] at found
-    | some site =>
-      simp only [to] at found
-      split at found
-      · rename_i blank
-        refine ⟨?_, looks_canFit inside found⟩
-        cases known : way.far with
-        | none => rfl
-        | some far =>
-          rw [Path.to_far work.page known place] at to; cases to
-          cases here : start.at (shift place far) with
-          | none => simp [here]
-          | some mark => rw [inside.1 _ _ here] at blank; cases blank
-      · rename_i sign mark here
-        obtain ⟨names', read, found⟩ := Option.bind_eq_some_iff.mp found
-        refine ⟨?_, looks_canFit inside found⟩
-        cases sign with
-        | name _ => cases way.far <;> rfl
-        | mark this =>
-          simp only [Sign.read] at read
-          split at read
-          · rename_i same; subst same
-            have there := inside.2 _ _ here
-            cases known : way.far with
-            | none => exact List.any_eq_true.mpr ⟨_, there, by simp⟩
-            | some far => rw [Path.to_far work.page known place] at to; cases to; simpa using there
-          · cases read
-      · cases found
+    split at found
+    · rename_i blank
+      refine ⟨?_, looks_canFit inside found⟩
+      cases known : way.far with
+      | none => rfl
+      | some far =>
+        rw [Path.mark_far work.page known place] at blank
+        cases here : start.at (shift place far) with
+        | none => simp [here]
+        | some mark => rw [inside.1 _ _ here] at blank; cases blank
+    · rename_i sign mark here
+      obtain ⟨names', read, found⟩ := Option.bind_eq_some_iff.mp found
+      refine ⟨?_, looks_canFit inside found⟩
+      cases sign with
+      | name _ => cases way.far <;> rfl
+      | mark this =>
+        simp only [Sign.read] at read
+        split at read
+        · rename_i same; subst same
+          cases known : way.far with
+          | none => obtain ⟨site, there⟩ := Path.mark_at here; exact List.any_eq_true.mpr ⟨_, inside.2 _ _ there, by simp⟩
+          | some far => rw [Path.mark_far work.page known place] at here; simpa using inside.2 _ _ here
+        · cases read
+    · cases found
 
 omit [DecidableEq Mark] in
 theorem at_isSome {page : Page Mark} {place : Site} : (page.at place).isSome ↔ ∃ mark ∈ page, mark.1 = place := by

@@ -62,12 +62,10 @@ def Sign.read (names : Names Mark) (seen : Mark) : Sign Mark → Option (Names M
 /-- Look at the squares in turn. -/
 def looks (page : Page Mark) (place : Site) : List (Path × Option (Sign Mark)) → Names Mark → Option (Names Mark)
   | [], names => some names
-  | (way, sign) :: rest, names => match way.to page place with
-    | none => none
-    | some site => match sign, page.at site with
-      | none, none => looks page place rest names
-      | some sign, some mark => (sign.read names mark).bind (looks page place rest)
-      | _, _ => none
+  | (way, sign) :: rest, names => match sign, way.mark page place with
+    | none, none => looks page place rest names
+    | some sign, some mark => (sign.read names mark).bind (looks page place rest)
+    | _, _ => none
 
 /-- Ways of finding the marks in mind, with the marks let go of. -/
 def finds : List (Sign Mark × Bool) → List Mark → Names Mark → List (Names Mark × List Mark)
@@ -96,8 +94,8 @@ def Step.fits (step : Step Mark) (work : Work Mark) (place : Site) : List (Names
 
 /-- What the step does here, if it is something new. -/
 def Doing.here (work : Work Mark) (place : Site) (names : Names Mark) : Doing Mark → Option (Done Mark)
-  | .write way sign => (sign.value names).bind fun mark => (way.to work.page place).bind fun site =>
-      if work.page.at site = none then some (.written site mark) else none
+  | .write way sign => (sign.value names).bind fun mark =>
+      if work.page.at (way.to work.page place) = none then some (.written (way.to work.page place) mark) else none
   | .hold sign => (sign.value names).bind fun mark => if mark ∈ work.mind then none else some (.held mark)
 
 def Doing.writes : Doing Mark → Bool

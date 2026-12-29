@@ -60,9 +60,17 @@ def Goes.to (page : Page Mark) (here : Site) : Goes → Option Site
 /-- The way from one square to another, look by look. -/
 abbrev Path := List Goes
 
-def Path.to (page : Page Mark) (here : Site) : Path → Option Site
-  | [] => some here
-  | goes :: rest => (goes.to page here).bind (Path.to page · rest)
+/-- Where a way ends up. If there is no next mark to go to, the learner goes on from where they are. So a way never decides whether a rule can be
+used. If it matters that a mark is there, the cue has to look for it. -/
+def Path.to (page : Page Mark) (here : Site) : Path → Site
+  | [] => here
+  | goes :: rest => Path.to page ((goes.to page here).getD here) rest
+
+/-- What the learner sees at the end of a way. Looking for the next mark where there is none, they see nothing. -/
+def Path.mark (page : Page Mark) (here : Site) : Path → Option Mark
+  | [] => page.at here
+  | [goes] => (goes.to page here).bind page.at
+  | goes :: rest => Path.mark page ((goes.to page here).getD here) rest
 
 /-- Where a way always ends up, seen from its start, if it only goes from a square to the one beside it. -/
 def Path.far : Path → Option Site
@@ -76,14 +84,33 @@ theorem shift_shift (place one other : Site) : shift (shift place one) other = s
   simp only [shift, Prod.mk.injEq]; omega
 
 omit [DecidableEq Mark] in
-theorem Path.to_far (page : Page Mark) : ∀ {path : Path} {far : Site}, path.far = some far → ∀ here, path.to page here = some (shift here far)
+theorem Path.to_far (page : Page Mark) : ∀ {path : Path} {far : Site}, path.far = some far → ∀ here, path.to page here = shift here far
   | [], far, same, here => by cases same; simp [Path.to, shift_zero]
   | .beside across down :: rest, far, same, here => by
     obtain ⟨more, there, rfl⟩ := Option.map_eq_some_iff.mp same
-    rw [Path.to, Goes.to, Option.bind_some, Path.to_far page there]
-    exact congrArg some (shift_shift here (across.value, down.value) more)
+    rw [Path.to, Goes.to, Option.getD_some, Path.to_far page there]
+    exact shift_shift here (across.value, down.value) more
   | .next _ :: _, _, same, _ => by cases same
   | .last _ :: _, _, same, _ => by cases same
+
+omit [DecidableEq Mark] in
+/-- At a known distance, the learner sees what is in that square. -/
+theorem Path.mark_far (page : Page Mark) : ∀ {path : Path} {far : Site}, path.far = some far → ∀ here, path.mark page here = page.at (shift here far)
+  | [], far, same, here => by cases same; simp [Path.mark, shift_zero]
+  | [.beside across down], far, same, here => by cases same; simp [Path.mark, Goes.to, shift]
+  | .beside across down :: next :: rest, far, same, here => by
+    obtain ⟨more, there, rfl⟩ := Option.map_eq_some_iff.mp same
+    rw [Path.mark, Goes.to, Option.getD_some, Path.mark_far page there]
+    · exact congrArg page.at (shift_shift here (across.value, down.value) more)
+    · exact List.cons_ne_nil _ _
+  | .next _ :: _, _, same, _ => by cases same
+  | .last _ :: _, _, same, _ => by cases same
+
+/-- What the learner sees is somewhere on the page. -/
+theorem Path.mark_at {page : Page Mark} {mark : Mark} : ∀ {path : Path} {here : Site}, path.mark page here = some mark → ∃ site, page.at site = some mark
+  | [], here, seen => ⟨here, seen⟩
+  | [_], _, seen => let ⟨site, _, seen⟩ := Option.bind_eq_some_iff.mp seen; ⟨site, seen⟩
+  | _ :: next :: rest, _, seen => Path.mark_at (path := next :: rest) seen
 
 /-- The parts of a way that start where it starts: one for each square that it goes through. -/
 def prefixes : Path → List Path

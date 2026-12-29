@@ -208,7 +208,15 @@ theorem apart_works {theirs : SmallSkill → Weights Question} {count : Nat} (wo
     exact ⟨pair, there, by unfold waysWith at uses ⊢; rwa [ways_more count (masters.ends pair there)]⟩
 
 /-- Both DAGs teach the same rules, so these cost the same. -/
-theorem apart_cost : totalLearning apart = totalLearning gradually := by decide +kernel
+theorem apart_cost : totalLearning apart = totalLearning gradually := by
+  have writing : learning [] (steps writingSums) = 648 := (learning_all (known := []) key (by decide +kernel)).trans (by decide +kernel)
+  have last : learning (steps soFar) (steps lastCarries) = 64 := (learning_all key (by decide +kernel)).trans (by decide +kernel)
+  rw [costs.1]
+  simp only [totalLearning, show apart.dag.vertices = [.timesTables, .addingTheCarry, .withoutCarrying, .writingSums, .byOneDigit] from rfl, List.map_cons, List.map_nil,
+    List.sum_cons, List.sum_nil, apart_without, apart_with, show known apart .timesTables = [] from rfl, show known apart .addingTheCarry = [] from rfl,
+    show known apart .writingSums = [] from rfl, show apart.part .timesTables = steps timesTables from rfl, show apart.part .addingTheCarry = steps addingTheCarry from rfl,
+    show apart.part .withoutCarrying = steps withoutCarrying from rfl, show apart.part .writingSums = steps writingSums from rfl,
+    show apart.part .byOneDigit = steps lastCarries from rfl, tables_cost, adding_cost, without_cost, writing, last, Nat.reduceAdd]
 
 /-- With the same questions for the skills that the two DAGs share, writing down sums as a skill of its own doesn't raise the load. -/
 theorem apart_no_heavier {theirs : SmallSkill → Weights Question} {count : Nat} (works : Works gradually theirs count) :

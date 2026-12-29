@@ -946,8 +946,39 @@ theorem gradually_works : Works gradually questions 20 where
     · rw [before_with]; exact all_masters later_mem
   anchored := by rintro ⟨⟩; show Anchors subject (known gradually .withCarrying) (steps withCarrying) 20 (each problems) _; rw [before_with]; exact anchors later_mem
 
+/-- A number for each rule, so that telling them apart is quick. -/
+def key (step : Step Mark) : Nat :=
+  let sign : Sign Mark → Nat
+    | .mark (.digit value) => 10 * value + 1
+    | .mark (.product value) => 10 * value + 2
+    | .mark (.sum value) => 10 * value + 3
+    | .mark (.carry value) => 10 * value + 4
+    | .mark (.times value) => 10 * value + 5
+    | .mark .line => 6
+    | .mark .cross => 7
+    | _ => 0
+  step.sees.foldl (fun sofar look => 1000 * sofar + (look.2.map sign).getD 8) (match step.does with | .write _ mark => sign mark | .hold _ => 0)
+
+theorem tables_cost : learning [] (steps timesTables) = 480 := (learning_all (known := []) key (by decide +kernel)).trans (by decide +kernel)
+theorem adding_cost : learning [] (steps addingTheCarry) = 1476 := (learning_all (known := []) key (by decide +kernel)).trans (by decide +kernel)
+theorem without_cost : learning (steps timesTables) (steps withoutCarrying) = 217 := (learning_all key (by decide +kernel)).trans (by decide +kernel)
+
 /-- `gradual` and `whole` teach the same rules, so these cost the same. Without the sums there are more rules, and each has more to look at. -/
-theorem costs : totalLearning gradually = 2885 ∧ totalLearning atOnceWith = 2885 ∧ totalLearning atOnceWithout = 3950 := by decide +kernel
+theorem costs : totalLearning gradually = 2885 ∧ totalLearning atOnceWith = 2885 ∧ totalLearning atOnceWithout = 3950 := by
+  have with_ : learning (steps earlier) (steps withCarrying) = 712 := (learning_all key (by decide +kernel)).trans (by decide +kernel)
+  have whole_ : learning (steps timesTables) (steps rest) = 2405 := (learning_all key (by decide +kernel)).trans (by decide +kernel)
+  have short_ : learning (steps timesTables) (steps allAtOnce) = 3470 := (learning_all key (by decide +kernel)).trans (by decide +kernel)
+  refine ⟨?_, ?_, ?_⟩
+  · simp only [totalLearning, show gradually.dag.vertices = [.timesTables, .addingTheCarry, .withoutCarrying, .withCarrying] from rfl, List.map_cons, List.map_nil,
+      List.sum_cons, List.sum_nil, before_without, before_with, show known gradually .timesTables = [] from rfl, show known gradually .addingTheCarry = [] from rfl,
+      show gradually.part .timesTables = steps timesTables from rfl, show gradually.part .addingTheCarry = steps addingTheCarry from rfl,
+      show gradually.part .withoutCarrying = steps withoutCarrying from rfl, show gradually.part .withCarrying = steps withCarrying from rfl, tables_cost, adding_cost, without_cost, with_, Nat.reduceAdd]
+  · simp only [totalLearning, show atOnceWith.dag.vertices = [.timesTables, .multiplying] from rfl, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
+      show known atOnceWith .timesTables = [] from rfl, show known atOnceWith .multiplying = steps timesTables from List.append_nil _,
+      show atOnceWith.part .timesTables = steps timesTables from rfl, show atOnceWith.part .multiplying = steps rest from rfl, tables_cost, whole_, Nat.reduceAdd]
+  · simp only [totalLearning, show atOnceWithout.dag.vertices = [.timesTables, .multiplying] from rfl, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
+      show known atOnceWithout .timesTables = [] from rfl, show known atOnceWithout .multiplying = steps timesTables from List.append_nil _,
+      show atOnceWithout.part .timesTables = steps timesTables from rfl, show atOnceWithout.part .multiplying = steps allAtOnce from rfl, tables_cost, short_, Nat.reduceAdd]
 
 theorem gradually_load : loadOfTaught gradually questions 20 ≤ 14 := by
   refine highest_le_of fun value member => ?_

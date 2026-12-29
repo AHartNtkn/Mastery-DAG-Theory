@@ -61,6 +61,24 @@ theorem mem_untaught {known skill : List (Step Mark)} {step : Step Mark} : step 
 
 theorem nodup_untaught (known skill : List (Step Mark)) : (untaught known skill).Nodup := nodup_eraseDups _
 
+theorem eraseDups_same {Item : Type} [DecidableEq Item] : ∀ {items : List Item}, items.Nodup → items.eraseDups = items
+  | [], _ => rfl
+  | first :: rest, apart => by
+    obtain ⟨other, rest_⟩ := List.nodup_cons.mp apart
+    rw [List.eraseDups_cons, List.filter_eq_self.mpr fun item member => by
+      have : item ≠ first := fun same => other (same ▸ member)
+      simpa using this, eraseDups_same rest_]
+
+/-- When no rule is listed twice, a skill costs the looks of all its rules. It is enough to compare a number for each rule, which is much quicker than
+comparing the rules. -/
+theorem learning_all {known skill : List (Step Mark)} (key : Step Mark → Nat) (apart : ((known ++ skill).map key).Nodup) :
+    learning (steps known) (steps skill) = (skill.map Step.parts).sum := by
+  have apart : (known ++ skill).Nodup := List.Pairwise.of_map key (fun one other differ same => differ (congrArg key same)) apart
+  obtain ⟨_, once, between⟩ := List.nodup_append.mp apart
+  have all : untaught known skill = skill := by
+    rw [untaught, List.filter_eq_self.mpr fun step member => by simpa using fun there => between _ there _ member rfl, eraseDups_same once]
+  rw [learning, fresh_steps, all, cost, steps, List.map_map]; rfl
+
 /-- The steps of the learner, and what they think about at each. -/
 abbrev events (all : List (Step Mark)) (work : Work Mark) (way : List (Move Mark)) : List (Moment Mark) := timeline (steps all) [] work way
 

@@ -3,7 +3,7 @@ import Helping
 
 /-! Draft: the digit-sum test for 3 doesn't help with testing whether one number divides another by dividing. The learner is quicker with it,
 but only because they skip the division. No rule of testing gets easier to practise. The digit-sum test does help with a skill that teaches the
-learner not to divide by 3 any more. This takes some minutes to check, and `build.sh` leaves it out. -/
+learner not to divide by 3 any more. This takes about half an hour to check, and `build.sh` leaves it out. -/
 
 set_option autoImplicit false
 set_option maxRecDepth 100000

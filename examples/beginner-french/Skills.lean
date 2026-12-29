@@ -114,7 +114,7 @@ theorem late_fails (count : Nat) : ¬ Masters subject (subjects ++ rule) late co
 /-- Learning cost and maximum load: the rule and then “aller”, and the other order. Calculated, not proved. -/
 def costs : List (Rat × Nat) :=
   [(subjects, rule, tuer), (subjects ++ rule, byHeart .aller, .aller), (subjects, byHeart .aller, .aller), (subjects ++ byHeart .aller, rule, tuer)].map fun part =>
-    (learning subject part.1 part.2.1 14 (forms part.2.2), load subject part.1 part.2.1 14 (forms part.2.2))
+    (learning subject part.1 part.2.1 [] 14 (forms part.2.2), load subject part.1 part.2.1 [] 14 (forms part.2.2))
 
 #eval costs
 #print axioms exception_masters

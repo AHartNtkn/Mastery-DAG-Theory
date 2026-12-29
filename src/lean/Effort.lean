@@ -109,7 +109,9 @@ abbrev Weights (Question : Type) := List (Question × Rat)
 /-- The average over a distribution. -/
 def weighted (weights : Weights Question) (value : Question → Rat) : Rat := (weights.map fun pair => pair.2 * value pair.1).sum / (weights.map (·.2)).sum
 
-/-- Which steps the learner would rather take, best first. The habit is the same in every question, so it can't make use of luck. -/
+/-- Which steps the learner would rather take, best first. The habit is the same in every question, so it can't make use of luck. It isn't
+part of a skill or a DAG. What a DAG takes to learn is what it takes by the best habits. A learner may have others, and still gets every
+answer right. -/
 abbrev Habit (Mark : Type) := List (Step Mark)
 
 /-- The moves with the step that the learner likes best of those that can be taken now. Steps that aren't in the habit come last, and
@@ -210,8 +212,7 @@ def Anchors (known skill : List (Step Mark)) (count : Nat) (weights : Weights Qu
 def Needs (known first second : List (Step Mark)) (weights : Weights Question) : Prop :=
   (∃ count, Masters subject (known ++ first) second count weights) ∧ ∀ count, ¬ Masters subject known second count weights
 
-/-- With A, there is a habit by which B costs less to learn than by any habit without A. The author has to find it. It may leave A out in
-some questions. -/
+/-- With A, there is a habit by which B costs less to learn than by any habit without A. It may leave A out in some questions. -/
 def Cheaper (known first second : List (Step Mark)) (weights : Weights Question) : Prop :=
   ∃ count, Masters subject (known ++ first) second count weights ∧ Masters subject known second count weights ∧
     ∃ habit, Practises subject (known ++ first) second habit count weights ∧ ∀ other, Practises subject known second other count weights →
@@ -822,6 +823,22 @@ theorem stays_start {question : Question} {final : Page Mark} (start : ∀ mark 
   subst at_ same
   exact this
 
+/-- So the cost of learning a skill and its load don't depend on how many steps are allowed, as long as they are enough. -/
+theorem learning_same {known skill : List (Step Mark)} {habit : Habit Mark} {one other : Nat} {weights : Weights Question}
+    (first : Masters subject known skill one weights) (second : Masters subject known skill other weights) :
+    learning subject known skill habit one weights = learning subject known skill habit other weights := by
+  have same : ∀ pair ∈ weights, ∀ step, waysWith subject (known ++ skill) habit step one pair.1 = waysWith subject (known ++ skill) habit step other pair.1 := fun pair member _ =>
+    congrArg (List.filter _) (ways_same (first.ends pair member) (second.ends pair member))
+  refine congrArg List.sum (List.map_congr_left fun step _ => ?_)
+  unfold stepCost
+  rw [List.filter_congr fun pair member => by rw [same pair member step]]
+  exact weighted_congr fun pair member => by rw [same pair (List.mem_filter.mp member).1 step]
+
+theorem load_same {known skill : List (Step Mark)} {habit : Habit Mark} {one other : Nat} {weights : Weights Question}
+    (first : Masters subject known skill one weights) (second : Masters subject known skill other weights) :
+    load subject known skill habit one weights = load subject known skill habit other weights :=
+  congrArg highest (List.map_congr_left fun pair member => by rw [ways_same (first.ends pair member) (second.ends pair member)])
+
 /-! The same for a whole distribution, when it is known for each question which marks can be written where. -/
 
 /-- In each question, only these marks can be written. -/
@@ -1084,6 +1101,7 @@ theorem load_least {known skill : List (Step Mark)} {habit : Habit Mark} {count 
 #print axioms use_is
 #print axioms load_most
 #print axioms load_least
-#print axioms ways_same
+#print axioms learning_same
+#print axioms load_same
 #print axioms not_masters
 end Ink

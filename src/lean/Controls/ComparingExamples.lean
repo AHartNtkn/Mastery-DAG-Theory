@@ -62,17 +62,20 @@ def whole : Course (learner subject tasks) Unit where
 instance (first second : Skill) : Decidable (parts.dag.before first second) := inferInstanceAs (Decidable (_ ∧ _))
 instance (first second : Unit) : Decidable (whole.dag.before first second) := inferInstanceAs (Decidable False)
 
-def teaching : Teaching parts := ⟨fun | .fifteen => [(.left, 1)] | .five => [(.right, 1)] | .together => [(.both, 1)], 3⟩
-def atOnce : Teaching whole := ⟨fun _ => [(.both, 1)], 3⟩
+def questions : Skill → Weights Question
+  | .fifteen => [(.left, 1)]
+  | .five => [(.right, 1)]
+  | .together => [(.both, 1)]
+def atOnce : Unit → Weights Question := fun _ => [(.both, 1)]
 
 /-- Both DAGs give the learner these steps for the task, and all of them come up in it. -/
 theorem all_used : ∀ step ∈ fifteen ++ five, waysWith subject (fifteen ++ five) [] step 3 .both ≠ [] := by decide +kernel
 theorem all_right : EndsRight (fifteen ++ five) (subject.right .both) 3 (subject.start .both) := by decide +kernel
 
-theorem together_masters : Masters subject (Teaching.known parts .together) (parts.part .together) 3 [(.both, 1)] := ⟨by decide, by decide +kernel, by decide +kernel⟩
-theorem whole_masters : Masters subject (Teaching.known whole ()) (whole.part ()) 3 [(.both, 1)] := ⟨by decide, by decide +kernel, by decide +kernel⟩
+theorem together_masters : Masters subject (known parts .together) (parts.part .together) 3 [(.both, 1)] := ⟨by decide, by decide +kernel, by decide +kernel⟩
+theorem whole_masters : Masters subject (known whole ()) (whole.part ()) 3 [(.both, 1)] := ⟨by decide, by decide +kernel, by decide +kernel⟩
 
-theorem teaching_works : teaching.Works where
+theorem parts_works : Works parts questions 3 where
   covers := fun _ => by
     refine ⟨?_, ?_⟩ <;> rintro ⟨_, rfl⟩ <;> refine ⟨fifteen ++ five, 3, fun step => ?_, all_right⟩ <;> rw [List.mem_append] <;> constructor
     · rintro (member | member)
@@ -94,10 +97,10 @@ theorem teaching_works : teaching.Works where
     · exact ⟨by decide, by decide +kernel, by decide +kernel⟩
     · exact ⟨by decide, by decide +kernel, by decide +kernel⟩
     · exact together_masters
-  anchored := fun _ => ⟨together_masters, by simp [teaching, parts, tasks],
-    fun _ _ way can move member => ⟨(.both, 1), by simp [teaching, parts], all_used _ (steps_of_way can move member)⟩⟩
+  anchored := fun _ => ⟨together_masters, by simp [questions, parts, tasks],
+    fun _ _ way can move member => ⟨(.both, 1), by simp [questions, parts], all_used _ (steps_of_way can move member)⟩⟩
 
-theorem atOnce_works : atOnce.Works where
+theorem whole_works : Works whole atOnce 3 where
   covers := fun _ => by
     refine ⟨?_, ?_⟩ <;> rintro ⟨_, rfl⟩ <;> refine ⟨fifteen ++ five, 3, fun step => ⟨fun member => ⟨(), ?_, member⟩, fun ⟨_, _, member⟩ => member⟩, all_right⟩
     · exact .inl rfl
@@ -107,23 +110,25 @@ theorem atOnce_works : atOnce.Works where
     fun _ _ way can move member => ⟨(.both, 1), by simp [atOnce], all_used _ (steps_of_way can move member)⟩⟩
 
 /-- One sum at a time costs 10 with a load of 3. The last skill costs nothing. -/
-theorem parts_numbers : teaching.totalLearning (fun _ => []) = 10 ∧ teaching.maxLoad (fun _ => []) = 3 := by decide +kernel
+theorem parts_takes : LearnableIn parts questions 10 3 :=
+  ⟨3, fun _ => [], parts_works, fun skill member => (parts_works.mastered skill member).practises, by decide +kernel, by decide +kernel⟩
 
-/-- Both at once cost 13 with a load of 4 when the learner likes to start with the first sum. -/
-theorem whole_numbers : atOnce.totalLearning (fun _ => fifteen) = 13 ∧ atOnce.maxLoad (fun _ => fifteen) = 4 := by decide +kernel
+/-- Both at once can cost 13 with a load of 4. -/
+theorem whole_takes : LearnableIn whole atOnce 13 4 := ⟨3, fun _ => [], whole_works, fun _ _ => whole_masters.practises, by decide +kernel, by decide +kernel⟩
 
-/-- Learning one sum at a time is better, whatever habit the other learner has. -/
-theorem parts_better : Better teaching atOnce := by
-  refine ⟨teaching_works, atOnce_works, fun theirs practised => ⟨fun _ => [], fun skill member => (teaching_works.mastered skill member).practises, ?_, ?_⟩⟩
-  · rw [parts_numbers.1]
-    have := learning_least subject (atOnce_works.mastered () (by decide)) (practised () (by decide))
-    have same : ((((fresh (Teaching.known whole ()) (whole.part ())).map Step.least).sum : Nat) : Rat) = 10 := by decide +kernel
+/-- Learning one sum at a time is better. -/
+theorem parts_better : Better parts whole questions atOnce := by
+  refine ⟨⟨3, parts_works⟩, ⟨3, whole_works⟩, fun total most ⟨count, habits, works, practised, cost, most_⟩ => ⟨10, 3, parts_takes, ?_, ?_⟩⟩
+  · have := learning_least subject (works.mastered () (by decide)) (practised () (by decide))
+    have same : ((((fresh (known whole ()) (whole.part ())).map Step.least).sum : Nat) : Rat) = 10 := by decide +kernel
     rw [same] at this
-    show (10 : Rat) ≤ learning subject _ _ (theirs ()) _ _ + 0
+    rw [← cost]
+    show (10 : Rat) ≤ learning subject _ _ (habits ()) _ _ + 0
     rw [Rat.add_zero]; exact this
-  · have : 4 ≤ atOnce.maxLoad theirs :=
-      le_highest (List.mem_map.mpr ⟨(), by decide, rfl⟩) (load_least subject (.both, 1) (by decide) (by decide +kernel))
-    rw [parts_numbers.2]
+  · have : 4 ≤ maxLoad whole atOnce count habits := by
+      refine le_highest (List.mem_map.mpr ⟨(), by decide, rfl⟩) ?_
+      rw [load_same subject (works.mastered () (by decide)) whole_masters]
+      exact load_least subject (.both, 1) (by decide) (by decide +kernel)
     exact ⟨by omega, .inr (by omega)⟩
 
 #print axioms parts_better

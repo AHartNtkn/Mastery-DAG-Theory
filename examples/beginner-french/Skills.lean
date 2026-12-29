@@ -145,7 +145,7 @@ theorem late_masters : Masters subject (before ++ regular) (late ++ [irregular .
 /-- Learning cost and maximum load: the rule and then “aller”, the other order, and “aller” noticed late. -/
 theorem costs : [(before, regular, forms tuer), (before ++ regular, aller ++ [irregular .aller], forms .aller), (before, aller, forms .aller),
     (before ++ aller, regular ++ [irregular .aller], forms tuer ++ forms .aller), (before ++ regular, late ++ [irregular .aller], forms .aller)].map (fun part =>
-      (learning subject part.1 part.2.1 14 part.2.2, load subject part.1 part.2.1 14 part.2.2)) = [(12091 / 432, 9), (69 / 2, 17), (59 / 2, 13), (14251 / 432, 9), (36, 14)] := by
+      (learning subject part.1 part.2.1 14 part.2.2, load subject part.1 part.2.1 14 part.2.2)) = [(15115 / 432, 10), (89 / 2, 18), (79 / 2, 14), (17275 / 432, 10), (46, 15)] := by
   decide +kernel
 
 end French

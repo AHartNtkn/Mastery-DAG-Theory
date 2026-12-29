@@ -5,644 +5,689 @@
  -->
 <!-- Title: mastery Pages: 1 -->
 <svg width="1247pt" height="827pt"
- viewBox="0.00 0.00 1246.83 827.20" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+ viewBox="0.00 0.00 1246.98 827.20" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
 <g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(21.6 805.6)">
 <title>mastery</title>
-<polygon fill="#f8fafc" stroke="transparent" points="-21.6,21.6 -21.6,-805.6 1225.23,-805.6 1225.23,21.6 -21.6,21.6"/>
-<text text-anchor="middle" x="601.81" y="-767.2" font-family="DejaVu Sans" font-size="16.00">Arrows point from a skill to one that is learned after it. Blue skills complete a task. Dashed arrows are draft judgments, and solid ones are proved.</text>
+<polygon fill="#f8fafc" stroke="transparent" points="-21.6,21.6 -21.6,-805.6 1225.38,-805.6 1225.38,21.6 -21.6,21.6"/>
+<text text-anchor="middle" x="601.89" y="-767.2" font-family="DejaVu Sans" font-size="16.00">Arrows point from a skill to one that is learned after it. Blue skills complete a task. Dashed arrows are draft judgments, and solid ones are proved.</text>
 <!-- digit places -->
 <g id="node1" class="node">
 <title>digit places</title>
-<path fill="white" stroke="#94a3b8" d="M509.63,-758C509.63,-758 449.63,-758 449.63,-758 443.63,-758 437.63,-752 437.63,-746 437.63,-746 437.63,-734 437.63,-734 437.63,-728 443.63,-722 449.63,-722 449.63,-722 509.63,-722 509.63,-722 515.63,-722 521.63,-728 521.63,-734 521.63,-734 521.63,-746 521.63,-746 521.63,-752 515.63,-758 509.63,-758"/>
-<text text-anchor="middle" x="479.63" y="-736.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">digit places</text>
+<path fill="white" stroke="#94a3b8" d="M441.78,-758C441.78,-758 381.78,-758 381.78,-758 375.78,-758 369.78,-752 369.78,-746 369.78,-746 369.78,-734 369.78,-734 369.78,-728 375.78,-722 381.78,-722 381.78,-722 441.78,-722 441.78,-722 447.78,-722 453.78,-728 453.78,-734 453.78,-734 453.78,-746 453.78,-746 453.78,-752 447.78,-758 441.78,-758"/>
+<text text-anchor="middle" x="411.78" y="-736.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">digit places</text>
 </g>
 <!-- place value -->
 <g id="node2" class="node">
 <title>place value</title>
-<path fill="#dbeafe" stroke="#1e3a8a" d="M510.13,-442C510.13,-442 449.13,-442 449.13,-442 443.13,-442 437.13,-436 437.13,-430 437.13,-430 437.13,-418 437.13,-418 437.13,-412 443.13,-406 449.13,-406 449.13,-406 510.13,-406 510.13,-406 516.13,-406 522.13,-412 522.13,-418 522.13,-418 522.13,-430 522.13,-430 522.13,-436 516.13,-442 510.13,-442"/>
-<text text-anchor="middle" x="479.63" y="-420.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">place value</text>
+<path fill="#dbeafe" stroke="#1e3a8a" d="M451.28,-442C451.28,-442 390.28,-442 390.28,-442 384.28,-442 378.28,-436 378.28,-430 378.28,-430 378.28,-418 378.28,-418 378.28,-412 384.28,-406 390.28,-406 390.28,-406 451.28,-406 451.28,-406 457.28,-406 463.28,-412 463.28,-418 463.28,-418 463.28,-430 463.28,-430 463.28,-436 457.28,-442 451.28,-442"/>
+<text text-anchor="middle" x="420.78" y="-420.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">place value</text>
 </g>
 <!-- digit places&#45;&gt;place value -->
 <g id="edge1" class="edge">
 <title>digit places&#45;&gt;place value</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M479.63,-721.67C479.63,-668.81 479.63,-509.53 479.63,-448.84"/>
-<polygon fill="#64748b" stroke="#64748b" points="481.9,-448.78 479.63,-442.28 477.35,-448.78 481.9,-448.78"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M412.28,-721.67C413.79,-668.81 418.36,-509.53 420.1,-448.84"/>
+<polygon fill="#64748b" stroke="#64748b" points="422.38,-448.84 420.29,-442.28 417.83,-448.71 422.38,-448.84"/>
 </g>
 <!-- compare whole numbers -->
 <g id="node3" class="node">
 <title>compare whole numbers</title>
-<path fill="#dbeafe" stroke="#1e3a8a" d="M308.13,-442C308.13,-442 223.13,-442 223.13,-442 217.13,-442 211.13,-436 211.13,-430 211.13,-430 211.13,-418 211.13,-418 211.13,-412 217.13,-406 223.13,-406 223.13,-406 308.13,-406 308.13,-406 314.13,-406 320.13,-412 320.13,-418 320.13,-418 320.13,-430 320.13,-430 320.13,-436 314.13,-442 308.13,-442"/>
-<text text-anchor="middle" x="265.63" y="-427.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">compare whole</text>
-<text text-anchor="middle" x="265.63" y="-414.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">numbers</text>
+<path fill="#dbeafe" stroke="#1e3a8a" d="M260.28,-521C260.28,-521 175.28,-521 175.28,-521 169.28,-521 163.28,-515 163.28,-509 163.28,-509 163.28,-497 163.28,-497 163.28,-491 169.28,-485 175.28,-485 175.28,-485 260.28,-485 260.28,-485 266.28,-485 272.28,-491 272.28,-497 272.28,-497 272.28,-509 272.28,-509 272.28,-515 266.28,-521 260.28,-521"/>
+<text text-anchor="middle" x="217.78" y="-506.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">compare whole</text>
+<text text-anchor="middle" x="217.78" y="-493.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">numbers</text>
 </g>
 <!-- digit places&#45;&gt;compare whole numbers -->
 <g id="edge2" class="edge">
 <title>digit places&#45;&gt;compare whole numbers</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M467.82,-721.67C431.57,-668.49 321.92,-507.59 281.13,-447.74"/>
-<polygon fill="#64748b" stroke="#64748b" points="282.94,-446.37 277.4,-442.28 279.18,-448.93 282.94,-446.37"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M397.52,-721.72C362.97,-679.87 274.84,-573.12 236.3,-526.43"/>
+<polygon fill="#64748b" stroke="#64748b" points="237.96,-524.87 232.07,-521.31 234.45,-527.77 237.96,-524.87"/>
 </g>
 <!-- column addition -->
 <g id="node5" class="node">
 <title>column addition</title>
-<path fill="#dbeafe" stroke="#1e3a8a" d="M719.13,-679C719.13,-679 630.13,-679 630.13,-679 624.13,-679 618.13,-673 618.13,-667 618.13,-667 618.13,-655 618.13,-655 618.13,-649 624.13,-643 630.13,-643 630.13,-643 719.13,-643 719.13,-643 725.13,-643 731.13,-649 731.13,-655 731.13,-655 731.13,-667 731.13,-667 731.13,-673 725.13,-679 719.13,-679"/>
-<text text-anchor="middle" x="674.63" y="-657.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">column addition</text>
+<path fill="#dbeafe" stroke="#1e3a8a" d="M667.28,-679C667.28,-679 578.28,-679 578.28,-679 572.28,-679 566.28,-673 566.28,-667 566.28,-667 566.28,-655 566.28,-655 566.28,-649 572.28,-643 578.28,-643 578.28,-643 667.28,-643 667.28,-643 673.28,-643 679.28,-649 679.28,-655 679.28,-655 679.28,-667 679.28,-667 679.28,-673 673.28,-679 667.28,-679"/>
+<text text-anchor="middle" x="622.78" y="-657.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">column addition</text>
 </g>
 <!-- digit places&#45;&gt;column addition -->
 <g id="edge3" class="edge">
 <title>digit places&#45;&gt;column addition</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M521.94,-722.29C552.29,-710.31 593.28,-694.12 625.14,-681.54"/>
-<polygon fill="#64748b" stroke="#64748b" points="626.18,-683.58 631.39,-679.07 624.51,-679.35 626.18,-683.58"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M453.97,-723.6C487.15,-711.5 533.57,-694.56 569.34,-681.5"/>
+<polygon fill="#64748b" stroke="#64748b" points="570.56,-683.48 575.89,-679.11 569,-679.2 570.56,-683.48"/>
 </g>
 <!-- rounding -->
 <g id="node6" class="node">
 <title>rounding</title>
-<path fill="#dbeafe" stroke="#1e3a8a" d="M614.13,-363C614.13,-363 569.13,-363 569.13,-363 563.13,-363 557.13,-357 557.13,-351 557.13,-351 557.13,-339 557.13,-339 557.13,-333 563.13,-327 569.13,-327 569.13,-327 614.13,-327 614.13,-327 620.13,-327 626.13,-333 626.13,-339 626.13,-339 626.13,-351 626.13,-351 626.13,-357 620.13,-363 614.13,-363"/>
-<text text-anchor="middle" x="591.63" y="-341.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">rounding</text>
+<path fill="#dbeafe" stroke="#1e3a8a" d="M576.28,-363C576.28,-363 531.28,-363 531.28,-363 525.28,-363 519.28,-357 519.28,-351 519.28,-351 519.28,-339 519.28,-339 519.28,-333 525.28,-327 531.28,-327 531.28,-327 576.28,-327 576.28,-327 582.28,-327 588.28,-333 588.28,-339 588.28,-339 588.28,-351 588.28,-351 588.28,-357 582.28,-363 576.28,-363"/>
+<text text-anchor="middle" x="553.78" y="-341.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">rounding</text>
 </g>
 <!-- place value&#45;&gt;rounding -->
 <g id="edge7" class="edge">
 <title>place value&#45;&gt;rounding</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M504.49,-405.91C521.31,-394.35 543.62,-379 561.46,-366.74"/>
-<polygon fill="#64748b" stroke="#64748b" points="562.77,-368.6 566.84,-363.04 560.2,-364.85 562.77,-368.6"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M450.3,-405.91C470.45,-394.25 497.23,-378.74 518.5,-366.42"/>
+<polygon fill="#64748b" stroke="#64748b" points="519.86,-368.27 524.35,-363.04 517.58,-364.33 519.86,-368.27"/>
 </g>
 <!-- multiplying by 10 and 100 -->
 <g id="node15" class="node">
 <title>multiplying by 10 and 100</title>
-<path fill="white" stroke="#94a3b8" d="M527.13,-363C527.13,-363 432.13,-363 432.13,-363 426.13,-363 420.13,-357 420.13,-351 420.13,-351 420.13,-339 420.13,-339 420.13,-333 426.13,-327 432.13,-327 432.13,-327 527.13,-327 527.13,-327 533.13,-327 539.13,-333 539.13,-339 539.13,-339 539.13,-351 539.13,-351 539.13,-357 533.13,-363 527.13,-363"/>
-<text text-anchor="middle" x="479.63" y="-348.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">multiplying by 10</text>
-<text text-anchor="middle" x="479.63" y="-335.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">and 100</text>
+<path fill="white" stroke="#94a3b8" d="M475.28,-363C475.28,-363 380.28,-363 380.28,-363 374.28,-363 368.28,-357 368.28,-351 368.28,-351 368.28,-339 368.28,-339 368.28,-333 374.28,-327 380.28,-327 380.28,-327 475.28,-327 475.28,-327 481.28,-327 487.28,-333 487.28,-339 487.28,-339 487.28,-351 487.28,-351 487.28,-357 481.28,-363 475.28,-363"/>
+<text text-anchor="middle" x="427.78" y="-348.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">multiplying by 10</text>
+<text text-anchor="middle" x="427.78" y="-335.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">and 100</text>
 </g>
 <!-- place value&#45;&gt;multiplying by 10 and 100 -->
 <g id="edge8" class="edge">
 <title>place value&#45;&gt;multiplying by 10 and 100</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M479.63,-405.91C479.63,-395.24 479.63,-381.36 479.63,-369.65"/>
-<polygon fill="#64748b" stroke="#64748b" points="481.9,-369.54 479.63,-363.04 477.35,-369.54 481.9,-369.54"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M422.34,-405.91C423.31,-395.24 424.57,-381.36 425.63,-369.65"/>
+<polygon fill="#64748b" stroke="#64748b" points="427.91,-369.72 426.23,-363.04 423.38,-369.31 427.91,-369.72"/>
 </g>
 <!-- decimal places -->
-<g id="node38" class="node">
+<g id="node40" class="node">
 <title>decimal places</title>
-<path fill="white" stroke="#94a3b8" d="M272.63,-205C272.63,-205 190.63,-205 190.63,-205 184.63,-205 178.63,-199 178.63,-193 178.63,-193 178.63,-181 178.63,-181 178.63,-175 184.63,-169 190.63,-169 190.63,-169 272.63,-169 272.63,-169 278.63,-169 284.63,-175 284.63,-181 284.63,-181 284.63,-193 284.63,-193 284.63,-199 278.63,-205 272.63,-205"/>
-<text text-anchor="middle" x="231.63" y="-183.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">decimal places</text>
+<path fill="white" stroke="#94a3b8" d="M272.78,-205C272.78,-205 190.78,-205 190.78,-205 184.78,-205 178.78,-199 178.78,-193 178.78,-193 178.78,-181 178.78,-181 178.78,-175 184.78,-169 190.78,-169 190.78,-169 272.78,-169 272.78,-169 278.78,-169 284.78,-175 284.78,-181 284.78,-181 284.78,-193 284.78,-193 284.78,-199 278.78,-205 272.78,-205"/>
+<text text-anchor="middle" x="231.78" y="-183.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">decimal places</text>
 </g>
 <!-- place value&#45;&gt;decimal places -->
 <g id="edge4" class="edge">
 <title>place value&#45;&gt;decimal places</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M459.43,-405.97C445.53,-394.13 426.73,-377.85 410.63,-363 352.47,-309.36 286.51,-243.52 253.25,-209.95"/>
-<polygon fill="#64748b" stroke="#64748b" points="254.78,-208.25 248.59,-205.23 251.54,-211.45 254.78,-208.25"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M401.49,-405.95C388.8,-394.36 372.14,-378.39 358.78,-363 314.12,-311.54 268.95,-245.09 246.44,-210.76"/>
+<polygon fill="#64748b" stroke="#64748b" points="248.23,-209.33 242.77,-205.14 244.42,-211.82 248.23,-209.33"/>
 </g>
-<!-- fitting a divisor -->
+<!-- fitting a one&#45;digit divisor -->
 <g id="node17" class="node">
-<title>fitting a divisor</title>
-<path fill="white" stroke="#94a3b8" d="M962.13,-363C962.13,-363 881.13,-363 881.13,-363 875.13,-363 869.13,-357 869.13,-351 869.13,-351 869.13,-339 869.13,-339 869.13,-333 875.13,-327 881.13,-327 881.13,-327 962.13,-327 962.13,-327 968.13,-327 974.13,-333 974.13,-339 974.13,-339 974.13,-351 974.13,-351 974.13,-357 968.13,-363 962.13,-363"/>
-<text text-anchor="middle" x="921.63" y="-341.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">fitting a divisor</text>
+<title>fitting a one&#45;digit divisor</title>
+<path fill="white" stroke="#94a3b8" d="M841.28,-442C841.28,-442 746.28,-442 746.28,-442 740.28,-442 734.28,-436 734.28,-430 734.28,-430 734.28,-418 734.28,-418 734.28,-412 740.28,-406 746.28,-406 746.28,-406 841.28,-406 841.28,-406 847.28,-406 853.28,-412 853.28,-418 853.28,-418 853.28,-430 853.28,-430 853.28,-436 847.28,-442 841.28,-442"/>
+<text text-anchor="middle" x="793.78" y="-427.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">fitting a one&#45;digit</text>
+<text text-anchor="middle" x="793.78" y="-414.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">divisor</text>
 </g>
-<!-- compare whole numbers&#45;&gt;fitting a divisor -->
-<g id="edge23" class="edge">
-<title>compare whole numbers&#45;&gt;fitting a divisor</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M320.15,-416.6C442.03,-402.29 735.73,-367.82 862.13,-352.98"/>
-<polygon fill="#64748b" stroke="#64748b" points="862.57,-355.22 868.76,-352.21 862.04,-350.7 862.57,-355.22"/>
+<!-- compare whole numbers&#45;&gt;fitting a one&#45;digit divisor -->
+<g id="edge24" class="edge">
+<title>compare whole numbers&#45;&gt;fitting a one&#45;digit divisor</title>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M272.51,-497.76C365.82,-490.03 561.49,-471.66 724.78,-442 725.73,-441.83 726.69,-441.65 727.65,-441.47"/>
+<polygon fill="#64748b" stroke="#64748b" points="728.11,-443.7 734.04,-440.2 727.22,-439.23 728.11,-443.7"/>
 </g>
 <!-- comparing fractions -->
-<g id="node31" class="node">
+<g id="node33" class="node">
 <title>comparing fractions</title>
-<path fill="#dbeafe" stroke="#1e3a8a" d="M149.13,-41.5C149.13,-41.5 36.13,-41.5 36.13,-41.5 30.13,-41.5 24.13,-35.5 24.13,-29.5 24.13,-29.5 24.13,-17.5 24.13,-17.5 24.13,-11.5 30.13,-5.5 36.13,-5.5 36.13,-5.5 149.13,-5.5 149.13,-5.5 155.13,-5.5 161.13,-11.5 161.13,-17.5 161.13,-17.5 161.13,-29.5 161.13,-29.5 161.13,-35.5 155.13,-41.5 149.13,-41.5"/>
-<text text-anchor="middle" x="92.63" y="-20.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">comparing fractions</text>
+<path fill="#dbeafe" stroke="#1e3a8a" d="M154.28,-41.5C154.28,-41.5 41.28,-41.5 41.28,-41.5 35.28,-41.5 29.28,-35.5 29.28,-29.5 29.28,-29.5 29.28,-17.5 29.28,-17.5 29.28,-11.5 35.28,-5.5 41.28,-5.5 41.28,-5.5 154.28,-5.5 154.28,-5.5 160.28,-5.5 166.28,-11.5 166.28,-17.5 166.28,-17.5 166.28,-29.5 166.28,-29.5 166.28,-35.5 160.28,-41.5 154.28,-41.5"/>
+<text text-anchor="middle" x="97.78" y="-20.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">comparing fractions</text>
 </g>
 <!-- compare whole numbers&#45;&gt;comparing fractions -->
-<g id="edge42" class="edge">
+<g id="edge47" class="edge">
 <title>compare whole numbers&#45;&gt;comparing fractions</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M211.04,-415.62C133.47,-401.71 0.63,-363.76 0.63,-267 0.63,-267 0.63,-267 0.63,-186 0.63,-142.51 -1.89,-127.8 19.63,-90 29.61,-72.47 45.98,-57.14 60.69,-45.73"/>
-<polygon fill="#64748b" stroke="#64748b" points="62.21,-47.43 66.02,-41.7 59.47,-43.8 62.21,-47.43"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M163.02,-488.41C98.74,-468.79 0.78,-425.81 0.78,-346 0.78,-346 0.78,-346 0.78,-186 0.78,-142.51 -2.35,-127.44 19.78,-90 30.36,-72.1 47.67,-56.83 63.3,-45.55"/>
+<polygon fill="#64748b" stroke="#64748b" points="64.96,-47.17 68.97,-41.57 62.34,-43.44 64.96,-47.17"/>
 </g>
 <!-- comparing decimals -->
-<g id="node41" class="node">
+<g id="node43" class="node">
 <title>comparing decimals</title>
-<path fill="#dbeafe" stroke="#1e3a8a" d="M154.63,-126C154.63,-126 40.63,-126 40.63,-126 34.63,-126 28.63,-120 28.63,-114 28.63,-114 28.63,-102 28.63,-102 28.63,-96 34.63,-90 40.63,-90 40.63,-90 154.63,-90 154.63,-90 160.63,-90 166.63,-96 166.63,-102 166.63,-102 166.63,-114 166.63,-114 166.63,-120 160.63,-126 154.63,-126"/>
-<text text-anchor="middle" x="97.63" y="-104.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">comparing decimals</text>
+<path fill="#dbeafe" stroke="#1e3a8a" d="M154.78,-126C154.78,-126 40.78,-126 40.78,-126 34.78,-126 28.78,-120 28.78,-114 28.78,-114 28.78,-102 28.78,-102 28.78,-96 34.78,-90 40.78,-90 40.78,-90 154.78,-90 154.78,-90 160.78,-90 166.78,-96 166.78,-102 166.78,-102 166.78,-114 166.78,-114 166.78,-120 160.78,-126 154.78,-126"/>
+<text text-anchor="middle" x="97.78" y="-104.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">comparing decimals</text>
 </g>
 <!-- compare whole numbers&#45;&gt;comparing decimals -->
-<g id="edge62" class="edge">
+<g id="edge67" class="edge">
 <title>compare whole numbers&#45;&gt;comparing decimals</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M256.36,-405.67C227.96,-352.6 142.16,-192.24 109.99,-132.11"/>
-<polygon fill="#64748b" stroke="#64748b" points="111.94,-130.93 106.87,-126.28 107.93,-133.08 111.94,-130.93"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M196.65,-484.76C166.77,-458.3 115.78,-404.57 115.78,-346 115.78,-346 115.78,-346 115.78,-265 115.78,-217.86 107.57,-163.22 102.24,-132.73"/>
+<polygon fill="#64748b" stroke="#64748b" points="104.46,-132.24 101.08,-126.24 99.98,-133.04 104.46,-132.24"/>
 </g>
 <!-- digit sums -->
 <g id="node4" class="node">
 <title>digit sums</title>
-<path fill="white" stroke="#94a3b8" d="M815.13,-758C815.13,-758 762.13,-758 762.13,-758 756.13,-758 750.13,-752 750.13,-746 750.13,-746 750.13,-734 750.13,-734 750.13,-728 756.13,-722 762.13,-722 762.13,-722 815.13,-722 815.13,-722 821.13,-722 827.13,-728 827.13,-734 827.13,-734 827.13,-746 827.13,-746 827.13,-752 821.13,-758 815.13,-758"/>
-<text text-anchor="middle" x="788.63" y="-736.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">digit sums</text>
+<path fill="white" stroke="#94a3b8" d="M649.28,-758C649.28,-758 596.28,-758 596.28,-758 590.28,-758 584.28,-752 584.28,-746 584.28,-746 584.28,-734 584.28,-734 584.28,-728 590.28,-722 596.28,-722 596.28,-722 649.28,-722 649.28,-722 655.28,-722 661.28,-728 661.28,-734 661.28,-734 661.28,-746 661.28,-746 661.28,-752 655.28,-758 649.28,-758"/>
+<text text-anchor="middle" x="622.78" y="-736.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">digit sums</text>
 </g>
 <!-- digit sums&#45;&gt;column addition -->
 <g id="edge5" class="edge">
 <title>digit sums&#45;&gt;column addition</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M763.33,-721.91C746.21,-710.35 723.49,-695 705.34,-682.74"/>
-<polygon fill="#64748b" stroke="#64748b" points="706.52,-680.79 699.86,-679.04 703.97,-684.56 706.52,-680.79"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M622.78,-721.91C622.78,-711.24 622.78,-697.36 622.78,-685.65"/>
+<polygon fill="#64748b" stroke="#64748b" points="625.06,-685.54 622.78,-679.04 620.51,-685.54 625.06,-685.54"/>
 </g>
 <!-- digit differences -->
 <g id="node7" class="node">
 <title>digit differences</title>
-<path fill="white" stroke="#94a3b8" d="M942.63,-679C942.63,-679 854.63,-679 854.63,-679 848.63,-679 842.63,-673 842.63,-667 842.63,-667 842.63,-655 842.63,-655 842.63,-649 848.63,-643 854.63,-643 854.63,-643 942.63,-643 942.63,-643 948.63,-643 954.63,-649 954.63,-655 954.63,-655 954.63,-667 954.63,-667 954.63,-673 948.63,-679 942.63,-679"/>
-<text text-anchor="middle" x="898.63" y="-657.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">digit differences</text>
+<path fill="white" stroke="#94a3b8" d="M813.78,-679C813.78,-679 725.78,-679 725.78,-679 719.78,-679 713.78,-673 713.78,-667 713.78,-667 713.78,-655 713.78,-655 713.78,-649 719.78,-643 725.78,-643 725.78,-643 813.78,-643 813.78,-643 819.78,-643 825.78,-649 825.78,-655 825.78,-655 825.78,-667 825.78,-667 825.78,-673 819.78,-679 813.78,-679"/>
+<text text-anchor="middle" x="769.78" y="-657.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">digit differences</text>
 </g>
 <!-- digit sums&#45;&gt;digit differences -->
 <g id="edge6" class="edge">
 <title>digit sums&#45;&gt;digit differences</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M813.04,-721.91C829.42,-710.45 851.1,-695.27 868.55,-683.06"/>
-<polygon fill="#64748b" stroke="#64748b" points="870.26,-684.63 874.28,-679.04 867.65,-680.9 870.26,-684.63"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M655.41,-721.91C677.86,-710.15 707.79,-694.47 731.39,-682.11"/>
+<polygon fill="#64748b" stroke="#64748b" points="732.55,-684.07 737.25,-679.04 730.44,-680.04 732.55,-684.07"/>
 </g>
 <!-- adding a carry -->
 <g id="node12" class="node">
 <title>adding a carry</title>
-<path fill="white" stroke="#94a3b8" d="M828.13,-600C828.13,-600 749.13,-600 749.13,-600 743.13,-600 737.13,-594 737.13,-588 737.13,-588 737.13,-576 737.13,-576 737.13,-570 743.13,-564 749.13,-564 749.13,-564 828.13,-564 828.13,-564 834.13,-564 840.13,-570 840.13,-576 840.13,-576 840.13,-588 840.13,-588 840.13,-594 834.13,-600 828.13,-600"/>
-<text text-anchor="middle" x="788.63" y="-578.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">adding a carry</text>
+<path fill="white" stroke="#94a3b8" d="M531.28,-600C531.28,-600 452.28,-600 452.28,-600 446.28,-600 440.28,-594 440.28,-588 440.28,-588 440.28,-576 440.28,-576 440.28,-570 446.28,-564 452.28,-564 452.28,-564 531.28,-564 531.28,-564 537.28,-564 543.28,-570 543.28,-576 543.28,-576 543.28,-588 543.28,-588 543.28,-594 537.28,-600 531.28,-600"/>
+<text text-anchor="middle" x="491.78" y="-578.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">adding a carry</text>
 </g>
 <!-- digit sums&#45;&gt;adding a carry -->
 <g id="edge16" class="edge">
 <title>digit sums&#45;&gt;adding a carry</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M788.63,-721.71C788.63,-693.83 788.63,-638.88 788.63,-607.15"/>
-<polygon fill="#64748b" stroke="#64748b" points="790.9,-606.87 788.63,-600.37 786.35,-606.87 790.9,-606.87"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M602.04,-721.96C588.69,-710.5 571.36,-694.67 557.78,-679 537.53,-655.62 517.93,-625.92 505.42,-605.79"/>
+<polygon fill="#64748b" stroke="#64748b" points="507.28,-604.47 501.93,-600.13 503.4,-606.86 507.28,-604.47"/>
 </g>
 <!-- column addition&#45;&gt;rounding -->
 <g id="edge9" class="edge">
 <title>column addition&#45;&gt;rounding</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M654.5,-642.89C642.93,-631.87 629.23,-616.54 621.63,-600 585.73,-521.91 586.96,-416.7 589.7,-370.02"/>
-<polygon fill="#64748b" stroke="#64748b" points="591.99,-369.94 590.13,-363.31 587.45,-369.65 591.99,-369.94"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M616.36,-642.79C612.01,-630.86 606.26,-614.56 601.78,-600 591.11,-565.27 588.23,-556.56 580.78,-521 569.55,-467.35 560.86,-403.53 556.63,-369.74"/>
+<polygon fill="#64748b" stroke="#64748b" points="558.85,-369.17 555.79,-363 554.34,-369.73 558.85,-369.17"/>
 </g>
 <!-- subtracting without borrowing -->
 <g id="node8" class="node">
 <title>subtracting without borrowing</title>
-<path fill="white" stroke="#94a3b8" d="M978.63,-600C978.63,-600 870.63,-600 870.63,-600 864.63,-600 858.63,-594 858.63,-588 858.63,-588 858.63,-576 858.63,-576 858.63,-570 864.63,-564 870.63,-564 870.63,-564 978.63,-564 978.63,-564 984.63,-564 990.63,-570 990.63,-576 990.63,-576 990.63,-588 990.63,-588 990.63,-594 984.63,-600 978.63,-600"/>
-<text text-anchor="middle" x="924.63" y="-585.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">subtracting without</text>
-<text text-anchor="middle" x="924.63" y="-572.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">borrowing</text>
+<path fill="white" stroke="#94a3b8" d="M837.78,-600C837.78,-600 729.78,-600 729.78,-600 723.78,-600 717.78,-594 717.78,-588 717.78,-588 717.78,-576 717.78,-576 717.78,-570 723.78,-564 729.78,-564 729.78,-564 837.78,-564 837.78,-564 843.78,-564 849.78,-570 849.78,-576 849.78,-576 849.78,-588 849.78,-588 849.78,-594 843.78,-600 837.78,-600"/>
+<text text-anchor="middle" x="783.78" y="-585.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">subtracting without</text>
+<text text-anchor="middle" x="783.78" y="-572.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">borrowing</text>
 </g>
 <!-- column addition&#45;&gt;subtracting without borrowing -->
 <g id="edge10" class="edge">
 <title>column addition&#45;&gt;subtracting without borrowing</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M730.11,-642.91C769.44,-630.8 822.22,-614.54 862.88,-602.02"/>
-<polygon fill="#64748b" stroke="#64748b" points="863.76,-604.13 869.3,-600.04 862.42,-599.78 863.76,-604.13"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M658.51,-642.91C683.21,-631.1 716.16,-615.34 742.06,-602.95"/>
+<polygon fill="#64748b" stroke="#64748b" points="743.27,-604.9 748.15,-600.04 741.31,-600.79 743.27,-604.9"/>
 </g>
 <!-- times tables -->
 <g id="node11" class="node">
 <title>times tables</title>
-<path fill="white" stroke="#94a3b8" d="M707.13,-600C707.13,-600 642.13,-600 642.13,-600 636.13,-600 630.13,-594 630.13,-588 630.13,-588 630.13,-576 630.13,-576 630.13,-570 636.13,-564 642.13,-564 642.13,-564 707.13,-564 707.13,-564 713.13,-564 719.13,-570 719.13,-576 719.13,-576 719.13,-588 719.13,-588 719.13,-594 713.13,-600 707.13,-600"/>
-<text text-anchor="middle" x="674.63" y="-578.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">times tables</text>
+<path fill="white" stroke="#94a3b8" d="M687.28,-600C687.28,-600 622.28,-600 622.28,-600 616.28,-600 610.28,-594 610.28,-588 610.28,-588 610.28,-576 610.28,-576 610.28,-570 616.28,-564 622.28,-564 622.28,-564 687.28,-564 687.28,-564 693.28,-564 699.28,-570 699.28,-576 699.28,-576 699.28,-588 699.28,-588 699.28,-594 693.28,-600 687.28,-600"/>
+<text text-anchor="middle" x="654.78" y="-578.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">times tables</text>
 </g>
 <!-- column addition&#45;&gt;times tables -->
 <g id="edge11" class="edge">
 <title>column addition&#45;&gt;times tables</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M674.63,-642.91C674.63,-632.24 674.63,-618.36 674.63,-606.65"/>
-<polygon fill="#64748b" stroke="#64748b" points="676.9,-606.54 674.63,-600.04 672.35,-606.54 676.9,-606.54"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M629.88,-642.91C634.36,-632.14 640.19,-618.1 645.09,-606.32"/>
+<polygon fill="#64748b" stroke="#64748b" points="647.31,-606.92 647.7,-600.04 643.11,-605.17 647.31,-606.92"/>
 </g>
 <!-- digit differences&#45;&gt;subtracting without borrowing -->
 <g id="edge13" class="edge">
 <title>digit differences&#45;&gt;subtracting without borrowing</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M904.4,-642.91C908.03,-632.14 912.78,-618.1 916.75,-606.32"/>
-<polygon fill="#64748b" stroke="#64748b" points="918.95,-606.93 918.87,-600.04 914.64,-605.47 918.95,-606.93"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M772.89,-642.91C774.83,-632.24 777.35,-618.36 779.48,-606.65"/>
+<polygon fill="#64748b" stroke="#64748b" points="781.76,-606.84 780.68,-600.04 777.28,-606.03 781.76,-606.84"/>
 </g>
 <!-- borrowing -->
 <g id="node9" class="node">
 <title>borrowing</title>
-<path fill="white" stroke="#94a3b8" d="M997.63,-521C997.63,-521 945.63,-521 945.63,-521 939.63,-521 933.63,-515 933.63,-509 933.63,-509 933.63,-497 933.63,-497 933.63,-491 939.63,-485 945.63,-485 945.63,-485 997.63,-485 997.63,-485 1003.63,-485 1009.63,-491 1009.63,-497 1009.63,-497 1009.63,-509 1009.63,-509 1009.63,-515 1003.63,-521 997.63,-521"/>
-<text text-anchor="middle" x="971.63" y="-499.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">borrowing</text>
+<path fill="white" stroke="#94a3b8" d="M839.78,-521C839.78,-521 787.78,-521 787.78,-521 781.78,-521 775.78,-515 775.78,-509 775.78,-509 775.78,-497 775.78,-497 775.78,-491 781.78,-485 787.78,-485 787.78,-485 839.78,-485 839.78,-485 845.78,-485 851.78,-491 851.78,-497 851.78,-497 851.78,-509 851.78,-509 851.78,-515 845.78,-521 839.78,-521"/>
+<text text-anchor="middle" x="813.78" y="-499.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">borrowing</text>
 </g>
 <!-- subtracting without borrowing&#45;&gt;borrowing -->
 <g id="edge14" class="edge">
 <title>subtracting without borrowing&#45;&gt;borrowing</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M935.06,-563.91C941.75,-552.95 950.52,-538.58 957.79,-526.67"/>
-<polygon fill="#64748b" stroke="#64748b" points="959.78,-527.77 961.23,-521.04 955.9,-525.4 959.78,-527.77"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M790.44,-563.91C794.64,-553.14 800.11,-539.1 804.7,-527.32"/>
+<polygon fill="#64748b" stroke="#64748b" points="806.9,-527.92 807.14,-521.04 802.66,-526.27 806.9,-527.92"/>
 </g>
 <!-- column subtraction -->
 <g id="node10" class="node">
 <title>column subtraction</title>
-<path fill="#dbeafe" stroke="#1e3a8a" d="M1025.63,-442C1025.63,-442 917.63,-442 917.63,-442 911.63,-442 905.63,-436 905.63,-430 905.63,-430 905.63,-418 905.63,-418 905.63,-412 911.63,-406 917.63,-406 917.63,-406 1025.63,-406 1025.63,-406 1031.63,-406 1037.63,-412 1037.63,-418 1037.63,-418 1037.63,-430 1037.63,-430 1037.63,-436 1031.63,-442 1025.63,-442"/>
-<text text-anchor="middle" x="971.63" y="-420.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">column subtraction</text>
+<path fill="#dbeafe" stroke="#1e3a8a" d="M991.78,-442C991.78,-442 883.78,-442 883.78,-442 877.78,-442 871.78,-436 871.78,-430 871.78,-430 871.78,-418 871.78,-418 871.78,-412 877.78,-406 883.78,-406 883.78,-406 991.78,-406 991.78,-406 997.78,-406 1003.78,-412 1003.78,-418 1003.78,-418 1003.78,-430 1003.78,-430 1003.78,-436 997.78,-442 991.78,-442"/>
+<text text-anchor="middle" x="937.78" y="-420.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">column subtraction</text>
 </g>
 <!-- borrowing&#45;&gt;column subtraction -->
 <g id="edge15" class="edge">
 <title>borrowing&#45;&gt;column subtraction</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M971.63,-484.91C971.63,-474.24 971.63,-460.36 971.63,-448.65"/>
-<polygon fill="#64748b" stroke="#64748b" points="973.9,-448.54 971.63,-442.04 969.35,-448.54 973.9,-448.54"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M841.3,-484.91C860.01,-473.3 884.85,-457.87 904.64,-445.58"/>
+<polygon fill="#64748b" stroke="#64748b" points="906.02,-447.4 910.34,-442.04 903.62,-443.54 906.02,-447.4"/>
 </g>
-<!-- column subtraction&#45;&gt;fitting a divisor -->
-<g id="edge24" class="edge">
-<title>column subtraction&#45;&gt;fitting a divisor</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M960.53,-405.91C953.41,-394.95 944.08,-380.58 936.35,-368.67"/>
-<polygon fill="#64748b" stroke="#64748b" points="938.14,-367.25 932.69,-363.04 934.33,-369.73 938.14,-367.25"/>
+<!-- borrowing&#45;&gt;fitting a one&#45;digit divisor -->
+<g id="edge25" class="edge">
+<title>borrowing&#45;&gt;fitting a one&#45;digit divisor</title>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M809.34,-484.91C806.57,-474.24 802.97,-460.36 799.93,-448.65"/>
+<polygon fill="#64748b" stroke="#64748b" points="802.05,-447.76 798.21,-442.04 797.64,-448.9 802.05,-447.76"/>
+</g>
+<!-- fitting a larger divisor -->
+<g id="node19" class="node">
+<title>fitting a larger divisor</title>
+<path fill="white" stroke="#94a3b8" d="M954.28,-363C954.28,-363 877.28,-363 877.28,-363 871.28,-363 865.28,-357 865.28,-351 865.28,-351 865.28,-339 865.28,-339 865.28,-333 871.28,-327 877.28,-327 877.28,-327 954.28,-327 954.28,-327 960.28,-327 966.28,-333 966.28,-339 966.28,-339 966.28,-351 966.28,-351 966.28,-357 960.28,-363 954.28,-363"/>
+<text text-anchor="middle" x="915.78" y="-348.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">fitting a larger</text>
+<text text-anchor="middle" x="915.78" y="-335.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">divisor</text>
+</g>
+<!-- column subtraction&#45;&gt;fitting a larger divisor -->
+<g id="edge28" class="edge">
+<title>column subtraction&#45;&gt;fitting a larger divisor</title>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M932.9,-405.91C929.82,-395.14 925.81,-381.1 922.45,-369.32"/>
+<polygon fill="#64748b" stroke="#64748b" points="924.63,-368.67 920.65,-363.04 920.25,-369.92 924.63,-368.67"/>
 </g>
 <!-- fractions with the same bottom -->
-<g id="node32" class="node">
+<g id="node34" class="node">
 <title>fractions with the same bottom</title>
-<path fill="white" stroke="#94a3b8" d="M766.13,-126C766.13,-126 669.13,-126 669.13,-126 663.13,-126 657.13,-120 657.13,-114 657.13,-114 657.13,-102 657.13,-102 657.13,-96 663.13,-90 669.13,-90 669.13,-90 766.13,-90 766.13,-90 772.13,-90 778.13,-96 778.13,-102 778.13,-102 778.13,-114 778.13,-114 778.13,-120 772.13,-126 766.13,-126"/>
-<text text-anchor="middle" x="717.63" y="-111.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">fractions with the</text>
-<text text-anchor="middle" x="717.63" y="-98.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">same bottom</text>
+<path fill="white" stroke="#94a3b8" d="M766.28,-126C766.28,-126 669.28,-126 669.28,-126 663.28,-126 657.28,-120 657.28,-114 657.28,-114 657.28,-102 657.28,-102 657.28,-96 663.28,-90 669.28,-90 669.28,-90 766.28,-90 766.28,-90 772.28,-90 778.28,-96 778.28,-102 778.28,-102 778.28,-114 778.28,-114 778.28,-120 772.28,-126 766.28,-126"/>
+<text text-anchor="middle" x="717.78" y="-111.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">fractions with the</text>
+<text text-anchor="middle" x="717.78" y="-98.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">same bottom</text>
 </g>
 <!-- column subtraction&#45;&gt;fractions with the same bottom -->
-<g id="edge44" class="edge">
+<g id="edge49" class="edge">
 <title>column subtraction&#45;&gt;fractions with the same bottom</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M984.84,-405.97C1017.54,-361.64 1095.41,-241.12 1035.63,-169 1019.73,-149.83 873.3,-128.43 784.79,-117.09"/>
-<polygon fill="#64748b" stroke="#64748b" points="784.99,-114.82 778.25,-116.25 784.41,-119.33 784.99,-114.82"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M954.96,-405.98C997.09,-362.18 1097.77,-243.78 1035.78,-169 1019.89,-149.83 873.46,-128.43 784.94,-117.09"/>
+<polygon fill="#64748b" stroke="#64748b" points="785.14,-114.82 778.41,-116.25 784.57,-119.33 785.14,-114.82"/>
 </g>
 <!-- multiplying without carrying -->
 <g id="node13" class="node">
 <title>multiplying without carrying</title>
-<path fill="white" stroke="#94a3b8" d="M737.63,-521C737.63,-521 631.63,-521 631.63,-521 625.63,-521 619.63,-515 619.63,-509 619.63,-509 619.63,-497 619.63,-497 619.63,-491 625.63,-485 631.63,-485 631.63,-485 737.63,-485 737.63,-485 743.63,-485 749.63,-491 749.63,-497 749.63,-497 749.63,-509 749.63,-509 749.63,-515 743.63,-521 737.63,-521"/>
-<text text-anchor="middle" x="684.63" y="-506.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">multiplying without</text>
-<text text-anchor="middle" x="684.63" y="-493.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">carrying</text>
+<path fill="white" stroke="#94a3b8" d="M707.78,-521C707.78,-521 601.78,-521 601.78,-521 595.78,-521 589.78,-515 589.78,-509 589.78,-509 589.78,-497 589.78,-497 589.78,-491 595.78,-485 601.78,-485 601.78,-485 707.78,-485 707.78,-485 713.78,-485 719.78,-491 719.78,-497 719.78,-497 719.78,-509 719.78,-509 719.78,-515 713.78,-521 707.78,-521"/>
+<text text-anchor="middle" x="654.78" y="-506.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">multiplying without</text>
+<text text-anchor="middle" x="654.78" y="-493.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">carrying</text>
 </g>
 <!-- times tables&#45;&gt;multiplying without carrying -->
 <g id="edge17" class="edge">
 <title>times tables&#45;&gt;multiplying without carrying</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M676.85,-563.91C678.23,-553.24 680.04,-539.36 681.56,-527.65"/>
-<polygon fill="#64748b" stroke="#64748b" points="683.83,-527.78 682.42,-521.04 679.32,-527.19 683.83,-527.78"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M654.78,-563.91C654.78,-553.24 654.78,-539.36 654.78,-527.65"/>
+<polygon fill="#64748b" stroke="#64748b" points="657.06,-527.54 654.78,-521.04 652.51,-527.54 657.06,-527.54"/>
+</g>
+<!-- times tables&#45;&gt;fitting a one&#45;digit divisor -->
+<g id="edge23" class="edge">
+<title>times tables&#45;&gt;fitting a one&#45;digit divisor</title>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M679.32,-563.98C694.52,-552.77 713.91,-537.21 728.78,-521 749.71,-498.19 768.96,-468.13 780.99,-447.77"/>
+<polygon fill="#64748b" stroke="#64748b" points="783.02,-448.8 784.33,-442.04 779.09,-446.51 783.02,-448.8"/>
 </g>
 <!-- quick divisibility tests -->
-<g id="node21" class="node">
+<g id="node23" class="node">
 <title>quick divisibility tests</title>
-<path fill="white" stroke="#94a3b8" d="M903.13,-521C903.13,-521 818.13,-521 818.13,-521 812.13,-521 806.13,-515 806.13,-509 806.13,-509 806.13,-497 806.13,-497 806.13,-491 812.13,-485 818.13,-485 818.13,-485 903.13,-485 903.13,-485 909.13,-485 915.13,-491 915.13,-497 915.13,-497 915.13,-509 915.13,-509 915.13,-515 909.13,-521 903.13,-521"/>
-<text text-anchor="middle" x="860.63" y="-506.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">quick divisibility</text>
-<text text-anchor="middle" x="860.63" y="-493.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">tests</text>
+<path fill="white" stroke="#94a3b8" d="M1062.28,-521C1062.28,-521 977.28,-521 977.28,-521 971.28,-521 965.28,-515 965.28,-509 965.28,-509 965.28,-497 965.28,-497 965.28,-491 971.28,-485 977.28,-485 977.28,-485 1062.28,-485 1062.28,-485 1068.28,-485 1074.28,-491 1074.28,-497 1074.28,-497 1074.28,-509 1074.28,-509 1074.28,-515 1068.28,-521 1062.28,-521"/>
+<text text-anchor="middle" x="1019.78" y="-506.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">quick divisibility</text>
+<text text-anchor="middle" x="1019.78" y="-493.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">tests</text>
 </g>
 <!-- times tables&#45;&gt;quick divisibility tests -->
 <g id="edge12" class="edge">
 <title>times tables&#45;&gt;quick divisibility tests</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M715.91,-563.91C744.68,-552 783.15,-536.08 813.19,-523.64"/>
-<polygon fill="#64748b" stroke="#64748b" points="814.33,-525.63 819.46,-521.04 812.59,-521.43 814.33,-525.63"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M699.46,-566.5C702.6,-565.62 705.73,-564.77 708.78,-564 794.55,-542.3 895.35,-524.18 958.41,-513.71"/>
+<polygon fill="#64748b" stroke="#64748b" points="959.11,-515.9 965.15,-512.59 958.37,-511.41 959.11,-515.9"/>
 </g>
 <!-- multiplying by one digit -->
 <g id="node14" class="node">
 <title>multiplying by one digit</title>
-<path fill="white" stroke="#94a3b8" d="M781.63,-442C781.63,-442 679.63,-442 679.63,-442 673.63,-442 667.63,-436 667.63,-430 667.63,-430 667.63,-418 667.63,-418 667.63,-412 673.63,-406 679.63,-406 679.63,-406 781.63,-406 781.63,-406 787.63,-406 793.63,-412 793.63,-418 793.63,-418 793.63,-430 793.63,-430 793.63,-436 787.63,-442 781.63,-442"/>
-<text text-anchor="middle" x="730.63" y="-427.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">multiplying by one</text>
-<text text-anchor="middle" x="730.63" y="-414.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">digit</text>
+<path fill="white" stroke="#94a3b8" d="M703.78,-442C703.78,-442 601.78,-442 601.78,-442 595.78,-442 589.78,-436 589.78,-430 589.78,-430 589.78,-418 589.78,-418 589.78,-412 595.78,-406 601.78,-406 601.78,-406 703.78,-406 703.78,-406 709.78,-406 715.78,-412 715.78,-418 715.78,-418 715.78,-430 715.78,-430 715.78,-436 709.78,-442 703.78,-442"/>
+<text text-anchor="middle" x="652.78" y="-427.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">multiplying by one</text>
+<text text-anchor="middle" x="652.78" y="-414.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">digit</text>
 </g>
 <!-- adding a carry&#45;&gt;multiplying by one digit -->
 <g id="edge18" class="edge">
 <title>adding a carry&#45;&gt;multiplying by one digit</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M784,-563.77C778.61,-544.37 769.1,-512.03 758.63,-485 753.79,-472.52 747.56,-458.98 742.21,-447.93"/>
-<polygon fill="#64748b" stroke="#64748b" points="744.24,-446.9 739.34,-442.06 740.15,-448.9 744.24,-446.9"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M506.59,-563.73C523.76,-544.01 553.25,-511.12 580.78,-485 594.96,-471.56 611.67,-457.52 625.43,-446.41"/>
+<polygon fill="#64748b" stroke="#64748b" points="627.09,-448 630.74,-442.15 624.24,-444.45 627.09,-448"/>
 </g>
 <!-- multiplying without carrying&#45;&gt;multiplying by one digit -->
 <g id="edge19" class="edge">
 <title>multiplying without carrying&#45;&gt;multiplying by one digit</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M694.84,-484.91C701.39,-473.95 709.97,-459.58 717.09,-447.67"/>
-<polygon fill="#64748b" stroke="#64748b" points="719.07,-448.79 720.45,-442.04 715.16,-446.45 719.07,-448.79"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M654.34,-484.91C654.06,-474.24 653.7,-460.36 653.4,-448.65"/>
+<polygon fill="#64748b" stroke="#64748b" points="655.67,-448.48 653.23,-442.04 651.12,-448.6 655.67,-448.48"/>
 </g>
 <!-- long multiplication -->
 <g id="node16" class="node">
 <title>long multiplication</title>
-<path fill="#dbeafe" stroke="#1e3a8a" d="M640.63,-284C640.63,-284 538.63,-284 538.63,-284 532.63,-284 526.63,-278 526.63,-272 526.63,-272 526.63,-260 526.63,-260 526.63,-254 532.63,-248 538.63,-248 538.63,-248 640.63,-248 640.63,-248 646.63,-248 652.63,-254 652.63,-260 652.63,-260 652.63,-272 652.63,-272 652.63,-278 646.63,-284 640.63,-284"/>
-<text text-anchor="middle" x="589.63" y="-262.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">long multiplication</text>
+<path fill="#dbeafe" stroke="#1e3a8a" d="M641.78,-284C641.78,-284 539.78,-284 539.78,-284 533.78,-284 527.78,-278 527.78,-272 527.78,-272 527.78,-260 527.78,-260 527.78,-254 533.78,-248 539.78,-248 539.78,-248 641.78,-248 641.78,-248 647.78,-248 653.78,-254 653.78,-260 653.78,-260 653.78,-272 653.78,-272 653.78,-278 647.78,-284 641.78,-284"/>
+<text text-anchor="middle" x="590.78" y="-262.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">long multiplication</text>
 </g>
 <!-- multiplying by one digit&#45;&gt;long multiplication -->
 <g id="edge20" class="edge">
 <title>multiplying by one digit&#45;&gt;long multiplication</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M715,-405.71C689.38,-377.36 638.46,-321.02 610.03,-289.57"/>
-<polygon fill="#64748b" stroke="#64748b" points="611.37,-287.66 605.33,-284.37 608,-290.72 611.37,-287.66"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M645.91,-405.71C634.78,-377.71 612.81,-322.41 600.22,-290.75"/>
+<polygon fill="#64748b" stroke="#64748b" points="602.2,-289.57 597.69,-284.37 597.97,-291.25 602.2,-289.57"/>
 </g>
-<!-- multiplying by one digit&#45;&gt;fitting a divisor -->
+<!-- multiplying by one digit&#45;&gt;fitting a larger divisor -->
 <g id="edge21" class="edge">
-<title>multiplying by one digit&#45;&gt;fitting a divisor</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M773.02,-405.91C802.69,-393.95 842.4,-377.94 873.3,-365.48"/>
-<polygon fill="#64748b" stroke="#64748b" points="874.18,-367.58 879.36,-363.04 872.48,-363.36 874.18,-367.58"/>
+<title>multiplying by one digit&#45;&gt;fitting a larger divisor</title>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M711.15,-405.91C755.14,-393.03 815.15,-375.46 858.8,-362.68"/>
+<polygon fill="#64748b" stroke="#64748b" points="859.52,-364.84 865.12,-360.83 858.24,-360.48 859.52,-364.84"/>
 </g>
 <!-- multiplying by 10 and 100&#45;&gt;long multiplication -->
 <g id="edge22" class="edge">
 <title>multiplying by 10 and 100&#45;&gt;long multiplication</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M504.04,-326.91C520.42,-315.45 542.1,-300.27 559.55,-288.06"/>
-<polygon fill="#64748b" stroke="#64748b" points="561.26,-289.63 565.28,-284.04 558.65,-285.9 561.26,-289.63"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M463.96,-326.91C488.97,-315.1 522.32,-299.34 548.55,-286.95"/>
+<polygon fill="#64748b" stroke="#64748b" points="549.8,-288.87 554.71,-284.04 547.86,-284.76 549.8,-288.87"/>
 </g>
 <!-- evaluating expressions -->
-<g id="node20" class="node">
+<g id="node22" class="node">
 <title>evaluating expressions</title>
-<path fill="#dbeafe" stroke="#1e3a8a" d="M872.63,-205C872.63,-205 810.63,-205 810.63,-205 804.63,-205 798.63,-199 798.63,-193 798.63,-193 798.63,-181 798.63,-181 798.63,-175 804.63,-169 810.63,-169 810.63,-169 872.63,-169 872.63,-169 878.63,-169 884.63,-175 884.63,-181 884.63,-181 884.63,-193 884.63,-193 884.63,-199 878.63,-205 872.63,-205"/>
-<text text-anchor="middle" x="841.63" y="-190.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">evaluating</text>
-<text text-anchor="middle" x="841.63" y="-177.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">expressions</text>
+<path fill="#dbeafe" stroke="#1e3a8a" d="M872.78,-205C872.78,-205 810.78,-205 810.78,-205 804.78,-205 798.78,-199 798.78,-193 798.78,-193 798.78,-181 798.78,-181 798.78,-175 804.78,-169 810.78,-169 810.78,-169 872.78,-169 872.78,-169 878.78,-169 884.78,-175 884.78,-181 884.78,-181 884.78,-193 884.78,-193 884.78,-199 878.78,-205 872.78,-205"/>
+<text text-anchor="middle" x="841.78" y="-190.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">evaluating</text>
+<text text-anchor="middle" x="841.78" y="-177.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">expressions</text>
 </g>
 <!-- long multiplication&#45;&gt;evaluating expressions -->
-<g id="edge34" class="edge">
+<g id="edge39" class="edge">
 <title>long multiplication&#45;&gt;evaluating expressions</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M647.94,-247.92C687.9,-236.11 742.06,-219.91 789.63,-205 790.44,-204.74 791.27,-204.49 792.1,-204.22"/>
-<polygon fill="#64748b" stroke="#64748b" points="793.02,-206.32 798.52,-202.18 791.64,-201.98 793.02,-206.32"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M648.8,-247.89C688.55,-236.08 742.45,-219.87 789.78,-205 790.6,-204.74 791.42,-204.48 792.25,-204.22"/>
+<polygon fill="#64748b" stroke="#64748b" points="793.17,-206.32 798.68,-202.18 791.79,-201.98 793.17,-206.32"/>
 </g>
 <!-- least common multiple -->
-<g id="node26" class="node">
+<g id="node28" class="node">
 <title>least common multiple</title>
-<path fill="#dbeafe" stroke="#1e3a8a" d="M971.63,-126C971.63,-126 893.63,-126 893.63,-126 887.63,-126 881.63,-120 881.63,-114 881.63,-114 881.63,-102 881.63,-102 881.63,-96 887.63,-90 893.63,-90 893.63,-90 971.63,-90 971.63,-90 977.63,-90 983.63,-96 983.63,-102 983.63,-102 983.63,-114 983.63,-114 983.63,-120 977.63,-126 971.63,-126"/>
-<text text-anchor="middle" x="932.63" y="-111.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">least common</text>
-<text text-anchor="middle" x="932.63" y="-98.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">multiple</text>
+<path fill="#dbeafe" stroke="#1e3a8a" d="M971.78,-126C971.78,-126 893.78,-126 893.78,-126 887.78,-126 881.78,-120 881.78,-114 881.78,-114 881.78,-102 881.78,-102 881.78,-96 887.78,-90 893.78,-90 893.78,-90 971.78,-90 971.78,-90 977.78,-90 983.78,-96 983.78,-102 983.78,-102 983.78,-114 983.78,-114 983.78,-120 977.78,-126 971.78,-126"/>
+<text text-anchor="middle" x="932.78" y="-111.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">least common</text>
+<text text-anchor="middle" x="932.78" y="-98.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">multiple</text>
 </g>
 <!-- long multiplication&#45;&gt;least common multiple -->
-<g id="edge31" class="edge">
+<g id="edge36" class="edge">
 <title>long multiplication&#45;&gt;least common multiple</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M592.77,-247.85C597.7,-226.02 609.44,-188.78 634.63,-169 653.33,-154.32 793.33,-130.58 874.62,-117.81"/>
-<polygon fill="#64748b" stroke="#64748b" points="875.26,-120.01 881.33,-116.76 874.56,-115.51 875.26,-120.01"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M593.74,-247.86C598.44,-226.04 609.78,-188.81 634.78,-169 653.42,-154.24 793.45,-130.53 874.76,-117.79"/>
+<polygon fill="#64748b" stroke="#64748b" points="875.4,-119.99 881.47,-116.74 874.7,-115.49 875.4,-119.99"/>
 </g>
 <!-- equal fractions -->
-<g id="node28" class="node">
+<g id="node30" class="node">
 <title>equal fractions</title>
-<path fill="white" stroke="#94a3b8" d="M396.63,-205C396.63,-205 314.63,-205 314.63,-205 308.63,-205 302.63,-199 302.63,-193 302.63,-193 302.63,-181 302.63,-181 302.63,-175 308.63,-169 314.63,-169 314.63,-169 396.63,-169 396.63,-169 402.63,-169 408.63,-175 408.63,-181 408.63,-181 408.63,-193 408.63,-193 408.63,-199 402.63,-205 396.63,-205"/>
-<text text-anchor="middle" x="355.63" y="-183.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">equal fractions</text>
+<path fill="white" stroke="#94a3b8" d="M396.78,-205C396.78,-205 314.78,-205 314.78,-205 308.78,-205 302.78,-199 302.78,-193 302.78,-193 302.78,-181 302.78,-181 302.78,-175 308.78,-169 314.78,-169 314.78,-169 396.78,-169 396.78,-169 402.78,-169 408.78,-175 408.78,-181 408.78,-181 408.78,-193 408.78,-193 408.78,-199 402.78,-205 396.78,-205"/>
+<text text-anchor="middle" x="355.78" y="-183.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">equal fractions</text>
 </g>
 <!-- long multiplication&#45;&gt;equal fractions -->
-<g id="edge37" class="edge">
+<g id="edge42" class="edge">
 <title>long multiplication&#45;&gt;equal fractions</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M537.7,-247.91C501.04,-235.85 451.89,-219.67 413.89,-207.17"/>
-<polygon fill="#64748b" stroke="#64748b" points="414.3,-204.91 407.42,-205.04 412.88,-209.23 414.3,-204.91"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M538.63,-247.91C501.82,-235.85 452.45,-219.67 414.3,-207.17"/>
+<polygon fill="#64748b" stroke="#64748b" points="414.68,-204.9 407.79,-205.04 413.26,-209.23 414.68,-204.9"/>
 </g>
 <!-- mixed number to improper fraction -->
-<g id="node37" class="node">
+<g id="node39" class="node">
 <title>mixed number to improper fraction</title>
-<path fill="#dbeafe" stroke="#1e3a8a" d="M574.63,-205C574.63,-205 476.63,-205 476.63,-205 470.63,-205 464.63,-199 464.63,-193 464.63,-193 464.63,-181 464.63,-181 464.63,-175 470.63,-169 476.63,-169 476.63,-169 574.63,-169 574.63,-169 580.63,-169 586.63,-175 586.63,-181 586.63,-181 586.63,-193 586.63,-193 586.63,-199 580.63,-205 574.63,-205"/>
-<text text-anchor="middle" x="525.63" y="-190.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">mixed number to</text>
-<text text-anchor="middle" x="525.63" y="-177.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">improper fraction</text>
+<path fill="#dbeafe" stroke="#1e3a8a" d="M574.78,-205C574.78,-205 476.78,-205 476.78,-205 470.78,-205 464.78,-199 464.78,-193 464.78,-193 464.78,-181 464.78,-181 464.78,-175 470.78,-169 476.78,-169 476.78,-169 574.78,-169 574.78,-169 580.78,-169 586.78,-175 586.78,-181 586.78,-181 586.78,-193 586.78,-193 586.78,-199 580.78,-205 574.78,-205"/>
+<text text-anchor="middle" x="525.78" y="-190.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">mixed number to</text>
+<text text-anchor="middle" x="525.78" y="-177.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">improper fraction</text>
 </g>
 <!-- long multiplication&#45;&gt;mixed number to improper fraction -->
-<g id="edge56" class="edge">
+<g id="edge61" class="edge">
 <title>long multiplication&#45;&gt;mixed number to improper fraction</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M575.43,-247.91C566.23,-236.85 554.15,-222.32 544.2,-210.34"/>
-<polygon fill="#64748b" stroke="#64748b" points="545.7,-208.59 539.79,-205.04 542.2,-211.49 545.7,-208.59"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M576.36,-247.91C566.93,-236.75 554.53,-222.06 544.37,-210.02"/>
+<polygon fill="#64748b" stroke="#64748b" points="546.1,-208.54 540.17,-205.04 542.62,-211.48 546.1,-208.54"/>
+</g>
+<!-- dividing by one digit -->
+<g id="node18" class="node">
+<title>dividing by one digit</title>
+<path fill="white" stroke="#94a3b8" d="M835.28,-363C835.28,-363 752.28,-363 752.28,-363 746.28,-363 740.28,-357 740.28,-351 740.28,-351 740.28,-339 740.28,-339 740.28,-333 746.28,-327 752.28,-327 752.28,-327 835.28,-327 835.28,-327 841.28,-327 847.28,-333 847.28,-339 847.28,-339 847.28,-351 847.28,-351 847.28,-357 841.28,-363 835.28,-363"/>
+<text text-anchor="middle" x="793.78" y="-348.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">dividing by one</text>
+<text text-anchor="middle" x="793.78" y="-335.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">digit</text>
+</g>
+<!-- fitting a one&#45;digit divisor&#45;&gt;dividing by one digit -->
+<g id="edge26" class="edge">
+<title>fitting a one&#45;digit divisor&#45;&gt;dividing by one digit</title>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M793.78,-405.91C793.78,-395.24 793.78,-381.36 793.78,-369.65"/>
+<polygon fill="#64748b" stroke="#64748b" points="796.06,-369.54 793.78,-363.04 791.51,-369.54 796.06,-369.54"/>
+</g>
+<!-- fitting a one&#45;digit divisor&#45;&gt;fitting a larger divisor -->
+<g id="edge27" class="edge">
+<title>fitting a one&#45;digit divisor&#45;&gt;fitting a larger divisor</title>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M820.86,-405.91C839.18,-394.35 863.49,-379 882.92,-366.74"/>
+<polygon fill="#64748b" stroke="#64748b" points="884.5,-368.43 888.78,-363.04 882.07,-364.59 884.5,-368.43"/>
 </g>
 <!-- long division -->
-<g id="node18" class="node">
+<g id="node20" class="node">
 <title>long division</title>
-<path fill="#dbeafe" stroke="#1e3a8a" d="M983.63,-284C983.63,-284 917.63,-284 917.63,-284 911.63,-284 905.63,-278 905.63,-272 905.63,-272 905.63,-260 905.63,-260 905.63,-254 911.63,-248 917.63,-248 917.63,-248 983.63,-248 983.63,-248 989.63,-248 995.63,-254 995.63,-260 995.63,-260 995.63,-272 995.63,-272 995.63,-278 989.63,-284 983.63,-284"/>
-<text text-anchor="middle" x="950.63" y="-262.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">long division</text>
+<path fill="#dbeafe" stroke="#1e3a8a" d="M948.78,-284C948.78,-284 882.78,-284 882.78,-284 876.78,-284 870.78,-278 870.78,-272 870.78,-272 870.78,-260 870.78,-260 870.78,-254 876.78,-248 882.78,-248 882.78,-248 948.78,-248 948.78,-248 954.78,-248 960.78,-254 960.78,-260 960.78,-260 960.78,-272 960.78,-272 960.78,-278 954.78,-284 948.78,-284"/>
+<text text-anchor="middle" x="915.78" y="-262.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">long division</text>
 </g>
-<!-- fitting a divisor&#45;&gt;long division -->
-<g id="edge25" class="edge">
-<title>fitting a divisor&#45;&gt;long division</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M928.06,-326.91C932.12,-316.14 937.41,-302.1 941.85,-290.32"/>
-<polygon fill="#64748b" stroke="#64748b" points="944.05,-290.93 944.21,-284.04 939.79,-289.32 944.05,-290.93"/>
+<!-- dividing by one digit&#45;&gt;long division -->
+<g id="edge29" class="edge">
+<title>dividing by one digit&#45;&gt;long division</title>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M820.86,-326.91C839.18,-315.35 863.49,-300 882.92,-287.74"/>
+<polygon fill="#64748b" stroke="#64748b" points="884.5,-289.43 888.78,-284.04 882.07,-285.59 884.5,-289.43"/>
+</g>
+<!-- fitting a larger divisor&#45;&gt;long division -->
+<g id="edge30" class="edge">
+<title>fitting a larger divisor&#45;&gt;long division</title>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M915.78,-326.91C915.78,-316.24 915.78,-302.36 915.78,-290.65"/>
+<polygon fill="#64748b" stroke="#64748b" points="918.06,-290.54 915.78,-284.04 913.51,-290.54 918.06,-290.54"/>
 </g>
 <!-- long division&#45;&gt;evaluating expressions -->
-<g id="edge35" class="edge">
+<g id="edge40" class="edge">
 <title>long division&#45;&gt;evaluating expressions</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M926.44,-247.91C910.21,-236.45 888.72,-221.27 871.44,-209.06"/>
-<polygon fill="#64748b" stroke="#64748b" points="872.37,-206.93 865.75,-205.04 869.75,-210.65 872.37,-206.93"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M899.36,-247.91C888.63,-236.75 874.51,-222.06 862.95,-210.02"/>
+<polygon fill="#64748b" stroke="#64748b" points="864.3,-208.15 858.16,-205.04 861.02,-211.3 864.3,-208.15"/>
 </g>
 <!-- testing a divisor -->
-<g id="node22" class="node">
+<g id="node24" class="node">
 <title>testing a divisor</title>
-<path fill="white" stroke="#94a3b8" d="M1182.13,-205C1182.13,-205 1095.13,-205 1095.13,-205 1089.13,-205 1083.13,-199 1083.13,-193 1083.13,-193 1083.13,-181 1083.13,-181 1083.13,-175 1089.13,-169 1095.13,-169 1095.13,-169 1182.13,-169 1182.13,-169 1188.13,-169 1194.13,-175 1194.13,-181 1194.13,-181 1194.13,-193 1194.13,-193 1194.13,-199 1188.13,-205 1182.13,-205"/>
-<text text-anchor="middle" x="1138.63" y="-183.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">testing a divisor</text>
+<path fill="white" stroke="#94a3b8" d="M1182.28,-205C1182.28,-205 1095.28,-205 1095.28,-205 1089.28,-205 1083.28,-199 1083.28,-193 1083.28,-193 1083.28,-181 1083.28,-181 1083.28,-175 1089.28,-169 1095.28,-169 1095.28,-169 1182.28,-169 1182.28,-169 1188.28,-169 1194.28,-175 1194.28,-181 1194.28,-181 1194.28,-193 1194.28,-193 1194.28,-199 1188.28,-205 1182.28,-205"/>
+<text text-anchor="middle" x="1138.78" y="-183.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">testing a divisor</text>
 </g>
 <!-- long division&#45;&gt;testing a divisor -->
-<g id="edge26" class="edge">
+<g id="edge31" class="edge">
 <title>long division&#45;&gt;testing a divisor</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M992.35,-247.91C1021.44,-236 1060.32,-220.08 1090.68,-207.64"/>
-<polygon fill="#64748b" stroke="#64748b" points="1091.87,-209.61 1097.02,-205.04 1090.14,-205.4 1091.87,-209.61"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M960.91,-249.42C996.16,-237.25 1045.33,-220.27 1083.04,-207.25"/>
+<polygon fill="#64748b" stroke="#64748b" points="1084.06,-209.3 1089.46,-205.03 1082.57,-205 1084.06,-209.3"/>
 </g>
 <!-- greatest common divisor -->
-<g id="node25" class="node">
+<g id="node27" class="node">
 <title>greatest common divisor</title>
-<path fill="#dbeafe" stroke="#1e3a8a" d="M1014.13,-205C1014.13,-205 915.13,-205 915.13,-205 909.13,-205 903.13,-199 903.13,-193 903.13,-193 903.13,-181 903.13,-181 903.13,-175 909.13,-169 915.13,-169 915.13,-169 1014.13,-169 1014.13,-169 1020.13,-169 1026.13,-175 1026.13,-181 1026.13,-181 1026.13,-193 1026.13,-193 1026.13,-199 1020.13,-205 1014.13,-205"/>
-<text text-anchor="middle" x="964.63" y="-190.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">greatest common</text>
-<text text-anchor="middle" x="964.63" y="-177.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">divisor</text>
+<path fill="#dbeafe" stroke="#1e3a8a" d="M1014.28,-205C1014.28,-205 915.28,-205 915.28,-205 909.28,-205 903.28,-199 903.28,-193 903.28,-193 903.28,-181 903.28,-181 903.28,-175 909.28,-169 915.28,-169 915.28,-169 1014.28,-169 1014.28,-169 1020.28,-169 1026.28,-175 1026.28,-181 1026.28,-181 1026.28,-193 1026.28,-193 1026.28,-199 1020.28,-205 1014.28,-205"/>
+<text text-anchor="middle" x="964.78" y="-190.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">greatest common</text>
+<text text-anchor="middle" x="964.78" y="-177.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">divisor</text>
 </g>
 <!-- long division&#45;&gt;greatest common divisor -->
-<g id="edge30" class="edge">
+<g id="edge35" class="edge">
 <title>long division&#45;&gt;greatest common divisor</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M953.74,-247.91C955.68,-237.24 958.2,-223.36 960.33,-211.65"/>
-<polygon fill="#64748b" stroke="#64748b" points="962.61,-211.84 961.53,-205.04 958.13,-211.03 962.61,-211.84"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M926.66,-247.91C933.64,-236.95 942.78,-222.58 950.36,-210.67"/>
+<polygon fill="#64748b" stroke="#64748b" points="952.37,-211.75 953.94,-205.04 948.53,-209.3 952.37,-211.75"/>
 </g>
 <!-- improper fraction to mixed number -->
-<g id="node36" class="node">
+<g id="node38" class="node">
 <title>improper fraction to mixed number</title>
-<path fill="#dbeafe" stroke="#1e3a8a" d="M768.13,-205C768.13,-205 655.13,-205 655.13,-205 649.13,-205 643.13,-199 643.13,-193 643.13,-193 643.13,-181 643.13,-181 643.13,-175 649.13,-169 655.13,-169 655.13,-169 768.13,-169 768.13,-169 774.13,-169 780.13,-175 780.13,-181 780.13,-181 780.13,-193 780.13,-193 780.13,-199 774.13,-205 768.13,-205"/>
-<text text-anchor="middle" x="711.63" y="-190.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">improper fraction to</text>
-<text text-anchor="middle" x="711.63" y="-177.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">mixed number</text>
+<path fill="#dbeafe" stroke="#1e3a8a" d="M768.28,-205C768.28,-205 655.28,-205 655.28,-205 649.28,-205 643.28,-199 643.28,-193 643.28,-193 643.28,-181 643.28,-181 643.28,-175 649.28,-169 655.28,-169 655.28,-169 768.28,-169 768.28,-169 774.28,-169 780.28,-175 780.28,-181 780.28,-181 780.28,-193 780.28,-193 780.28,-199 774.28,-205 768.28,-205"/>
+<text text-anchor="middle" x="711.78" y="-190.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">improper fraction to</text>
+<text text-anchor="middle" x="711.78" y="-177.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">mixed number</text>
 </g>
 <!-- long division&#45;&gt;improper fraction to mixed number -->
-<g id="edge54" class="edge">
+<g id="edge59" class="edge">
 <title>long division&#45;&gt;improper fraction to mixed number</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M905.39,-250.43C867.29,-238.15 812.5,-220.5 770.9,-207.1"/>
-<polygon fill="#64748b" stroke="#64748b" points="771.49,-204.89 764.6,-205.07 770.09,-209.23 771.49,-204.89"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M870.76,-248.01C839.08,-236.05 796.6,-220.02 763.53,-207.53"/>
+<polygon fill="#64748b" stroke="#64748b" points="763.93,-205.25 757.04,-205.08 762.32,-209.51 763.93,-205.25"/>
 </g>
 <!-- order of operations -->
-<g id="node19" class="node">
+<g id="node21" class="node">
 <title>order of operations</title>
-<path fill="white" stroke="#94a3b8" d="M875.63,-284C875.63,-284 767.63,-284 767.63,-284 761.63,-284 755.63,-278 755.63,-272 755.63,-272 755.63,-260 755.63,-260 755.63,-254 761.63,-248 767.63,-248 767.63,-248 875.63,-248 875.63,-248 881.63,-248 887.63,-254 887.63,-260 887.63,-260 887.63,-272 887.63,-272 887.63,-278 881.63,-284 875.63,-284"/>
-<text text-anchor="middle" x="821.63" y="-262.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">order of operations</text>
+<path fill="white" stroke="#94a3b8" d="M840.78,-284C840.78,-284 732.78,-284 732.78,-284 726.78,-284 720.78,-278 720.78,-272 720.78,-272 720.78,-260 720.78,-260 720.78,-254 726.78,-248 732.78,-248 732.78,-248 840.78,-248 840.78,-248 846.78,-248 852.78,-254 852.78,-260 852.78,-260 852.78,-272 852.78,-272 852.78,-278 846.78,-284 840.78,-284"/>
+<text text-anchor="middle" x="786.78" y="-262.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">order of operations</text>
 </g>
 <!-- order of operations&#45;&gt;evaluating expressions -->
-<g id="edge33" class="edge">
+<g id="edge38" class="edge">
 <title>order of operations&#45;&gt;evaluating expressions</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M826.07,-247.91C828.84,-237.24 832.44,-223.36 835.49,-211.65"/>
-<polygon fill="#64748b" stroke="#64748b" points="837.77,-211.9 837.2,-205.04 833.37,-210.76 837.77,-211.9"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M798.99,-247.91C806.89,-236.85 817.27,-222.32 825.82,-210.34"/>
+<polygon fill="#64748b" stroke="#64748b" points="827.68,-211.65 829.61,-205.04 823.98,-209.01 827.68,-211.65"/>
 </g>
 <!-- quick divisibility tests&#45;&gt;testing a divisor -->
-<g id="edge27" class="edge">
+<g id="edge32" class="edge">
 <title>quick divisibility tests&#45;&gt;testing a divisor</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M915.36,-486.99C966.65,-472.51 1036.86,-451.43 1046.63,-442 1113.19,-377.76 1131.79,-261.75 1136.83,-211.86"/>
-<polygon fill="#64748b" stroke="#64748b" points="1139.11,-211.96 1137.46,-205.27 1134.58,-211.53 1139.11,-211.96"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M1026.35,-484.67C1046.42,-431.7 1106.99,-271.89 1129.89,-211.47"/>
+<polygon fill="#64748b" stroke="#64748b" points="1132.06,-212.16 1132.24,-205.28 1127.8,-210.55 1132.06,-212.16"/>
 </g>
 <!-- listing factors -->
-<g id="node23" class="node">
+<g id="node25" class="node">
 <title>listing factors</title>
-<path fill="#dbeafe" stroke="#1e3a8a" d="M1175.13,-126C1175.13,-126 1102.13,-126 1102.13,-126 1096.13,-126 1090.13,-120 1090.13,-114 1090.13,-114 1090.13,-102 1090.13,-102 1090.13,-96 1096.13,-90 1102.13,-90 1102.13,-90 1175.13,-90 1175.13,-90 1181.13,-90 1187.13,-96 1187.13,-102 1187.13,-102 1187.13,-114 1187.13,-114 1187.13,-120 1181.13,-126 1175.13,-126"/>
-<text text-anchor="middle" x="1138.63" y="-104.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">listing factors</text>
+<path fill="#dbeafe" stroke="#1e3a8a" d="M1175.28,-126C1175.28,-126 1102.28,-126 1102.28,-126 1096.28,-126 1090.28,-120 1090.28,-114 1090.28,-114 1090.28,-102 1090.28,-102 1090.28,-96 1096.28,-90 1102.28,-90 1102.28,-90 1175.28,-90 1175.28,-90 1181.28,-90 1187.28,-96 1187.28,-102 1187.28,-102 1187.28,-114 1187.28,-114 1187.28,-120 1181.28,-126 1175.28,-126"/>
+<text text-anchor="middle" x="1138.78" y="-104.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">listing factors</text>
 </g>
 <!-- testing a divisor&#45;&gt;listing factors -->
-<g id="edge28" class="edge">
+<g id="edge33" class="edge">
 <title>testing a divisor&#45;&gt;listing factors</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M1138.63,-168.91C1138.63,-158.24 1138.63,-144.36 1138.63,-132.65"/>
-<polygon fill="#64748b" stroke="#64748b" points="1140.9,-132.54 1138.63,-126.04 1136.35,-132.54 1140.9,-132.54"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M1138.78,-168.91C1138.78,-158.24 1138.78,-144.36 1138.78,-132.65"/>
+<polygon fill="#64748b" stroke="#64748b" points="1141.06,-132.54 1138.78,-126.04 1136.51,-132.54 1141.06,-132.54"/>
 </g>
 <!-- recognizing primes -->
-<g id="node24" class="node">
+<g id="node26" class="node">
 <title>recognizing primes</title>
-<path fill="#dbeafe" stroke="#1e3a8a" d="M1191.63,-41.5C1191.63,-41.5 1085.63,-41.5 1085.63,-41.5 1079.63,-41.5 1073.63,-35.5 1073.63,-29.5 1073.63,-29.5 1073.63,-17.5 1073.63,-17.5 1073.63,-11.5 1079.63,-5.5 1085.63,-5.5 1085.63,-5.5 1191.63,-5.5 1191.63,-5.5 1197.63,-5.5 1203.63,-11.5 1203.63,-17.5 1203.63,-17.5 1203.63,-29.5 1203.63,-29.5 1203.63,-35.5 1197.63,-41.5 1191.63,-41.5"/>
-<text text-anchor="middle" x="1138.63" y="-20.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">recognizing primes</text>
+<path fill="#dbeafe" stroke="#1e3a8a" d="M1191.78,-41.5C1191.78,-41.5 1085.78,-41.5 1085.78,-41.5 1079.78,-41.5 1073.78,-35.5 1073.78,-29.5 1073.78,-29.5 1073.78,-17.5 1073.78,-17.5 1073.78,-11.5 1079.78,-5.5 1085.78,-5.5 1085.78,-5.5 1191.78,-5.5 1191.78,-5.5 1197.78,-5.5 1203.78,-11.5 1203.78,-17.5 1203.78,-17.5 1203.78,-29.5 1203.78,-29.5 1203.78,-35.5 1197.78,-41.5 1191.78,-41.5"/>
+<text text-anchor="middle" x="1138.78" y="-20.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">recognizing primes</text>
 </g>
 <!-- listing factors&#45;&gt;recognizing primes -->
-<g id="edge29" class="edge">
+<g id="edge34" class="edge">
 <title>listing factors&#45;&gt;recognizing primes</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M1138.63,-89.91C1138.63,-77.85 1138.63,-61.54 1138.63,-48.22"/>
-<polygon fill="#64748b" stroke="#64748b" points="1140.9,-48.07 1138.63,-41.57 1136.35,-48.07 1140.9,-48.07"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M1138.78,-89.91C1138.78,-77.85 1138.78,-61.54 1138.78,-48.22"/>
+<polygon fill="#64748b" stroke="#64748b" points="1141.06,-48.07 1138.78,-41.57 1136.51,-48.07 1141.06,-48.07"/>
 </g>
 <!-- greatest common divisor&#45;&gt;least common multiple -->
-<g id="edge32" class="edge">
+<g id="edge37" class="edge">
 <title>greatest common divisor&#45;&gt;least common multiple</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M957.53,-168.91C953.05,-158.14 947.22,-144.1 942.32,-132.32"/>
-<polygon fill="#64748b" stroke="#64748b" points="944.31,-131.17 939.71,-126.04 940.1,-132.92 944.31,-131.17"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M957.68,-168.91C953.21,-158.14 947.37,-144.1 942.47,-132.32"/>
+<polygon fill="#64748b" stroke="#64748b" points="944.46,-131.17 939.86,-126.04 940.26,-132.92 944.46,-131.17"/>
 </g>
 <!-- lowest terms -->
-<g id="node29" class="node">
+<g id="node31" class="node">
 <title>lowest terms</title>
-<path fill="#dbeafe" stroke="#1e3a8a" d="M627.13,-126C627.13,-126 558.13,-126 558.13,-126 552.13,-126 546.13,-120 546.13,-114 546.13,-114 546.13,-102 546.13,-102 546.13,-96 552.13,-90 558.13,-90 558.13,-90 627.13,-90 627.13,-90 633.13,-90 639.13,-96 639.13,-102 639.13,-102 639.13,-114 639.13,-114 639.13,-120 633.13,-126 627.13,-126"/>
-<text text-anchor="middle" x="592.63" y="-104.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">lowest terms</text>
+<path fill="#dbeafe" stroke="#1e3a8a" d="M627.28,-126C627.28,-126 558.28,-126 558.28,-126 552.28,-126 546.28,-120 546.28,-114 546.28,-114 546.28,-102 546.28,-102 546.28,-96 552.28,-90 558.28,-90 558.28,-90 627.28,-90 627.28,-90 633.28,-90 639.28,-96 639.28,-102 639.28,-102 639.28,-114 639.28,-114 639.28,-120 633.28,-126 627.28,-126"/>
+<text text-anchor="middle" x="592.78" y="-104.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">lowest terms</text>
 </g>
 <!-- greatest common divisor&#45;&gt;lowest terms -->
-<g id="edge39" class="edge">
+<g id="edge44" class="edge">
 <title>greatest common divisor&#45;&gt;lowest terms</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M903.11,-171.03C899.91,-170.32 896.73,-169.64 893.63,-169 785.38,-146.56 756.16,-151.66 648.63,-126 647.67,-125.77 646.71,-125.54 645.74,-125.29"/>
-<polygon fill="#64748b" stroke="#64748b" points="646.13,-123.05 639.26,-123.62 644.99,-127.45 646.13,-123.05"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M903.26,-171.03C900.06,-170.32 896.89,-169.64 893.78,-169 785.53,-146.56 756.32,-151.66 648.78,-126 647.83,-125.77 646.86,-125.54 645.89,-125.29"/>
+<polygon fill="#64748b" stroke="#64748b" points="646.28,-123.05 639.42,-123.62 645.14,-127.45 646.28,-123.05"/>
 </g>
 <!-- meaning of a fraction -->
-<g id="node27" class="node">
+<g id="node29" class="node">
 <title>meaning of a fraction</title>
-<path fill="white" stroke="#94a3b8" d="M472.63,-284C472.63,-284 400.63,-284 400.63,-284 394.63,-284 388.63,-278 388.63,-272 388.63,-272 388.63,-260 388.63,-260 388.63,-254 394.63,-248 400.63,-248 400.63,-248 472.63,-248 472.63,-248 478.63,-248 484.63,-254 484.63,-260 484.63,-260 484.63,-272 484.63,-272 484.63,-278 478.63,-284 472.63,-284"/>
-<text text-anchor="middle" x="436.63" y="-269.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">meaning of a</text>
-<text text-anchor="middle" x="436.63" y="-256.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">fraction</text>
+<path fill="white" stroke="#94a3b8" d="M472.78,-284C472.78,-284 400.78,-284 400.78,-284 394.78,-284 388.78,-278 388.78,-272 388.78,-272 388.78,-260 388.78,-260 388.78,-254 394.78,-248 400.78,-248 400.78,-248 472.78,-248 472.78,-248 478.78,-248 484.78,-254 484.78,-260 484.78,-260 484.78,-272 484.78,-272 484.78,-278 478.78,-284 472.78,-284"/>
+<text text-anchor="middle" x="436.78" y="-269.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">meaning of a</text>
+<text text-anchor="middle" x="436.78" y="-256.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">fraction</text>
 </g>
 <!-- meaning of a fraction&#45;&gt;equal fractions -->
-<g id="edge36" class="edge">
+<g id="edge41" class="edge">
 <title>meaning of a fraction&#45;&gt;equal fractions</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M418.65,-247.91C406.8,-236.65 391.18,-221.8 378.45,-209.7"/>
-<polygon fill="#64748b" stroke="#64748b" points="379.83,-207.87 373.56,-205.04 376.7,-211.17 379.83,-207.87"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M418.81,-247.91C406.96,-236.65 391.33,-221.8 378.61,-209.7"/>
+<polygon fill="#64748b" stroke="#64748b" points="379.99,-207.87 373.71,-205.04 376.85,-211.17 379.99,-207.87"/>
 </g>
 <!-- meaning of a fraction&#45;&gt;fractions with the same bottom -->
-<g id="edge43" class="edge">
+<g id="edge48" class="edge">
 <title>meaning of a fraction&#45;&gt;fractions with the same bottom</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M434.85,-247.9C433.64,-226.48 435.09,-190.03 455.63,-169 517.03,-106.12 563.07,-146.07 648.63,-126 649.32,-125.84 650.01,-125.67 650.71,-125.51"/>
-<polygon fill="#64748b" stroke="#64748b" points="651.27,-127.72 657.07,-124 650.22,-123.29 651.27,-127.72"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M435,-247.9C433.79,-226.48 435.25,-190.03 455.78,-169 517.18,-106.12 563.22,-146.07 648.78,-126 649.47,-125.84 650.17,-125.67 650.87,-125.51"/>
+<polygon fill="#64748b" stroke="#64748b" points="651.42,-127.72 657.22,-124 650.37,-123.29 651.42,-127.72"/>
 </g>
 <!-- meaning of a fraction&#45;&gt;improper fraction to mixed number -->
-<g id="edge53" class="edge">
+<g id="edge58" class="edge">
 <title>meaning of a fraction&#45;&gt;improper fraction to mixed number</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M484.84,-251.5C529,-239.14 594.79,-220.71 644.16,-206.89"/>
-<polygon fill="#64748b" stroke="#64748b" points="645.06,-209 650.7,-205.06 643.83,-204.62 645.06,-209"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M485,-251.5C529.15,-239.14 594.94,-220.71 644.31,-206.89"/>
+<polygon fill="#64748b" stroke="#64748b" points="645.21,-209 650.86,-205.06 643.98,-204.62 645.21,-209"/>
 </g>
 <!-- meaning of a fraction&#45;&gt;mixed number to improper fraction -->
-<g id="edge55" class="edge">
+<g id="edge60" class="edge">
 <title>meaning of a fraction&#45;&gt;mixed number to improper fraction</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M456.38,-247.91C469.52,-236.55 486.87,-221.53 500.92,-209.38"/>
-<polygon fill="#64748b" stroke="#64748b" points="502.5,-211.01 505.93,-205.04 499.53,-207.57 502.5,-211.01"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M456.53,-247.91C469.67,-236.55 487.02,-221.53 501.07,-209.38"/>
+<polygon fill="#64748b" stroke="#64748b" points="502.66,-211.01 506.09,-205.04 499.68,-207.57 502.66,-211.01"/>
 </g>
 <!-- meaning of a fraction&#45;&gt;decimal places -->
-<g id="edge57" class="edge">
+<g id="edge62" class="edge">
 <title>meaning of a fraction&#45;&gt;decimal places</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M391.13,-247.91C359.15,-235.9 316.31,-219.81 283.09,-207.33"/>
-<polygon fill="#64748b" stroke="#64748b" points="283.88,-205.2 277,-205.04 282.28,-209.46 283.88,-205.2"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M391.29,-247.91C359.31,-235.9 316.47,-219.81 283.24,-207.33"/>
+<polygon fill="#64748b" stroke="#64748b" points="284.04,-205.2 277.15,-205.04 282.44,-209.46 284.04,-205.2"/>
 </g>
 <!-- equal fractions&#45;&gt;lowest terms -->
-<g id="edge38" class="edge">
+<g id="edge43" class="edge">
 <title>equal fractions&#45;&gt;lowest terms</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M408.23,-168.91C447.16,-156.26 500.01,-139.09 539.15,-126.38"/>
-<polygon fill="#64748b" stroke="#64748b" points="540.32,-128.39 545.8,-124.22 538.91,-124.06 540.32,-128.39"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M408.38,-168.91C447.31,-156.26 500.16,-139.09 539.3,-126.38"/>
+<polygon fill="#64748b" stroke="#64748b" points="540.47,-128.39 545.95,-124.22 539.07,-124.06 540.47,-128.39"/>
 </g>
 <!-- common denominators -->
-<g id="node30" class="node">
+<g id="node32" class="node">
 <title>common denominators</title>
-<path fill="white" stroke="#94a3b8" d="M516.13,-126C516.13,-126 383.13,-126 383.13,-126 377.13,-126 371.13,-120 371.13,-114 371.13,-114 371.13,-102 371.13,-102 371.13,-96 377.13,-90 383.13,-90 383.13,-90 516.13,-90 516.13,-90 522.13,-90 528.13,-96 528.13,-102 528.13,-102 528.13,-114 528.13,-114 528.13,-120 522.13,-126 516.13,-126"/>
-<text text-anchor="middle" x="449.63" y="-104.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">common denominators</text>
+<path fill="white" stroke="#94a3b8" d="M516.28,-126C516.28,-126 383.28,-126 383.28,-126 377.28,-126 371.28,-120 371.28,-114 371.28,-114 371.28,-102 371.28,-102 371.28,-96 377.28,-90 383.28,-90 383.28,-90 516.28,-90 516.28,-90 522.28,-90 528.28,-96 528.28,-102 528.28,-102 528.28,-114 528.28,-114 528.28,-120 522.28,-126 516.28,-126"/>
+<text text-anchor="middle" x="449.78" y="-104.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">common denominators</text>
 </g>
 <!-- equal fractions&#45;&gt;common denominators -->
-<g id="edge40" class="edge">
+<g id="edge45" class="edge">
 <title>equal fractions&#45;&gt;common denominators</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M376.49,-168.91C390.36,-157.55 408.69,-142.53 423.53,-130.38"/>
-<polygon fill="#64748b" stroke="#64748b" points="425.24,-131.92 428.83,-126.04 422.36,-128.4 425.24,-131.92"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M376.64,-168.91C390.52,-157.55 408.85,-142.53 423.69,-130.38"/>
+<polygon fill="#64748b" stroke="#64748b" points="425.39,-131.92 428.98,-126.04 422.51,-128.4 425.39,-131.92"/>
 </g>
 <!-- adding fractions -->
-<g id="node33" class="node">
+<g id="node35" class="node">
 <title>adding fractions</title>
-<path fill="#dbeafe" stroke="#1e3a8a" d="M524.13,-41.5C524.13,-41.5 435.13,-41.5 435.13,-41.5 429.13,-41.5 423.13,-35.5 423.13,-29.5 423.13,-29.5 423.13,-17.5 423.13,-17.5 423.13,-11.5 429.13,-5.5 435.13,-5.5 435.13,-5.5 524.13,-5.5 524.13,-5.5 530.13,-5.5 536.13,-11.5 536.13,-17.5 536.13,-17.5 536.13,-29.5 536.13,-29.5 536.13,-35.5 530.13,-41.5 524.13,-41.5"/>
-<text text-anchor="middle" x="479.63" y="-20.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">adding fractions</text>
+<path fill="#dbeafe" stroke="#1e3a8a" d="M635.28,-41.5C635.28,-41.5 546.28,-41.5 546.28,-41.5 540.28,-41.5 534.28,-35.5 534.28,-29.5 534.28,-29.5 534.28,-17.5 534.28,-17.5 534.28,-11.5 540.28,-5.5 546.28,-5.5 546.28,-5.5 635.28,-5.5 635.28,-5.5 641.28,-5.5 647.28,-11.5 647.28,-17.5 647.28,-17.5 647.28,-29.5 647.28,-29.5 647.28,-35.5 641.28,-41.5 635.28,-41.5"/>
+<text text-anchor="middle" x="590.78" y="-20.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">adding fractions</text>
 </g>
 <!-- lowest terms&#45;&gt;adding fractions -->
-<g id="edge47" class="edge">
+<g id="edge52" class="edge">
 <title>lowest terms&#45;&gt;adding fractions</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M569.22,-89.91C551.64,-77.07 527.47,-59.43 508.66,-45.7"/>
-<polygon fill="#64748b" stroke="#64748b" points="509.6,-43.57 503.01,-41.57 506.92,-47.24 509.6,-43.57"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M592.37,-89.91C592.08,-77.85 591.68,-61.54 591.36,-48.22"/>
+<polygon fill="#64748b" stroke="#64748b" points="593.63,-48.02 591.2,-41.57 589.08,-48.13 593.63,-48.02"/>
 </g>
 <!-- subtracting fractions -->
-<g id="node34" class="node">
+<g id="node36" class="node">
 <title>subtracting fractions</title>
-<path fill="#dbeafe" stroke="#1e3a8a" d="M626.63,-41.5C626.63,-41.5 566.63,-41.5 566.63,-41.5 560.63,-41.5 554.63,-35.5 554.63,-29.5 554.63,-29.5 554.63,-17.5 554.63,-17.5 554.63,-11.5 560.63,-5.5 566.63,-5.5 566.63,-5.5 626.63,-5.5 626.63,-5.5 632.63,-5.5 638.63,-11.5 638.63,-17.5 638.63,-17.5 638.63,-29.5 638.63,-29.5 638.63,-35.5 632.63,-41.5 626.63,-41.5"/>
-<text text-anchor="middle" x="596.63" y="-26.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">subtracting</text>
-<text text-anchor="middle" x="596.63" y="-13.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">fractions</text>
+<path fill="#dbeafe" stroke="#1e3a8a" d="M503.78,-41.5C503.78,-41.5 443.78,-41.5 443.78,-41.5 437.78,-41.5 431.78,-35.5 431.78,-29.5 431.78,-29.5 431.78,-17.5 431.78,-17.5 431.78,-11.5 437.78,-5.5 443.78,-5.5 443.78,-5.5 503.78,-5.5 503.78,-5.5 509.78,-5.5 515.78,-11.5 515.78,-17.5 515.78,-17.5 515.78,-29.5 515.78,-29.5 515.78,-35.5 509.78,-41.5 503.78,-41.5"/>
+<text text-anchor="middle" x="473.78" y="-26.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">subtracting</text>
+<text text-anchor="middle" x="473.78" y="-13.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">fractions</text>
 </g>
 <!-- lowest terms&#45;&gt;subtracting fractions -->
-<g id="edge50" class="edge">
+<g id="edge55" class="edge">
 <title>lowest terms&#45;&gt;subtracting fractions</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M593.46,-89.91C594.04,-77.85 594.83,-61.54 595.48,-48.22"/>
-<polygon fill="#64748b" stroke="#64748b" points="597.76,-48.17 595.8,-41.57 593.21,-47.95 597.76,-48.17"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M568.13,-89.91C549.46,-76.96 523.72,-59.12 503.85,-45.34"/>
+<polygon fill="#64748b" stroke="#64748b" points="505.05,-43.41 498.41,-41.57 502.45,-47.15 505.05,-43.41"/>
 </g>
 <!-- multiplying a fraction by a whole number -->
-<g id="node35" class="node">
+<g id="node37" class="node">
 <title>multiplying a fraction by a whole number</title>
-<path fill="#dbeafe" stroke="#1e3a8a" d="M776.13,-47C776.13,-47 669.13,-47 669.13,-47 663.13,-47 657.13,-41 657.13,-35 657.13,-35 657.13,-12 657.13,-12 657.13,-6 663.13,0 669.13,0 669.13,0 776.13,0 776.13,0 782.13,0 788.13,-6 788.13,-12 788.13,-12 788.13,-35 788.13,-35 788.13,-41 782.13,-47 776.13,-47"/>
-<text text-anchor="middle" x="722.63" y="-33.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">multiplying a</text>
-<text text-anchor="middle" x="722.63" y="-20.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">fraction by a whole</text>
-<text text-anchor="middle" x="722.63" y="-7.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">number</text>
+<path fill="#dbeafe" stroke="#1e3a8a" d="M784.28,-47C784.28,-47 677.28,-47 677.28,-47 671.28,-47 665.28,-41 665.28,-35 665.28,-35 665.28,-12 665.28,-12 665.28,-6 671.28,0 677.28,0 677.28,0 784.28,0 784.28,0 790.28,0 796.28,-6 796.28,-12 796.28,-12 796.28,-35 796.28,-35 796.28,-41 790.28,-47 784.28,-47"/>
+<text text-anchor="middle" x="730.78" y="-33.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">multiplying a</text>
+<text text-anchor="middle" x="730.78" y="-20.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">fraction by a whole</text>
+<text text-anchor="middle" x="730.78" y="-7.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">number</text>
 </g>
 <!-- lowest terms&#45;&gt;multiplying a fraction by a whole number -->
-<g id="edge52" class="edge">
+<g id="edge57" class="edge">
 <title>lowest terms&#45;&gt;multiplying a fraction by a whole number</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M619.56,-89.91C637.38,-78.6 661.07,-63.56 681.25,-50.76"/>
-<polygon fill="#64748b" stroke="#64748b" points="682.58,-52.61 686.84,-47.21 680.14,-48.77 682.58,-52.61"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M621.38,-89.91C640.44,-78.51 665.85,-63.32 687.38,-50.45"/>
+<polygon fill="#64748b" stroke="#64748b" points="688.64,-52.34 693.06,-47.05 686.31,-48.44 688.64,-52.34"/>
 </g>
 <!-- decimal to fraction -->
-<g id="node40" class="node">
+<g id="node42" class="node">
 <title>decimal to fraction</title>
-<path fill="#dbeafe" stroke="#1e3a8a" d="M392.63,-41.5C392.63,-41.5 286.63,-41.5 286.63,-41.5 280.63,-41.5 274.63,-35.5 274.63,-29.5 274.63,-29.5 274.63,-17.5 274.63,-17.5 274.63,-11.5 280.63,-5.5 286.63,-5.5 286.63,-5.5 392.63,-5.5 392.63,-5.5 398.63,-5.5 404.63,-11.5 404.63,-17.5 404.63,-17.5 404.63,-29.5 404.63,-29.5 404.63,-35.5 398.63,-41.5 392.63,-41.5"/>
-<text text-anchor="middle" x="339.63" y="-20.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">decimal to fraction</text>
+<path fill="#dbeafe" stroke="#1e3a8a" d="M397.78,-41.5C397.78,-41.5 291.78,-41.5 291.78,-41.5 285.78,-41.5 279.78,-35.5 279.78,-29.5 279.78,-29.5 279.78,-17.5 279.78,-17.5 279.78,-11.5 285.78,-5.5 291.78,-5.5 291.78,-5.5 397.78,-5.5 397.78,-5.5 403.78,-5.5 409.78,-11.5 409.78,-17.5 409.78,-17.5 409.78,-29.5 409.78,-29.5 409.78,-35.5 403.78,-41.5 397.78,-41.5"/>
+<text text-anchor="middle" x="344.78" y="-20.4" font-family="DejaVu Sans" font-size="12.00" fill="#172554">decimal to fraction</text>
 </g>
 <!-- lowest terms&#45;&gt;decimal to fraction -->
-<g id="edge60" class="edge">
+<g id="edge65" class="edge">
 <title>lowest terms&#45;&gt;decimal to fraction</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M545.93,-91.77C504.34,-78.21 443.29,-58.3 398.4,-43.66"/>
-<polygon fill="#64748b" stroke="#64748b" points="399.06,-41.49 392.17,-41.63 397.65,-45.81 399.06,-41.49"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M546.14,-91.48C505.35,-77.91 445.97,-58.16 402.25,-43.62"/>
+<polygon fill="#64748b" stroke="#64748b" points="402.81,-41.41 395.92,-41.51 401.37,-45.72 402.81,-41.41"/>
 </g>
 <!-- common denominators&#45;&gt;comparing fractions -->
-<g id="edge41" class="edge">
+<g id="edge46" class="edge">
 <title>common denominators&#45;&gt;comparing fractions</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M375.66,-89.91C314.87,-75.86 229.1,-56.04 167.95,-41.91"/>
-<polygon fill="#64748b" stroke="#64748b" points="168.21,-39.63 161.36,-40.38 167.18,-44.06 168.21,-39.63"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M376.85,-89.91C317.2,-75.93 233.17,-56.23 172.93,-42.11"/>
+<polygon fill="#64748b" stroke="#64748b" points="173.29,-39.86 166.44,-40.59 172.25,-44.29 173.29,-39.86"/>
 </g>
 <!-- common denominators&#45;&gt;adding fractions -->
-<g id="edge45" class="edge">
+<g id="edge50" class="edge">
 <title>common denominators&#45;&gt;adding fractions</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M455.84,-89.91C460.27,-77.74 466.27,-61.24 471.13,-47.86"/>
-<polygon fill="#64748b" stroke="#64748b" points="473.34,-48.46 473.42,-41.57 469.06,-46.9 473.34,-48.46"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M479,-89.91C501.31,-76.85 532.13,-58.82 555.76,-44.99"/>
+<polygon fill="#64748b" stroke="#64748b" points="557.14,-46.82 561.61,-41.57 554.85,-42.89 557.14,-46.82"/>
 </g>
 <!-- common denominators&#45;&gt;subtracting fractions -->
-<g id="edge48" class="edge">
+<g id="edge53" class="edge">
 <title>common denominators&#45;&gt;subtracting fractions</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M480.09,-89.91C503.44,-76.8 535.75,-58.66 560.43,-44.82"/>
-<polygon fill="#64748b" stroke="#64748b" points="561.65,-46.74 566.21,-41.57 559.43,-42.77 561.65,-46.74"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M454.76,-89.91C458.3,-77.74 463.09,-61.24 466.99,-47.86"/>
+<polygon fill="#64748b" stroke="#64748b" points="469.19,-48.45 468.82,-41.57 464.82,-47.18 469.19,-48.45"/>
 </g>
 <!-- fractions with the same bottom&#45;&gt;adding fractions -->
-<g id="edge46" class="edge">
+<g id="edge51" class="edge">
 <title>fractions with the same bottom&#45;&gt;adding fractions</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M668.31,-89.91C629.54,-76.47 575.53,-57.74 535.23,-43.77"/>
-<polygon fill="#64748b" stroke="#64748b" points="535.77,-41.55 528.88,-41.57 534.28,-45.85 535.77,-41.55"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M691.47,-89.91C671.46,-76.91 643.85,-58.97 622.6,-45.17"/>
+<polygon fill="#64748b" stroke="#64748b" points="623.75,-43.21 617.06,-41.57 621.28,-47.02 623.75,-43.21"/>
 </g>
 <!-- fractions with the same bottom&#45;&gt;subtracting fractions -->
-<g id="edge49" class="edge">
+<g id="edge54" class="edge">
 <title>fractions with the same bottom&#45;&gt;subtracting fractions</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M692.56,-89.91C673.58,-76.96 647.41,-59.12 627.2,-45.34"/>
-<polygon fill="#64748b" stroke="#64748b" points="628.32,-43.35 621.67,-41.57 625.76,-47.11 628.32,-43.35"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M657.56,-89.96C619.45,-78.74 569.32,-63.17 525.78,-47 523.24,-46.06 520.64,-45.05 518.03,-44.02"/>
+<polygon fill="#64748b" stroke="#64748b" points="518.81,-41.88 511.93,-41.55 517.11,-46.1 518.81,-41.88"/>
 </g>
 <!-- fractions with the same bottom&#45;&gt;multiplying a fraction by a whole number -->
-<g id="edge51" class="edge">
+<g id="edge56" class="edge">
 <title>fractions with the same bottom&#45;&gt;multiplying a fraction by a whole number</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M718.66,-89.91C719.3,-79.47 720.12,-65.86 720.86,-53.75"/>
-<polygon fill="#64748b" stroke="#64748b" points="723.13,-53.83 721.25,-47.21 718.59,-53.56 723.13,-53.83"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M720.48,-89.91C722.12,-79.47 724.27,-65.86 726.17,-53.75"/>
+<polygon fill="#64748b" stroke="#64748b" points="728.44,-53.98 727.2,-47.21 723.95,-53.28 728.44,-53.98"/>
 </g>
 <!-- fraction to decimal -->
-<g id="node39" class="node">
+<g id="node41" class="node">
 <title>fraction to decimal</title>
-<path fill="#dbeafe" stroke="#1e3a8a" d="M302.63,-126C302.63,-126 196.63,-126 196.63,-126 190.63,-126 184.63,-120 184.63,-114 184.63,-114 184.63,-102 184.63,-102 184.63,-96 190.63,-90 196.63,-90 196.63,-90 302.63,-90 302.63,-90 308.63,-90 314.63,-96 314.63,-102 314.63,-102 314.63,-114 314.63,-114 314.63,-120 308.63,-126 302.63,-126"/>
-<text text-anchor="middle" x="249.63" y="-104.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">fraction to decimal</text>
+<path fill="#dbeafe" stroke="#1e3a8a" d="M302.78,-126C302.78,-126 196.78,-126 196.78,-126 190.78,-126 184.78,-120 184.78,-114 184.78,-114 184.78,-102 184.78,-102 184.78,-96 190.78,-90 196.78,-90 196.78,-90 302.78,-90 302.78,-90 308.78,-90 314.78,-96 314.78,-102 314.78,-102 314.78,-114 314.78,-114 314.78,-120 308.78,-126 302.78,-126"/>
+<text text-anchor="middle" x="249.78" y="-104.9" font-family="DejaVu Sans" font-size="12.00" fill="#172554">fraction to decimal</text>
 </g>
 <!-- decimal places&#45;&gt;fraction to decimal -->
-<g id="edge58" class="edge">
+<g id="edge63" class="edge">
 <title>decimal places&#45;&gt;fraction to decimal</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M235.62,-168.91C238.12,-158.24 241.36,-144.36 244.1,-132.65"/>
-<polygon fill="#64748b" stroke="#64748b" points="246.38,-132.89 245.65,-126.04 241.95,-131.85 246.38,-132.89"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M235.78,-168.91C238.27,-158.24 241.52,-144.36 244.25,-132.65"/>
+<polygon fill="#64748b" stroke="#64748b" points="246.53,-132.89 245.8,-126.04 242.1,-131.85 246.53,-132.89"/>
 </g>
 <!-- decimal places&#45;&gt;decimal to fraction -->
-<g id="edge59" class="edge">
+<g id="edge64" class="edge">
 <title>decimal places&#45;&gt;decimal to fraction</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M272.35,-168.96C290.9,-159.11 311.4,-144.89 323.63,-126 338.68,-102.76 341.36,-70.39 341.14,-48.51"/>
-<polygon fill="#64748b" stroke="#64748b" points="343.41,-48.24 340.98,-41.79 338.86,-48.35 343.41,-48.24"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M271.64,-168.95C290.22,-159.03 311,-144.75 323.78,-126 339.52,-102.93 343.89,-70.52 344.9,-48.58"/>
+<polygon fill="#64748b" stroke="#64748b" points="347.18,-48.42 345.12,-41.85 342.63,-48.28 347.18,-48.42"/>
 </g>
 <!-- decimal places&#45;&gt;comparing decimals -->
-<g id="edge61" class="edge">
+<g id="edge66" class="edge">
 <title>decimal places&#45;&gt;comparing decimals</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M201.89,-168.91C181.59,-157.25 154.6,-141.74 133.17,-129.42"/>
-<polygon fill="#64748b" stroke="#64748b" points="134.05,-127.31 127.28,-126.04 131.79,-131.25 134.05,-127.31"/>
+<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M202.04,-168.91C181.75,-157.25 154.76,-141.74 133.33,-129.42"/>
+<polygon fill="#64748b" stroke="#64748b" points="134.21,-127.31 127.44,-126.04 131.94,-131.25 134.21,-127.31"/>
 </g>
 </g>
 </svg>

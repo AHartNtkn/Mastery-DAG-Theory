@@ -535,4 +535,46 @@ theorem all_enough {problem : Problem} : ∀ place ∈ blanks problem, ruleAt pr
 
 theorem all_fill (problem : Problem) : Completes inSteps (page problem) (finished problem) (blanks problem) := fills inSteps_rule all_enough
 
+/-- Borrowing from a 0 only comes up where a ten was borrowed from a 0. -/
+theorem from_zero {problem : Problem} {place : Site} (due : place ∈ blanks problem) (rule : ruleAt problem place ∈ borrowingFromZero) :
+    ∃ column < size problem, borrowed problem column = 1 ∧ top problem column = 0 := by
+  obtain ⟨x, y⟩ := place
+  obtain ⟨column, rfl, here⟩ := mem_blanks.mp due
+  change ruleAt problem (site column y) ∈ _ at rule
+  simp only [borrowingFromZero, List.mem_cons, List.not_mem_nil, or_false] at rule
+  have over := borrowed_le problem column
+  rcases here with ⟨rfl, few⟩ | ⟨rfl | rfl | rfl, few⟩
+  · cases column with
+    | zero => rw [rule_first] at rule; simp [firstLent, fromZero, lendNine, takeNine, see_inj] at rule
+    | succ column =>
+      rw [rule_lent] at rule; split at rule
+      · exact ⟨column, few, ‹_›⟩
+      · simp [lend, fromZero, lendNine, takeNine, see_inj] at rule
+  · rw [rule_left] at rule; split at rule
+    · simp [keep, fromZero, lendNine, takeNine, see_inj] at rule
+    · split at rule
+      · exact ⟨column, few, by omega, ‹_›⟩
+      · simp [oneLess, fromZero, lendNine, takeNine, see_inj] at rule
+  · rw [rule_now] at rule; split at rule
+    · exact ⟨column, few, ‹_›⟩
+    · simp [take, fromZero, lendNine, takeNine, see_inj] at rule
+  · rw [rule_answer] at rule; simp [difference, fromZero, lendNine, takeNine, see_inj] at rule
+
+/-- A number below 100 never calls for borrowing from a 0, so the other skills are enough. When a divisor below 10 is fitted into a number, and the
+quotient is a single digit, the number is below 90, and this is how to find what is left over. -/
+theorem below_hundred {problem : Problem} (small : problem.val.1 < 100) :
+    Completes (differences ++ withoutBorrowing ++ borrowing) (page problem) (finished problem) (blanks problem) := by
+  refine fills (fun step member => inSteps_rule step (List.mem_append_left _ member)) fun place due => ?_
+  refine (List.mem_append.mp (all_enough place due)).resolve_right fun rule => ?_
+  obtain ⟨column, few, one, zero⟩ := from_zero due rule
+  cases column with
+  | zero => cases one
+  | succ column =>
+    rw [size, width] at few
+    split at few
+    · omega
+    · rw [width, ite_eq_left (by omega)] at few
+      obtain rfl : column = 0 := by omega
+      simp [top, digitOf] at zero; omega
+
 end Ink.Subtracting

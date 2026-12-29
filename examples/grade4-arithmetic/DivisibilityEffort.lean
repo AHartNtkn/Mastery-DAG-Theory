@@ -29,13 +29,14 @@ def written (question : Problem) : Page Mark := page question ++ (if question.1.
 
 theorem without_fresh : fresh division test = test := by decide +kernel
 
-/-- With long division mastered, the learner gets the question right, each new rule costs 12 to learn and the work once mastered is 8. -/
+/-- With long division mastered, the learner gets the question right, each new rule costs 12 to learn and the work once mastered is 8,
+whichever way they take. -/
 def withoutFine (question : Problem) : Prop :=
   Checked subject division test 12 written question ∧
-    (∀ step ∈ few subject written (fresh division test) question, halfway ((waysWith subject (few subject written (division ++ test) question) step 12 question).map
-      (charge (few subject written (division ++ test) question) (few subject written (fresh division test) question) step (subject.start question))) = 12) ∧
-    halfway ((ways (few subject written (division ++ test) question) 12 (subject.start question)).map
-      (using_ (few subject written (division ++ test) question) (subject.start question))) = 8
+    (∀ step ∈ few subject written (fresh division test) question, ∀ way ∈ waysWith subject (few subject written (division ++ test) question) [] step 12 question,
+      charge (few subject written (division ++ test) question) (few subject written (fresh division test) question) step (subject.start question) way.1 = 12) ∧
+    ∀ way ∈ ways (few subject written (division ++ test) question) [] 12 (subject.start question),
+      using_ (few subject written (division ++ test) question) (subject.start question) way.1 = 8
 
 instance (question : Problem) : Decidable (withoutFine question) := inferInstanceAs (Decidable (_ ∧ _ ∧ _))
 
@@ -154,23 +155,25 @@ theorem without : ∀ pair ∈ questions, withoutFine pair.1 := by
 
 theorem without_masters : Masters subject division test 12 questions := .of subject (by decide +kernel) (fun pair member => (without pair member).1) (by decide +kernel)
 
-theorem without_learning : learning subject division test 12 questions = 528 := by
-  rw [learning_is subject (Known.of subject fun pair member => (without pair member).1) without_masters (fun _ => 12) fun pair member => (without pair member).2.1, without_fresh]
+theorem without_learning (habit : Habit Mark) (practises : Practises subject division test habit 12 questions) :
+    learning subject division test habit 12 questions = 528 := by
+  rw [learning_is subject (Known.of subject fun pair member => (without pair member).1) without_masters practises (fun _ => 12) fun pair member => (without pair member).2.1, without_fresh]
   decide +kernel
 
-theorem without_use : use subject division test 12 questions = weighted questions fun _ => 8 := by
-  rw [use_within (Known.of subject fun pair member => (without pair member).1)]
-  exact congrArg (· / _) (congrArg List.sum (List.map_congr_left fun pair member => congrArg (pair.2 * ·) (without pair member).2.2))
+theorem without_use (habit : Habit Mark) : use subject division test habit 12 questions = weighted questions fun _ => 8 :=
+  use_is subject (Known.of subject fun pair member => (without pair member).1) (fun _ => 8) fun pair member => (without pair member).2.2
 
 theorem withTrick_fresh : fresh (division ++ trick) test = test := by decide +kernel
 
-/-- With the digit-sum test mastered too, the learner gets the question right, the test costs 5 to learn and the work once mastered is 7 for 3 and 8 otherwise. -/
+/-- With the digit-sum test mastered too, the learner gets the question right, each new rule costs 12 to learn, whichever way they
+take. By the habit of using the digit-sum test when it fits, the work once mastered is 5 for 3 and 8 otherwise. -/
 def withTrickFine (question : Problem) : Prop :=
   Checked subject (division ++ trick) test 12 written question ∧
-    (∀ step ∈ few subject written (fresh (division ++ trick) test) question, halfway ((waysWith subject (few subject written ((division ++ trick) ++ test) question) step 12 question).map
-      (charge (few subject written ((division ++ trick) ++ test) question) (few subject written (fresh (division ++ trick) test) question) step (subject.start question))) = 12) ∧
-    halfway ((ways (few subject written ((division ++ trick) ++ test) question) 12 (subject.start question)).map
-      (using_ (few subject written ((division ++ trick) ++ test) question) (subject.start question))) = (if question.1.val = 3 then 7 else 8)
+    (∀ step ∈ few subject written (fresh (division ++ trick) test) question,
+      ∀ way ∈ waysWith subject (few subject written ((division ++ trick) ++ test) question) [] step 12 question,
+        charge (few subject written ((division ++ trick) ++ test) question) (few subject written (fresh (division ++ trick) test) question) step (subject.start question) way.1 = 12) ∧
+    ∀ way ∈ ways (few subject written ((division ++ trick) ++ test) question) trick 12 (subject.start question),
+      using_ (few subject written ((division ++ trick) ++ test) question) (subject.start question) way.1 = if question.1.val = 3 then 5 else 8
 
 instance (question : Problem) : Decidable (withTrickFine question) := inferInstanceAs (Decidable (_ ∧ _ ∧ _))
 
@@ -289,23 +292,30 @@ theorem withTrick : ∀ pair ∈ questions, withTrickFine pair.1 := by
 
 theorem withTrick_masters : Masters subject (division ++ trick) test 12 questions := .of subject (by decide +kernel) (fun pair member => (withTrick pair member).1) (by decide +kernel)
 
-theorem withTrick_learning : learning subject (division ++ trick) test 12 questions = 528 := by
-  rw [learning_is subject (Known.of subject fun pair member => (withTrick pair member).1) withTrick_masters (fun _ => 12) fun pair member => (withTrick pair member).2.1, withTrick_fresh]
+theorem withTrick_learning (habit : Habit Mark) (practises : Practises subject (division ++ trick) test habit 12 questions) :
+    learning subject (division ++ trick) test habit 12 questions = 528 := by
+  rw [learning_is subject (Known.of subject fun pair member => (withTrick pair member).1) withTrick_masters practises (fun _ => 12) fun pair member => (withTrick pair member).2.1, withTrick_fresh]
   decide +kernel
 
-theorem withTrick_use : use subject (division ++ trick) test 12 questions = weighted questions fun question => (if question.1.val = 3 then 7 else 8) := by
+theorem withTrick_use : use subject (division ++ trick) test trick 12 questions = weighted questions fun question => ((if question.1.val = 3 then 5 else 8 : Nat) : Rat) := by
   rw [use_within (Known.of subject fun pair member => (withTrick pair member).1)]
-  exact congrArg (· / _) (congrArg List.sum (List.map_congr_left fun pair member => congrArg (pair.2 * ·) (withTrick pair member).2.2))
+  refine weighted_congr fun pair member => ?_
+  refine Eq.trans (weighted_congr fun way here => congrArg Nat.cast ((withTrick pair member).2.2 way here)) ?_
+  exact weighted_const (fun way here => (mem_ways here).2) ways_some _
 
-theorem quicker : use subject (division ++ trick) test 12 questions < use subject division test 12 questions := by
+/-- Someone who uses the digit-sum test when it fits has less work than anyone who only knows long division, whatever their habits. -/
+theorem quicker (other : Habit Mark) : use subject (division ++ trick) test trick 12 questions < use subject division test other 12 questions := by
   rw [withTrick_use, without_use]; decide +kernel
 
 /-- The digit-sum test helps with testing a divisor, once long division is mastered. It makes the test quicker to use. -/
-theorem trick_helps : Helps subject division trick test questions := .inr (.inr ⟨12, withTrick_masters, without_masters, quicker⟩)
+theorem trick_helps : Helps subject division trick test questions := .inr (.inr ⟨12, withTrick_masters, without_masters, trick, quicker⟩)
 
-/-- It doesn't make the test cheaper to learn, because its new rules are only for reading off what long division leaves. -/
-theorem same_learning : learning subject (division ++ trick) test 12 questions = learning subject division test 12 questions := by
-  rw [withTrick_learning, without_learning]
+/-- It doesn't make the test cheaper to learn, because its new rules are only for reading off what long division leaves. This holds
+whatever the habits are. -/
+theorem same_learning (one other : Habit Mark) (practises : Practises subject (division ++ trick) test one 12 questions)
+    (practises' : Practises subject division test other 12 questions) :
+    learning subject (division ++ trick) test one 12 questions = learning subject division test other 12 questions := by
+  rw [withTrick_learning one practises, without_learning other practises']
 
 /-- A false rule: a number that ends in 1 can be divided. -/
 def lie : List (Step Mark) := [see [((0, 0), some (.digit 1)), ((1, 0), none)] (1, 2) (.verdict true)]
@@ -317,4 +327,5 @@ theorem lie_spoils : ¬ Helps subject division lie test questions := by
   rintro (⟨⟨count, masters⟩, _⟩ | ⟨count, masters, _⟩ | ⟨count, masters, _⟩) <;> exact wrong count masters
 
 #print axioms trick_helps
+#print axioms same_learning
 end Ink.DivisibilityEffort

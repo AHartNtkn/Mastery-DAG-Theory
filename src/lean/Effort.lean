@@ -1036,7 +1036,7 @@ theorem use_is {known skill : List (Step Mark)} {habit : Habit Mark} {count : Na
     use subject known skill habit count weights = weighted weights fun question => (value question : Rat) := by
   rw [use_within marks]
   refine weighted_congr fun pair member => ?_
-  rw [← weighted_const (fun way here => (mem_ways here).2) ways_some (value pair.1 : Rat)]
+  rw [← weighted_const (weights := ways (few subject final (known ++ skill) pair.1) habit count (subject.start pair.1)) (fun way here => (mem_ways here).2) ways_some (value pair.1 : Rat)]
   refine weighted_congr fun way here => congrArg Nat.cast ?_
   obtain ⟨other, found, same_way⟩ := ways_any here
   exact same_way ▸ same pair member other found
@@ -1059,6 +1059,21 @@ theorem load_most {known skill : List (Step Mark)} {habit : Habit Mark} {count :
   obtain ⟨other, found, same⟩ := ways_any here
   exact same ▸ less pair there other found
 
+theorem le_highest {least : Nat} : ∀ {values : List Nat} {value : Nat}, value ∈ values → least ≤ value → least ≤ highest values
+  | first :: rest, value, member, more => by
+    unfold highest
+    rcases List.mem_cons.mp member with rfl | member
+    · omega
+    · have := le_highest member more; omega
+
+/-- When every way of doing some question comes to at least this load, no habit makes it lower. -/
+theorem load_least {known skill : List (Step Mark)} {habit : Habit Mark} {count : Nat} {weights : Weights Question} {least : Nat} (pair : Question × Rat)
+    (member : pair ∈ weights) (more : ∀ way ∈ ways (known ++ skill) [] count (subject.start pair.1), least ≤ peak (known ++ skill) (fresh known skill) (subject.start pair.1) way.1) :
+    least ≤ load subject known skill habit count weights := by
+  obtain ⟨way, here⟩ := List.exists_mem_of_ne_nil _ (ways_some (all := known ++ skill) (habit := habit) (count := count) (work := subject.start pair.1))
+  obtain ⟨other, found, same⟩ := ways_any here
+  exact le_highest (List.mem_map.mpr ⟨pair, member, rfl⟩) (le_highest (List.mem_map.mpr ⟨way, here, rfl⟩) (same ▸ more other found))
+
 #print axioms choices_nil
 #print axioms ends_of_over
 #print axioms split
@@ -1068,6 +1083,7 @@ theorem load_most {known skill : List (Step Mark)} {habit : Habit Mark} {count :
 #print axioms learning_is
 #print axioms use_is
 #print axioms load_most
+#print axioms load_least
 #print axioms ways_same
 #print axioms not_masters
 end Ink

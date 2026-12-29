@@ -67,8 +67,8 @@ def new (columns_ : List (Nat × Nat)) : List (Step Mark) := few subject marksOf
 /-- What has to be checked for each question. The learner always gets it right, no step costs more than 25, and the load is at most 7. -/
 def Fine (numbers : List (Nat × Nat)) : Prop :=
   Checked subject digitSums columns 9 marksOf (.add numbers) ∧
-    ∀ way ∈ ways (all numbers) 9 (subject.start (.add numbers)), (∀ step ∈ new numbers, charge (all numbers) (new numbers) step (subject.start (.add numbers)) way ≤ 25) ∧
-      peak (all numbers) (new numbers) (subject.start (.add numbers)) way ≤ 7
+    ∀ way ∈ ways (all numbers) [] 9 (subject.start (.add numbers)), (∀ step ∈ new numbers, charge (all numbers) (new numbers) step (subject.start (.add numbers)) way.1 ≤ 25) ∧
+      peak (all numbers) (new numbers) (subject.start (.add numbers)) way.1 ≤ 7
 
 instance (numbers : List (Nat × Nat)) : Decidable (Fine numbers) := inferInstanceAs (Decidable (_ ∧ ∀ way ∈ _, _ ∧ _))
 
@@ -181,9 +181,9 @@ def sumQuestions : Weights Question := (List.range 10).flatMap fun first => (Lis
 
 /-- The learner gets each of these right, and no step costs more than 5. -/
 def Easy (question : Question) : Prop :=
-  Checked subject [] digitSums 2 marksOf question ∧ ∀ way ∈ ways (few subject marksOf ([] ++ digitSums) question) 2 (subject.start question),
+  Checked subject [] digitSums 2 marksOf question ∧ ∀ way ∈ ways (few subject marksOf ([] ++ digitSums) question) [] 2 (subject.start question),
     ∀ step ∈ few subject marksOf (fresh [] digitSums) question,
-      charge (few subject marksOf ([] ++ digitSums) question) (few subject marksOf (fresh [] digitSums) question) step (subject.start question) way ≤ 5
+      charge (few subject marksOf ([] ++ digitSums) question) (few subject marksOf (fresh [] digitSums) question) step (subject.start question) way.1 ≤ 5
 
 instance (question : Question) : Decidable (Easy question) := inferInstanceAs (Decidable (_ ∧ _))
 

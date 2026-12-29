@@ -11,7 +11,8 @@ some other way, and the measure tends to favor smaller skills.
 
 The first skill is practiced on single digits only, such as 7 − 3, and a second column first comes with borrowing. That is enough here, because
 no rule is new in the second column. Practice on longer numbers would cost more, and with enough of it the total could pass the 1963 that is
-proved for the other DAG. The two were not compared on such questions.
+proved for the other DAG. `dag-comparison.md` has
+calculated costs for a mix of longer questions.
 
 Every edge of `gradually` helps, because the learner can't do the questions of the later skill without the earlier one. In these DAGs the learner
 knows nothing else. A learner who can add in columns could work out some of what is missing, so the edges may help less in a larger DAG.

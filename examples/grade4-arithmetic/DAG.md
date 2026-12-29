@@ -136,7 +136,12 @@ No edge here is proved yet. [MultiplyingEffort.lean](MultiplyingEffort.lean) pro
 
 ## Choices to reconsider
 
-- **Greatest common divisor.** Repeated division works for numbers of any size. Listing the factors of both numbers and picking the largest shared one would build on listing factors, and may be easier to learn for small numbers.
+- **Greatest common divisor.** Repeated division could be replaced by listing: list the factors of the smaller number, and test them from the largest down until one divides the other number too. Neither method saves a skill, because long division and listing factors are both needed for tasks of their own. These numbers are calculated, not proved, and count a known division or factor as one step:
+  - Listing is slightly cheaper to learn: about 22 against 66 on numbers up to 12, with a load of 4 against 6. Later skills may cost more to learn after it, because their new rules wait longer, so the total could go either way.
+  - Repeated division is much quicker to use. Putting a fraction with numbers up to 48 in lowest terms takes about 3 divisions on average, against about 7 with listing. For sums of fractions with bottoms up to 20, where the bottoms are multiplied, it takes about 4 against 17.
+  - Listing shows what a greatest common divisor is. Repeated division doesn't show why it works, and the [measure of effort](../../docs/research/results/dag-comparison.md#a-tentative-definition-of-effort) doesn't count that.
+
+  The fraction skills use this one often, so repeated division stays for now. Teaching listing first on small numbers, and then repeated division as the quicker way, is worth considering.
 - **Common denominators.** Multiplying by the other bottom always works and needs little to learn. Using the least common multiple keeps the numbers smaller, but would put that skill before adding fractions.
 - **Dividing.** Dividing by one digit comes before dividing by larger numbers, and it waits for neither multiplying by one digit nor borrowing from a 0. [Subtracting.lean](Subtracting.lean) proves that subtracting from a number below 100 never calls for borrowing from a 0 (`below_hundred`). When a one-digit divisor is fitted and the answer is one digit, the number is always below 90. That the split makes learning cheaper isn't proved. There are also two ways to fit a one-digit divisor, trying digits and recalling the multiples, and the first could be taught before the second.
 - **Tables.** Digit sums and times tables are each one skill here, though each holds many separate facts. They could be split into smaller skills.

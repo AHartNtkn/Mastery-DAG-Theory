@@ -64,10 +64,12 @@ What is proved:
 - [The digit-sum test for 3 helps with testing a divisor](../../../examples/grade4-arithmetic/DivisibilityEffort.lean). It makes testing quicker to use, and not cheaper to learn: 7 instead of 8 on average for the divisor 3, because the learner sometimes adds up the digits and sometimes divides. A later skill can teach them not to divide by 3 any more. It costs 2, and then the work is 4. The false rule "a number that ends in 1 can be divided" doesn't help.
 - [Digit sums and then column addition cost less than adding in one go](../../../examples/grade4-arithmetic/AdditionEffort.lean): at most 2450 on the questions given there, against at least 3607 on any questions.
 - [Splitting multiplication by one digit is better than teaching the same rules at once](../../../examples/grade4-arithmetic/MultiplyingEffort.lean), in the sense of `Better`, after the times tables and whatever questions the other DAG uses. The split is into adding a carry, multiplying without carrying, and the rest. It costs at most 6438, against at least 7390, with a load of at most 11 against at least 11. Each edge of the split DAG helps.
-- [Splitting column subtraction is better than teaching the same rules at once](../../../examples/grade4-arithmetic/SubtractingEffort.lean), in the same sense, after the differences up to 18 − 9. The split is into subtracting without borrowing, borrowing, and borrowing from a 0. It costs at most 1894, against at least 1963, with a load of at most 6 against at least 11. Subtracting without borrowing is practiced only on single digits there. With enough practice on longer numbers, the total could pass 1963. Each edge of the split DAG helps.
+- [Splitting column subtraction is better than teaching the same rules at once](../../../examples/grade4-arithmetic/SubtractingEffort.lean), in the same sense, after the differences up to 18 − 9. The split is into subtracting without borrowing, borrowing, and borrowing from a 0. It costs at most 1894, against at least 1963, with a load of at most 6 against at least 11. Subtracting without borrowing is practiced only on single digits there. The [table below](#calculated-costs) shows what happens with longer numbers. Each edge of the split DAG helps.
 - [*Je vais* can be learned after the rule for regular verbs](../../../examples/beginner-french/Skills.lean) or before it, and *je tue* stays right. Some skill also has to teach that *aller* isn't regular. Knowing the forms of *aller* isn't enough.
 
-What is calculated by a program that follows these definitions, and not proved. Rules that two-digit numbers never need are left out:
+#### Calculated costs
+
+These are calculated by a program that follows the definitions, and not proved. In the addition and multiplication rows, rules that two-digit numbers never need are left out:
 
 | Comparison | Learning cost | Maximum load |
 | --- | --- | --- |
@@ -77,6 +79,14 @@ What is calculated by a program that follows these definitions, and not proved. 
 | [Multiplying by one digit](../../../examples/grade4-arithmetic/Multiplying.lean), two-digit numbers: `gradual` | 4542 | 11 |
 | `whole` | 9693 | 12 |
 | `short` | 11443 | 10 |
+| [Column subtraction](../../../examples/grade4-arithmetic/SubtractingEffort.lean), each rule practiced on short questions: in steps | 1810 | 5 |
+| The same rules at once, on short questions | 2148 | 11 |
+| 300 random two-digit questions, and ten of three digits with a 0 in the middle: in steps | 2144 | 8 |
+| The same rules at once, on the same questions | 2432 | 11 |
+| 450 random two- and three-digit questions, a third of each kind: in steps | 2436 | 11 |
+| The same rules at once, on the same questions | 2847 | 11 |
+
+So with an ordinary mix of questions, subtraction in steps still costs less than the same rules at once on the same mix. It isn't better whatever the other DAG practices, though: 2436 is more than the 2148 that the rules cost at once on short questions.
 
 Long division can't be mastered on all divisions of numbers below 100 without borrowing, because the learner can get stuck on 16% of them. With borrowing it costs 113. Borrowing costs 1271 with or without long division. So the edge helps in one direction only.
 

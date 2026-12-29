@@ -311,25 +311,25 @@ def threes : Weights Problem := (List.range 3).map fun left => (ask ⟨3, by dec
 def dontDivide : List (Entry Mark) := [.limit ⟨begin_ 3, []⟩]
 def everything : List (Entry Mark) := long ++ sums ++ testing
 
-/-- This costs 2 to learn, and then every question about 3 takes 5. -/
+/-- This costs 2 to learn, and then every question about 3 takes 4, because there is nothing left to rule out. -/
 def Dropped (question : Problem) : Prop :=
   Checked subject everything dontDivide 12 written question ∧
     (∀ entry ∈ few subject written (fresh everything dontDivide) question, ∀ way ∈ waysWith subject (few subject written (everything ++ dontDivide) question) entry 12 question,
       charge (few subject written (fresh everything dontDivide) question) entry
         (timeline (few subject written (everything ++ dontDivide) question) (few subject written (fresh everything dontDivide) question) [] (subject.start question) way.1) = 2) ∧
     weighted (ways (few subject written (everything ++ dontDivide) question) 12 (subject.start question)) (fun way =>
-      ((((timeline (few subject written (everything ++ dontDivide) question) [] [] (subject.start question) way).map (·.busy)).sum : Nat) : Rat)) = 5
+      ((((timeline (few subject written (everything ++ dontDivide) question) [] [] (subject.start question) way).map (·.busy)).sum : Nat) : Rat)) = 4
 
 instance (question : Problem) : Decidable (Dropped question) := inferInstanceAs (Decidable (_ ∧ _ ∧ _))
 
 theorem dropped : ∀ pair ∈ threes, Dropped pair.1 := by decide +kernel
 theorem dropped_masters : Masters subject everything dontDivide 12 threes := .of subject (by decide +kernel) (fun pair member => (dropped pair member).1) (by decide +kernel)
 
-theorem dropped_costs : learning subject everything dontDivide 12 threes = 2 ∧ use subject everything dontDivide 12 threes = 5 := by
+theorem dropped_costs : learning subject everything dontDivide 12 threes = 2 ∧ use subject everything dontDivide 12 threes = 4 := by
   refine ⟨?_, ?_⟩
   · rw [learning_is subject (Known.of subject fun pair member => (dropped pair member).1) dropped_masters (fun _ => 2) fun pair member => (dropped pair member).2.1]
     decide +kernel
-  · rw [use_is subject (Known.of subject fun pair member => (dropped pair member).1) (fun _ => 5) fun pair member => (dropped pair member).2.2]
+  · rw [use_is subject (Known.of subject fun pair member => (dropped pair member).1) (fun _ => 4) fun pair member => (dropped pair member).2.2]
     decide +kernel
 
 /-- A false rule: a number that ends in 1 can be divided. -/

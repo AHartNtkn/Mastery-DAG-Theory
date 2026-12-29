@@ -146,7 +146,7 @@ if __name__ == '__main__':
     etre, aller, tuer, parler = map(by_heart, ['être', 'aller', 'tuer', 'parler'])
     rule, base = stem + endings(PERSONS), subjects + etre
     some = lambda persons: stem + endings(persons)
-    def show(what, *efforts): print(f'{what}: ' + ' + '.join(f'{effort:.0f}' for effort in efforts) + f' = {sum(efforts):.0f}, hardest {max(efforts):.0f}')
+    def show(what, *efforts): print(f'{what}: ' + ' + '.join(f'{effort:.0f}' for effort in efforts) + f' = {sum(efforts):.0f}')
 
     first = learn([], base, *all_of('être'))
     show('être, regular', first, learn(base, rule, *all_of('tuer')))

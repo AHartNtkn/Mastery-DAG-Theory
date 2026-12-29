@@ -19,14 +19,14 @@ Copying is one step for all letters, so the rule works for verbs that the learne
 
 These numbers come from a [simulation](effort.py) that follows the Lean definitions. They are not proved. The practice uses *être* and the short verb *tuer*, and other practice might take less.
 
-| DAG | Effort of each skill, in order | Total | Hardest |
-| --- | --- | --- | --- |
-| être, regular verbs | 252, 718 | 970 | 718 |
-| regular verbs, être | 775, 210 | 985 | 775 |
-| être, regular verbs with *je, tu, il*, then with *nous, vous, ils* | 252, 311, 183 | 746 | 311 |
-| être, regular verbs with *nous, vous, ils*, then with *je, tu, il* | 252, 407, 102 | 760 | 407 |
+| DAG | Effort of each skill, in order | Total |
+| --- | --- | --- |
+| être, regular verbs | 252, 718 | 970 |
+| regular verbs, être | 775, 210 | 985 |
+| être, regular verbs with *je, tu, il*, then with *nous, vous, ils* | 252, 311, 183 | 746 |
+| être, regular verbs with *nous, vous, ils*, then with *je, tu, il* | 252, 407, 102 | 760 |
 
-The best of the four is the order in [Oak National Academy's Year 7 course](https://www.thenational.academy/teachers/programmes/french-secondary-aqa/units?years=7): *être* first, then verbs with a singular subject, then with a plural one. Two cautions apply. Cutting a skill up nearly always lowers these numbers, so the comparison between two orders says more than the gain from cutting. And *être* probably comes first in courses because it is used so often, which the measure doesn't see.
+The lowest total of the four belongs to the order in [Oak National Academy's Year 7 course](https://www.thenational.academy/teachers/programmes/french-secondary-aqa/units?years=7): *être* first, then verbs with a singular subject, then with a plural one. The table leaves out the maximum cognitive load, which is the other axis for comparing DAGs, so it doesn't settle which DAG is better. Two more cautions apply. Cutting a skill up nearly always lowers these numbers, so the comparison between two orders says more than the gain from cutting. And *être* probably comes first in courses because it is used so often, which the measure doesn't see.
 
 Learning a verb by heart after *être* takes 216 for *tuer* and 312 for *parler*. So the regular rule pays off from about the third or fourth verb, which is sensible.
 

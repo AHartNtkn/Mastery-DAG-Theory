@@ -50,6 +50,7 @@ structure Move (Mark : Type) where
   step : Step Mark
   place : Site
   act : Act Mark
+deriving DecidableEq
 
 /-- All that these rules offer now. -/
 def moves (all : List (Step Mark)) (work : Work Mark) : List (Move Mark) :=
@@ -58,9 +59,9 @@ def moves (all : List (Step Mark)) (work : Work Mark) : List (Move Mark) :=
 def Limit.stops (limit : Limit Mark) (work : Work Mark) (move : Move Mark) : Bool :=
   limit.rule = move.step && (looks work.page move.place limit.sees fun _ => none).isSome
 
-/-- The moves that the learner chooses from: all that the rules offer and no limit stops. -/
+/-- The moves that the learner chooses from: all that the rules offer and no limit stops. A rule that was taught twice is still one rule. -/
 def choices (all : List (Entry Mark)) (work : Work Mark) : List (Move Mark) :=
-  (moves (rules all) work).filter fun move => !(limits all).any (·.stops work move)
+  ((moves (rules all) work).filter fun move => !(limits all).any (·.stops work move)).eraseDups
 
 /-! What comes up while a question is done, and what it costs that something is new. -/
 
@@ -75,10 +76,14 @@ def Entry.stopsSome (all : List (Entry Mark)) (work : Work Mark) : Entry Mark �
   | .step _ => false
   | .limit this => (moves (rules all) work).any (this.stops work ·)
 
+/-- What is still open after a move: what fits then, unless a limit has come to stop it because of the move. -/
+def stillOpen (all : List (Entry Mark)) (work next : Work Mark) : List (Move Mark) :=
+  (moves (rules all) next).filter fun other => (limits all).all fun limit => limit.stops work other || !limit.stops next other
+
 /-- In the learner's head at every moment of a move: the act, the marks held in mind, and the options that the move rules out, which are
-those that no longer fit after it. What a mastered limit stops is no option any more. What a new limit stops still is. -/
+those that aren't open after it. What a mastered limit stops already is no option any more. What a new limit stops still is. -/
 def busy (all new : List (Entry Mark)) (work : Work Mark) (move : Move Mark) : Nat :=
-  1 + work.mind.length + ((options (rules all) work).filter fun act => act ≠ move.act ∧ act ∉ options (rules all) (work.after move.act) ∧
+  1 + work.mind.length + ((options (rules all) work).filter fun act => act ≠ move.act ∧ (∀ other ∈ stillOpen all work (work.after move.act), other.act ≠ act) ∧
     (moves (rules all) work).any fun other => other.act = act && (limits all).all fun limit => .limit limit ∈ new || !limit.stops work other).length
 
 /-- New limits that stop something now for the first time in the question. -/
@@ -209,7 +214,8 @@ def Needs (known first second : List (Entry Mark)) (weights : Weights Question) 
   (∃ count, Masters subject (known ++ first) second count weights) ∧ ∀ count, ¬ Masters subject known second count weights
 
 /-- B costs less to learn with A. Everything new in B has to come up in the same questions with A as without it. Otherwise A could make B
-look cheaper by answering B's harder questions, although nothing in B gets easier. -/
+look cheaper by answering B's harder questions, although nothing in B gets easier. A can still take over one of several uses in the same
+question. -/
 def Cheaper (known first second : List (Entry Mark)) (weights : Weights Question) : Prop :=
   ∃ count, Masters subject (known ++ first) second count weights ∧ Masters subject known second count weights ∧
     fresh (known ++ first) second = fresh known second ∧
@@ -243,7 +249,7 @@ theorem options_moves {all : List (Step Mark)} {work : Work Mark} {act : Act Mar
   exact ⟨⟨step, place, act⟩, List.mem_flatMap.mpr ⟨step, member, List.mem_flatMap.mpr ⟨place, there, List.mem_map.mpr ⟨act, offers, rfl⟩⟩⟩, rfl⟩
 
 theorem choices_sub {all : List (Entry Mark)} {work : Work Mark} {move : Move Mark} (member : move ∈ choices all work) : move ∈ moves (rules all) work :=
-  (List.mem_filter.mp member).1
+  (List.mem_filter.mp (List.mem_eraseDups.mp member)).1
 
 theorem choices_options {all : List (Entry Mark)} {work : Work Mark} {move : Move Mark} (member : move ∈ choices all work) : move.act ∈ options (rules all) work :=
   moves_options (choices_sub member)
@@ -262,15 +268,17 @@ theorem mem_limits {all : List (Entry Mark)} {limit : Limit Mark} : limit ∈ li
 theorem choices_nil {all : List (Step Mark)} {work : Work Mark} : choices (steps all) work = [] ↔ options all work = [] := by
   have only : rules (steps all) = all := by simp [rules, steps, List.filterMap_map, Function.comp_def]
   have none_ : limits (steps all) = [] := by simp [limits, steps, List.filterMap_map, Function.comp_def]
-  simp only [choices, only, none_, List.any_nil, Bool.not_false, List.filter_eq_self.mpr fun _ _ => rfl]
+  have same : choices (steps all) work = (moves all work).eraseDups := by
+    simp only [choices, only, none_, List.any_nil, Bool.not_false, List.filter_eq_self.mpr fun _ _ => rfl]
+  rw [same]
   constructor
   · intro none_
     refine List.eq_nil_iff_forall_not_mem.mpr fun act can => ?_
     obtain ⟨move, member, _⟩ := options_moves can
-    rw [none_] at member; cases member
+    rw [← List.mem_eraseDups, none_] at member; cases member
   · intro none_
     refine List.eq_nil_iff_forall_not_mem.mpr fun move member => ?_
-    have := moves_options member; rw [none_] at this; cases this
+    have := moves_options (List.mem_eraseDups.mp member); rw [none_] at this; cases this
 
 omit [DecidableEq Mark] in
 theorem rules_steps {all : List (Step Mark)} : rules (steps all) = all := by simp [rules, steps, List.filterMap_map, Function.comp_def]
@@ -703,7 +711,7 @@ theorem canCome_of_stopsSome {work : Work Mark} (inside : Stays start final work
 theorem choices_within {work : Work Mark} (inside : Stays start final work) : choices all work = choices (all.filter (·.canCome start final)) work := by
   unfold choices
   rw [moves_few inside]
-  refine List.filter_congr fun move member => congrArg not (Bool.eq_iff_iff.mpr ?_)
+  refine congrArg List.eraseDups (List.filter_congr fun move member => congrArg not (Bool.eq_iff_iff.mpr ?_))
   simp only [List.any_eq_true, mem_limits, List.mem_filter]
   exact ⟨fun ⟨limit, there, stops⟩ => ⟨limit, ⟨there, canCome_of_stops inside member stops⟩, stops⟩, fun ⟨limit, there, stops⟩ => ⟨limit, there.1, stops⟩⟩
 
@@ -734,7 +742,17 @@ theorem noticed_within {seen : List (Entry Mark)} {work : Work Mark} (inside : S
 theorem busy_within {work : Work Mark} {move : Move Mark} (inside : Stays start final work) (can : move ∈ choices all work) :
     busy all new work move = busy (all.filter (·.canCome start final)) (new.filter (·.canCome start final)) work move := by
   unfold busy
-  rw [options_few inside, options_few (stays_after closed inside (choices_options can)), moves_few inside]
+  have open_ : stillOpen (all.filter (·.canCome start final)) work (work.after move.act) = stillOpen all work (work.after move.act) := by
+    have next := stays_after closed inside (choices_options can)
+    unfold stillOpen
+    rw [moves_few next]
+    refine List.filter_congr fun other member => Bool.eq_iff_iff.mpr ?_
+    simp only [List.all_eq_true, mem_limits, List.mem_filter, Bool.or_eq_true, Bool.not_eq_true']
+    refine ⟨fun free limit there => ?_, fun free limit there => free limit there.1⟩
+    cases stops : limit.stops (work.after move.act) other with
+    | false => exact .inr rfl
+    | true => exact .inl ((free limit ⟨there, canCome_of_stops next member stops⟩).resolve_right (by simp [stops]))
+  rw [options_few inside, open_, moves_few inside]
   refine congrArg (fun items : List (Act Mark) => 1 + work.mind.length + items.length) (List.filter_congr fun act _ => decide_eq_decide.mpr ?_)
   refine and_congr_right fun _ => and_congr_right fun _ => ?_
   simp only [List.any_eq_true, Bool.and_eq_true, List.all_eq_true, mem_limits, List.mem_filter, Bool.or_eq_true, decide_eq_true_eq, Bool.not_eq_true']
@@ -878,6 +896,26 @@ theorem load_same {known skill : List (Entry Mark)} {one other : Nat} {weights :
     (first : Masters subject known skill one weights) (second : Masters subject known skill other weights) :
     load subject known skill one weights = load subject known skill other weights :=
   congrArg highest (List.map_congr_left fun pair member => by rw [ways_same (first.ends pair member) (second.ends pair member)])
+
+/-! And a skill that can be mastered within some number of steps can be mastered within more. -/
+
+theorem EndsRight.more {all : List (Entry Mark)} {right : Page Mark → Bool} (more : Nat) : ∀ {count : Nat} {work : Work Mark},
+    EndsRight all right count work → EndsRight all right (count + more) work
+  | 0, work, ends => by
+    cases more with
+    | zero => exact ends
+    | succ more => exact ⟨fun _ => ends.2, fun move member => by rw [ends.1] at member; cases member⟩
+  | count + 1, work, ends => by
+    rw [show count + 1 + more = (count + more) + 1 by omega]
+    exact ⟨ends.1, fun move member => EndsRight.more more (ends.2 move member)⟩
+
+theorem Masters.more {known skill : List (Entry Mark)} {count : Nat} {weights : Weights Question} (masters : Masters subject known skill count weights) (more : Nat) :
+    Masters subject known skill (count + more) weights where
+  fair := masters.fair
+  ends pair member := (masters.ends pair member).more more
+  used entry member := by
+    obtain ⟨pair, there, uses⟩ := masters.used entry member
+    exact ⟨pair, there, by unfold waysWith at uses ⊢; rwa [ways_more more (masters.ends pair there)]⟩
 
 /-! The same for a whole distribution, when it is known for each question which marks can be written where. -/
 

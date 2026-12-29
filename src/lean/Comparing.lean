@@ -4,8 +4,7 @@ import Programs
 /-! Draft: when one mastery DAG is better than another.
 
 Nobody says what a learner knows before a skill. It is worked out from the DAG: exactly what the skills before it contribute, both rules and
-limits. A limit only reaches the skills that come after the one that teaches it. Before the
-first skill the learner knows no rules at all. They can see marks, act on a rule and keep marks in mind. If learners are to know
+limits. A limit only reaches the skills that come after the one that teaches it. Before the first skill the learner knows no rules at all. They can see marks, act on a rule and keep marks in mind. If learners are to know
 anything else at the start, it has to be a skill in the DAG, and it is counted.
 
 Besides the DAG, an author only gives each skill its questions. The totals count only for a DAG that covers its tasks and whose skills can
@@ -54,9 +53,10 @@ variable [DecidableEq Skill] (course)
 def knownWithout (left : Skill) (skill : Skill) : List (Entry Mark) :=
   (course.dag.vertices.filter fun other => course.dag.before other skill ∧ other ≠ left).flatMap course.part
 
-/-- This prerequisite helps with this skill, on the skill's own questions. -/
+/-- This prerequisite helps with this skill, on the skill's own questions. No skill comes between the two. If one did, what is left
+without the prerequisite could not have been learned either. -/
 def EdgeHelps (questions : Skill → Weights Question) (first second : Skill) : Prop :=
-  course.dag.before first second ∧ Helps subject (knownWithout course first second) (course.part first) (course.part second) (questions second)
+  SkillModel.Cover course.dag first second ∧ Helps subject (knownWithout course first second) (course.part first) (course.part second) (questions second)
 
 end Known
 
@@ -79,6 +79,28 @@ def totalLearning (count : Nat) : Rat := (course.dag.vertices.map fun skill =>
 /-- The second axis: the most that the learner has to think about at any moment, in any of the skills. -/
 def maxLoad (count : Nat) : Nat := highest (course.dag.vertices.map fun skill =>
   load subject (known course skill) (course.part skill) count (questions skill))
+
+section More
+
+/-! More moves than are needed change nothing. -/
+
+variable {course} {questions}
+
+theorem Works.more {count : Nat} (works : Works course questions count) (more : Nat) : Works course questions (count + more) where
+  covers := works.covers
+  mastered skill member := (works.mastered skill member).more subject more
+  anchored tag := by
+    obtain ⟨masters, tasks_, all⟩ := works.anchored tag
+    refine ⟨masters.more subject more, tasks_, fun page task way can entry member up => ?_⟩
+    obtain ⟨pair, there, uses⟩ := all page task way can entry member up
+    exact ⟨pair, there, by unfold waysWith at uses ⊢; rwa [ways_more more (masters.ends pair there)]⟩
+
+theorem Works.same {one other : Nat} (first : Works course questions one) (second : Works course questions other) :
+    totalLearning course questions one = totalLearning course questions other ∧ maxLoad course questions one = maxLoad course questions other :=
+  ⟨congrArg List.sum (List.map_congr_left fun skill member => learning_same subject (first.mastered skill member) (second.mastered skill member)),
+    congrArg highest (List.map_congr_left fun skill member => load_same subject (first.mastered skill member) (second.mastered skill member))⟩
+
+end More
 
 /-- One DAG is better than another for the same tasks: no worse on either axis, and better on one. -/
 def Better {Other : Type} (course : Course (learner subject tasks) Skill) (rival : Course (learner subject tasks) Other)

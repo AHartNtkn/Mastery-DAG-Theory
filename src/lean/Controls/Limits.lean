@@ -53,6 +53,19 @@ theorem copies_do_less : numbers (steps slow ++ steps quick ++ steps copies) nex
 theorem twenty_ways : numbers (steps twenty.flatten) next true = (6, 24, 21) ∧
     numbers (steps twenty.flatten ++ (twenty.dropLast.flatMap drop)) next true = (8, 7, 2) := by decide +kernel
 
+/-- Teaching a known rule again changes nothing. -/
+theorem again : numbers (steps slow ++ steps quick ++ steps quick ++ steps quick) next true = numbers (steps slow ++ steps quick) next true := by
+  decide +kernel
+
+/-- Three ways, of which only one may be used. Saying so with limits is no easier than saying so in the cues: the other two have to be ruled out. -/
+def byCue : List (Entry Nat) := steps <| (List.range 3).map fun each =>
+  see (((0, 0), some 100) :: ((List.range 3).filter (· ≠ each)).map fun (other : Nat) => (((other : Int) + 1, 0), none)) ((each : Int) + 1, 0) 99
+def bare (each : Nat) : Step Nat := see [((0, 0), some 100)] ((each : Int) + 1, 0) 99
+def byLimit : List (Entry Nat) := steps ((List.range 3).map bare) ++ (List.range 3).flatMap fun each =>
+  ((List.range 3).filter (· ≠ each)).map fun (other : Nat) => .limit ⟨bare each, [(((other : Int) + 1, 0), some (.mark 99))]⟩
+
+theorem only_one : numbers byCue next true = (3, 4, 4) ∧ numbers byLimit next true = (3, 4, 4) := by decide +kernel
+
 /-! Stopping when the answer is there. A learner counts up from 0 to 10, writes 11 below, and then uses that. Or they know the answer for 0
 at once. Whoever keeps both still counts to the end, although the answer is there. -/
 

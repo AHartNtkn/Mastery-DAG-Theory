@@ -75,9 +75,11 @@ class Exercise:
         return (work[0] | {act[1:]}, work[1]) if act[0] == 'write' else (work[0], work[1] + (act[1],))
 
     def busy(self, work, move):
-        """What is in the head at every moment of a move. What a mastered limit stops is no option, and what a new one stops still is."""
+        """What is in the head at every moment of a move. What a mastered limit stops is no option, and what a new one stops still is.
+        A move also rules out what a limit comes to stop because of it."""
         def find():
-            still = {other[2] for other in self.moves(self.after(work, move[2]))}
+            later = self.after(work, move[2])
+            still = {other[2] for other in self.moves(later) if set(self.stopped(later, other)) <= set(self.stopped(work, other))}
             options = {other[2] for other in self.moves(work) if all(limit in self.new for limit in self.stopped(work, other))}
             return 1 + len(work[1]) + sum(act != move[2] and act not in still for act in options)
         return self.remember(('busy', work, move[2]), find)
@@ -164,7 +166,7 @@ def by_heart(verb, persons=PERSONS):
 
 def irregular(verb):
     start = 2 - len(verb)
-    return [Limit(verb + ' is not regular', notice_er, reads(verb, start) + [((start - 1, 0), None)])]
+    return [Limit(verb + ' is not regular', notice_er, reads(verb[:-2], start) + [((start - 1, 0), None)])]
 
 def learn(known, skill, *questions):
     """Learning cost and load of a skill on these questions, equally weighted. It has to be mastered on them."""
@@ -186,9 +188,8 @@ if __name__ == '__main__':
     SKILLS = {'être': lambda persons: by_heart('être', persons), 'aller': lambda persons: by_heart('aller', persons),
         'regular': lambda persons: stem + endings(persons)}
     LIMIT = irregular('aller')
-    SHORT = [Limit('aller, without the letters that the rule has seen', notice_er, reads('all', -3) + [((-4, 0), None)])]
 
-    def compare(*names, limit=LIMIT, show=True):
+    def compare(*names):
         """Whichever skill first needs a subject has the step for it. Whichever of the rule and aller comes second has the limit, and the
         rule then needs questions about aller."""
         known, results, had = [], [], {}
@@ -196,26 +197,24 @@ if __name__ == '__main__':
             verb, _, which = part.partition(', ')
             persons = {'': PERSONS, 'singular': SINGULAR, 'plural': PLURAL}[which]
             skill, questions = subjects(persons) + SKILLS[verb](persons), all_of('tuer' if verb == 'regular' else verb, persons)
-            if verb == 'aller' and 'regular' in had: skill += limit
+            if verb == 'aller' and 'regular' in had: skill += LIMIT
             if verb == 'regular' and 'aller' in had:
-                skill += limit
-                if not set(limit) <= set(known): questions += all_of('aller', [person for person in persons if person in had['aller']])
+                skill += LIMIT
+                if not set(LIMIT) <= set(known): questions += all_of('aller', [person for person in persons if person in had['aller']])
             results.append(learn(known, skill, *questions))
             known = list(dict.fromkeys(known + skill))
             had.setdefault(verb, []).extend(persons)
         assert all(ask(known, [], person, verb).solved() for person in PERSONS for verb in ('être', 'aller', 'tuer', 'parler', 'installer'))
         total, load = sum(cost for cost, _ in results), max(load for _, load in results)
-        if show: print(' | '.join(f'{part} {cost:g}' for part, (cost, _) in zip(names, results)), '| total', f'{total:g}', '| load', load)
-        return total, load
+        print(' | '.join(f'{part} {cost:g}' for part, (cost, _) in zip(names, results)), '| total', f'{total:g}', '| load', load)
 
     je = ['je']
     first, regular, going = subjects(je), stem + endings(je), by_heart('aller', je)
     late = [Step('aller, late', going[0].sees, going[0].does, [('subject', 'je')])] + going[1:]
-    for what, limit in ('Only je, as in Skills.lean:', LIMIT), ('With a limit that skips the letters that the rule has seen:', SHORT):
-        print(what)
-        for name, *part in (('the rule', first, regular, ('je', 'tuer')), ('then aller', first + regular, going + limit, ('je', 'aller')),
-                ('aller first', first, going, ('je', 'aller')), ('then the rule', first + going, regular + limit, ('je', 'tuer'), ('je', 'aller')),
-                ('aller noticed late, after the rule', first + regular, late + limit, ('je', 'aller'))): print(' ', name, *learn(*part))
+    print('Only je, as in Skills.lean:')
+    for name, *part in (('the rule', first, regular, ('je', 'tuer')), ('then aller', first + regular, going + LIMIT, ('je', 'aller')),
+            ('aller first', first, going, ('je', 'aller')), ('then the rule', first + going, regular + LIMIT, ('je', 'tuer'), ('je', 'aller')),
+            ('aller noticed late, after the rule', first + regular, late + LIMIT, ('je', 'aller'))): print(' ', name, *learn(*part))
 
     s, p = ', singular', ', plural'
     print()
@@ -224,7 +223,6 @@ if __name__ == '__main__':
             ('être' + s, 'regular' + s, 'regular' + p, 'être' + p, 'aller' + s, 'aller' + p),
             ('être' + s, 'aller' + s, 'regular' + s, 'regular' + p, 'être' + p, 'aller' + p)):
         compare(*order)
-        print('    with the shorter limit', *compare(*order, limit=SHORT, show=False))
 
     print('\ntuer and parler by heart, after être:', *(learn(base, by_heart(verb), *all_of(verb)) for verb in ('tuer', 'parler')))
     print('aller after être, without the rule and with it:', learn(base, aller, *all_of('aller')), learn(base + rule, aller + LIMIT, *all_of('aller')))

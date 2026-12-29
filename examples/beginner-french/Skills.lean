@@ -6,8 +6,8 @@ import Filling
 
 The infinitive is in row 0, one letter in each place, with the subject two places to the left of it. The answer goes in row 1. The
 learner keeps the subject in mind, because its distance from the ending depends on the verb. What kind of verb it is gets noted over the
-ending. “Ends in -er: regular” and “aller” compete for one place. Whichever is learned second also has to teach that “aller” isn't
-regular. -/
+ending. “Ends in -er: regular” and “aller” compete for one place. Unless a skill also teaches that
+“aller” isn't regular, the learner may write “je alle”. -/
 
 set_option autoImplicit false
 
@@ -78,10 +78,10 @@ def byHeart (verb : Verb) : List (Step Mark) :=
     learned.flatMap fun person => (verb.form person).zipIdx.map fun (char, place) =>
       { sees := [((0, -1), some (.mark (known verb.infinitive)))], recalls := [keep person], does := .write (start + place, 1) (.mark (letter char)) }
 
-/-- “It isn't regular if it is this verb.” -/
+/-- “It isn't regular if it is this verb.” The learner has already seen the -er, so what counts is the letters before it. -/
 def irregular (verb : Verb) : Entry Mark :=
   let start : Int := 2 - verb.infinitive.length
-  .limit ⟨noticeEr, reads verb.infinitive start ++ [((start - 1, 0), none)]⟩
+  .limit ⟨noticeEr, reads (verb.infinitive.take (verb.infinitive.length - 2)) start ++ [((start - 1, 0), none)]⟩
 
 /-! The rule and its exception. -/
 
@@ -114,6 +114,13 @@ theorem rule_stays : ∀ pair ∈ forms tuer, EndsRight (before ++ regular ++ (a
 theorem exception_first : Masters subject before aller 14 (forms .aller) := ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
 theorem rule_after : Masters subject (before ++ aller) (regular ++ [irregular .aller]) 14 (forms tuer ++ forms .aller) :=
   ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
+
+/-- If “aller” is among the questions, the rule can't be learned after it without its exception. -/
+theorem rule_after_fails (count : Nat) : ¬ Masters subject (before ++ aller) regular count (forms .aller) :=
+  not_masters subject ((.je, .aller), 1) (List.mem_map.mpr ⟨.je, by decide, rfl⟩) (0 :: 1 :: List.replicate 12 0) (by decide +kernel) (by decide +kernel) count
+
+/-- Learned apart, they need a skill after both that teaches the exception. -/
+theorem joined : Masters subject (before ++ regular ++ aller) [irregular .aller] 14 (forms .aller) := ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
 
 /-- Like `aller`, but the learner notices the verb only with the subject already in mind. -/
 def late : List (Entry Mark) := steps <| match byHeart .aller with

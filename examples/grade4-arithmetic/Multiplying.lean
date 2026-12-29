@@ -7,9 +7,17 @@ The question is written as on paper: the number, the multiplier with a cross und
 multiplier over each digit, so that every column can be done where it stands. That stands for keeping in mind what to multiply by.
 Products, and sums such as 56 + 7 = 63, are written as one mark.
 
-Two DAGs are shown to cover this task. In the first, the learner knows the times tables and adds the carry to each product while
-writing the answer. In the second, sums such as 56 + 7 and multiplying without carrying are skills of their own that come first.
-Which of them is better is a question for `MultiplyingEffort.lean`. -/
+Multiplying by 0 or 1 needs no carrying and is left out.
+
+Three DAGs are shown to cover this task. All of them teach the times tables first.
+
+- `short` teaches the rest at once, and the learner never forms the sum. A product of 56 and a carry of 7 lead straight to writing 3,
+  and separately to carrying 6.
+- `whole` also teaches the rest at once, and the learner forms the sum 63 first.
+- `gradual` has the same rules as `whole`, split into adding the carry, multiplying without carrying, and multiplying with carrying.
+
+That says nothing about which of them is better. A comparison of `short` with `gradual` mixes two changes, and one of `whole` with
+`gradual` shows what the split does. -/
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -71,28 +79,29 @@ def splitAtOnce (value over : Nat) : List (Step Mark) :=
 
 /-! The skills. -/
 
-/-- Multiplying by one digit, with the carry added while writing. -/
+/-- Multiplying by one digit, without forming the sum of a product and its carry. -/
 def allAtOnce : List (Step Mark) := everyDigit ++ lastCarries ++ carried.flatMap fun (value, over) => splitAtOnce value over
 
-/-- The products of one digit. -/
+/-- The products below 10. There is no 1, because the multiplier is at least 2. -/
 def small : List Nat := [0, 2, 3, 4, 5, 6, 7, 8, 9]
 
-/-- Multiplying when nothing has to be carried, as in 32 × 3. -/
+/-- Multiplying when every product is below 10, as in 32 × 3. The learner still writes a carry of 0 over each column and adds it. It is not
+proved here that these rules and the times tables solve such questions by themselves. -/
 def withoutCarrying : List (Step Mark) := everyDigit ++ small.map (add · 0) ++ small.flatMap split
 
-/-- Adding a digit to a product, as in 56 + 7 = 63. -/
-def addingADigit : List (Step Mark) := (carried.filter fun (value, over) => !(over = 0 && value ∈ small)).map fun (value, over) => add value over
+/-- Adding the carry to a product in its column, as in 56 + 7 = 63. -/
+def addingTheCarry : List (Step Mark) := (carried.filter fun (value, over) => !(over = 0 && value ∈ small)).map fun (value, over) => add value over
 
-/-- The sums that are not products of one digit. -/
-def large : List Nat := ((carried.map fun (value, over) => value + over).eraseDups).filter (· ∉ small)
+/-- The other sums: 10 and more, and 1, which only comes from a carry. -/
+def otherSums : List Nat := ((carried.map fun (value, over) => value + over).eraseDups).filter (· ∉ small)
 
-/-- Multiplying with carrying. -/
-def withCarrying : List (Step Mark) := lastCarries ++ large.flatMap split
+/-- Multiplying with carrying, when the carry can already be added. -/
+def withCarrying : List (Step Mark) := lastCarries ++ otherSums.flatMap split
 
-/-- All the rules of the DAG that teaches this in steps. -/
-def inSteps : List (Step Mark) := timesTables ++ addingADigit ++ withoutCarrying ++ withCarrying
+/-- All the rules of the DAGs that form the sums. -/
+def inSteps : List (Step Mark) := timesTables ++ addingTheCarry ++ withoutCarrying ++ withCarrying
 
-/-- All the rules of the DAG that teaches it at once. -/
+/-- All the rules of the DAG that doesn't. -/
 def atOnce : List (Step Mark) := timesTables ++ allAtOnce
 
 /-! The question, and the finished page. -/
@@ -328,7 +337,7 @@ theorem split_rule {step : Step Mark} {values : List Nat} (member : step ∈ val
 theorem add_rule (value over : Nat) : Rule true (add value over) := .inr (.inr (.inr (.inr (.inr (.inl ⟨_, _, rfl⟩)))))
 
 theorem inSteps_rule {step : Step Mark} (member : step ∈ inSteps) : Rule true step := by
-  simp only [inSteps, withoutCarrying, withCarrying, addingADigit, List.mem_append] at member
+  simp only [inSteps, withoutCarrying, withCarrying, addingTheCarry, List.mem_append] at member
   rcases member with ((member | member) | (member | member) | member) | member | member
   · exact timesTables_rule member _
   · obtain ⟨_, _, rfl⟩ := List.mem_map.mp member; exact add_rule _ _
@@ -357,7 +366,7 @@ theorem last_mem {value : Nat} (few : value < 8) : lastCarry (value + 1) ∈ las
 
 theorem carried_mem : ∀ multiplier ∈ multipliers, ∀ value < 10, ∀ over < multiplier, (value * multiplier, over) ∈ carried := by decide +kernel
 
-theorem add_mem {value over : Nat} (there : (value, over) ∈ carried) : add value over ∈ addingADigit ∨ add value over ∈ withoutCarrying := by
+theorem add_mem {value over : Nat} (there : (value, over) ∈ carried) : add value over ∈ addingTheCarry ∨ add value over ∈ withoutCarrying := by
   by_cases easy : over = 0 ∧ value ∈ small
   · obtain ⟨rfl, easy⟩ := easy
     exact .inr (List.mem_append_left _ (List.mem_append_right _ (List.mem_map.mpr ⟨_, easy, rfl⟩)))
@@ -750,7 +759,7 @@ theorem finished_drawn {sums : Bool} {problem : Problem} {place : Site} {this : 
     | exact products _ (by omega)
     | exact sums_ _ (by unfold columnSum; omega)
 
-/-- Multiplying a number by one digit. -/
+/-- Multiplying a number by one digit from 2 to 9. -/
 def tasks (_ : Unit) : Contracts.Task Problem Nat :=
   ⟨⟨(0, ⟨2, by decide⟩)⟩, fun problem answer => answer = problem.1 * problem.2.val, fun _ => ⟨_, rfl⟩⟩
 
@@ -940,7 +949,7 @@ theorem solved {sums : Bool} {all : List (Step Mark)} (enough : Enough sums all)
   obtain ⟨digits, row, total, some_, small⟩ := row sums problem
   exact answers (fun place this here => finished_drawn (by rwa [ends] at here)) (ends ▸ row) total some_ small
 
-/-! The two DAGs. -/
+/-! The DAGs. -/
 
 open Mastery Course
 
@@ -949,7 +958,7 @@ inductive Skill where
   | multiplying
 deriving DecidableEq
 
-/-- Times tables, and then multiplying by one digit. -/
+/-- Times tables, and then multiplying by one digit without forming the sums. -/
 def short : Course model Skill where
   dag := {
     vertices := [.timesTables, .multiplying]
@@ -963,23 +972,27 @@ def short : Course model Skill where
   taught _ := by simp
   writing := onPaper
 
+/-- Times tables, and then multiplying by one digit, with the sums. -/
+def whole : Course model Skill :=
+  { short with part := fun | .timesTables => timesTables | .multiplying => addingTheCarry ++ withoutCarrying ++ withCarrying }
+
 inductive SmallSkill where
   | timesTables
-  | addingADigit
+  | addingTheCarry
   | withoutCarrying
   | withCarrying
 deriving DecidableEq
 
-/-- Times tables and then multiplying without carrying. With these and with adding a digit to a product, multiplying with carrying. -/
+/-- Times tables and then multiplying without carrying. With these and with adding the carry, multiplying with carrying. -/
 def gradual : Course model SmallSkill where
   dag := {
-    vertices := [.timesTables, .addingADigit, .withoutCarrying, .withCarrying]
+    vertices := [.timesTables, .addingTheCarry, .withoutCarrying, .withCarrying]
     nodup := by decide
     before := fun one other => (one = .timesTables ∧ other = .withoutCarrying) ∨ (one ≠ .withCarrying ∧ other = .withCarrying)
     ends := by intro one other _; cases one <;> cases other <;> simp
     irrefl := by intro one; cases one <;> simp
     trans := by intro one other third; cases one <;> cases other <;> cases third <;> simp }
-  part := fun | .timesTables => timesTables | .addingADigit => addingADigit | .withoutCarrying => withoutCarrying | .withCarrying => withCarrying
+  part := fun | .timesTables => timesTables | .addingTheCarry => addingTheCarry | .withoutCarrying => withoutCarrying | .withCarrying => withCarrying
   anchor _ := .withCarrying
   taught _ := by simp
   writing := onPaper
@@ -998,6 +1011,20 @@ theorem short_valid : short.Valid := by
   rintro ⟨⟩
   exact ⟨solves (by intro skill; cases skill <;> simp [program, short]), solves (by intro skill; cases skill <;> simp [Course.all, short])⟩
 
+theorem whole_valid : whole.Valid := by
+  have solves : ∀ {skills : Skill → Prop}, (∀ skill, skills skill) → whole.Solves skills () := fun every problem =>
+    solved inSteps_enough (fun step => by
+      simp only [inSteps, List.append_assoc, List.mem_append (s := timesTables)]
+      constructor
+      · rintro (member | member)
+        · exact ⟨.timesTables, every _, member⟩
+        · exact ⟨.multiplying, every _, by simpa [whole] using member⟩
+      · rintro ⟨_ | _, _, member⟩
+        · exact .inl member
+        · exact .inr (by simpa [whole] using member)) problem
+  rintro ⟨⟩
+  exact ⟨solves (by intro skill; cases skill <;> simp [program, whole, short]), solves (by intro skill; cases skill <;> simp [Course.all, whole, short])⟩
+
 theorem gradual_valid : gradual.Valid := by
   have solves : ∀ {skills : SmallSkill → Prop}, (∀ skill, skills skill) → gradual.Solves skills () := fun every problem =>
     solved inSteps_enough (fun step => by
@@ -1005,7 +1032,7 @@ theorem gradual_valid : gradual.Valid := by
       constructor
       · rintro (((member | member) | member) | member)
         · exact ⟨.timesTables, every _, member⟩
-        · exact ⟨.addingADigit, every _, member⟩
+        · exact ⟨.addingTheCarry, every _, member⟩
         · exact ⟨.withoutCarrying, every _, member⟩
         · exact ⟨.withCarrying, every _, member⟩
       · rintro ⟨_ | _ | _ | _, _, member⟩
@@ -1017,5 +1044,6 @@ theorem gradual_valid : gradual.Valid := by
   exact ⟨solves (by intro skill; cases skill <;> simp [program, gradual]), solves (by intro skill; cases skill <;> simp [Course.all, gradual])⟩
 
 #print axioms short_valid
+#print axioms whole_valid
 #print axioms gradual_valid
 end Ink.Multiplying

@@ -25,8 +25,8 @@ def subject : Subject Nat Question where
 /-- The only task is to do the page with both sums. -/
 def tasks : Unit → Question → Prop := fun _ question => question = .both
 
-def fifteen : List (Step Nat) := [see [((0, 0), some 7), ((0, 1), some 8)] (0, 2) 15]
-def five : List (Step Nat) := [see [((0, 0), some 2), ((0, 1), some 3)] (0, 2) 5]
+def fifteen : List (Entry Nat) := steps [see [((0, 0), some 7), ((0, 1), some 8)] (0, 2) 15]
+def five : List (Entry Nat) := steps [see [((0, 0), some 2), ((0, 1), some 3)] (0, 2) 5]
 
 inductive Skill where
   | fifteen | five | together
@@ -69,7 +69,7 @@ def questions : Skill → Weights Question
 def atOnce : Unit → Weights Question := fun _ => [(.both, 1)]
 
 /-- Both DAGs give the learner these steps for the task, and all of them come up in it. -/
-theorem all_used : ∀ step ∈ fifteen ++ five, waysWith subject (fifteen ++ five) [] step 3 .both ≠ [] := by decide +kernel
+theorem all_used : ∀ step ∈ fifteen ++ five, waysWith subject (fifteen ++ five) step 3 .both ≠ [] := by decide +kernel
 theorem all_right : EndsRight (fifteen ++ five) (subject.right .both) 3 (subject.start .both) := by decide +kernel
 
 theorem together_masters : Masters subject (known parts .together) (parts.part .together) 3 [(.both, 1)] := ⟨by decide, by decide +kernel, by decide +kernel⟩
@@ -98,7 +98,7 @@ theorem parts_works : Works parts questions 3 where
     · exact ⟨by decide, by decide +kernel, by decide +kernel⟩
     · exact together_masters
   anchored := fun _ => ⟨together_masters, by simp [questions, parts, tasks],
-    fun _ _ way can move member => ⟨(.both, 1), by simp [questions, parts], all_used _ (steps_of_way can move member)⟩⟩
+    fun _ _ _ _ entry member _ => ⟨(.both, 1), by simp [questions, parts], all_used entry member⟩⟩
 
 theorem whole_works : Works whole atOnce 3 where
   covers := fun _ => by
@@ -107,29 +107,15 @@ theorem whole_works : Works whole atOnce 3 where
     · simp [Course.all, whole]
   mastered := fun _ _ => whole_masters
   anchored := fun _ => ⟨whole_masters, by simp [atOnce, tasks],
-    fun _ _ way can move member => ⟨(.both, 1), by simp [atOnce], all_used _ (steps_of_way can move member)⟩⟩
+    fun _ _ _ _ entry member _ => ⟨(.both, 1), by simp [atOnce], all_used entry member⟩⟩
 
-/-- One sum at a time costs 10 with a load of 3. The last skill costs nothing. -/
-theorem parts_takes : LearnableIn parts questions 10 3 :=
-  ⟨3, fun _ => [], parts_works, fun skill member => (parts_works.mastered skill member).practises, by decide +kernel, by decide +kernel⟩
-
-/-- Both at once can cost 13 with a load of 4. -/
-theorem whole_takes : LearnableIn whole atOnce 13 4 := ⟨3, fun _ => [], whole_works, fun _ _ => whole_masters.practises, by decide +kernel, by decide +kernel⟩
+/-- One sum at a time costs 10 with a load of 3, and the last skill costs nothing. Both at once cost 13 with a load of 4. -/
+theorem numbers : totalLearning parts questions 3 = 10 ∧ maxLoad parts questions 3 = 3 ∧ totalLearning whole atOnce 3 = 13 ∧ maxLoad whole atOnce 3 = 4 := by
+  decide +kernel
 
 /-- Learning one sum at a time is better. -/
-theorem parts_better : Better parts whole questions atOnce := by
-  refine ⟨⟨3, parts_works⟩, ⟨3, whole_works⟩, fun total most ⟨count, habits, works, practised, cost, most_⟩ => ⟨10, 3, parts_takes, ?_, ?_⟩⟩
-  · have := learning_least subject (works.mastered () (by decide)) (practised () (by decide))
-    have same : ((((fresh (known whole ()) (whole.part ())).map Step.least).sum : Nat) : Rat) = 10 := by decide +kernel
-    rw [same] at this
-    rw [← cost]
-    show (10 : Rat) ≤ learning subject _ _ (habits ()) _ _ + 0
-    rw [Rat.add_zero]; exact this
-  · have : 4 ≤ maxLoad whole atOnce count habits := by
-      refine le_highest (List.mem_map.mpr ⟨(), by decide, rfl⟩) ?_
-      rw [load_same subject (works.mastered () (by decide)) whole_masters]
-      exact load_least subject (.both, 1) (by decide) (by decide +kernel)
-    exact ⟨by omega, .inr (by omega)⟩
+theorem parts_better : Better parts whole questions atOnce :=
+  ⟨3, parts_works, whole_works, by rw [numbers.1, numbers.2.2.1]; decide, by rw [numbers.2.1, numbers.2.2.2]; decide, .inr (by rw [numbers.2.1, numbers.2.2.2]; decide)⟩
 
 #print axioms parts_better
 end Ink.ComparingExamples

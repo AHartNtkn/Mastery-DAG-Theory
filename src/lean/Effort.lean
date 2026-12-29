@@ -6,9 +6,12 @@ learning another.
 An author gives each skill a distribution: questions with weights, on which the skill is to be mastered. The questions say only what
 a right answer is. They are not the tasks of a DAG.
 
-While a rule is new, the learner looks at each part of its cue in turn, and keeps the rule in mind until it isn't needed any more in the
-question. A mastered rule takes one moment. The learning cost counts what this newness adds, and not how often anything is
-practised. The work of using a mastered skill is counted separately. -/
+A skill can contribute new rules, and it can limit rules that are already known: from now on, a rule isn't used where something else is
+seen too. That is how an exception, or a quicker method, takes over.
+
+While something is new, the learner looks at each part of its cue in turn, and keeps it in mind until it isn't needed any more in the
+question. A mastered rule takes one moment, and a mastered limit takes none. The learning cost counts what this newness adds, and not how
+often anything is practised. The work of using a mastered skill is counted separately. -/
 
 set_option autoImplicit false
 
@@ -23,85 +26,90 @@ structure Subject (Mark Question : Type) where
 
 def Subject.start (subject : Subject Mark Question) (question : Question) : Work Mark := ⟨subject.page question, []⟩
 
+/-- “Don't use this rule where this is seen as well.” The places are relative to where the rule is used. If there is nothing to be seen,
+the rule isn't used any more at all. -/
+structure Limit (Mark : Type) where
+  rule : Step Mark
+  sees : List (Site × Option (Sign Mark)) := []
+deriving DecidableEq
+
+/-- What a skill can contribute: a rule, or a limit on a rule. Nothing says in which order limits were learned, and all of them hold. -/
+inductive Entry (Mark : Type) where
+  | step (rule : Step Mark)
+  | limit (limit : Limit Mark)
+deriving DecidableEq
+
+def rules (all : List (Entry Mark)) : List (Step Mark) := all.filterMap fun | .step rule => some rule | .limit _ => none
+def limits (all : List (Entry Mark)) : List (Limit Mark) := all.filterMap fun | .step _ => none | .limit limit => some limit
+
+/-- A skill that only has rules. -/
+def steps (all : List (Step Mark)) : List (Entry Mark) := all.map .step
+
 /-- Something that the learner does: the step taken, where, and what comes of it. -/
 structure Move (Mark : Type) where
   step : Step Mark
   place : Site
   act : Act Mark
 
-/-- All that the learner can do now. -/
+/-- All that these rules offer now. -/
 def moves (all : List (Step Mark)) (work : Work Mark) : List (Move Mark) :=
   all.flatMap fun step => (step.places work.page).flatMap fun place => (step.here work place).map (⟨step, place, ·⟩)
 
-/-! A rule and its exceptions. -/
+def Limit.stops (limit : Limit Mark) (work : Work Mark) (move : Move Mark) : Bool :=
+  limit.rule = move.step && (looks work.page move.place limit.sees fun _ => none).isSome
 
-/-- What the page must have for this move, and where. The place that it fills is always blank. -/
-def Move.wants (move : Move Mark) : List (Site × Option (Sign Mark)) :=
-  (match move.act.done with | .written site _ => [(site, none)] | .held _ => []) ++ move.step.sees.map fun look => (shift move.place look.1, look.2)
+/-- The moves that the learner chooses from: all that the rules offer and no limit stops. -/
+def choices (all : List (Entry Mark)) (work : Work Mark) : List (Move Mark) :=
+  (moves (rules all) work).filter fun move => !(limits all).any (·.stops work move)
 
-/-- A place that has what the second one looks for also has what the first one looks for: any mark, that very mark, or a blank. -/
-def allows : Option (Sign Mark) → Option (Sign Mark) → Bool
-  | some (.name _), some _ => true
-  | one, other => one = other
+/-! What comes up while a question is done, and what it costs that something is new. -/
 
-/-- Wherever the exception fits, the rule fits too. This goes by the cues as they are placed on this page. If the rule looks for the same
-mark in two places, so must the exception. A rule that recalls whichever mark is in mind has no exceptions here. -/
-def Move.fitsWherever (rule exception : Move Mark) : Bool :=
-  rule.wants.all (fun look => exception.wants.any (·.1 = look.1) && exception.wants.all fun other => other.1 ≠ look.1 || allows look.2 other.2) &&
-    (rule.wants.all fun look => rule.wants.all fun again => match look.2, again.2 with
-      | some (.name one), some (.name other) => one ≠ other ||
-          exception.wants.all fun first => exception.wants.all fun second => first.1 ≠ look.1 || second.1 ≠ again.1 || first.2 = second.2
-      | _, _ => true) &&
-    rule.step.recalls.all (fun held => exception.step.recalls.any (·.1 = held.1) && match held.1 with | .mark _ => true | .name _ => false)
+/-- What the learner has to look at: for a rule, the marks and blanks of its cue and the marks that it needs in mind. For a limit, that
+the rule comes to mind, and what else has to be seen. -/
+def Entry.parts : Entry Mark → Nat
+  | .step rule => rule.sees.length + rule.recalls.length
+  | .limit this => 1 + this.sees.length
 
-/-- This move fills the same place as the other one and is for fewer situations. -/
-def Move.closer (one other : Move Mark) : Bool :=
-  match one.act.done, other.act.done with
-  | .written site _, .written place _ => site = place && other.fitsWherever one && !one.fitsWherever other
-  | _, _ => false
+/-- There is something now that the learner would do if it weren't for this limit. -/
+def Entry.stopsSome (all : List (Entry Mark)) (work : Work Mark) : Entry Mark → Bool
+  | .step _ => false
+  | .limit this => (moves (rules all) work).any (this.stops work ·)
 
-/-- The two moves write different marks, and this one is for fewer situations. So it wins, as an exception does over its rule. -/
-def Move.beats (one other : Move Mark) : Bool := one.closer other && one.act.done ≠ other.act.done
+/-- In the learner's head at every moment of a move: the act, the marks held in mind, and the options that the move rules out, which are
+those that no longer fit after it. What a mastered limit stops is no option any more. What a new limit stops still is. -/
+def busy (all new : List (Entry Mark)) (work : Work Mark) (move : Move Mark) : Nat :=
+  1 + work.mind.length + ((options (rules all) work).filter fun act => act ≠ move.act ∧ act ∉ options (rules all) (work.after move.act) ∧
+    (moves (rules all) work).any fun other => other.act = act && (limits all).all fun limit => .limit limit ∈ new || !limit.stops work other).length
 
-/-- The moves that the learner chooses from: all but the ones that another move beats. -/
-def choices (all : List (Step Mark)) (work : Work Mark) : List (Move Mark) :=
-  (moves all work).filter fun move => !(moves all work).any (·.beats move)
+/-- New limits that stop something now for the first time in the question. -/
+def noticed (all new seen : List (Entry Mark)) (work : Work Mark) : List (Entry Mark) :=
+  new.filter fun entry => entry ∉ seen && entry.stopsSome all work
 
-/-! What a new rule costs in a question. -/
+/-- What comes up on the way, in order, and what is in the learner's head then besides its cue. -/
+def timeline (all new : List (Entry Mark)) : List (Entry Mark) → Work Mark → List (Move Mark) → List (Entry Mark × Nat)
+  | seen, work, [] => (noticed all new seen work).map (·, 1 + work.mind.length)
+  | seen, work, move :: later => (noticed all new seen work).map (·, 1 + work.mind.length) ++
+      (.step move.step, busy all new work move) :: timeline all new (noticed all new seen work ++ seen) (work.after move.act) later
 
-/-- What a step goes by: the marks and blanks that it looks for, and the marks that it needs in mind. -/
-def Step.parts (step : Step Mark) : Nat := step.sees.length + step.recalls.length
+/-- What it costs that this is new, while all the `new` entries are new. Using it takes a moment for each part of the cue, with the parts
+looked at so far in mind, along with what is there at every moment. Until its last use the learner keeps it in mind through every moment
+of everything else. -/
+def charge (new : List (Entry Mark)) (entry : Entry Mark) : List (Entry Mark × Nat) → Nat
+  | [] => 0
+  | item :: later => (if item.1 = entry then entry.parts * item.2 + entry.parts * (entry.parts + 1) / 2
+      else if later.any (·.1 = entry) then (if item.1 ∈ new then 1 + item.1.parts else 1) else 0) + charge new entry later
 
-/-- Moments that a move takes: one to act and, while the step is new, one for each part of its cue. -/
-def Move.moments (new : List (Step Mark)) (move : Move Mark) : Nat := if move.step ∈ new then 1 + move.step.parts else 1
+/-- New things that are still to come up, other than this one. -/
+def pending (new : List (Entry Mark)) (entry : Entry Mark) (later : List (Entry Mark × Nat)) : Nat :=
+  (((later.map (·.1)).filter fun other => other ∈ new ∧ other ≠ entry).eraseDups).length
 
-/-- In the learner's head at every moment of a move: the act, the options that it rules out, and the marks held in mind. -/
-def busy (all : List (Step Mark)) (work : Work Mark) (move : Move Mark) : Nat := 1 + ruledOut all work move.act + work.mind.length
+/-- The most that the learner has to think about at any moment. For something new, that is when all of its cue has been looked at. The
+other new things that are still to come up count too. -/
+def peak (new : List (Entry Mark)) : List (Entry Mark × Nat) → Nat
+  | [] => 0
+  | item :: later => max (item.2 + (if item.1 ∈ new then item.1.parts else 0) + pending new item.1 later) (peak new later)
 
-/-- What it costs that this step is new, in one way of doing a question while all the `new` steps are new. Until its last use the learner
-keeps it in mind through every moment of the other moves. Using it takes a moment for each part of the cue, with the parts looked at so far
-in mind, along with what is there at every moment. -/
-def charge (all new : List (Step Mark)) (step : Step Mark) : Work Mark → List (Move Mark) → Nat
-  | _, [] => 0
-  | work, move :: later =>
-    (if move.step = step then step.parts * busy all work move + step.sees.length * (step.sees.length + 1) / 2
-      else if later.any (·.step = step) then move.moments new else 0) + charge all new step (work.after move.act) later
-
-/-- New steps that the learner still has to use, other than this one. -/
-def pending (new : List (Step Mark)) (step : Step Mark) (later : List (Move Mark)) : Nat :=
-  (((later.map (·.step)).filter fun other => other ∈ new ∧ other ≠ step).eraseDups).length
-
-/-- The most that the learner has to think about at any moment. For a new step, that is when all of its cue has been looked at. The other
-new steps that are still to be used count too. -/
-def peak (all new : List (Step Mark)) : Work Mark → List (Move Mark) → Nat
-  | _, [] => 0
-  | work, move :: later => max (busy all work move + (if move.step ∈ new then move.step.sees.length else 0) + pending new move.step later)
-      (peak all new (work.after move.act) later)
-
-/-- The work of doing a question with everything mastered. -/
-def using_ (all : List (Step Mark)) : Work Mark → List (Move Mark) → Nat
-  | _, [] => 0
-  | work, move :: later => busy all work move + using_ all (work.after move.act) later
+/-! The ways of doing a question. -/
 
 /-- A distribution: things with weights. -/
 abbrev Weights (Question : Type) := List (Question × Rat)
@@ -109,122 +117,113 @@ abbrev Weights (Question : Type) := List (Question × Rat)
 /-- The average over a distribution. -/
 def weighted (weights : Weights Question) (value : Question → Rat) : Rat := (weights.map fun pair => pair.2 * value pair.1).sum / (weights.map (·.2)).sum
 
-/-- Which steps the learner would rather take, best first. The habit is the same in every question, so it can't make use of luck. It isn't
-part of a skill or a DAG. What a DAG takes to learn is what it takes by the best habits. A learner may have others, and still gets every
-answer right. -/
-abbrev Habit (Mark : Type) := List (Step Mark)
-
-/-- The moves with the step that the learner likes best of those that can be taken now. Steps that aren't in the habit come last, and
-there is no preference among them. -/
-def preferred : Habit Mark → List (Move Mark) → List (Move Mark)
-  | [], now => now
-  | step :: rest, now => match now.filter (·.step = step) with
-    | [] => preferred rest now
-    | best => best
-
-/-- Every way of working on by this habit until there is nothing left to do, or until this many moves, and how likely it is. The
-moves that the habit doesn't decide between, such as the same step in two places, are equally likely. -/
-def ways (all : List (Step Mark)) (habit : Habit Mark) : Nat → Work Mark → Weights (List (Move Mark))
+/-- Every way of working on until there is nothing left to do, or until this many moves, and how likely it is. All the moves that the
+learner can choose from are equally likely. -/
+def ways (all : List (Entry Mark)) : Nat → Work Mark → Weights (List (Move Mark))
   | 0, _ => [([], 1)]
-  | count + 1, work => match preferred habit (choices all work) with
+  | count + 1, work => match choices all work with
     | [] => [([], 1)]
-    | now => now.flatMap fun move => (ways all habit count (work.after move.act)).map fun way => (move :: way.1, way.2 / now.length)
+    | now => now.flatMap fun move => (ways all count (work.after move.act)).map fun way => (move :: way.1, way.2 / now.length)
 
-def highest : List Nat → Nat
-  | [] => 0
-  | value :: values => max value (highest values)
+/-- This comes up on the way: the rule is used, or the limit stops something. -/
+def comes (all : List (Entry Mark)) (entry : Entry Mark) : Work Mark → List (Move Mark) → Bool
+  | work, [] => entry.stopsSome all work
+  | work, move :: later => entry.stopsSome all work || .step move.step = entry || comes all entry (work.after move.act) later
 
 /-- Whatever the learner chooses, the work is over within this many steps and leaves a right answer. -/
-def EndsRight (all : List (Step Mark)) (right : Page Mark → Bool) : Nat → Work Mark → Prop
+def EndsRight (all : List (Entry Mark)) (right : Page Mark → Bool) : Nat → Work Mark → Prop
   | 0, work => choices all work = [] ∧ right work.page
   | count + 1, work => (choices all work = [] → right work.page) ∧ ∀ move ∈ choices all work, EndsRight all right count (work.after move.act)
 
-instance (all : List (Step Mark)) (right : Page Mark → Bool) : ∀ count work, Decidable (EndsRight all right count work)
+instance (all : List (Entry Mark)) (right : Page Mark → Bool) : ∀ count work, Decidable (EndsRight all right count work)
   | 0, _ => inferInstanceAs (Decidable (_ ∧ _))
   | count + 1, work =>
     have := fun act => instDecidableEndsRight all right count (work.after act)
     inferInstanceAs (Decidable (_ ∧ ∀ move ∈ choices all work, EndsRight all right count (work.after move.act)))
 
 /-- The learner can work in this way. -/
-def Way (all : List (Step Mark)) : Work Mark → List (Move Mark) → Prop
+def Way (all : List (Entry Mark)) : Work Mark → List (Move Mark) → Prop
   | _, [] => True
   | work, move :: later => move ∈ choices all work ∧ Way all (work.after move.act) later
+
+def highest : List Nat → Nat
+  | [] => 0
+  | value :: values => max value (highest values)
 
 /-! Learning a skill, and what helps. -/
 
 variable (subject : Subject Mark Question)
 
-/-- The ways of doing a question that use this step. -/
-def waysWith (all : List (Step Mark)) (habit : Habit Mark) (step : Step Mark) (count : Nat) (question : Question) : Weights (List (Move Mark)) :=
-  (ways all habit count (subject.start question)).filter fun way => way.1.any (·.step = step)
+/-- The ways of doing a question on which this comes up. -/
+def waysWith (all : List (Entry Mark)) (entry : Entry Mark) (count : Nat) (question : Question) : Weights (List (Move Mark)) :=
+  (ways all count (subject.start question)).filter fun way => comes all entry (subject.start question) way.1
 
-/-- The cost of learning one new step: what its newness costs in a question that uses it, on average over those questions. -/
-def stepCost (all new : List (Step Mark)) (habit : Habit Mark) (count : Nat) (weights : Weights Question) (step : Step Mark) : Rat :=
-  weighted (weights.filter fun pair => waysWith subject all habit step count pair.1 ≠ []) fun question =>
-    weighted (waysWith subject all habit step count question) fun way => (charge all new step (subject.start question) way : Rat)
+/-- The cost of learning one new entry: what its newness costs in a question where it comes up, on average over those questions. -/
+def entryCost (all new : List (Entry Mark)) (count : Nat) (weights : Weights Question) (entry : Entry Mark) : Rat :=
+  weighted (weights.filter fun pair => waysWith subject all entry count pair.1 ≠ []) fun question =>
+    weighted (waysWith subject all entry count question) fun way => (charge new entry (timeline all new [] (subject.start question) way) : Rat)
 
-def cost (all new : List (Step Mark)) (habit : Habit Mark) (count : Nat) (weights : Weights Question) (steps : List (Step Mark)) : Rat :=
-  (steps.map (stepCost subject all new habit count weights)).sum
+def cost (all new : List (Entry Mark)) (count : Nat) (weights : Weights Question) (entries : List (Entry Mark)) : Rat :=
+  (entries.map (entryCost subject all new count weights)).sum
 
-/-- Rules that the learner already knows are not learned again, and listing a rule twice makes no difference. -/
-def fresh (known skill : List (Step Mark)) : List (Step Mark) := (skill.filter (· ∉ known)).eraseDups
+/-- What the learner already knows is not learned again, and listing something twice makes no difference. -/
+def fresh (known skill : List (Entry Mark)) : List (Entry Mark) := (skill.filter (· ∉ known)).eraseDups
 
 omit [DecidableEq Mark] in
-theorem mem_fresh [DecidableEq Mark] {known skill : List (Step Mark)} {step : Step Mark} : step ∈ fresh known skill ↔ step ∈ skill ∧ step ∉ known := by
+theorem mem_fresh [DecidableEq Mark] {known skill : List (Entry Mark)} {entry : Entry Mark} : entry ∈ fresh known skill ↔ entry ∈ skill ∧ entry ∉ known := by
   simp [fresh]
 
-/-- The skill can be mastered on its distribution. The learner always answers every question in it, within this many steps, and every
-rule of the skill can come up in some question, whether it is new or not. -/
-structure Masters (known skill : List (Step Mark)) (count : Nat) (weights : Weights Question) : Prop where
+/-- The skill can be mastered on its distribution. The learner always answers every question in it, within this many steps, and everything
+in the skill can come up in some question, whether it is new or not. -/
+structure Masters (known skill : List (Entry Mark)) (count : Nat) (weights : Weights Question) : Prop where
   fair : ∀ pair ∈ weights, 0 < pair.2
   ends : ∀ pair ∈ weights, EndsRight (known ++ skill) (subject.right pair.1) count (subject.start pair.1)
-  used : ∀ step ∈ skill, ∃ pair ∈ weights, waysWith subject (known ++ skill) [] step count pair.1 ≠ []
+  used : ∀ entry ∈ skill, ∃ pair ∈ weights, waysWith subject (known ++ skill) entry count pair.1 ≠ []
 
-/-- By this habit, every new rule comes up in some question. So the learner can't leave out what is hard to learn. -/
-def Practises (known skill : List (Step Mark)) (habit : Habit Mark) (count : Nat) (weights : Weights Question) : Prop :=
-  ∀ step ∈ fresh known skill, ∃ pair ∈ weights, waysWith subject (known ++ skill) habit step count pair.1 ≠ []
+/-- What it costs to learn the skill when this is known. This and the load mean something only when the skill can be mastered on these
+questions within this many steps. -/
+def learning (known skill : List (Entry Mark)) (count : Nat) (weights : Weights Question) : Rat :=
+  cost subject (known ++ skill) (fresh known skill) count weights (fresh known skill)
 
-/-- What it costs to learn the skill by this habit, with these rules known. This and the load mean something only when the skill can be
-mastered on these questions within this many steps, and the habit practises it. -/
-def learning (known skill : List (Step Mark)) (habit : Habit Mark) (count : Nat) (weights : Weights Question) : Rat :=
-  cost subject (known ++ skill) (fresh known skill) habit count weights (fresh known skill)
+/-- The most that the learner has to think about at any moment while learning the skill. -/
+def load (known skill : List (Entry Mark)) (count : Nat) (weights : Weights Question) : Nat :=
+  highest (weights.map fun pair => highest ((ways (known ++ skill) count (subject.start pair.1)).map fun way =>
+    peak (fresh known skill) (timeline (known ++ skill) (fresh known skill) [] (subject.start pair.1) way.1)))
 
-/-- The most that the learner has to think about at any moment while learning the skill by this habit. -/
-def load (known skill : List (Step Mark)) (habit : Habit Mark) (count : Nat) (weights : Weights Question) : Nat :=
-  highest (weights.map fun pair => highest ((ways (known ++ skill) habit count (subject.start pair.1)).map fun way =>
-    peak (known ++ skill) (fresh known skill) (subject.start pair.1) way.1))
+/-- The average work of a question once the skill is mastered. -/
+def use (known skill : List (Entry Mark)) (count : Nat) (weights : Weights Question) : Rat :=
+  weighted weights fun question => weighted (ways (known ++ skill) count (subject.start question)) fun way =>
+    ((((timeline (known ++ skill) [] [] (subject.start question) way).map (·.2)).sum : Nat) : Rat)
 
-/-- The average work of a question by this habit, once the skill is mastered. -/
-def use (known skill : List (Step Mark)) (habit : Habit Mark) (count : Nat) (weights : Weights Question) : Rat :=
-  weighted weights fun question => weighted (ways (known ++ skill) habit count (subject.start question)) fun way =>
-    (using_ (known ++ skill) (subject.start question) way : Rat)
-
-/-- The skill is mastered on whole tasks, and every step that can come up in a task has come up in them. So the learner has put the
-parts together. This doesn't say that every task gets a right answer, which a DAG has to show as well. -/
-def Anchors (known skill : List (Step Mark)) (count : Nat) (weights : Weights Question) (task : Page Mark → Prop) : Prop :=
+/-- The skill is mastered on whole tasks, and everything that can come up in a task has come up in them. So the learner has put the parts
+together. This doesn't say that every task gets a right answer, which a DAG has to show as well. -/
+def Anchors (known skill : List (Entry Mark)) (count : Nat) (weights : Weights Question) (task : Page Mark → Prop) : Prop :=
   Masters subject known skill count weights ∧ (∀ pair ∈ weights, task (subject.page pair.1)) ∧
-    ∀ page, task page → ∀ way, Way (known ++ skill) ⟨page, []⟩ way → ∀ move ∈ way,
-      ∃ pair ∈ weights, waysWith subject (known ++ skill) [] move.step count pair.1 ≠ []
+    ∀ page, task page → ∀ way, Way (known ++ skill) ⟨page, []⟩ way → ∀ entry ∈ known ++ skill, comes (known ++ skill) entry ⟨page, []⟩ way = true →
+      ∃ pair ∈ weights, waysWith subject (known ++ skill) entry count pair.1 ≠ []
 
 /-! Three ways in which mastering A can help with B, all judged on B's own distribution. -/
 
 /-- B can be mastered with A, and not without it. -/
-def Needs (known first second : List (Step Mark)) (weights : Weights Question) : Prop :=
+def Needs (known first second : List (Entry Mark)) (weights : Weights Question) : Prop :=
   (∃ count, Masters subject (known ++ first) second count weights) ∧ ∀ count, ¬ Masters subject known second count weights
 
-/-- With A, there is a habit by which B costs less to learn than by any habit without A. It may leave A out in some questions. -/
-def Cheaper (known first second : List (Step Mark)) (weights : Weights Question) : Prop :=
+/-- B costs less to learn with A. Everything new in B has to come up in the same questions with A as without it. Otherwise A could make B
+look cheaper by answering B's harder questions, although nothing in B gets easier. -/
+def Cheaper (known first second : List (Entry Mark)) (weights : Weights Question) : Prop :=
   ∃ count, Masters subject (known ++ first) second count weights ∧ Masters subject known second count weights ∧
-    ∃ habit, Practises subject (known ++ first) second habit count weights ∧ ∀ other, Practises subject known second other count weights →
-      learning subject (known ++ first) second habit count weights < learning subject known second other count weights
+    fresh (known ++ first) second = fresh known second ∧
+    (∀ entry ∈ fresh known second, ∀ pair ∈ weights,
+      waysWith subject (known ++ first ++ second) entry count pair.1 ≠ [] ↔ waysWith subject (known ++ second) entry count pair.1 ≠ []) ∧
+    learning subject (known ++ first) second count weights < learning subject known second count weights
 
-/-- With A, there is a habit by which B takes less work to use than by any habit without A. -/
-def Quicker (known first second : List (Step Mark)) (weights : Weights Question) : Prop :=
+/-- B takes less work to use with A. -/
+def Quicker (known first second : List (Entry Mark)) (weights : Weights Question) : Prop :=
   ∃ count, Masters subject (known ++ first) second count weights ∧ Masters subject known second count weights ∧
-    ∃ habit, ∀ other, use subject (known ++ first) second habit count weights < use subject known second other count weights
+    use subject (known ++ first) second count weights < use subject known second count weights
 
 /-- Mastering A helps with B. -/
-def Helps (known first second : List (Step Mark)) (weights : Weights Question) : Prop :=
+def Helps (known first second : List (Entry Mark)) (weights : Weights Question) : Prop :=
   Needs subject known first second weights ∨ Cheaper subject known first second weights ∨ Quicker subject known first second weights
 
 /-! What the learner may do, move by move. -/
@@ -235,25 +234,57 @@ theorem mem_moves {all : List (Step Mark)} {work : Work Mark} {move : Move Mark}
   obtain ⟨step, there, place, at_, act, can, rfl⟩ := member
   exact ⟨there, List.mem_flatMap.mpr ⟨place, at_, can⟩⟩
 
-theorem preferred_sub {move : Move Mark} : ∀ {habit : Habit Mark} {now : List (Move Mark)}, move ∈ preferred habit now → move ∈ now
-  | [], _, member => member
-  | step :: rest, now, member => by
-    unfold preferred at member
-    split at member
-    · exact preferred_sub member
-    · exact (List.mem_filter.mp member).1
+theorem moves_options {all : List (Step Mark)} {work : Work Mark} {move : Move Mark} (member : move ∈ moves all work) : move.act ∈ options all work :=
+  mem_options.mpr ⟨_, mem_moves member⟩
 
-theorem preferred_nil : ∀ {habit : Habit Mark} {now : List (Move Mark)}, preferred habit now = [] ↔ now = []
-  | [], _ => Iff.rfl
-  | step :: rest, now => by
-    unfold preferred
-    split
-    · exact preferred_nil
-    · rename_i some_
-      exact ⟨fun none_ => absurd none_ some_, fun none_ => by simp [none_]⟩
+theorem options_moves {all : List (Step Mark)} {work : Work Mark} {act : Act Mark} (can : act ∈ options all work) : ∃ move ∈ moves all work, move.act = act := by
+  obtain ⟨step, member, offers⟩ := mem_options.mp can
+  obtain ⟨place, there, offers⟩ := List.mem_flatMap.mp offers
+  exact ⟨⟨step, place, act⟩, List.mem_flatMap.mpr ⟨step, member, List.mem_flatMap.mpr ⟨place, there, List.mem_map.mpr ⟨act, offers, rfl⟩⟩⟩, rfl⟩
 
-theorem mem_ways {all : List (Step Mark)} {habit : Habit Mark} : ∀ {count : Nat} {work : Work Mark} {way : List (Move Mark) × Rat},
-    way ∈ ways all habit count work → Way all work way.1 ∧ 0 < way.2
+theorem choices_sub {all : List (Entry Mark)} {work : Work Mark} {move : Move Mark} (member : move ∈ choices all work) : move ∈ moves (rules all) work :=
+  (List.mem_filter.mp member).1
+
+theorem choices_options {all : List (Entry Mark)} {work : Work Mark} {move : Move Mark} (member : move ∈ choices all work) : move.act ∈ options (rules all) work :=
+  moves_options (choices_sub member)
+
+omit [DecidableEq Mark] in
+theorem mem_rules {all : List (Entry Mark)} {rule : Step Mark} : rule ∈ rules all ↔ .step rule ∈ all := by
+  simp only [rules, List.mem_filterMap]
+  exact ⟨fun ⟨entry, member, same⟩ => by cases entry <;> simp at same; subst same; exact member, fun member => ⟨_, member, rfl⟩⟩
+
+omit [DecidableEq Mark] in
+theorem mem_limits {all : List (Entry Mark)} {limit : Limit Mark} : limit ∈ limits all ↔ .limit limit ∈ all := by
+  simp only [limits, List.mem_filterMap]
+  exact ⟨fun ⟨entry, member, same⟩ => by cases entry <;> simp at same; subst same; exact member, fun member => ⟨_, member, rfl⟩⟩
+
+/-- Without limits, the learner may do whatever the rules offer. -/
+theorem choices_nil {all : List (Step Mark)} {work : Work Mark} : choices (steps all) work = [] ↔ options all work = [] := by
+  have only : rules (steps all) = all := by simp [rules, steps, List.filterMap_map, Function.comp_def]
+  have none_ : limits (steps all) = [] := by simp [limits, steps, List.filterMap_map, Function.comp_def]
+  simp only [choices, only, none_, List.any_nil, Bool.not_false, List.filter_eq_self.mpr fun _ _ => rfl]
+  constructor
+  · intro none_
+    refine List.eq_nil_iff_forall_not_mem.mpr fun act can => ?_
+    obtain ⟨move, member, _⟩ := options_moves can
+    rw [none_] at member; cases member
+  · intro none_
+    refine List.eq_nil_iff_forall_not_mem.mpr fun move member => ?_
+    have := moves_options member; rw [none_] at this; cases this
+
+omit [DecidableEq Mark] in
+theorem rules_steps {all : List (Step Mark)} : rules (steps all) = all := by simp [rules, steps, List.filterMap_map, Function.comp_def]
+
+/-- So a program without limits that always solves a problem by the model in `Paper.lean` always ends right here too. -/
+theorem ends_of_over {all : List (Step Mark)} {right : Page Mark → Bool} : ∀ {count : Nat} {work : Work Mark}, OverWithin all count work →
+    (∀ last, Reaches all work last → options all last = [] → right last.page) → EndsRight (steps all) right count work
+  | 0, _, over, ends => ⟨choices_nil.mpr over, ends _ .refl over⟩
+  | _ + 1, _, over, ends => ⟨fun none_ => ends _ .refl (choices_nil.mp none_), fun _ member =>
+      have can := rules_steps (all := all) ▸ choices_options member
+      ends_of_over (over _ can) fun last reaches => ends last (.step can reaches)⟩
+
+theorem mem_ways {all : List (Entry Mark)} : ∀ {count : Nat} {work : Work Mark} {way : List (Move Mark) × Rat},
+    way ∈ ways all count work → Way all work way.1 ∧ 0 < way.2
   | 0, _, _, member => by simp only [ways, List.mem_singleton] at member; subst member; exact ⟨trivial, (by decide : (0 : Rat) < 1)⟩
   | count + 1, work, way, member => by
     unfold ways at member
@@ -262,32 +293,13 @@ theorem mem_ways {all : List (Step Mark)} {habit : Habit Mark} : ∀ {count : Na
     · obtain ⟨move, there, member⟩ := List.mem_flatMap.mp member
       obtain ⟨later, here, rfl⟩ := List.mem_map.mp member
       have ⟨can, more⟩ := mem_ways here
-      refine ⟨⟨preferred_sub there, can⟩, ?_⟩
+      refine ⟨⟨there, can⟩, ?_⟩
       dsimp only
       rw [Rat.div_def]
       exact Rat.mul_pos more (Rat.inv_pos.mpr (Rat.natCast_pos.mpr (List.length_pos_of_mem there)))
 
-/-- A habit only picks from what the learner could do without it. -/
-theorem ways_any {all : List (Step Mark)} {habit : Habit Mark} : ∀ {count : Nat} {work : Work Mark} {way : List (Move Mark) × Rat},
-    way ∈ ways all habit count work → ∃ other ∈ ways all [] count work, other.1 = way.1
-  | 0, _, way, member => by simp only [ways, List.mem_singleton] at member; exact ⟨([], 1), by simp [ways], by rw [member]⟩
-  | count + 1, work, way, member => by
-    unfold ways at member ⊢
-    split at member
-    · rename_i none_
-      simp only [List.mem_singleton] at member
-      rw [preferred_nil] at none_
-      exact ⟨([], 1), by simp [preferred, none_], by rw [member]⟩
-    · obtain ⟨move, there, member⟩ := List.mem_flatMap.mp member
-      obtain ⟨later, here, rfl⟩ := List.mem_map.mp member
-      obtain ⟨other, found, same⟩ := ways_any here
-      split
-      · rename_i none_
-        have := preferred_sub there; simp only [preferred] at none_; rw [none_] at this; cases this
-      · exact ⟨_, List.mem_flatMap.mpr ⟨move, preferred_sub there, List.mem_map.mpr ⟨other, found, rfl⟩⟩, by simp [same]⟩
-
 /-- There is always a way. -/
-theorem ways_some {all : List (Step Mark)} {habit : Habit Mark} : ∀ {count : Nat} {work : Work Mark}, ways all habit count work ≠ []
+theorem ways_some {all : List (Entry Mark)} : ∀ {count : Nat} {work : Work Mark}, ways all count work ≠ []
   | 0, _ => by simp [ways]
   | count + 1, work => by
     unfold ways
@@ -295,20 +307,57 @@ theorem ways_some {all : List (Step Mark)} {habit : Habit Mark} : ∀ {count : N
     · simp
     · rename_i some_
       obtain ⟨move, there⟩ := List.exists_mem_of_ne_nil _ some_
-      obtain ⟨way, here⟩ := List.exists_mem_of_ne_nil _ (ways_some (habit := habit) (all := all) (count := count) (work := work.after move.act))
+      obtain ⟨way, here⟩ := List.exists_mem_of_ne_nil _ (ways_some (all := all) (count := count) (work := work.after move.act))
       exact List.ne_nil_of_mem (List.mem_flatMap.mpr ⟨move, there, List.mem_map.mpr ⟨way, here, rfl⟩⟩)
 
-theorem waysWith_fair {all : List (Step Mark)} {habit : Habit Mark} {step : Step Mark} {count : Nat} {question : Question} :
-    ∀ way ∈ waysWith subject all habit step count question, 0 < way.2 := fun _ member => (mem_ways (List.mem_filter.mp member).1).2
+theorem waysWith_fair {all : List (Entry Mark)} {entry : Entry Mark} {count : Nat} {question : Question} :
+    ∀ way ∈ waysWith subject all entry count question, 0 < way.2 := fun _ member => (mem_ways (List.mem_filter.mp member).1).2
 
-theorem highest_le {Item : Type} {one other : Item → Nat} : ∀ {items : List Item}, (∀ item ∈ items, one item ≤ other item) →
-    highest (items.map one) ≤ highest (items.map other)
-  | [], _ => Nat.le_refl _
-  | item :: items, less => by
-    have := highest_le (items := items) fun item member => less item (List.mem_cons_of_mem _ member)
-    have := less item List.mem_cons_self
-    simp only [List.map_cons, highest]
-    omega
+/-! What is on the timeline. -/
+
+omit [DecidableEq Mark] in
+theorem mem_noticed [DecidableEq Mark] {all new seen : List (Entry Mark)} {work : Work Mark} {entry : Entry Mark} :
+    entry ∈ noticed all new seen work ↔ entry ∈ new ∧ entry ∉ seen ∧ entry.stopsSome all work = true := by
+  simp [noticed, List.mem_filter]
+
+theorem any_here {here : List (Entry Mark)} {entry : Entry Mark} {value : Nat} (member : entry ∈ here) : (here.map (·, value)).any (·.1 = entry) = true :=
+  List.any_eq_true.mpr ⟨(entry, value), List.mem_map.mpr ⟨entry, member, rfl⟩, by simp⟩
+
+/-- A new entry that comes up on the way is on the timeline. -/
+theorem any_of_comes {all new : List (Entry Mark)} {entry : Entry Mark} (new_ : entry ∈ new) : ∀ {way : List (Move Mark)} {seen : List (Entry Mark)} {work : Work Mark},
+    entry ∉ seen → comes all entry work way = true → (timeline all new seen work way).any (·.1 = entry) = true
+  | [], _, _, unseen, up => any_here (mem_noticed.mpr ⟨new_, unseen, up⟩)
+  | move :: later, seen, work, unseen, up => by
+    unfold timeline
+    rw [List.any_append, List.any_cons]
+    by_cases now : entry ∈ noticed all new seen work
+    · simp [any_here now]
+    · have still : entry.stopsSome all work = false := by
+        cases here : entry.stopsSome all work with
+        | false => rfl
+        | true => exact absurd (mem_noticed.mpr ⟨new_, unseen, here⟩) now
+      unfold comes at up
+      rw [still, Bool.false_or, Bool.or_eq_true] at up
+      rcases up with same | up
+      · simp only [same, Bool.true_or, Bool.or_true]
+      · rw [any_of_comes new_ (fun member => (List.mem_append.mp member).elim now unseen) up]; simp
+
+/-- What is on the timeline comes up on the way. -/
+theorem comes_of_mem {all new : List (Entry Mark)} : ∀ {way : List (Move Mark)} {seen : List (Entry Mark)} {work : Work Mark} {item : Entry Mark × Nat},
+    item ∈ timeline all new seen work way → comes all item.1 work way = true
+  | [], _, _, _, member => by
+    obtain ⟨entry, there, rfl⟩ := List.mem_map.mp member
+    exact (mem_noticed.mp there).2.2
+  | move :: later, seen, work, item, member => by
+    unfold comes
+    rcases List.mem_append.mp member with member | member
+    · obtain ⟨entry, there, rfl⟩ := List.mem_map.mp member
+      simp [(mem_noticed.mp there).2.2]
+    · rcases List.mem_cons.mp member with rfl | member
+      · simp
+      · simp [comes_of_mem member]
+
+/-! Averages. -/
 
 theorem total_nonneg {weights : Weights Question} (fair : ∀ pair ∈ weights, 0 ≤ pair.2) : 0 ≤ (weights.map (·.2)).sum := by
   induction weights with
@@ -352,182 +401,101 @@ theorem weighted_congr {weights : Weights Question} {one other : Question → Ra
     weighted weights one = weighted weights other :=
   congrArg (· / _) (congrArg List.sum (List.map_congr_left fun pair member => congrArg (pair.2 * ·) (same pair member)))
 
-theorem choices_sub {all : List (Step Mark)} {work : Work Mark} {move : Move Mark} (member : move ∈ choices all work) : move ∈ moves all work :=
-  (List.mem_filter.mp member).1
+/-! Learning something while more is new costs more. -/
 
-theorem moves_options {all : List (Step Mark)} {work : Work Mark} {move : Move Mark} (member : move ∈ moves all work) : move.act ∈ options all work :=
-  mem_options.mpr ⟨_, mem_moves member⟩
+/-- The first timeline has some of what is on the second, with no more in the learner's head. -/
+inductive Under : List (Entry Mark × Nat) → List (Entry Mark × Nat) → Prop where
+  | nil : Under [] []
+  | both {entry less more rest later} (fewer : less ≤ more) (under : Under rest later) : Under ((entry, less) :: rest) ((entry, more) :: later)
+  | skip {item rest later} (under : Under rest later) : Under rest (item :: later)
 
-theorem options_moves {all : List (Step Mark)} {work : Work Mark} {act : Act Mark} (can : act ∈ options all work) : ∃ move ∈ moves all work, move.act = act := by
-  obtain ⟨step, member, offers⟩ := mem_options.mp can
-  obtain ⟨place, there, offers⟩ := List.mem_flatMap.mp offers
-  exact ⟨⟨step, place, act⟩, List.mem_flatMap.mpr ⟨step, member, List.mem_flatMap.mpr ⟨place, there, List.mem_map.mpr ⟨act, offers, rfl⟩⟩⟩, rfl⟩
+omit [DecidableEq Mark] in
+theorem Under.append {one other three four : List (Entry Mark × Nat)} (first : Under one other) (second : Under three four) : Under (one ++ three) (other ++ four) := by
+  induction first with
+  | nil => exact second
+  | both fewer _ ih => exact .both fewer ih
+  | skip _ ih => exact .skip ih
 
-theorem closer_irrefl (move : Move Mark) : move.closer move = false := by
-  unfold Move.closer; split <;> simp
+omit [DecidableEq Mark] in
+theorem Under.of_sublist {value : Nat} {one other : List (Entry Mark)} (sub : one.Sublist other) : Under (one.map (·, value)) (other.map (·, value)) := by
+  induction sub with
+  | slnil => exact .nil
+  | cons _ _ ih => exact .skip ih
+  | cons_cons _ _ ih => exact .both (Nat.le_refl _) ih
 
-theorem allows_trans {one two three : Option (Sign Mark)} (first : allows one two = true) (second : allows two three = true) : allows one three = true := by
-  rcases one with _ | _ | _ <;> rcases two with _ | _ | _ <;> rcases three with _ | _ | _ <;> simp_all [allows]
+omit [DecidableEq Mark] in
+theorem Under.any {one other : List (Entry Mark × Nat)} (under : Under one other) (keep : Entry Mark → Bool) (some_ : one.any (fun item => keep item.1) = true) :
+    other.any (fun item => keep item.1) = true := by
+  induction under with
+  | nil => exact some_
+  | both _ _ ih =>
+    rw [List.any_cons, Bool.or_eq_true] at some_ ⊢
+    exact some_.imp id ih
+  | skip _ ih => rw [List.any_cons, ih some_, Bool.or_true]
 
-theorem fitsWherever_trans {one two three : Move Mark} (first : one.fitsWherever two = true) (second : two.fitsWherever three = true) :
-    one.fitsWherever three = true := by
-  simp only [Move.fitsWherever, Bool.and_eq_true, List.all_eq_true, List.any_eq_true, Bool.or_eq_true, decide_eq_true_eq] at *
-  obtain ⟨⟨parts, names⟩, mind⟩ := first
-  obtain ⟨⟨parts', names'⟩, mind'⟩ := second
-  refine ⟨⟨fun look member => ?_, fun look member again there => ?_⟩, fun held member => by
-    obtain ⟨⟨other, there, same⟩, fine⟩ := mind held member
-    obtain ⟨⟨last, here, again⟩, _⟩ := mind' other there
-    exact ⟨⟨last, here, again.trans same⟩, fine⟩⟩
-  · obtain ⟨⟨middle, here, same⟩, fine⟩ := parts look member
-    obtain ⟨⟨last, here', same'⟩, fine'⟩ := parts' middle here
-    refine ⟨⟨last, here', same'.trans same⟩, fun other mem => ?_⟩
-    by_cases at_ : other.1 = look.1
-    · exact .inr (allows_trans ((fine middle here).resolve_left (by simp [same])) ((fine' other mem).resolve_left (by simp [at_, same])))
-    · exact .inl at_
-  · have names := names look member again there
-    split
-    · rename_i a b lookIs againIs
-      simp only [lookIs, againIs, Bool.or_eq_true, decide_eq_true_eq, List.all_eq_true] at names ⊢
-      rcases names with apart | names
-      · exact .inl apart
-      · refine .inr fun e mem e' mem' => ?_
-        by_cases p : e.1 = look.1
-        · by_cases p' : e'.1 = again.1
-          · obtain ⟨⟨m, here, same⟩, fine⟩ := parts look member
-            obtain ⟨⟨m', here', same'⟩, fine'⟩ := parts again there
-            have eq : m.2 = m'.2 := by have := names m here m' here'; grind
-            have one_ := (fine m here).resolve_left (by simp [same])
-            rw [lookIs] at one_
-            have left := ((parts' m here).2 e mem).resolve_left (by simp [p, same])
-            have right := ((parts' m' here').2 e' mem').resolve_left (by simp [p', same'])
-            have twice := names' m here m' here'
-            rw [← eq] at right twice
-            cases known : m.2 with
-            | none => rw [known] at one_; simp [allows] at one_
-            | some sign => cases sign with
-              | mark this => rw [known] at left right; simp only [allows, decide_eq_true_eq] at left right; exact .inr (left.symm.trans right)
-              | name label =>
-                simp only [known, Bool.or_eq_true, decide_eq_true_eq, List.all_eq_true] at twice
-                have := twice.resolve_left (by simp) e mem e' mem'; grind
-          · exact .inl (.inr p')
-        · exact .inl (.inl p)
-    · rfl
+theorem charge_mono {less more : List (Entry Mark)} (sub : ∀ entry ∈ less, entry ∈ more) (entry : Entry Mark) {one other : List (Entry Mark × Nat)}
+    (under : Under one other) : charge less entry one ≤ charge more entry other := by
+  induction under with
+  | nil => exact Nat.le_refl _
+  | @both same less_ more_ rest later fewer under ih =>
+    unfold charge
+    refine Nat.add_le_add ?_ ih
+    by_cases here : same = entry
+    · simp only [here, ite_true]; have := Nat.mul_le_mul_left entry.parts fewer; omega
+    · simp only [here, ite_false]
+      by_cases last : rest.any (·.1 = entry) = true
+      · rw [ite_eq_left last, ite_eq_left (under.any (fun other => decide (other = entry)) last)]
+        have := sub same
+        split <;> split <;> simp_all
+      · rw [ite_eq_right last]; exact Nat.zero_le _
+  | skip _ ih => rw [charge.eq_2 (new := more)]; exact Nat.le_trans ih (Nat.le_add_left _ _)
 
-theorem closer_trans {one two three : Move Mark} (first : one.closer two = true) (second : two.closer three = true) : one.closer three = true := by
-  unfold Move.closer at *
-  cases is_one : one.act.done <;> cases is_two : two.act.done <;> cases is_three : three.act.done <;>
-    simp only [is_one, is_two, is_three, Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true', Bool.false_eq_true] at first second ⊢
-  refine ⟨⟨first.1.1.trans second.1.1, fitsWherever_trans second.1.2 first.1.2⟩, ?_⟩
-  cases here : one.fitsWherever three with
-  | false => rfl
-  | true => exact absurd (fitsWherever_trans here second.1.2) (by simp [first.2])
+theorem busy_mono {all less more : List (Entry Mark)} (sub : ∀ entry ∈ less, entry ∈ more) (work : Work Mark) (move : Move Mark) :
+    busy all less work move ≤ busy all more work move := by
+  unfold busy
+  refine Nat.add_le_add_left ?_ _
+  rw [← List.countP_eq_length_filter, ← List.countP_eq_length_filter]
+  refine List.countP_mono_left fun act _ keep => ?_
+  simp only [decide_eq_true_eq, List.any_eq_true, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true] at keep ⊢
+  obtain ⟨one, two, other, there, same, free⟩ := keep
+  exact ⟨one, two, other, there, same, fun limit member => (free limit member).imp (fun new => sub _ new) id⟩
 
-theorem exists_closest : ∀ {items : List (Move Mark)}, items ≠ [] → ∃ best ∈ items, ∀ other ∈ items, other.closer best = false
-  | [], some_ => absurd rfl some_
-  | [item], _ => ⟨item, List.mem_cons_self, by simp [closer_irrefl]⟩
-  | item :: next :: items, _ => by
-    obtain ⟨best, member, most⟩ := exists_closest (items := next :: items) (by simp)
-    by_cases here : item.closer best = true
-    · refine ⟨item, List.mem_cons_self, fun other there => ?_⟩
-      rcases List.mem_cons.mp there with rfl | there
-      · exact closer_irrefl _
-      · cases more : other.closer item with
-        | false => rfl
-        | true => exact absurd (most other there) (by simp [closer_trans more here])
-    · refine ⟨best, List.mem_cons_of_mem _ member, fun other there => ?_⟩
-      rcases List.mem_cons.mp there with rfl | there
-      · simpa using here
-      · exact most other there
+theorem timeline_mono {all less more : List (Entry Mark)} (sub : less.Sublist more) : ∀ (way : List (Move Mark)) (work : Work Mark) (seen others : List (Entry Mark)),
+    (∀ entry ∈ less, entry ∈ seen ↔ entry ∈ others) → Under (timeline all less seen work way) (timeline all more others work way) := by
+  have now : ∀ (work : Work Mark) (seen others : List (Entry Mark)), (∀ entry ∈ less, entry ∈ seen ↔ entry ∈ others) →
+      (noticed all less seen work).Sublist (noticed all more others work) := by
+    intro work seen others same
+    unfold noticed
+    rw [List.filter_congr fun entry member => by rw [decide_eq_decide.mpr (not_congr (same entry member))]]
+    exact sub.filter _
+  intro way
+  induction way with
+  | nil => intro work seen others same; exact .of_sublist (now work seen others same)
+  | cons move later ih =>
+    intro work seen others same
+    refine (Under.of_sublist (now work seen others same)).append (.both (busy_mono (fun _ member => sub.subset member) work move) (ih _ _ _ fun entry member => ?_))
+    have := same entry member
+    have more_ := sub.subset member
+    simp only [List.mem_append, mem_noticed]
+    grind
 
-/-- An exception never leaves the learner without anything to do. -/
-theorem choices_nil {all : List (Step Mark)} {work : Work Mark} : choices all work = [] ↔ options all work = [] := by
-  constructor
-  · intro none_
-    refine List.eq_nil_iff_forall_not_mem.mpr fun act can => ?_
-    obtain ⟨move, member, _⟩ := options_moves can
-    obtain ⟨best, there, most⟩ := exists_closest (List.ne_nil_of_mem member)
-    have : best ∈ choices all work := List.mem_filter.mpr ⟨there, by
-      simp only [Bool.not_eq_true', List.any_eq_false]
-      intro other here; simp [Move.beats, most other here]⟩
-    rw [none_] at this; cases this
-  · intro none_
-    refine List.eq_nil_iff_forall_not_mem.mpr fun move member => ?_
-    have := moves_options (choices_sub member); rw [none_] at this; cases this
+/-- Learning something while other things are new too costs at least as much as learning it with those mastered. -/
+theorem cost_mono {all less more : List (Entry Mark)} (sub : less.Sublist more) {count : Nat} {weights : Weights Question}
+    (fair : ∀ pair ∈ weights, 0 < pair.2) (entries : List (Entry Mark)) :
+    cost subject all less count weights entries ≤ cost subject all more count weights entries :=
+  sum_le_sum _ _ _ fun entry _ => weighted_le_on (fun pair member => fair pair (List.mem_filter.mp member).1) fun _ _ =>
+    weighted_le_on (waysWith_fair subject) fun way _ => Rat.natCast_le_natCast.mpr
+      (charge_mono (fun _ member => sub.subset member) entry (timeline_mono sub way.1 _ [] [] fun _ _ => Iff.rfl))
 
-/-- When the learner always ends with a right answer without the rule about exceptions, they do with it too. So it can only add to
-what a DAG covers. -/
-theorem ends_of_over {all : List (Step Mark)} {right : Page Mark → Bool} : ∀ {count : Nat} {work : Work Mark}, OverWithin all count work →
-    (∀ last, Reaches all work last → options all last = [] → right last.page) → EndsRight all right count work
-  | 0, _, over, ends => ⟨choices_nil.mpr over, ends _ .refl over⟩
-  | _ + 1, _, over, ends => ⟨fun none_ => ends _ .refl (choices_nil.mp none_), fun _ member =>
-      have can := moves_options (choices_sub member)
-      ends_of_over (over _ can) fun last reaches => ends last (.step can reaches)⟩
-
-theorem charge_mono {all less more : List (Step Mark)} (sub : ∀ step ∈ less, step ∈ more) (step : Step Mark) : ∀ (work : Work Mark) (way : List (Move Mark)),
-    charge all less step work way ≤ charge all more step work way
-  | _, [] => Nat.le_refl _
-  | work, move :: later => by
-    have rest := charge_mono (all := all) sub step (work.after move.act) later
-    have : move.moments less ≤ move.moments more := by
-      unfold Move.moments; have := sub move.step; split <;> split <;> simp_all
-    unfold charge; split
-    · omega
-    · split <;> omega
-
-/-- Learning steps while others are new too costs at least as much as learning them with the others mastered. -/
-theorem cost_mono {all less more : List (Step Mark)} (sub : ∀ step ∈ less, step ∈ more) {habit : Habit Mark} {count : Nat} {weights : Weights Question}
-    (fair : ∀ pair ∈ weights, 0 < pair.2) (steps : List (Step Mark)) :
-    cost subject all less habit count weights steps ≤ cost subject all more habit count weights steps :=
-  sum_le_sum _ _ _ fun step _ => weighted_le_on (fun pair member => fair pair (List.mem_filter.mp member).1) fun _ _ =>
-    weighted_le_on (waysWith_fair subject) fun way _ => Rat.natCast_le_natCast.mpr (charge_mono sub step _ way.1)
-
-/-- One skill costs at least as much as its two parts, each learned with the other mastered and by the same
-habit. -/
-theorem split {all one other : List (Step Mark)} {habit : Habit Mark} {count : Nat} {weights : Weights Question} (fair : ∀ pair ∈ weights, 0 < pair.2) :
-    cost subject all one habit count weights one + cost subject all other habit count weights other ≤ cost subject all (one ++ other) habit count weights (one ++ other) := by
-  have := cost_mono subject (all := all) (habit := habit) (count := count) (fun step (member : step ∈ one) => List.mem_append_left other member) fair one
-  have := cost_mono subject (all := all) (habit := habit) (count := count) (fun step (member : step ∈ other) => List.mem_append_right one member) fair other
-  have same : cost subject all (one ++ other) habit count weights (one ++ other) = cost subject all (one ++ other) habit count weights one + cost subject all (one ++ other) habit count weights other := by
+/-- One skill costs at least as much as its two parts, each learned with the other mastered. -/
+theorem split {all one other : List (Entry Mark)} {count : Nat} {weights : Weights Question} (fair : ∀ pair ∈ weights, 0 < pair.2) :
+    cost subject all one count weights one + cost subject all other count weights other ≤ cost subject all (one ++ other) count weights (one ++ other) := by
+  have := cost_mono subject (all := all) (count := count) (List.sublist_append_left one other) fair one
+  have := cost_mono subject (all := all) (count := count) (List.sublist_append_right one other) fair other
+  have same : cost subject all (one ++ other) count weights (one ++ other) = cost subject all (one ++ other) count weights one + cost subject all (one ++ other) count weights other := by
     simp [cost, List.map_append, List.sum_append]
   rw [same]; grind
 
-theorem charge_same {all less more : List (Step Mark)} {step : Step Mark} : ∀ (work : Work Mark) (way : List (Move Mark)),
-    ((∃ move ∈ way, move.step = step) → ∀ move ∈ way, move.step ∈ less ↔ move.step ∈ more) → charge all less step work way = charge all more step work way
-  | _, [], _ => rfl
-  | work, move :: later, apart => by
-    have rest := charge_same (all := all) (less := less) (more := more) (step := step) (work.after move.act) later fun ⟨other, member, same⟩ one there =>
-      apart ⟨other, List.mem_cons_of_mem _ member, same⟩ one (List.mem_cons_of_mem _ there)
-    unfold charge; rw [rest]; congr 1
-    split
-    · rfl
-    · split
-      · rename_i later_
-        obtain ⟨other, member, same⟩ := List.any_eq_true.mp later_
-        have := apart ⟨other, List.mem_cons_of_mem _ member, by simpa using same⟩ move List.mem_cons_self
-        unfold Move.moments; simp [this]
-      · rfl
-
-/-- When no question uses steps of both parts, one skill costs exactly as much as the two parts, by the same habit. -/
-theorem split_same {all one other : List (Step Mark)} {habit : Habit Mark} {count : Nat} {weights : Weights Question}
-    (apart : ∀ pair ∈ weights, ∀ way, Way all (subject.start pair.1) way →
-      ¬ ((∃ move ∈ way, move.step ∈ one) ∧ ∃ move ∈ way, move.step ∈ other)) :
-    cost subject all (one ++ other) habit count weights (one ++ other) = cost subject all one habit count weights one + cost subject all other habit count weights other := by
-  have part : ∀ {part : List (Step Mark)}, (∀ pair ∈ weights, ∀ way, Way all (subject.start pair.1) way → ∀ step ∈ part, (∃ move ∈ way, move.step = step) →
-      ∀ move ∈ way, move.step ∈ part ↔ move.step ∈ one ++ other) → cost subject all (one ++ other) habit count weights part = cost subject all part habit count weights part := by
-    intro part alone
-    refine congrArg List.sum (List.map_congr_left fun step member => ?_)
-    refine weighted_congr fun pair there => weighted_congr fun way here => congrArg Nat.cast ?_
-    have here := List.mem_filter.mp here
-    exact (charge_same _ way.1 fun used move moved => alone pair (List.mem_filter.mp there).1 way.1 (mem_ways here.1).1 step member used move moved).symm
-  have whole : cost subject all (one ++ other) habit count weights (one ++ other) = cost subject all (one ++ other) habit count weights one + cost subject all (one ++ other) habit count weights other := by
-    simp [cost, List.map_append, List.sum_append]
-  rw [whole, part, part]
-  · intro pair there way can step member ⟨used, here, same⟩ move moved
-    have := apart pair there way can
-    grind
-  · intro pair there way can step member ⟨used, here, same⟩ move moved
-    have := apart pair there way can
-    grind
 /-! Steps that can't come up make no difference. This makes the work of a question quicker to calculate, when it is known which marks
 can be written where. Different ways of working may write different marks at the same place. -/
 
@@ -680,12 +648,69 @@ theorem stays_after {all : List (Step Mark)} {start final : Page Mark} (closed :
     · simp at offers
   · cases fine
 
-theorem choices_within {all : List (Step Mark)} {start final : Page Mark} {work : Work Mark} (inside : Stays start final work) :
-    choices all work = choices (all.filter (·.canCome start final)) work := by
-  unfold choices; rw [← moves_within inside]
+/-- The entry can come up somewhere. -/
+def Entry.canCome (start final : Page Mark) : Entry Mark → Bool
+  | .step rule => rule.canCome start final
+  | .limit this => this.rule.canCome start final
 
-theorem ways_within {all : List (Step Mark)} {habit : Habit Mark} {start final : Page Mark} (closed : Closed all start final) : ∀ (count : Nat) (work : Work Mark),
-    Stays start final work → ways all habit count work = ways (all.filter (·.canCome start final)) habit count work
+theorem rules_filter {start final : Page Mark} (all : List (Entry Mark)) : rules (all.filter (·.canCome start final)) = (rules all).filter (·.canCome start final) := by
+  induction all with
+  | nil => rfl
+  | cons entry rest ih =>
+    cases entry with
+    | step rule =>
+      have cons : ∀ rest, rules (.step rule :: rest) = rule :: rules rest := fun _ => rfl
+      by_cases here : rule.canCome start final <;>
+        simp only [List.filter_cons, show Entry.canCome start final (.step rule) = rule.canCome start final from rfl, cons, here, ite_true, Bool.false_eq_true, ite_false, ih]
+    | limit limit =>
+      have cons : ∀ rest, rules (.limit limit :: rest) = rules rest := fun _ => rfl
+      by_cases here : limit.rule.canCome start final <;>
+        simp only [List.filter_cons, show Entry.canCome start final (.limit limit) = limit.rule.canCome start final from rfl, cons, here, ite_true, Bool.false_eq_true, ite_false, ih]
+
+section Within
+
+variable {all new : List (Entry Mark)} {start final : Page Mark}
+
+theorem step_canCome {work : Work Mark} {move : Move Mark} (inside : Stays start final work) (member : move ∈ moves (rules all) work) : move.step.canCome start final = true := by
+  rw [moves_within inside] at member
+  exact (List.mem_filter.mp (mem_moves member).1).2
+
+theorem moves_few {work : Work Mark} (inside : Stays start final work) : moves (rules (all.filter (·.canCome start final))) work = moves (rules all) work := by
+  rw [rules_filter]; exact (moves_within inside).symm
+
+theorem options_few {work : Work Mark} (inside : Stays start final work) : options (rules (all.filter (·.canCome start final))) work = options (rules all) work := by
+  rw [rules_filter]; exact (options_within inside).symm
+
+/-- A limit on a rule that can't come up stops nothing. -/
+theorem canCome_of_stops {work : Work Mark} {move : Move Mark} {limit : Limit Mark} (inside : Stays start final work) (member : move ∈ moves (rules all) work)
+    (stops : limit.stops work move = true) : (Entry.limit limit).canCome start final = true := by
+  simp only [Limit.stops, Bool.and_eq_true, decide_eq_true_eq] at stops
+  simp only [Entry.canCome, stops.1]; exact step_canCome inside member
+
+theorem stopsSome_few {work : Work Mark} (inside : Stays start final work) (entry : Entry Mark) :
+    entry.stopsSome (all.filter (·.canCome start final)) work = entry.stopsSome all work := by
+  cases entry with
+  | step _ => rfl
+  | limit limit => simp only [Entry.stopsSome, moves_few inside]
+
+theorem canCome_of_stopsSome {work : Work Mark} (inside : Stays start final work) {entry : Entry Mark} (stops : entry.stopsSome all work = true) : entry.canCome start final = true := by
+  cases entry with
+  | step _ => cases stops
+  | limit limit =>
+    obtain ⟨move, member, stops⟩ := List.any_eq_true.mp stops
+    exact canCome_of_stops inside member stops
+
+theorem choices_within {work : Work Mark} (inside : Stays start final work) : choices all work = choices (all.filter (·.canCome start final)) work := by
+  unfold choices
+  rw [moves_few inside]
+  refine List.filter_congr fun move member => congrArg not (Bool.eq_iff_iff.mpr ?_)
+  simp only [List.any_eq_true, mem_limits, List.mem_filter]
+  exact ⟨fun ⟨limit, there, stops⟩ => ⟨limit, ⟨there, canCome_of_stops inside member stops⟩, stops⟩, fun ⟨limit, there, stops⟩ => ⟨limit, there.1, stops⟩⟩
+
+variable (closed : Closed (rules all) start final)
+include closed
+
+theorem ways_within : ∀ (count : Nat) (work : Work Mark), Stays start final work → ways all count work = ways (all.filter (·.canCome start final)) count work
   | 0, _, _ => rfl
   | count + 1, work, inside => by
     unfold ways
@@ -693,65 +718,80 @@ theorem ways_within {all : List (Step Mark)} {habit : Habit Mark} {start final :
     split
     · rfl
     · refine congrArg List.flatten (List.map_congr_left fun move member => ?_)
-      rw [ways_within closed count _ (stays_after closed inside (moves_options (choices_sub (preferred_sub member))))]
-
-section Within
-
-variable {all new : List (Step Mark)} {start final : Page Mark} (closed : Closed all start final)
-include closed
+      rw [ways_within count _ (stays_after closed inside (choices_options member))]
 
 omit closed in
-theorem new_within {work : Work Mark} {move : Move Mark} (inside : Stays start final work) (member : move ∈ moves all work) :
-    move.step ∈ new ↔ move.step ∈ new.filter (·.canCome start final) := by
-  rw [moves_within inside] at member
-  have := (List.mem_filter.mp (mem_moves member).1).2
-  simp [List.mem_filter, this]
+theorem noticed_within {seen : List (Entry Mark)} {work : Work Mark} (inside : Stays start final work) :
+    noticed all new seen work = noticed (all.filter (·.canCome start final)) (new.filter (·.canCome start final)) seen work := by
+  unfold noticed
+  rw [List.filter_filter]
+  refine List.filter_congr fun entry _ => ?_
+  rw [stopsSome_few inside]
+  cases here : entry.stopsSome all work with
+  | false => simp
+  | true => simp [canCome_of_stopsSome inside here]
 
 theorem busy_within {work : Work Mark} {move : Move Mark} (inside : Stays start final work) (can : move ∈ choices all work) :
-    busy all work move = busy (all.filter (·.canCome start final)) work move := by
-  rw [busy, busy, ruledOut, ruledOut, options_within inside, options_within (stays_after closed inside (moves_options (choices_sub can)))]
+    busy all new work move = busy (all.filter (·.canCome start final)) (new.filter (·.canCome start final)) work move := by
+  unfold busy
+  rw [options_few inside, options_few (stays_after closed inside (choices_options can)), moves_few inside]
+  refine congrArg (fun items : List (Act Mark) => 1 + work.mind.length + items.length) (List.filter_congr fun act _ => decide_eq_decide.mpr ?_)
+  refine and_congr_right fun _ => and_congr_right fun _ => ?_
+  simp only [List.any_eq_true, Bool.and_eq_true, List.all_eq_true, mem_limits, List.mem_filter, Bool.or_eq_true, decide_eq_true_eq, Bool.not_eq_true']
+  refine exists_congr fun other => and_congr_right fun member => and_congr_right fun _ => ⟨fun free limit there => ?_, fun free limit there => ?_⟩
+  · exact (free limit there.1).imp (fun new => ⟨new, there.2⟩) id
+  · cases stops : limit.stops work other with
+    | false => exact .inr rfl
+    | true => exact .inl ((free limit ⟨there, canCome_of_stops inside member stops⟩).resolve_right (by simp [stops])).1
 
-theorem charge_within (step : Step Mark) : ∀ {way : List (Move Mark)} {work : Work Mark}, Stays start final work → Way all work way →
-    charge all new step work way = charge (all.filter (·.canCome start final)) (new.filter (·.canCome start final)) step work way
-  | [], _, _, _ => rfl
+theorem timeline_within : ∀ {way : List (Move Mark)} {seen : List (Entry Mark)} {work : Work Mark}, Stays start final work → Way all work way →
+    timeline all new seen work way = timeline (all.filter (·.canCome start final)) (new.filter (·.canCome start final)) seen work way
+  | [], _, _, inside, _ => by rw [timeline, timeline, ← noticed_within inside]
+  | move :: way, seen, work, inside, can => by
+    rw [timeline, timeline, ← noticed_within inside, busy_within closed inside can.1, timeline_within (stays_after closed inside (choices_options can.1)) can.2]
+
+theorem canCome_of_comes {entry : Entry Mark} : ∀ {way : List (Move Mark)} {work : Work Mark}, Stays start final work → Way all work way →
+    comes all entry work way = true → entry.canCome start final = true
+  | [], _, inside, _, up => canCome_of_stopsSome inside up
+  | move :: way, work, inside, can, up => by
+    unfold comes at up
+    rw [Bool.or_eq_true, Bool.or_eq_true, decide_eq_true_eq] at up
+    rcases up with (stops | rfl) | up
+    · exact canCome_of_stopsSome inside stops
+    · exact step_canCome inside (choices_sub can.1)
+    · exact canCome_of_comes (stays_after closed inside (choices_options can.1)) can.2 up
+
+theorem comes_within {entry : Entry Mark} : ∀ {way : List (Move Mark)} {work : Work Mark}, Stays start final work → Way all work way →
+    comes all entry work way = comes (all.filter (·.canCome start final)) entry work way
+  | [], _, inside, _ => (stopsSome_few inside entry).symm
   | move :: way, work, inside, can => by
-    have next := stays_after closed inside (moves_options (choices_sub can.1))
-    have moments : move.moments new = move.moments (new.filter (·.canCome start final)) :=
-      ite_congr (propext (new_within inside (choices_sub can.1))) (fun _ => rfl) fun _ => rfl
-    rw [charge, charge, charge_within step next can.2, moments, busy_within closed inside can.1]
+    rw [comes, comes, stopsSome_few inside, comes_within (stays_after closed inside (choices_options can.1)) can.2]
 
-theorem using_within : ∀ {way : List (Move Mark)} {work : Work Mark}, Stays start final work → Way all work way →
-    using_ all work way = using_ (all.filter (·.canCome start final)) work way
-  | [], _, _, _ => rfl
-  | move :: way, work, inside, can => by
-    have next := stays_after closed inside (moves_options (choices_sub can.1))
-    rw [using_, using_, using_within next can.2, busy_within closed inside can.1]
+omit closed in
+theorem charge_new (entry : Entry Mark) : ∀ {items : List (Entry Mark × Nat)}, (∀ item ∈ items, item.1.canCome start final = true) →
+    charge new entry items = charge (new.filter (·.canCome start final)) entry items
+  | [], _ => rfl
+  | item :: later, can => by
+    rw [charge, charge, charge_new entry fun other member => can other (List.mem_cons_of_mem _ member)]
+    simp [List.mem_filter, can item List.mem_cons_self]
 
-theorem pending_within (step : Step Mark) {way : List (Move Mark)} {work : Work Mark} (inside : Stays start final work) (can : Way all work way) :
-    pending new step way = pending (new.filter (·.canCome start final)) step way := by
-  have same : ∀ {way : List (Move Mark)} {work : Work Mark}, Stays start final work → Way all work way →
-      ∀ move ∈ way, move.step ∈ new ↔ move.step ∈ new.filter (·.canCome start final) := by
-    intro way
-    induction way with
-    | nil => intro _ _ _ _ member; cases member
-    | cons first rest ih =>
-      intro work inside can move member
-      rcases List.mem_cons.mp member with rfl | member
-      · exact new_within inside (choices_sub can.1)
-      · exact ih (stays_after closed inside (moves_options (choices_sub can.1))) can.2 move member
-  unfold pending
-  refine congrArg (fun items : List (Step Mark) => items.eraseDups.length) (List.filter_congr fun other member => ?_)
-  obtain ⟨move, there, rfl⟩ := List.mem_map.mp member
-  simp only [same inside can move there]
+omit closed in
+theorem peak_new : ∀ {items : List (Entry Mark × Nat)}, (∀ item ∈ items, item.1.canCome start final = true) →
+    peak new items = peak (new.filter (·.canCome start final)) items
+  | [], _ => rfl
+  | item :: later, can => by
+    have rest := fun other member => can other (List.mem_cons_of_mem item member)
+    have same : pending new item.1 later = pending (new.filter (·.canCome start final)) item.1 later := by
+      unfold pending
+      refine congrArg (fun items : List (Entry Mark) => items.eraseDups.length) (List.filter_congr fun other member => ?_)
+      obtain ⟨one, there, rfl⟩ := List.mem_map.mp member
+      simp [List.mem_filter, rest one there]
+    rw [peak, peak, peak_new rest, same]
+    simp [List.mem_filter, can item List.mem_cons_self]
 
-theorem peak_within : ∀ {way : List (Move Mark)} {work : Work Mark}, Stays start final work → Way all work way →
-    peak all new work way = peak (all.filter (·.canCome start final)) (new.filter (·.canCome start final)) work way
-  | [], _, _, _ => rfl
-  | move :: way, work, inside, can => by
-    have next := stays_after closed inside (moves_options (choices_sub can.1))
-    have cue : (if move.step ∈ new then move.step.sees.length else 0) = if move.step ∈ new.filter (·.canCome start final) then move.step.sees.length else 0 :=
-      ite_congr (propext (new_within inside (choices_sub can.1))) (fun _ => rfl) fun _ => rfl
-    rw [peak, peak, peak_within next can.2, cue, busy_within closed inside can.1, pending_within closed move.step next can.2]
+theorem timeline_canCome {way : List (Move Mark)} {seen : List (Entry Mark)} {work : Work Mark} (inside : Stays start final work) (can : Way all work way) :
+    ∀ item ∈ timeline all new seen work way, item.1.canCome start final = true := fun _ member =>
+  canCome_of_comes closed inside can (comes_of_mem member)
 
 theorem ends_within (right : Page Mark → Bool) : ∀ (count : Nat) {work : Work Mark}, Stays start final work →
     (EndsRight all right count work ↔ EndsRight (all.filter (·.canCome start final)) right count work)
@@ -760,20 +800,20 @@ theorem ends_within (right : Page Mark → Bool) : ∀ (count : Nat) {work : Wor
     unfold EndsRight
     rw [← choices_within inside]
     exact and_congr_right fun _ => forall_congr' fun move => imp_congr_right fun can =>
-      ends_within right count (stays_after closed inside (moves_options (choices_sub can)))
+      ends_within right count (stays_after closed inside (choices_options can))
 
 end Within
 
 /-! Showing that a skill can't be mastered. -/
 
 /-- Work on, each time with the choice at this number in the list. -/
-def follow (all : List (Step Mark)) : List Nat → Work Mark → Work Mark
+def follow (all : List (Entry Mark)) : List Nat → Work Mark → Work Mark
   | [], work => work
   | pick :: picks, work => match (choices all work)[pick]? with
     | none => work
     | some move => follow all picks (work.after move.act)
 
-theorem right_of_ends {all : List (Step Mark)} {right : Page Mark → Bool} : ∀ {count : Nat} (picks : List Nat) {work : Work Mark}, EndsRight all right count work →
+theorem right_of_ends {all : List (Entry Mark)} {right : Page Mark → Bool} : ∀ {count : Nat} (picks : List Nat) {work : Work Mark}, EndsRight all right count work →
     choices all (follow all picks work) = [] → right (follow all picks work).page
   | 0, [], _, ends, _ => ends.2
   | _ + 1, [], _, ends, over => ends.1 over
@@ -785,29 +825,29 @@ theorem right_of_ends {all : List (Step Mark)} {right : Page Mark → Bool} : �
     · rename_i move some_; exact right_of_ends picks (ends.2 _ (List.mem_of_getElem? some_)) over
 
 /-- One way of doing one question that ends with a wrong answer is enough. -/
-theorem not_masters {known skill : List (Step Mark)} {weights : Weights Question} (pair : Question × Rat) (member : pair ∈ weights) (picks : List Nat)
+theorem not_masters {known skill : List (Entry Mark)} {weights : Weights Question} (pair : Question × Rat) (member : pair ∈ weights) (picks : List Nat)
     (over : choices (known ++ skill) (follow (known ++ skill) picks (subject.start pair.1)) = [])
     (wrong : ¬ subject.right pair.1 (follow (known ++ skill) picks (subject.start pair.1)).page) (count : Nat) : ¬ Masters subject known skill count weights :=
   fun masters => wrong (right_of_ends picks (masters.ends pair member) over)
 
 /-! Once the work is sure to be over, allowing more steps changes nothing. -/
 
-theorem ways_more {all : List (Step Mark)} {habit : Habit Mark} {right : Page Mark → Bool} (more : Nat) : ∀ {count : Nat} {work : Work Mark},
-    EndsRight all right count work → ways all habit (count + more) work = ways all habit count work
+theorem ways_more {all : List (Entry Mark)} {right : Page Mark → Bool} (more : Nat) : ∀ {count : Nat} {work : Work Mark},
+    EndsRight all right count work → ways all (count + more) work = ways all count work
   | 0, work, ends => by
     cases more with
     | zero => rfl
-    | succ more => simp only [ways, ends.1, preferred_nil.mpr rfl]
+    | succ more => simp only [ways, ends.1]
   | count + 1, work, ends => by
     rw [show count + 1 + more = (count + more) + 1 by omega]
     unfold ways
     split
     · rfl
     · refine congrArg List.flatten (List.map_congr_left fun move member => ?_)
-      rw [ways_more more (ends.2 _ (preferred_sub member))]
+      rw [ways_more more (ends.2 _ member)]
 
-theorem ways_same {all : List (Step Mark)} {habit : Habit Mark} {right : Page Mark → Bool} {one other : Nat} {work : Work Mark}
-    (first : EndsRight all right one work) (second : EndsRight all right other work) : ways all habit one work = ways all habit other work := by
+theorem ways_same {all : List (Entry Mark)} {right : Page Mark → Bool} {one other : Nat} {work : Work Mark}
+    (first : EndsRight all right one work) (second : EndsRight all right other work) : ways all one work = ways all other work := by
   rw [← ways_more other first, ← ways_more one second, Nat.add_comm]
 
 omit [DecidableEq Mark] in
@@ -824,257 +864,229 @@ theorem stays_start {question : Question} {final : Page Mark} (start : ∀ mark 
   exact this
 
 /-- So the cost of learning a skill and its load don't depend on how many steps are allowed, as long as they are enough. -/
-theorem learning_same {known skill : List (Step Mark)} {habit : Habit Mark} {one other : Nat} {weights : Weights Question}
+theorem learning_same {known skill : List (Entry Mark)} {one other : Nat} {weights : Weights Question}
     (first : Masters subject known skill one weights) (second : Masters subject known skill other weights) :
-    learning subject known skill habit one weights = learning subject known skill habit other weights := by
-  have same : ∀ pair ∈ weights, ∀ step, waysWith subject (known ++ skill) habit step one pair.1 = waysWith subject (known ++ skill) habit step other pair.1 := fun pair member _ =>
+    learning subject known skill one weights = learning subject known skill other weights := by
+  have same : ∀ pair ∈ weights, ∀ entry, waysWith subject (known ++ skill) entry one pair.1 = waysWith subject (known ++ skill) entry other pair.1 := fun pair member _ =>
     congrArg (List.filter _) (ways_same (first.ends pair member) (second.ends pair member))
-  refine congrArg List.sum (List.map_congr_left fun step _ => ?_)
-  unfold stepCost
-  rw [List.filter_congr fun pair member => by rw [same pair member step]]
-  exact weighted_congr fun pair member => by rw [same pair (List.mem_filter.mp member).1 step]
+  refine congrArg List.sum (List.map_congr_left fun entry _ => ?_)
+  unfold entryCost
+  rw [List.filter_congr fun pair member => by rw [same pair member entry]]
+  exact weighted_congr fun pair member => by rw [same pair (List.mem_filter.mp member).1 entry]
 
-theorem load_same {known skill : List (Step Mark)} {habit : Habit Mark} {one other : Nat} {weights : Weights Question}
+theorem load_same {known skill : List (Entry Mark)} {one other : Nat} {weights : Weights Question}
     (first : Masters subject known skill one weights) (second : Masters subject known skill other weights) :
-    load subject known skill habit one weights = load subject known skill habit other weights :=
+    load subject known skill one weights = load subject known skill other weights :=
   congrArg highest (List.map_congr_left fun pair member => by rw [ways_same (first.ends pair member) (second.ends pair member)])
 
 /-! The same for a whole distribution, when it is known for each question which marks can be written where. -/
 
 /-- In each question, only these marks can be written. -/
-def Known (all : List (Step Mark)) (weights : Weights Question) (final : Question → Page Mark) : Prop :=
-  ∀ pair ∈ weights, Closed all (subject.page pair.1) (final pair.1) ∧ ∀ mark ∈ subject.page pair.1, mark ∈ final pair.1
+def Known (all : List (Entry Mark)) (weights : Weights Question) (final : Question → Page Mark) : Prop :=
+  ∀ pair ∈ weights, Closed (rules all) (subject.page pair.1) (final pair.1) ∧ ∀ mark ∈ subject.page pair.1, mark ∈ final pair.1
 
-instance (all : List (Step Mark)) (weights : Weights Question) (final : Question → Page Mark) : Decidable (Known subject all weights final) :=
+instance (all : List (Entry Mark)) (weights : Weights Question) (final : Question → Page Mark) : Decidable (Known subject all weights final) :=
   inferInstanceAs (Decidable (∀ pair ∈ weights, _ ∧ _))
 
-/-- The steps that can come up in this question. -/
-def few (final : Question → Page Mark) (steps : List (Step Mark)) (question : Question) : List (Step Mark) :=
-  steps.filter (·.canCome (subject.page question) (final question))
+/-- What can come up in this question. -/
+def few (final : Question → Page Mark) (entries : List (Entry Mark)) (question : Question) : List (Entry Mark) :=
+  entries.filter (·.canCome (subject.page question) (final question))
 
 section Known
 
-variable {subject} {known skill : List (Step Mark)} {count : Nat} {weights : Weights Question} {final : Question → Page Mark}
+variable {subject} {known skill : List (Entry Mark)} {count : Nat} {weights : Weights Question} {final : Question → Page Mark}
   (marks : Known subject (known ++ skill) weights final)
 include marks
 
-theorem ways_few {habit : Habit Mark} {pair : Question × Rat} (member : pair ∈ weights) : ways (known ++ skill) habit count (subject.start pair.1) =
-    ways (few subject final (known ++ skill) pair.1) habit count (subject.start pair.1) :=
+theorem ways_few {pair : Question × Rat} (member : pair ∈ weights) : ways (known ++ skill) count (subject.start pair.1) =
+    ways (few subject final (known ++ skill) pair.1) count (subject.start pair.1) :=
   ways_within (marks pair member).1 _ _ (stays_start subject (marks pair member).2)
 
-theorem waysWith_few {habit : Habit Mark} {pair : Question × Rat} (member : pair ∈ weights) (step : Step Mark) :
-    waysWith subject (known ++ skill) habit step count pair.1 = waysWith subject (few subject final (known ++ skill) pair.1) habit step count pair.1 :=
-  congrArg (List.filter _) (ways_few marks member)
-
-theorem learning_within {habit : Habit Mark} : learning subject known skill habit count weights = ((fresh known skill).map fun step =>
-    weighted (weights.filter fun pair => waysWith subject (few subject final (known ++ skill) pair.1) habit step count pair.1 ≠ []) fun question =>
-      weighted (waysWith subject (few subject final (known ++ skill) question) habit step count question) fun way =>
-        (charge (few subject final (known ++ skill) question) (few subject final (fresh known skill) question) step (subject.start question) way : Rat)).sum := by
-  refine congrArg List.sum (List.map_congr_left fun step _ => ?_)
-  unfold stepCost
-  rw [List.filter_congr fun pair member => by rw [waysWith_few marks member step]]
-  refine weighted_congr fun pair there => ?_
-  have member := (List.mem_filter.mp there).1
-  rw [← waysWith_few marks member step]
-  exact weighted_congr fun way here => congrArg Nat.cast
-    (charge_within (marks pair member).1 step (stays_start subject (marks pair member).2) (mem_ways (List.mem_filter.mp here).1).1)
-
-theorem use_within {habit : Habit Mark} : use subject known skill habit count weights = weighted weights fun question =>
-    weighted (ways (few subject final (known ++ skill) question) habit count (subject.start question)) fun way =>
-      (using_ (few subject final (known ++ skill) question) (subject.start question) way : Rat) := by
-  refine weighted_congr fun pair member => ?_
+theorem waysWith_few {pair : Question × Rat} (member : pair ∈ weights) (entry : Entry Mark) :
+    waysWith subject (known ++ skill) entry count pair.1 = waysWith subject (few subject final (known ++ skill) pair.1) entry count pair.1 := by
+  unfold waysWith
   rw [← ways_few marks member]
-  exact weighted_congr fun way here => congrArg Nat.cast (using_within (marks pair member).1 (stays_start subject (marks pair member).2) (mem_ways here).1)
+  exact List.filter_congr fun way here => comes_within (marks pair member).1 (stays_start subject (marks pair member).2) (mem_ways here).1
 
-theorem load_within {habit : Habit Mark} : load subject known skill habit count weights = highest (weights.map fun pair =>
-    highest ((ways (few subject final (known ++ skill) pair.1) habit count (subject.start pair.1)).map fun way =>
-      peak (few subject final (known ++ skill) pair.1) (few subject final (fresh known skill) pair.1) (subject.start pair.1) way.1)) := by
+theorem timeline_few {new : List (Entry Mark)} {pair : Question × Rat} (member : pair ∈ weights) {way : List (Move Mark)} (can : Way (known ++ skill) (subject.start pair.1) way) :
+    timeline (known ++ skill) new [] (subject.start pair.1) way = timeline (few subject final (known ++ skill) pair.1) (few subject final new pair.1) [] (subject.start pair.1) way :=
+  timeline_within (marks pair member).1 (stays_start subject (marks pair member).2) can
+
+theorem charge_few_eq (entry : Entry Mark) {new : List (Entry Mark)} {pair : Question × Rat} (member : pair ∈ weights) {way : List (Move Mark)} (can : Way (known ++ skill) (subject.start pair.1) way) :
+    charge new entry (timeline (known ++ skill) new [] (subject.start pair.1) way) = charge (few subject final new pair.1) entry
+      (timeline (few subject final (known ++ skill) pair.1) (few subject final new pair.1) [] (subject.start pair.1) way) := by
+  rw [charge_new entry (timeline_canCome (marks pair member).1 (stays_start subject (marks pair member).2) can), timeline_few marks member can]; rfl
+
+theorem load_within : load subject known skill count weights = highest (weights.map fun pair =>
+    highest ((ways (few subject final (known ++ skill) pair.1) count (subject.start pair.1)).map fun way =>
+      peak (few subject final (fresh known skill) pair.1) (timeline (few subject final (known ++ skill) pair.1) (few subject final (fresh known skill) pair.1) [] (subject.start pair.1) way.1))) := by
   refine congrArg highest (List.map_congr_left fun pair member => ?_)
   rw [← ways_few marks member]
-  exact congrArg highest (List.map_congr_left fun way here => peak_within (marks pair member).1 (stays_start subject (marks pair member).2) (mem_ways here).1)
+  refine congrArg highest (List.map_congr_left fun way here => ?_)
+  rw [peak_new (timeline_canCome (marks pair member).1 (stays_start subject (marks pair member).2) (mem_ways here).1), timeline_few marks member (mem_ways here).1]; rfl
 
 theorem Masters.within (fair : ∀ pair ∈ weights, 0 < pair.2)
     (ends : ∀ pair ∈ weights, EndsRight (few subject final (known ++ skill) pair.1) (subject.right pair.1) count (subject.start pair.1))
-    (used : ∀ step ∈ skill, ∃ pair ∈ weights, waysWith subject (few subject final (known ++ skill) pair.1) [] step count pair.1 ≠ []) :
+    (used : ∀ entry ∈ skill, ∃ pair ∈ weights, waysWith subject (few subject final (known ++ skill) pair.1) entry count pair.1 ≠ []) :
     Masters subject known skill count weights :=
   ⟨fair, fun pair member => (ends_within (marks pair member).1 _ _ (stays_start subject (marks pair member).2)).mpr (ends pair member),
-    fun step member => have ⟨pair, there, here⟩ := used step member; ⟨pair, there, by rw [waysWith_few marks there]; exact here⟩⟩
+    fun entry member => have ⟨pair, there, here⟩ := used entry member; ⟨pair, there, by rw [waysWith_few marks there]; exact here⟩⟩
 
 end Known
 
-/-- What has to be checked for one question, with only the steps that can come up. -/
-structure Checked (known skill : List (Step Mark)) (count : Nat) (final : Question → Page Mark) (question : Question) : Prop where
-  closed : Closed (known ++ skill) (subject.page question) (final question)
+/-- What has to be checked for one question, with only what can come up. -/
+structure Checked (known skill : List (Entry Mark)) (count : Nat) (final : Question → Page Mark) (question : Question) : Prop where
+  closed : Closed (rules (known ++ skill)) (subject.page question) (final question)
   start : ∀ mark ∈ subject.page question, mark ∈ final question
   ends : EndsRight (few subject final (known ++ skill) question) (subject.right question) count (subject.start question)
-  uses : ∀ step ∈ few subject final skill question, waysWith subject (few subject final (known ++ skill) question) [] step count question ≠ []
+  uses : ∀ entry ∈ few subject final skill question, waysWith subject (few subject final (known ++ skill) question) entry count question ≠ []
 
-instance (known skill : List (Step Mark)) (count : Nat) (final : Question → Page Mark) (question : Question) : Decidable (Checked subject known skill count final question) :=
+instance (known skill : List (Entry Mark)) (count : Nat) (final : Question → Page Mark) (question : Question) : Decidable (Checked subject known skill count final question) :=
   decidable_of_iff (_ ∧ _ ∧ _ ∧ _) ⟨fun ⟨one, two, three, four⟩ => ⟨one, two, three, four⟩, fun ⟨one, two, three, four⟩ => ⟨one, two, three, four⟩⟩
 
-theorem Known.of {known skill : List (Step Mark)} {count : Nat} {weights : Weights Question} {final : Question → Page Mark}
+theorem Known.of {known skill : List (Entry Mark)} {count : Nat} {weights : Weights Question} {final : Question → Page Mark}
     (each : ∀ pair ∈ weights, Checked subject known skill count final pair.1) : Known subject (known ++ skill) weights final :=
   fun pair member => ⟨(each pair member).closed, (each pair member).start⟩
 
-theorem Masters.of {known skill : List (Step Mark)} {count : Nat} {weights : Weights Question} {final : Question → Page Mark} (fair : ∀ pair ∈ weights, 0 < pair.2)
+theorem Masters.of {known skill : List (Entry Mark)} {count : Nat} {weights : Weights Question} {final : Question → Page Mark} (fair : ∀ pair ∈ weights, 0 < pair.2)
     (each : ∀ pair ∈ weights, Checked subject known skill count final pair.1)
-    (covers : ∀ step ∈ skill, ∃ pair ∈ weights, step ∈ few subject final skill pair.1) : Masters subject known skill count weights :=
-  .within (Known.of subject each) fair (fun pair member => (each pair member).ends) fun step member =>
-    have ⟨pair, there, here⟩ := covers step member; ⟨pair, there, (each pair there).uses step here⟩
+    (covers : ∀ entry ∈ skill, ∃ pair ∈ weights, entry ∈ few subject final skill pair.1) : Masters subject known skill count weights :=
+  .within (Known.of subject each) fair (fun pair member => (each pair member).ends) fun entry member =>
+    have ⟨pair, there, here⟩ := covers entry member; ⟨pair, there, (each pair there).uses entry here⟩
 
 /-! Limits for the learning cost. -/
 
-/-- What a new step costs at the very least: its own use, with nothing else to keep in mind. -/
-def Step.least (step : Step Mark) : Nat := step.parts + step.sees.length * (step.sees.length + 1) / 2
+/-- What something new costs at the very least: coming up once, with nothing else to keep in mind. -/
+def Entry.least (entry : Entry Mark) : Nat := entry.parts + entry.parts * (entry.parts + 1) / 2
 
-theorem charge_least {all new : List (Step Mark)} {step : Step Mark} : ∀ {way : List (Move Mark)} {work : Work Mark}, way.any (·.step = step) = true →
-    step.least ≤ charge all new step work way
+theorem one_le_timeline {all new : List (Entry Mark)} : ∀ {way : List (Move Mark)} {seen : List (Entry Mark)} {work : Work Mark} {item : Entry Mark × Nat},
+    item ∈ timeline all new seen work way → 1 ≤ item.2
+  | [], _, _, _, member => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp member; dsimp only; omega
+  | move :: later, _, _, _, member => by
+    rcases List.mem_append.mp member with member | member
+    · obtain ⟨_, _, rfl⟩ := List.mem_map.mp member; dsimp only; omega
+    · rcases List.mem_cons.mp member with rfl | member
+      · unfold busy; dsimp only; omega
+      · exact one_le_timeline member
+
+theorem charge_least {new : List (Entry Mark)} {entry : Entry Mark} : ∀ {items : List (Entry Mark × Nat)}, (∀ item ∈ items, 1 ≤ item.2) → items.any (·.1 = entry) = true →
+    entry.least ≤ charge new entry items
   | [], _, used => by cases used
-  | move :: later, work, used => by
+  | item :: later, some_, used => by
     unfold charge
     split
-    · have : step.parts * 1 ≤ step.parts * busy all work move := Nat.mul_le_mul_left _ (by unfold busy; omega)
-      unfold Step.least; omega
+    · have : entry.parts * 1 ≤ entry.parts * item.2 := Nat.mul_le_mul_left _ (some_ item List.mem_cons_self)
+      unfold Entry.least; omega
     · rename_i other
       rw [List.any_cons, Bool.or_eq_true, decide_eq_true_eq] at used
-      have := charge_least (all := all) (new := new) (work := work.after move.act) (used.resolve_left other)
+      have := charge_least (new := new) (fun item member => some_ item (List.mem_cons_of_mem _ member)) (used.resolve_left other)
       omega
 
 omit [DecidableEq Mark] in
-theorem sum_cast (items : List (Step Mark)) (value : Step Mark → Nat) : (((items.map value).sum : Nat) : Rat) = (items.map fun step => (value step : Rat)).sum := by
+theorem sum_cast {Item : Type} (items : List Item) (value : Item → Nat) : (((items.map value).sum : Nat) : Rat) = (items.map fun item => (value item : Rat)).sum := by
   induction items with
   | nil => rfl
   | cons _ _ ih => simp only [List.map_cons, List.sum_cons, ← ih]; push_cast; rfl
 
-/-- With no preferences, everything that can come up in a question may be practised. -/
-theorem Masters.practises {known skill : List (Step Mark)} {count : Nat} {weights : Weights Question} (masters : Masters subject known skill count weights) :
-    Practises subject known skill [] count weights := fun step member => masters.used step (mem_fresh.mp member).1
+theorem fair_with {all : List (Entry Mark)} {entry : Entry Mark} {count : Nat} {weights : Weights Question} (fair : ∀ pair ∈ weights, 0 < pair.2) :
+    ∀ pair ∈ weights.filter fun pair => waysWith subject all entry count pair.1 ≠ [], 0 < pair.2 := fun pair member => fair pair (List.mem_filter.mp member).1
 
-theorem fair_with {all : List (Step Mark)} {habit : Habit Mark} {step : Step Mark} {count : Nat} {weights : Weights Question} (fair : ∀ pair ∈ weights, 0 < pair.2) :
-    ∀ pair ∈ weights.filter fun pair => waysWith subject all habit step count pair.1 ≠ [], 0 < pair.2 := fun pair member => fair pair (List.mem_filter.mp member).1
-
-/-- However the distribution and the habit are chosen, a skill costs at least this much to learn. -/
-theorem learning_least {known skill : List (Step Mark)} {habit : Habit Mark} {count : Nat} {weights : Weights Question} (masters : Masters subject known skill count weights)
-    (practises : Practises subject known skill habit count weights) :
-    ((((fresh known skill).map Step.least).sum : Nat) : Rat) ≤ learning subject known skill habit count weights := by
+/-- However the distribution is chosen, a skill costs at least this much to learn. -/
+theorem learning_least {known skill : List (Entry Mark)} {count : Nat} {weights : Weights Question} (masters : Masters subject known skill count weights) :
+    ((((fresh known skill).map Entry.least).sum : Nat) : Rat) ≤ learning subject known skill count weights := by
   rw [sum_cast]
-  refine sum_le_sum _ _ _ fun step member => ?_
-  obtain ⟨pair, there, uses⟩ := practises step member
-  rw [← weighted_const (fair_with subject masters.fair) (List.ne_nil_of_mem (List.mem_filter.mpr ⟨there, by simpa using uses⟩)) (step.least : Rat)]
-  refine weighted_le_on (fair_with subject masters.fair) fun pair member => ?_
-  rw [← weighted_const (waysWith_fair subject) (by simpa using (List.mem_filter.mp member).2) (step.least : Rat)]
-  exact weighted_le_on (waysWith_fair subject) fun way here => Rat.natCast_le_natCast.mpr (charge_least (List.mem_filter.mp here).2)
+  refine sum_le_sum _ _ _ fun entry member => ?_
+  obtain ⟨pair, there, uses⟩ := masters.used entry (mem_fresh.mp member).1
+  rw [← weighted_const (fair_with subject masters.fair) (List.ne_nil_of_mem (List.mem_filter.mpr ⟨there, by simpa using uses⟩)) (entry.least : Rat)]
+  refine weighted_le_on (fair_with subject masters.fair) fun pair here => ?_
+  rw [← weighted_const (waysWith_fair subject) (by simpa using (List.mem_filter.mp here).2) (entry.least : Rat)]
+  exact weighted_le_on (waysWith_fair subject) fun way here => Rat.natCast_le_natCast.mpr
+    (charge_least (fun _ => one_le_timeline) (any_of_comes member (by simp) (List.mem_filter.mp here).2))
 
-/-- When no way of doing any question charges a step more than this, that limits the cost of the skill, whatever the habit. -/
-theorem learning_most {known skill : List (Step Mark)} {habit : Habit Mark} {count : Nat} {weights : Weights Question} (masters : Masters subject known skill count weights)
-    (practises : Practises subject known skill habit count weights) {most : Nat}
-    (less : ∀ pair ∈ weights, ∀ way ∈ ways (known ++ skill) [] count (subject.start pair.1), ∀ step ∈ fresh known skill, charge (known ++ skill) (fresh known skill) step (subject.start pair.1) way.1 ≤ most) :
-    learning subject known skill habit count weights ≤ (((fresh known skill).length * most : Nat) : Rat) := by
-  have each : learning subject known skill habit count weights ≤ ((fresh known skill).map fun _ => (most : Rat)).sum := by
-    refine sum_le_sum _ _ _ fun step member_ => ?_
-    obtain ⟨pair, there, uses⟩ := practises step member_
+/-- When no way of doing any question charges an entry more than this, that limits the cost of the skill. -/
+theorem learning_most {known skill : List (Entry Mark)} {count : Nat} {weights : Weights Question} (masters : Masters subject known skill count weights) {most : Nat}
+    (less : ∀ pair ∈ weights, ∀ way ∈ ways (known ++ skill) count (subject.start pair.1), ∀ entry ∈ fresh known skill,
+      charge (fresh known skill) entry (timeline (known ++ skill) (fresh known skill) [] (subject.start pair.1) way.1) ≤ most) :
+    learning subject known skill count weights ≤ (((fresh known skill).length * most : Nat) : Rat) := by
+  have each : learning subject known skill count weights ≤ ((fresh known skill).map fun _ => (most : Rat)).sum := by
+    refine sum_le_sum _ _ _ fun entry member_ => ?_
+    obtain ⟨pair, there, uses⟩ := masters.used entry (mem_fresh.mp member_).1
     rw [← weighted_const (fair_with subject masters.fair) (List.ne_nil_of_mem (List.mem_filter.mpr ⟨there, by simpa using uses⟩)) (most : Rat)]
     refine weighted_le_on (fair_with subject masters.fair) fun pair member => ?_
     rw [← weighted_const (waysWith_fair subject) (by simpa using (List.mem_filter.mp member).2) (most : Rat)]
-    refine weighted_le_on (waysWith_fair subject) fun way here => Rat.natCast_le_natCast.mpr ?_
-    obtain ⟨other, found, same⟩ := ways_any (List.mem_filter.mp here).1
-    exact same ▸ less pair (List.mem_filter.mp member).1 other found step member_
+    exact weighted_le_on (waysWith_fair subject) fun way here => Rat.natCast_le_natCast.mpr
+      (less pair (List.mem_filter.mp member).1 way (List.mem_filter.mp here).1 entry member_)
   refine Rat.le_trans each ?_
   rw [← sum_cast, List.map_const', List.sum_replicate_nat]; exact Rat.le_refl
 
-theorem charge_none {all new : List (Step Mark)} {step : Step Mark} : ∀ {way : List (Move Mark)} {work : Work Mark}, (∀ move ∈ way, move.step ≠ step) →
-    charge all new step work way = 0
-  | [], _, _ => rfl
-  | move :: later, work, never => by
-    have rest : ∀ other ∈ later, other.step ≠ step := fun other member => never other (List.mem_cons_of_mem _ member)
-    have none_ : later.any (·.step = step) = false := List.any_eq_false.mpr fun other member => by simpa using rest other member
+theorem charge_none {new : List (Entry Mark)} {entry : Entry Mark} : ∀ {items : List (Entry Mark × Nat)}, items.any (·.1 = entry) = false →
+    charge new entry items = 0
+  | [], _ => rfl
+  | item :: later, never => by
+    rw [List.any_cons, Bool.or_eq_false_iff, decide_eq_false_iff_not] at never
     unfold charge
-    rw [ite_eq_right (never move List.mem_cons_self), none_, charge_none rest]; rfl
+    rw [ite_eq_right never.1, never.2, charge_none never.2]; rfl
 
-theorem steps_of_way {all : List (Step Mark)} : ∀ {way : List (Move Mark)} {work : Work Mark}, Way all work way → ∀ move ∈ way, move.step ∈ all
+theorem steps_of_way {all : List (Entry Mark)} : ∀ {way : List (Move Mark)} {work : Work Mark}, Way all work way → ∀ move ∈ way, .step move.step ∈ all
   | [], _, _, _, member => by cases member
   | first :: rest, work, can, move, member => by
     rcases List.mem_cons.mp member with rfl | member
-    · exact (mem_moves (choices_sub can.1)).1
+    · exact mem_rules.mp (mem_moves (choices_sub can.1)).1
     · exact steps_of_way can.2 move member
 
-/-- The same limit for one question, checked with only the steps that can come up. -/
-theorem charge_few {known skill : List (Step Mark)} {count : Nat} {weights : Weights Question} {final : Question → Page Mark}
+/-- The same limit for one question, checked with only what can come up. -/
+theorem charge_few {known skill : List (Entry Mark)} {count : Nat} {weights : Weights Question} {final : Question → Page Mark}
     (marks : Known subject (known ++ skill) weights final) {pair : Question × Rat} (member : pair ∈ weights) {most : Nat}
-    (less : ∀ way ∈ ways (few subject final (known ++ skill) pair.1) [] count (subject.start pair.1), ∀ step ∈ few subject final (fresh known skill) pair.1,
-      charge (few subject final (known ++ skill) pair.1) (few subject final (fresh known skill) pair.1) step (subject.start pair.1) way.1 ≤ most) :
-    ∀ way ∈ ways (known ++ skill) [] count (subject.start pair.1), ∀ step ∈ fresh known skill,
-      charge (known ++ skill) (fresh known skill) step (subject.start pair.1) way.1 ≤ most := by
-  intro way here step new
+    (less : ∀ way ∈ ways (few subject final (known ++ skill) pair.1) count (subject.start pair.1), ∀ entry ∈ few subject final (fresh known skill) pair.1,
+      charge (few subject final (fresh known skill) pair.1) entry
+        (timeline (few subject final (known ++ skill) pair.1) (few subject final (fresh known skill) pair.1) [] (subject.start pair.1) way.1) ≤ most) :
+    ∀ way ∈ ways (known ++ skill) count (subject.start pair.1), ∀ entry ∈ fresh known skill,
+      charge (fresh known skill) entry (timeline (known ++ skill) (fresh known skill) [] (subject.start pair.1) way.1) ≤ most := by
+  intro way here entry new
   have inside := stays_start subject (marks pair member).2
-  rw [charge_within (marks pair member).1 step inside (mem_ways here).1]
-  by_cases comes : step.canCome (subject.page pair.1) (final pair.1) = true
-  · exact less way (ways_few marks member ▸ here) step (List.mem_filter.mpr ⟨new, comes⟩)
+  by_cases can : entry.canCome (subject.page pair.1) (final pair.1) = true
+  · rw [charge_few_eq marks entry member (mem_ways here).1]
+    exact less way (ways_few marks member ▸ here) entry (List.mem_filter.mpr ⟨new, can⟩)
   · rw [charge_none]
     · exact Nat.zero_le _
-    · intro move moved same
-      have := steps_of_way (mem_ways (ways_few marks member ▸ here)).1 move moved
-      rw [same] at this
-      exact comes (List.mem_filter.mp this).2
+    · refine List.any_eq_false.mpr fun item there same => can ?_
+      rw [← of_decide_eq_true same]
+      exact timeline_canCome (marks pair member).1 inside (mem_ways here).1 item there
 
-/-- When a new step costs the same in every way of doing any question that uses it, the skill costs the sum of these, whatever the habit.
-Checked with only the steps that can come up. -/
-theorem learning_is {known skill : List (Step Mark)} {habit : Habit Mark} {count : Nat} {weights : Weights Question} {final : Question → Page Mark}
-    (marks : Known subject (known ++ skill) weights final) (masters : Masters subject known skill count weights)
-    (practises : Practises subject known skill habit count weights) (value : Step Mark → Nat)
-    (same : ∀ pair ∈ weights, ∀ step ∈ few subject final (fresh known skill) pair.1,
-      ∀ way ∈ waysWith subject (few subject final (known ++ skill) pair.1) [] step count pair.1,
-        charge (few subject final (known ++ skill) pair.1) (few subject final (fresh known skill) pair.1) step (subject.start pair.1) way.1 = value step) :
-    learning subject known skill habit count weights = ((fresh known skill).map fun step => (value step : Rat)).sum := by
-  rw [learning_within marks]
-  refine congrArg List.sum (List.map_congr_left fun step member => ?_)
-  obtain ⟨used, there, uses⟩ := practises step member
-  rw [waysWith_few marks there] at uses
-  have fair : ∀ pair ∈ weights.filter fun pair => waysWith subject (few subject final (known ++ skill) pair.1) habit step count pair.1 ≠ [], 0 < pair.2 := fun pair member =>
-    masters.fair pair (List.mem_filter.mp member).1
-  rw [← weighted_const fair (List.ne_nil_of_mem (List.mem_filter.mpr ⟨there, by simpa using uses⟩)) (value step : Rat)]
+/-- When something new costs the same in every way of doing any question where it comes up, the skill costs the sum of these. Checked
+with only what can come up. -/
+theorem learning_is {known skill : List (Entry Mark)} {count : Nat} {weights : Weights Question} {final : Question → Page Mark}
+    (marks : Known subject (known ++ skill) weights final) (masters : Masters subject known skill count weights) (value : Entry Mark → Nat)
+    (same : ∀ pair ∈ weights, ∀ entry ∈ few subject final (fresh known skill) pair.1,
+      ∀ way ∈ waysWith subject (few subject final (known ++ skill) pair.1) entry count pair.1,
+        charge (few subject final (fresh known skill) pair.1) entry
+          (timeline (few subject final (known ++ skill) pair.1) (few subject final (fresh known skill) pair.1) [] (subject.start pair.1) way.1) = value entry) :
+    learning subject known skill count weights = ((fresh known skill).map fun entry => (value entry : Rat)).sum := by
+  refine congrArg List.sum (List.map_congr_left fun entry member => ?_)
+  obtain ⟨used, there, uses⟩ := masters.used entry (mem_fresh.mp member).1
+  rw [← weighted_const (fair_with subject masters.fair) (List.ne_nil_of_mem (List.mem_filter.mpr ⟨there, by simpa using uses⟩)) (value entry : Rat)]
   refine weighted_congr fun pair there => ?_
   have ⟨here, some_⟩ := List.mem_filter.mp there
-  rw [← weighted_const (waysWith_fair subject) (by simpa using some_) (value step : Rat)]
+  rw [← weighted_const (waysWith_fair subject) (by simpa using some_) (value entry : Rat)]
   refine weighted_congr fun way way_ => congrArg Nat.cast ?_
-  have ⟨can, uses⟩ := List.mem_filter.mp way_
-  obtain ⟨other, found, same_way⟩ := ways_any can
-  obtain ⟨move, moved, same_⟩ := List.any_eq_true.mp uses
-  have from_ := steps_of_way (mem_ways can).1 move moved
-  rw [of_decide_eq_true same_] at from_
-  rw [← same_way]
-  exact same pair here step (List.mem_filter.mpr ⟨member, (List.mem_filter.mp from_).2⟩) other (List.mem_filter.mpr ⟨found, by rw [same_way]; exact uses⟩)
+  have ⟨can, up⟩ := List.mem_filter.mp way_
+  rw [charge_few_eq marks entry here (mem_ways can).1]
+  exact same pair here entry (List.mem_filter.mpr ⟨member, canCome_of_comes (marks pair here).1 (stays_start subject (marks pair here).2) (mem_ways can).1 up⟩) way
+    (waysWith_few marks here entry ▸ way_)
 
-/-- When every way of doing a question takes the same work, the habit makes no difference to it. -/
-theorem use_is {known skill : List (Step Mark)} {habit : Habit Mark} {count : Nat} {weights : Weights Question} {final : Question → Page Mark}
-    (marks : Known subject (known ++ skill) weights final) (value : Question → Nat)
-    (same : ∀ pair ∈ weights, ∀ way ∈ ways (few subject final (known ++ skill) pair.1) [] count (subject.start pair.1),
-      using_ (few subject final (known ++ skill) pair.1) (subject.start pair.1) way.1 = value pair.1) :
-    use subject known skill habit count weights = weighted weights fun question => (value question : Rat) := by
-  rw [use_within marks]
+/-- The work of using a skill, question by question, with only what can come up. -/
+theorem use_is {known skill : List (Entry Mark)} {count : Nat} {weights : Weights Question} {final : Question → Page Mark}
+    (marks : Known subject (known ++ skill) weights final) (value : Question → Rat)
+    (same : ∀ pair ∈ weights, weighted (ways (few subject final (known ++ skill) pair.1) count (subject.start pair.1)) (fun way =>
+      ((((timeline (few subject final (known ++ skill) pair.1) [] [] (subject.start pair.1) way).map (·.2)).sum : Nat) : Rat)) = value pair.1) :
+    use subject known skill count weights = weighted weights value := by
   refine weighted_congr fun pair member => ?_
-  rw [← weighted_const (weights := ways (few subject final (known ++ skill) pair.1) habit count (subject.start pair.1)) (fun way here => (mem_ways here).2) ways_some (value pair.1 : Rat)]
-  refine weighted_congr fun way here => congrArg Nat.cast ?_
-  obtain ⟨other, found, same_way⟩ := ways_any here
-  exact same_way ▸ same pair member other found
+  rw [← same pair member, ← ways_few marks member]
+  exact weighted_congr fun way here => by rw [timeline_few marks member (mem_ways here).1]; rfl
 
 theorem highest_le_of {most : Nat} : ∀ {values : List Nat}, (∀ value ∈ values, value ≤ most) → highest values ≤ most
   | [], _ => Nat.zero_le _
   | value :: _, less => Nat.max_le.mpr ⟨less value List.mem_cons_self, highest_le_of fun other member => less other (List.mem_cons_of_mem _ member)⟩
-
-/-- The load, checked question by question with only the steps that can come up. This is a limit whatever the habit. -/
-theorem load_most {known skill : List (Step Mark)} {habit : Habit Mark} {count : Nat} {weights : Weights Question} {final : Question → Page Mark}
-    (marks : Known subject (known ++ skill) weights final) {most : Nat}
-    (less : ∀ pair ∈ weights, ∀ way ∈ ways (few subject final (known ++ skill) pair.1) [] count (subject.start pair.1),
-      peak (few subject final (known ++ skill) pair.1) (few subject final (fresh known skill) pair.1) (subject.start pair.1) way.1 ≤ most) :
-    load subject known skill habit count weights ≤ most := by
-  rw [load_within marks]
-  refine highest_le_of fun value member => ?_
-  obtain ⟨pair, there, rfl⟩ := List.mem_map.mp member
-  refine highest_le_of fun value member => ?_
-  obtain ⟨way, here, rfl⟩ := List.mem_map.mp member
-  obtain ⟨other, found, same⟩ := ways_any here
-  exact same ▸ less pair there other found
 
 theorem le_highest {least : Nat} : ∀ {values : List Nat} {value : Nat}, value ∈ values → least ≤ value → least ≤ highest values
   | first :: rest, value, member, more => by
@@ -1083,20 +1095,32 @@ theorem le_highest {least : Nat} : ∀ {values : List Nat} {value : Nat}, value 
     · omega
     · have := le_highest member more; omega
 
-/-- When every way of doing some question comes to at least this load, no habit makes it lower. -/
-theorem load_least {known skill : List (Step Mark)} {habit : Habit Mark} {count : Nat} {weights : Weights Question} {least : Nat} (pair : Question × Rat)
-    (member : pair ∈ weights) (more : ∀ way ∈ ways (known ++ skill) [] count (subject.start pair.1), least ≤ peak (known ++ skill) (fresh known skill) (subject.start pair.1) way.1) :
-    least ≤ load subject known skill habit count weights := by
-  obtain ⟨way, here⟩ := List.exists_mem_of_ne_nil _ (ways_some (all := known ++ skill) (habit := habit) (count := count) (work := subject.start pair.1))
-  obtain ⟨other, found, same⟩ := ways_any here
-  exact le_highest (List.mem_map.mpr ⟨pair, member, rfl⟩) (le_highest (List.mem_map.mpr ⟨way, here, rfl⟩) (same ▸ more other found))
+/-- The load, checked question by question with only what can come up. -/
+theorem load_most {known skill : List (Entry Mark)} {count : Nat} {weights : Weights Question} {final : Question → Page Mark}
+    (marks : Known subject (known ++ skill) weights final) {most : Nat}
+    (less : ∀ pair ∈ weights, ∀ way ∈ ways (few subject final (known ++ skill) pair.1) count (subject.start pair.1),
+      peak (few subject final (fresh known skill) pair.1)
+        (timeline (few subject final (known ++ skill) pair.1) (few subject final (fresh known skill) pair.1) [] (subject.start pair.1) way.1) ≤ most) :
+    load subject known skill count weights ≤ most := by
+  rw [load_within marks]
+  refine highest_le_of fun value member => ?_
+  obtain ⟨pair, there, rfl⟩ := List.mem_map.mp member
+  refine highest_le_of fun value member => ?_
+  obtain ⟨way, here, rfl⟩ := List.mem_map.mp member
+  exact less pair there way here
+
+/-- When every way of doing some question comes to at least this load, so does the skill. -/
+theorem load_least {known skill : List (Entry Mark)} {count : Nat} {weights : Weights Question} {least : Nat} (pair : Question × Rat) (member : pair ∈ weights)
+    (more : ∀ way ∈ ways (known ++ skill) count (subject.start pair.1), least ≤ peak (fresh known skill) (timeline (known ++ skill) (fresh known skill) [] (subject.start pair.1) way.1)) :
+    least ≤ load subject known skill count weights := by
+  obtain ⟨way, here⟩ := List.exists_mem_of_ne_nil _ (ways_some (all := known ++ skill) (count := count) (work := subject.start pair.1))
+  exact le_highest (List.mem_map.mpr ⟨pair, member, rfl⟩) (le_highest (List.mem_map.mpr ⟨way, here, rfl⟩) (more way here))
 
 #print axioms choices_nil
 #print axioms ends_of_over
 #print axioms split
 #print axioms learning_least
 #print axioms learning_most
-#print axioms split_same
 #print axioms learning_is
 #print axioms use_is
 #print axioms load_most
@@ -1104,4 +1128,5 @@ theorem load_least {known skill : List (Step Mark)} {habit : Habit Mark} {count 
 #print axioms learning_same
 #print axioms load_same
 #print axioms not_masters
+#print axioms Masters.of
 end Ink

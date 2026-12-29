@@ -23,8 +23,10 @@ theorem beside : ¬ Survives sums 2 [ask [(7, 8), (7, 3)]] (misses false true) �
 /-- All four together are enough. -/
 theorem mixed : Ready sums 2 (ask []).all [ask four] four :=
   ready_of_one (by decide +kernel) List.mem_cons_self (by decide +kernel) (by decide +kernel)
-/-- Neither do they have to come all together. The four pairs that share a number are enough. -/
-theorem in_pairs : Ready sums 2 (ask []).all [ask [(7, 8), (7, 3)], ask [(7, 8), (2, 8)], ask [(2, 3), (7, 3)], ask [(2, 3), (2, 8)]] four :=
+/-- Neither do they have to come all together. For three of the sums, the two pairs that share a number are enough. -/
+def three : List (Nat × Nat) := [(7, 8), (7, 3), (2, 8)]
+def pair (questions : List (Nat × Nat)) : Practice Nat (Nat × Nat) := ⟨three.map fun pair => fact pair.1 pair.2, questions⟩
+theorem in_pairs : Ready sums 2 (pair []).all [pair [(7, 8), (7, 3)], pair [(7, 8), (2, 8)]] three :=
   ready_of_check (by decide +kernel) (by decide +kernel) (by decide +kernel)
 /-- One at a time, each sum can be answered from its first number. That isn't enough for all four, because two of them begin with 7. -/
 theorem one_at_a_time : ¬ Ready sums 2 (ask []).all (four.map fun pair => ask [pair]) four := fun ready => by

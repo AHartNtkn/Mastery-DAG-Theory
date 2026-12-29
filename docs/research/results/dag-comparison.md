@@ -55,6 +55,7 @@ This is a draft, and it can change. It is written in Lean in [Effort.lean](../..
 
 What is proved:
 
+- [An edge judged in a small DAG helps in a larger one just as well](../../../src/lean/Carrying.lean) if each rule that the learner knows in addition looks for a mark that is neither in the later skill's questions nor written by the other rules (`helps_carries`). Extra limits aren't covered. That no skill comes between the two has to be checked again in the larger DAG. If some extra rule can come up, the edge has to be judged again.
 - With the same questions, one skill costs at least as much as its two parts, each with the other mastered (`split`). That compares costs, and no learner can learn both parts this way, because one has to come first.
 - Learning one part before the other can cost more than learning both at once: [12 and then 6, against 14](../../../src/lean/Controls/Splitting.lean). The first part has to leave out a short question that needs the second.
 - A slow way can be learned first and [replaced by a quick one](../../../src/lean/Controls/Limits.lean). In the example, what comes next then costs 4, as if the learner had only ever known the quick way. It costs 14 after the slow way alone, and 9 if the learner keeps both. Learning to drop the slow way adds 6 to the quick one. With twenty ways to choose from, the load of the next rule is 21. If each way replaces the one before, it is 2.

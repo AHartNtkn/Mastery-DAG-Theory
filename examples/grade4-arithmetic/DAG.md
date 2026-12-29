@@ -39,13 +39,13 @@ A skill with a task named beside it is meant to be enough for that task, togethe
 | greatest common divisor | Divide one number by the other, then the divisor by the remainder, and so on until the remainder is 0. The last divisor is the answer. | `gcd` |
 | least common multiple | Divide one number by the greatest common divisor of the two, then multiply by the other number. | `lcm` |
 | meaning of a fraction | Read 3/8 as 3 of 8 equal parts of a whole, so that 8/8 is one whole. |  |
-| equal fractions | Multiply the top and bottom of a fraction by the same number, other than 0, to get an equal fraction. |  |
+| equal fractions | Multiply the top and bottom of a fraction by the same digit, other than 0, to get an equal fraction, such as 3/8 = 6/16. |  |
 | lowest terms | Divide the top and bottom of a fraction by their greatest common divisor. If the top is 0, the answer is 0/1. | `reduce_fraction` |
-| common denominators | Give two fractions the same bottom by multiplying the top and bottom of each by the bottom of the other. |  |
-| comparing fractions | Give both fractions the same bottom and compare the tops. | `compare_fraction` |
+| common denominators | Give two fractions with different bottoms the same bottom, by multiplying the top and bottom of each by the bottom of the other. |  |
+| comparing fractions | If the bottoms differ, first give both fractions the same bottom. Then compare the tops. | `compare_fraction` |
 | fractions with the same bottom | Add or subtract the tops and keep the bottom, as in 3/8 + 2/8 = 5/8. |  |
-| adding fractions | Give both fractions the same bottom, add, and write the result in lowest terms. | `add_fraction` |
-| subtracting fractions | Give both fractions the same bottom, subtract, and write the result in lowest terms. | `subtract_fraction` |
+| adding fractions | If the bottoms differ, first give both fractions the same bottom. Then add, and write the result in lowest terms. | `add_fraction` |
+| subtracting fractions | If the bottoms differ, first give both fractions the same bottom. Then subtract, and write the result in lowest terms. | `subtract_fraction` |
 | multiplying a fraction by a whole number | Multiply the top by the whole number, keep the bottom, and write the result in lowest terms. | `multiply_fraction_whole` |
 | improper fraction to mixed number | Divide the top by the bottom. The quotient is the whole part, and the remainder goes over the same bottom, even if it is 0 or the fraction could be reduced: 10/4 is 2 2/4, and 12/4 is 3 0/4. | `improper_to_mixed` |
 | mixed number to improper fraction | Multiply the whole part by the bottom, add the top, and keep the bottom. | `mixed_to_improper` |
@@ -60,7 +60,12 @@ Each row says that the first skill is mastered before the second is learned. A s
 
 An edge marked **draft** is a judgment about what plausibly helps a learner, with the reason given. It becomes **proved** when there is a proof that mastering the first skill can reduce the effort of learning the second.
 
-No edge here is proved yet. [MultiplyingEffort.lean](MultiplyingEffort.lean) proves, by a [draft definition of effort](../../docs/research/results/dag-comparison.md#a-tentative-definition-of-effort), that three of these edges help in a small DAG that has only the times tables and the three skills for multiplying by a digit from 2 to 9. Splitting the multiplication into those skills makes that small DAG better. The learner in that DAG also writes down and adds a carry of 0. [SubtractingEffort.lean](SubtractingEffort.lean) proves the same for the three edges from digit differences to column subtraction, in a small DAG with only those four skills. There the learner writes down four things for each column: what was borrowed from it, what is left of the top digit, what the bottom digit is taken from, and the answer. Subtracting without borrowing is practiced only on single digits, and the proof depends on that. Neither proof settles the edges here, because in this DAG the learner already knows column addition and could sometimes work out what is missing.
+No edge here is proved yet. [MultiplyingEffort.lean](MultiplyingEffort.lean) proves, by a [draft definition of effort](../../docs/research/results/dag-comparison.md#a-tentative-definition-of-effort), that three of these edges help in a small DAG that has only the times tables and the three skills for multiplying by a digit from 2 to 9. Splitting the multiplication into those skills makes that small DAG better. The learner in that DAG also writes down and adds a carry of 0. [SubtractingEffort.lean](SubtractingEffort.lean) proves the same for the three edges from digit differences to column subtraction, in a small DAG with only those four skills. There the learner writes down four things for each column: what was borrowed from it, what is left of the top digit, what the bottom digit is taken from, and the answer. Subtracting without borrowing is practiced only on single digits, and the proof depends on that. Neither proof settles the edges here, because the learner knows more in this DAG.
+
+[Carrying.lean](../../src/lean/Carrying.lean) proves that an edge judged in a small DAG helps just as well in a larger one if every rule that the learner knows in addition looks for a mark, such as a plus sign, that is neither in the later skill's questions nor written by the other rules. It doesn't cover extra limits, and whether another skill comes between the two has to be checked again. An author can't assume that here:
+
+- **Digit sums get in the way.** In [ColumnAddition.lean](ColumnAddition.lean) the rules for digit sums look only at two digits, one above the other. Those can be there in a column subtraction too, so the learner could start adding them. The sums would have to look at the plus sign as well, or a later skill would have to teach when not to add.
+- **All six edges could turn out weaker than proved.** The proofs say that the learner can't do without the earlier skill. But 32 × 3 can be done by adding 32 three times, 16 + 5 by column addition, and 53 − 28 by asking what goes with 28 to make 53. No skill here teaches these ways yet. If one did, an edge could help only by making the later skill cheaper or quicker, and that would need a new proof.
 
 | Learn first | Then | Why it could help | Status |
 | --- | --- | --- | --- |
@@ -107,10 +112,11 @@ No edge here is proved yet. [MultiplyingEffort.lean](MultiplyingEffort.lean) pro
 | long multiplication | evaluating expressions | Doing a product takes little attention, so the learner doesn't lose the place in the expression. | draft |
 | long division | evaluating expressions | The same holds for a quotient. | draft |
 | meaning of a fraction | equal fractions | The learner can see why the value stays the same: with twice as many parts, each half as big, twice as many are taken. | draft |
-| long multiplication | equal fractions | The products take little attention, so the learner can think about why the value stays the same. | draft |
+| multiplying by one digit | equal fractions | The products take little attention, so the learner can think about why the value stays the same. | draft |
 | equal fractions | lowest terms | Lowest terms undoes a multiplication of the top and bottom by the same number. | draft |
 | greatest common divisor | lowest terms | Dividing once by the greatest common divisor is enough. | draft |
-| equal fractions | common denominators | Each fraction is replaced by an equal one, and only the choice of the number is new. | draft |
+| equal fractions | common denominators | Each fraction is replaced by an equal one. What is new is which number to multiply by, and that it can have two digits. | draft |
+| long multiplication | common denominators | The bottoms can have two digits, as in 5/12 and 7/18. | draft |
 | common denominators | comparing fractions | With the same bottom, only the tops matter. | draft |
 | compare whole numbers | comparing fractions | The tops are compared as whole numbers. | draft |
 | meaning of a fraction | fractions with the same bottom | 3 eighths and 2 eighths are 5 eighths, so the bottom is not added. | draft |
@@ -122,6 +128,7 @@ No edge here is proved yet. [MultiplyingEffort.lean](MultiplyingEffort.lean) pro
 | fractions with the same bottom | subtracting fractions | Once the bottoms agree, the learner already knows how to subtract. | draft |
 | lowest terms | subtracting fractions | Only the subtracting is new, and tidying up the answer is not. | draft |
 | fractions with the same bottom | multiplying a fraction by a whole number | 3 × 2/7 is 2/7 + 2/7 + 2/7, which shows why the bottom stays the same. | draft |
+| long multiplication | multiplying a fraction by a whole number | The top and the whole number can both have two digits. | draft |
 | lowest terms | multiplying a fraction by a whole number | Only the multiplying is new, and tidying up the answer is not. | draft |
 | meaning of a fraction | improper fraction to mixed number | The learner knows that 4 quarters make a whole, so the task is to count the wholes. | draft |
 | long division | improper fraction to mixed number | The whole part and the new top are the quotient and remainder of a division. | draft |
@@ -142,7 +149,8 @@ No edge here is proved yet. [MultiplyingEffort.lean](MultiplyingEffort.lean) pro
   - Listing shows what a greatest common divisor is. Repeated division doesn't show why it works, and the [measure of effort](../../docs/research/results/dag-comparison.md#a-tentative-definition-of-effort) doesn't count that.
 
   The fraction skills use this one often, so repeated division stays for now. Teaching listing first on small numbers, and then repeated division as the quicker way, is worth considering.
-- **Common denominators.** Multiplying by the other bottom always works and needs little to learn. Using the least common multiple keeps the numbers smaller, but would put that skill before adding fractions.
+- **Common denominators.** Multiplying by the other bottom always works and needs few rules. Using the least common multiple keeps the numbers smaller, but it takes more rules and doesn't save work. For sums with bottoms up to 20, it takes about as many products and between 1 and 4 more divisions on average, depending on which divisions are counted. That includes putting the answer in lowest terms, and one sum in four has the same bottoms to begin with. These counts are calculated, not proved.
+- **Comparing fractions.** The bottoms don't have to be worked out, because only the tops are compared: for 3/8 and 2/5 it is enough to compare 3 × 5 with 2 × 8. That takes 2 products, against 3 with a common bottom. But it is a new procedure to learn, and it is often taught as a trick that hides why it works. Common denominators are needed for adding anyway.
 - **Dividing.** Dividing by one digit comes before dividing by larger numbers, and it waits for neither multiplying by one digit nor borrowing from a 0. [Subtracting.lean](Subtracting.lean) proves that subtracting from a number below 100 never calls for borrowing from a 0 (`below_hundred`). When a one-digit divisor is fitted and the answer is one digit, the number is always below 90. That the split makes learning cheaper isn't proved. There are also two ways to fit a one-digit divisor, trying digits and recalling the multiples, and the first could be taught before the second.
 - **Tables.** Digit sums and times tables are each one skill here, though each holds many separate facts. They could be split into smaller skills.
 

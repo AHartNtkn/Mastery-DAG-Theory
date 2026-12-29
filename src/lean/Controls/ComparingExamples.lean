@@ -113,9 +113,14 @@ theorem whole_works : Works whole atOnce 3 where
 theorem numbers : totalLearning parts questions 3 = 10 ∧ maxLoad parts questions 3 = 3 ∧ totalLearning whole atOnce 3 = 13 ∧ maxLoad whole atOnce 3 = 4 := by
   decide +kernel
 
-/-- Learning one sum at a time is better. -/
-theorem parts_better : Better parts whole questions atOnce :=
-  ⟨3, parts_works, whole_works, by rw [numbers.1, numbers.2.2.1]; decide, by rw [numbers.2.1, numbers.2.2.2]; decide, .inr (by rw [numbers.2.1, numbers.2.2.2]; decide)⟩
+/-- Learning one sum at a time is better, however often each problem comes up. The work of the tasks is the same, because the rules are. -/
+theorem parts_better (mix : Mix tasks) : Better mix parts whole questions atOnce := by
+  refine better_of_same parts_works whole_works (fun entry => ?_) ?_ ?_ (.inr ?_) mix
+  · show entry ∈ fifteen ++ (five ++ []) ↔ entry ∈ (fifteen ++ five) ++ []
+    simp
+  · rw [numbers.1, numbers.2.2.1]; decide
+  · rw [numbers.2.1, numbers.2.2.2]; decide
+  · rw [numbers.2.1, numbers.2.2.2]; decide
 
 #print axioms parts_better
 end Ink.ComparingExamples

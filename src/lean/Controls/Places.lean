@@ -1,14 +1,14 @@
 import Comparing
 import Filling
 
-/-! A known limit: a fact that is put into a place looks easier than it is.
+/-! A fact that is put into a place is cheaper to learn and takes more work to use.
 
 “7 and 8 make 56” looks at two marks. “See 8, write 56 in the seventh place of a list” looks at one, so it costs less to learn. The
-learner memorizes the same products either way, but the measure doesn't count that they have to know the place as well.
+learner memorizes the same products either way, but the learning cost doesn't count that they have to know the place as well.
 
 `facts` has six products. `recite` writes out the list for 6 (42 and 48), for 7 and for 8 as soon as that digit is seen, and `readOff`
-copies the entry whose place belongs to the top digit. The lists cost less in total. They take more work to use, which isn't part of the
-comparison. -/
+copies the entry whose place belongs to the top digit. The lists cost less in total, with the same load. But each product takes more
+work, so the lists don't count as better. -/
 
 set_option autoImplicit false
 
@@ -126,13 +126,35 @@ theorem table_works : Works table questions 3 := ⟨table_covers, fun | .recite,
 theorem numbers : totalLearning table questions 3 = 22 ∧ maxLoad table questions 3 = 3 ∧ totalLearning direct theirs 3 = 30 ∧ maxLoad direct theirs 3 = 3 := by
   decide +kernel
 
-/-- So the lists count as better than knowing the products. -/
-theorem lists_better : Better table direct questions theirs :=
-  ⟨3, table_works, direct_works, by rw [numbers.1, numbers.2.2.1]; decide, by rw [numbers.2.1, numbers.2.2.2]; decide, .inl (by rw [numbers.1, numbers.2.2.1]; decide)⟩
-
-/-- But a product then takes more work: 3 with the lists, and 1 for a learner who knows it. -/
-theorem work : use subject (known table .whole) (table.part .whole) 3 (all .ask) = 3 ∧ use subject (known direct ()) (direct.part ()) 3 (all .ask) = 1 := by
+/-- But each product then takes more work: 3 with the lists, and 1 for a learner who knows it. -/
+theorem work : ∀ question ∈ asks, weighted (ways (everything table) 3 (subject.start question)) (fun way =>
+      ((((timeline (everything table) [] [] (subject.start question) way).map (·.busy)).sum : Nat) : Rat)) = 3 ∧
+    weighted (ways (everything direct) 3 (subject.start question)) (fun way =>
+      ((((timeline (everything direct) [] [] (subject.start question) way).map (·.busy)).sum : Nat) : Rat)) = 1 ∧
+    EndsRight (everything table) (subject.right question) 3 (subject.start question) ∧ EndsRight (everything direct) (subject.right question) 3 (subject.start question) := by
   decide +kernel
 
-#print axioms lists_better
+/-- So the lists don't count as better than knowing the products, however often each product is asked for. It is a tradeoff. -/
+theorem lists_not_better (mix : Mix tasks) : ¬ Better mix table direct questions theirs := by
+  rintro ⟨count, ⟨_, ours⟩, ⟨_, rival⟩, ⟨_, _, less⟩, _⟩
+  have tags : mix.tags = [()] := by
+    have here := mix.every (); have once := mix.once
+    match tags : mix.tags with
+    | [] => rw [tags] at here; cases here
+    | [()] => rfl
+    | () :: () :: _ => rw [tags] at once; simp at once
+  have asked : ∀ pair ∈ mix.problems (), pair.1 ∈ asks := fun pair member => (mix.fair () pair member).1
+  have fair : ∀ pair ∈ mix.problems (), 0 < pair.2 := fun pair member => (mix.fair () pair member).2
+  have lists : taskWork table mix count = 3 := by
+    simp only [taskWork, tags, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Rat.add_zero, use, List.nil_append]
+    refine Eq.trans (weighted_congr fun pair member => ?_) (weighted_const fair (mix.some_ ()) _)
+    rw [ways_same (ours () pair member) (work _ (asked pair member)).2.2.1]; exact (work _ (asked pair member)).1
+  have knows : taskWork direct mix count = 1 := by
+    simp only [taskWork, tags, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Rat.add_zero, use, List.nil_append]
+    refine Eq.trans (weighted_congr fun pair member => ?_) (weighted_const fair (mix.some_ ()) _)
+    rw [ways_same (rival () pair member) (work _ (asked pair member)).2.2.2]; exact (work _ (asked pair member)).2.1
+  rw [lists, knows] at less
+  exact absurd less (by decide)
+
+#print axioms lists_not_better
 end Ink.Places

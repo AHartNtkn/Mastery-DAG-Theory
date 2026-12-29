@@ -88,6 +88,23 @@ fails when a limit takes away what the skill was good for and nothing else does 
 It needs no tasks, only the skill's own questions. -/
 def Kept (skill : Skill) : Prop := ∃ count, Answers subject (everything course) count (questions skill)
 
+/-- How often the problems of each task come up. This belongs to the tasks and not to a DAG, so it is the same for all the DAGs that are
+compared. Only finitely many problems can have a weight. -/
+structure Mix (tasks : Tag → Question → Prop) where
+  tags : List Tag
+  every : ∀ tag, tag ∈ tags
+  once : tags.Nodup
+  problems : Tag → Weights Question
+  some_ : ∀ tag, problems tag ≠ []
+  fair : ∀ tag, ∀ pair ∈ problems tag, tasks tag pair.1 ∧ 0 < pair.2
+
+/-- The third axis: the work of doing the tasks with everything in the DAG mastered. For each task this is an average over its problems, and
+the tasks are added up. -/
+def taskWork (mix : Mix tasks) (count : Nat) : Rat := (mix.tags.map fun tag => use subject [] (everything course) count (mix.problems tag)).sum
+
+/-- This many moves are enough for the problems of all the tasks. -/
+def EnoughMoves (mix : Mix tasks) (count : Nat) : Prop := ∀ tag, Answers subject (everything course) count (mix.problems tag)
+
 section More
 
 /-! More moves than are needed change nothing. -/
@@ -110,13 +127,150 @@ theorem Works.same {one other : Nat} (first : Works course questions one) (secon
 
 end More
 
-/-- One DAG is better than another for the same tasks: no worse on either axis, and better on one. -/
-def Better {Other : Type} (course : Course (learner subject tasks) Skill) (rival : Course (learner subject tasks) Other)
+section SameRules
+
+/-! DAGs that teach the same rules and limits take the same work, in whatever order and in however many skills they teach them. -/
+
+variable {one other : List (Entry Mark)} (same : ∀ entry, entry ∈ one ↔ entry ∈ other)
+include same
+
+theorem mem_moves_same (work : Work Mark) (move : Move Mark) : move ∈ moves (rules one) work ↔ move ∈ moves (rules other) work := by
+  simp only [moves, List.mem_flatMap, mem_rules, same]
+
+omit [DecidableEq Mark] in
+theorem any_limits_same (test : Limit Mark → Bool) : (limits one).any test = (limits other).any test := by
+  rw [Bool.eq_iff_iff]; simp only [List.any_eq_true, mem_limits, same]
+
+theorem choices_perm (work : Work Mark) : (choices one work).Perm (choices other work) := by
+  refine (List.perm_ext_iff_of_nodup (nodup_eraseDups _) (nodup_eraseDups _)).mpr fun move => ?_
+  simp only [List.mem_eraseDups, List.mem_filter, mem_moves_same same, any_limits_same same]
+
+theorem none_same {work : Work Mark} (none_ : choices one work = []) : choices other work = [] := by
+  have perm := (choices_perm same work).symm
+  rw [none_] at perm; exact perm.eq_nil
+
+omit same in
+theorem endsRight_same {one other : List (Entry Mark)} (same : ∀ entry, entry ∈ one ↔ entry ∈ other) {right : Page Mark → Bool} :
+    ∀ {count : Nat} {work : Work Mark}, EndsRight one right count work → EndsRight other right count work
+  | 0, _, ends => ⟨none_same same ends.1, ends.2⟩
+  | count + 1, work, ends => ⟨fun none_ => ends.1 (none_same (fun entry => (same entry).symm) none_),
+      fun move member => endsRight_same same (ends.2 move ((choices_perm same work).mem_iff.mpr member))⟩
+
+omit same in
+theorem ways_perm {one other : List (Entry Mark)} (same : ∀ entry, entry ∈ one ↔ entry ∈ other) :
+    ∀ (moves : Nat) (work : Work Mark), (ways one moves work).Perm (ways other moves work)
+  | 0, _ => .refl _
+  | _ + 1, work => by
+    have perm := choices_perm same work
+    have length := perm.length_eq
+    unfold ways
+    split
+    · next none_ => rw [none_same same none_]
+    · next some_ =>
+      split
+      · next none_ => exact absurd (none_same (fun entry => (same entry).symm) none_) some_
+      · rw [length]
+        refine (perm.flatMap_right _).trans ?_
+        generalize (choices other work).length = size
+        generalize choices other work = now
+        induction now with
+        | nil => exact .refl _
+        | cons move later ih => exact ((ways_perm same _ _).map _).append ih
+
+theorem busy_same (work : Work Mark) (move : Move Mark) : busy one [] work move = busy other [] work move := by
+  have options_ := options_perm (one := rules one) (other := rules other) (fun rule => by rw [mem_rules, mem_rules, same]) work
+  unfold busy
+  refine congrArg (1 + work.mind.length + ·) (((options_.filter _).length_eq).trans (congrArg List.length (List.filter_congr fun act _ => ?_)))
+  refine decide_eq_decide.mpr (and_congr .rfl (and_congr ⟨fun all move' member => all move' ((choices_perm same _).mem_iff.mpr member), fun all move' member => all move' ((choices_perm same _).mem_iff.mp member)⟩ ?_))
+  simp only [List.any_eq_true, mem_moves_same same, Bool.and_eq_true, List.all_eq_true, mem_limits, same]
+
+omit same in
+theorem timeline_same {one other : List (Entry Mark)} (same : ∀ entry, entry ∈ one ↔ entry ∈ other) : ∀ (way : List (Move Mark)) (seen : List (Entry Mark)) (work : Work Mark),
+    timeline one [] seen work way = timeline other [] seen work way
+  | [], _, _ => rfl
+  | move :: later, seen, work => by
+    simp only [timeline, noticed, List.filter_nil, notice, List.map_nil, List.nil_append, busy_same same]
+    exact congrArg _ (timeline_same same later _ _)
+
+/-- Everything mastered, the same rules take the same work. -/
+theorem use_same {Question : Type} (subject : Subject Mark Question) (count : Nat) (weights : Weights Question) : use subject [] one count weights = use subject [] other count weights := by
+  refine weighted_congr fun pair _ => ?_
+  simp only [List.nil_append, timeline_same same]
+  have perm := ways_perm same count (subject.start pair.1)
+  unfold weighted
+  rw [sum_perm _ perm, sum_perm _ perm]
+
+end SameRules
+
+/-- One DAG is better than another for the same tasks: no worse on any of the three axes, and better on one. -/
+def Better {Other : Type} (mix : Mix tasks) (course : Course (learner subject tasks) Skill) (rival : Course (learner subject tasks) Other)
     [∀ first second, Decidable (course.dag.before first second)] [∀ first second, Decidable (rival.dag.before first second)]
     (questions : Skill → Weights Question) (theirs : Other → Weights Question) : Prop :=
-  ∃ count, Works course questions count ∧ Works rival theirs count ∧
-    totalLearning course questions count ≤ totalLearning rival theirs count ∧ maxLoad course questions count ≤ maxLoad rival theirs count ∧
-      (totalLearning course questions count < totalLearning rival theirs count ∨ maxLoad course questions count < maxLoad rival theirs count)
+  ∃ count, (Works course questions count ∧ EnoughMoves course mix count) ∧ (Works rival theirs count ∧ EnoughMoves rival mix count) ∧
+    (totalLearning course questions count ≤ totalLearning rival theirs count ∧ maxLoad course questions count ≤ maxLoad rival theirs count ∧
+      taskWork course mix count ≤ taskWork rival mix count) ∧
+    (totalLearning course questions count < totalLearning rival theirs count ∨ maxLoad course questions count < maxLoad rival theirs count ∨
+      taskWork course mix count < taskWork rival mix count)
+
+section Finite
+
+variable {course} {questions} {mix : Mix tasks}
+
+omit [∀ first second, Decidable (course.dag.before first second)] in
+/-- A DAG that covers its tasks can do each of these problems within some number of moves. -/
+theorem enough_of_covers (covers : course.Valid) (mix : Mix tasks) : ∃ count, EnoughMoves course mix count := by
+  have each : ∀ tag, ∀ pair ∈ mix.problems tag, ∃ count, EndsRight (everything course) (subject.right pair.1) count (subject.start pair.1) := fun tag pair member => by
+    obtain ⟨all, count, same, ends⟩ := (covers tag).2 ⟨pair.1, (mix.fair tag pair member).1⟩
+    refine ⟨count, endsRight_same (fun entry => (same entry).trans ?_) ends⟩
+    simp only [everything, List.mem_flatMap, Course.parts, Course.all]
+  have task : ∀ weights : Weights Question, (∀ pair ∈ weights, ∃ count, EndsRight (everything course) (subject.right pair.1) count (subject.start pair.1)) →
+      ∃ count, Answers subject (everything course) count weights := fun weights => by
+    induction weights with
+    | nil => exact fun _ => ⟨0, fun _ member => nomatch member⟩
+    | cons pair later ih =>
+      intro some_
+      obtain ⟨one, first⟩ := some_ pair List.mem_cons_self
+      obtain ⟨two, rest⟩ := ih fun other member => some_ other (List.mem_cons_of_mem _ member)
+      refine ⟨one + two, fun other member => ?_⟩
+      rcases List.mem_cons.mp member with rfl | member
+      · exact first.more two
+      · rw [Nat.add_comm]; exact (rest other member).more one
+  have all : ∀ tags : List Tag, ∃ count, ∀ tag ∈ tags, Answers subject (everything course) count (mix.problems tag) := fun tags => by
+    induction tags with
+    | nil => exact ⟨0, fun _ member => nomatch member⟩
+    | cons tag later ih =>
+      obtain ⟨one, first⟩ := task _ (each tag)
+      obtain ⟨two, rest⟩ := ih
+      refine ⟨one + two, fun other member => ?_⟩
+      rcases List.mem_cons.mp member with rfl | member
+      · exact fun pair here => (first pair here).more two
+      · rw [Nat.add_comm]; exact fun pair here => (rest other member pair here).more one
+  obtain ⟨count, enough⟩ := all mix.tags
+  exact ⟨count, fun tag => enough tag (mix.every tag)⟩
+
+omit [∀ first second, Decidable (course.dag.before first second)] in
+theorem EnoughMoves.more {count : Nat} (enough : EnoughMoves course mix count) (more : Nat) : EnoughMoves course mix (count + more) :=
+  fun tag pair member => (enough tag pair member).more more
+
+/-- When two DAGs teach the same rules and limits, only the learning cost and the load decide, whichever problems the tasks have. -/
+theorem better_of_same {Other : Type} {rival : Course (learner subject tasks) Other} [∀ first second, Decidable (rival.dag.before first second)]
+    {theirs : Other → Weights Question} {count : Nat} (ours : Works course questions count) (works : Works rival theirs count)
+    (same : ∀ entry, entry ∈ everything course ↔ entry ∈ everything rival)
+    (total : totalLearning course questions count ≤ totalLearning rival theirs count) (load_ : maxLoad course questions count ≤ maxLoad rival theirs count)
+    (less : totalLearning course questions count < totalLearning rival theirs count ∨ maxLoad course questions count < maxLoad rival theirs count)
+    (mix : Mix tasks) : Better mix course rival questions theirs := by
+  obtain ⟨more, enough⟩ := enough_of_covers ours.covers mix
+  have enough : EnoughMoves course mix (count + more) := Nat.add_comm more count ▸ enough.more count
+  have mine := ours.same (ours.more more)
+  have other := works.same (works.more more)
+  rw [mine.1, other.1] at total less; rw [mine.2, other.2] at load_ less
+  refine ⟨count + more, ⟨ours.more more, enough⟩, ⟨works.more more, fun tag pair member => endsRight_same same (enough tag pair member)⟩, ⟨total, load_, ?_⟩, ?_⟩
+  · rw [show taskWork course mix (count + more) = taskWork rival mix (count + more) from congrArg List.sum (List.map_congr_left fun tag _ => use_same same subject _ _)]
+    exact Rat.le_refl
+  · exact less.elim .inl fun less => .inr (.inl less)
+
+end Finite
 
 #print axioms program_known
+#print axioms better_of_same
 end Ink

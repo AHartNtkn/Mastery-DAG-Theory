@@ -911,7 +911,8 @@ theorem other_works : Works atOnce sameQuestions 20 where
 
 /-- Splitting the skill is better than learning the same rules at once, whichever questions the other DAG uses. The total is at most 1894
 against at least 1963, and the maximum load is at most 6 against at least 11. -/
-theorem split_better (theirs : Large → Weights Question) (works : ∃ count, Works atOnce theirs count) : Better gradually atOnce questions theirs := by
+theorem split_better (theirs : Large → Weights Question) (works : ∃ count, Works atOnce theirs count) (mix : Mix tasks) :
+    Better mix gradually atOnce questions theirs := by
   obtain ⟨count, works⟩ := works
   have ours := gradually_works.more count
   have works : Works atOnce theirs (20 + count) := Nat.add_comm count 20 ▸ works.more 20
@@ -920,7 +921,9 @@ theorem split_better (theirs : Large → Weights Question) (works : ∃ count, W
   have total_ := gradually_total
   have load_ := gradually_load
   rw [same.1] at total_; rw [same.2] at load_
-  exact ⟨20 + count, ours, works, by grind, by omega, .inl (by grind)⟩
+  refine better_of_same ours works (fun entry => ?_) (by grind) (by omega) (.inl (by grind)) mix
+  show entry ∈ steps differences ++ (steps withoutBorrowing ++ (steps borrowing ++ (steps borrowingFromZero ++ []))) ↔ entry ∈ steps differences ++ (steps rest ++ [])
+  simp only [rest, steps_append, List.mem_append, List.not_mem_nil, or_false, or_assoc]
 
 /-! Every edge of `gradually` helps, because the learner can't do without the skill before. -/
 

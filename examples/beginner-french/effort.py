@@ -1,6 +1,7 @@
 """Calculates the numbers in PresentTense.md. It follows Machine.lean and Effort.lean, and the skills in Skills.lean.
 
 Effort.lean lists every way of doing a question. That takes too long here, so this goes through the pages that can come up instead."""
+import random
 import sys
 from fractions import Fraction as Q
 
@@ -12,8 +13,10 @@ def name(label): return ('name', label)
 def is_name(sign): return isinstance(sign, tuple) and sign[0] == 'name'
 
 class Step:
-    """sees: ((dx, dy), mark, name or None); does: ('write', (dx, dy), sign) or ('hold', sign); recalls stay in mind."""
-    def __init__(self, label, sees, does, recalls=()):
+    """sees: ((dx, dy), mark, name or None); does: ('write', (dx, dy), sign) or ('hold', sign); recalls stay in mind.
+    A habit treats steps of the same kind alike."""
+    def __init__(self, label, sees, does, recalls=(), kind=None):
+        self.kind = kind or label
         self.label, self.sees, self.does, self.recalls = label, tuple(sees), does, tuple(recalls)
         self.parts = len(self.sees) + len(self.recalls)
 
@@ -84,30 +87,31 @@ class Exercise:
             return 1 + len(work[1]) + sum(act != move[2] and act not in still for act in {other[2] for other in self.moves(work)})
         return self.remember(('busy', work, move[2]), find)
 
-    def charges(self, step, work):
-        """The lowest and highest charge of this step from here on: in ways that use it, and in ways that don't."""
-        def find():
-            if not self.choices(work): return {False: (0, 0)}
-            found = {}
-            for move in self.choices(work):
-                for used, (low, high) in self.charges(step, self.after(work, move[2])).items():
-                    now = move[0] is step
-                    if now: more = step.parts * self.busy(work, move) + len(step.sees) * (len(step.sees) + 1) // 2
-                    else: more = (1 + move[0].parts if move[0] in self.new else 1) if used else 0
-                    old = found.get(now or used, (low + more, high + more))
-                    found[now or used] = (min(old[0], low + more), max(old[1], high + more))
-            return found
-        return self.remember(('charges', step, work), find)
-
-    def charge(self, step):
-        """None if the step can't come up."""
-        found = self.charges(step, self.start).get(True)
-        return found and Q(sum(found), 2)
-
-    def later(self, work):
-        """Sets of new steps that can still be used from here on, one for each way."""
-        return self.remember(('later', work), lambda: frozenset(steps | ({move[0]} & self.new)
-            for move in self.choices(work) for steps in self.later(self.after(work, move[2]))) or frozenset([frozenset()]))
+    def follow(self, habit, work=None, seen=None):
+        """What comes of working by this habit from here on: for each new step the chance that it is used and its charge times that
+        chance, the sets of new steps that can come up, one for each way, and the highest load. The habit gives each kind of step a
+        place, lowest first. Moves that it doesn't decide between are equally likely."""
+        work, seen = work or self.start, {} if seen is None else seen
+        if work in seen: return seen[work]
+        now = self.choices(work)
+        if not now: return {}, frozenset([frozenset()]), 0
+        best = min(habit.get(move[0].kind, len(habit)) for move in now)
+        now = [move for move in now if habit.get(move[0].kind, len(habit)) == best]
+        charges, sets, load, chance = {}, set(), 0, Q(1, len(now))
+        for move in now:
+            step, busy = move[0], self.busy(work, move)
+            new, looks = step in self.new, len(step.sees)
+            later, later_sets, later_load = self.follow(habit, self.after(work, move[2]), seen)
+            load = max(load, later_load, busy + (looks if new else 0) + max(len(steps - {step}) for steps in later_sets))
+            sets |= {steps | {step} for steps in later_sets} if new else later_sets
+            for other in later.keys() | ({step} if new else set()):
+                used, charge = later.get(other, (0, 0))
+                if other is step: used, charge = 1, charge + step.parts * busy + looks * (looks + 1) // 2
+                else: charge += used * (1 + step.parts if new else 1)
+                old = charges.get(other, (0, 0))
+                charges[other] = (old[0] + chance * used, old[1] + chance * charge)
+        seen[work] = charges, frozenset(sets), load
+        return seen[work]
 
     def reached(self):
         def find():
@@ -119,10 +123,6 @@ class Exercise:
                     if later not in seen: seen.add(later); todo.append(later)
             return seen
         return self.remember('reached', find)
-
-    def load(self):
-        return max((self.busy(work, move) + (len(move[0].sees) if move[0] in self.new else 0) +
-            max(len(steps - {move[0]}) for steps in self.later(self.after(work, move[2]))) for work in self.reached() for move in self.choices(work)), default=0)
 
     def answers(self): return [dict(work[0]) for work in self.reached() if not self.choices(work)]
     def solved(self): return all(map(self.right, self.answers()))
@@ -145,31 +145,57 @@ def ask(known, skill, person, verb):
 
 def reads(word, start=0): return [((start + place, 0), letter) for place, letter in enumerate(word)]
 
-SUBJECT = {person: Step('subject ' + person, [((0, 0), ('subject', person))], ('hold', ('subject', person))) for person in PERSONS}
+SUBJECT = {person: Step('subject ' + person, [((0, 0), ('subject', person))], ('hold', ('subject', person)), kind='subject') for person in PERSONS}
 def subjects(persons=PERSONS): return [SUBJECT[person] for person in persons]
 stem = [Step('ends in -er', reads('er') + [((2, 0), None)], ('write', (0, -1), 'regular'))] + \
-    [Step('stem before ' + note, [((1, -1), note), ((0, 0), name(0))], ('write', (0, -1), 'stem')) for note in ('regular', 'stem')] + \
+    [Step('stem before ' + note, [((1, -1), note), ((0, 0), name(0))], ('write', (0, -1), 'stem'), kind='stem') for note in ('regular', 'stem')] + \
     [Step('copy a letter', [((0, -1), 'stem'), ((0, 0), name(0))], ('write', (0, 1), name(0)))]
-ENDINGS = {person: [Step(f'{person} -{ENDING[person]} {place}', [((0, -1), 'regular')], ('write', (place, 1), letter), [('subject', person)])
+ENDINGS = {person: [Step(f'{person} -{ENDING[person]} {place}', [((0, -1), 'regular')], ('write', (place, 1), letter), [('subject', person)], f'ending {place}')
     for place, letter in enumerate(ENDING[person])] for person in PERSONS}
 def endings(persons=PERSONS): return [step for person in persons for step in ENDINGS[person]]
 
 def by_heart(verb, persons=PERSONS):
     start = 2 - len(verb)
     return [Step(verb, reads(verb, start) + [((2, 0), None), ((start - 1, 0), None)], ('write', (0, -1), ('known', verb)))] + \
-        [Step(f'{person} {form(person, verb)} {place}', [((0, -1), ('known', verb))], ('write', (start + place, 1), letter), [('subject', person)])
+        [Step(f'{person} {form(person, verb)} {place}', [((0, -1), ('known', verb))], ('write', (start + place, 1), letter), [('subject', person)], f'{verb} {place}')
          for person in persons for place, letter in enumerate(form(person, verb))]
 
-def learn(known, skill, *questions):
-    """Learning cost and load of a skill on these questions, equally weighted. It has to be mastered on them."""
+def learn(known, skill, *questions, search=True):
+    """Learning cost and load of a skill on these questions, equally weighted, by the best habit found, or without a habit. The skill has
+    to be mastered on the questions, and the habit has to practise it. The search moves one kind of step at a time, starting from several
+    orders. It doesn't always find the best habit."""
     exercises = [ask(known, skill, *question) for question in questions]
+    new = exercises[0].new
     for question, exercise in zip(questions, exercises): assert exercise.solved(), question
-    cost = 0
-    for step in skill:
-        charges = [charge for exercise in exercises if (charge := exercise.charge(step)) is not None]
-        assert charges, step.label
-        if step not in known: cost += sum(charges) / len(charges)
-    return float(cost), max(exercise.load() for exercise in exercises)
+
+    def score(order):
+        habit = {kind: place for place, kind in enumerate(order)}
+        charges, load = {step: [] for step in new}, 0
+        for exercise in exercises:
+            found, _, most = exercise.follow(habit)
+            load = max(load, most)
+            for step, (used, charge) in found.items(): charges[step].append(charge / used)
+        if not all(charges.values()): return float('inf'), load
+        return float(sum(sum(each) / len(each) for each in charges.values())), load
+
+    scores = {}
+    def remembered(order):
+        if order not in scores: scores[order] = score(order)
+        return scores[order]
+    best = remembered(())
+    if search:
+        kinds = sorted({move[0].kind for exercise in exercises for work in exercise.reached() for move in exercise.choices(work)})
+        chance = random.Random(0)
+        for _ in range(4):
+            order = tuple(chance.sample(kinds, len(kinds)))
+            while True:
+                near = [rest[:place] + (kind,) + rest[place:] for kind in order for rest in [tuple(other for other in order if other != kind)]
+                    for place in range(len(order))]
+                nearest = min(near, key=remembered)
+                if remembered(nearest) >= remembered(order): break
+                order = nearest
+            best = min(best, remembered(order))
+    return best
 
 def all_of(verb, persons=PERSONS): return [(person, verb) for person in persons]
 
@@ -194,7 +220,7 @@ if __name__ == '__main__':
         assert all(ask(known, [], person, verb).solved() for person in PERSONS for verb in ('être', 'aller', 'tuer', 'parler', 'installer'))
         print(' | '.join(f'{part} {cost:g}' for part, (cost, _) in zip(names, results)), '| total', f'{sum(cost for cost, _ in results):g}', '| load', max(load for _, load in results))
 
-    print('Only je, as in Skills.lean:', [learn(*part) for part in (
+    print('Only je, without a habit and with the best one found:', [learn(*part, search=search) for search in (False, True) for part in (
         (subjects(['je']), stem + endings(['je']), ('je', 'tuer')),
         (subjects(['je']) + stem + endings(['je']), by_heart('aller', ['je']), ('je', 'aller')),
         (subjects(['je']), by_heart('aller', ['je']), ('je', 'aller')),

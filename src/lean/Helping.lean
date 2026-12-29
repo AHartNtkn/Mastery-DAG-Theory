@@ -10,8 +10,9 @@ gets this question right. If there is no such way, nothing is left to compare, a
 The effort is that of the whole question, not only of the new rule. If A answers a question of B by itself, that isn't help, because then nothing
 that B teaches is practised. Another rule that does the same as one that the learner has is no help either.
 
-This says only that A before B is a good order for these two skills. It doesn't say that A is worth learning. If B only teaches learners to stop
-using a rule of A, that can't be practised without A, so A helps. Whether A should be taught at all shows when whole DAGs are compared. -/
+This says only that B, with its rules and questions as they are written, relies on A or gets easier with it. If a method is cut in two, and the second
+part is practised on questions that use the first, the first part helps. Whether that was a good place to cut, and whether A is worth learning at all,
+are questions about whole DAGs. If B only teaches learners to stop using a rule of A, that can't be practised without A, so A helps. -/
 
 set_option autoImplicit false
 

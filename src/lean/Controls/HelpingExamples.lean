@@ -64,6 +64,12 @@ theorem review_no_help : ¬ Helps mixed [] other fifteen [(0, 1), (1, 1)] :=
 theorem together_helps : Helps mixed [] other fifteen [(0, 1), (2, 1)] :=
   (helps_iff mixed (count := 3) ⟨by decide, by decide +kernel, by decide +kernel⟩ (by decide +kernel)).mpr (by decide +kernel)
 
+/-- The two rules have nothing to do with each other, so each helps with the other on that page. The test shows that the later skill can't do without
+the earlier one there, and not that the other order would be worse. -/
+theorem either_order : Helps mixed [] other fifteen [(2, 1)] ∧ Helps mixed [] fifteen other [(2, 1)] :=
+  ⟨(helps_iff mixed (count := 3) ⟨by decide, by decide +kernel, by decide +kernel⟩ (by decide +kernel)).mpr (by decide +kernel),
+    (helps_iff mixed (count := 3) ⟨by decide, by decide +kernel, by decide +kernel⟩ (by decide +kernel)).mpr (by decide +kernel)⟩
+
 /-- If the later skill also lists the rule for the other question, it teaches that too. Then the earlier skill makes that part easier. -/
 theorem listed_review_helps : Helps mixed [] other (fifteen ++ other) [(0, 1), (1, 1)] :=
   (helps_iff mixed (count := 3) ⟨by decide, by decide +kernel, by decide +kernel⟩ (by decide +kernel)).mpr (by decide +kernel)
@@ -85,4 +91,5 @@ theorem listed_helps : Helps mixed fifteen other (fifteen ++ other) [(2, 1)] ∧
 #print axioms second_method
 #print axioms unrelated_helps
 #print axioms review_no_help
+#print axioms either_order
 end Ink.HelpingExamples

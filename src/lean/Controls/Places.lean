@@ -34,11 +34,42 @@ def subject : Subject Mark Question where
     | .gap a b => [((0, 1), low b), ((0, entry (other a)), product (other a * b))]
     | .read a b => [((0, 0), top a), ((0, entry a), product (a * b))]
   right
-    | .ask a b, page | .read a b, page => page.at (0, 2) = some (product (a * b))
+    | .ask a b, page | .read a b, page => page.at (0, 2) = some (product (a * b)) ∧ page.at (0, 3) = none
     | .gap a b, page => page.at (0, entry a) = some (product (a * b))
 
 def asks : List Question := [7, 8].flatMap fun a => [6, 7, 8].map fun b => .ask a b
 def tasks : Unit → Question → Prop := fun _ question => question ∈ asks
+
+/-- The task gives a number of groups and how many are in each. -/
+def groups (_ : Unit) : Contracts.Task {question : Nat × Nat // .ask question.1 question.2 ∈ asks} Nat :=
+  ⟨⟨(7, 8), by decide⟩, fun question all => all = question.val.1 * question.val.2, fun _ => ⟨_, rfl⟩⟩
+
+inductive Kind where | groups | each | total
+
+def content : Content (fun _ : Unit => {question : Nat × Nat // .ask question.1 question.2 ∈ asks}) (fun _ => Nat) where
+  Kind := Kind
+  Value _ := Nat
+  question _ question := [⟨.groups, question.val.1⟩, ⟨.each, question.val.2⟩]
+  answer _ all := [⟨.total, all⟩]
+
+/-- Both DAGs ask it with the second number under the first. -/
+def asking : Asks groups content subject tasks := .plain (fun | .groups, number => [top number] | .each, number => [low number] | .total, number => [product number])
+  (fun kind _ _ same => by cases kind <;> exact by injection List.singleton_inj.mp same)
+  (fun _ => { sign := [], value := fun index => ⟨(0, index), (0, 1)⟩, answer := fun index => ⟨(0, 2 + index), (0, 1)⟩ })
+  (fun _ question => .ask question.val.1 question.val.2) (fun _ question => by
+    constructor
+    · intro here
+      match question, here with
+      | .ask a b, here => exact ⟨⟨(a, b), here⟩, rfl⟩
+      | .gap a b, here => simp [tasks, asks] at here
+      | .read a b, here => simp [tasks, asks] at here
+    · rintro ⟨⟨_, here⟩, rfl⟩; exact here) (fun _ _ _ => rfl) (by
+    intro _ question page fine
+    simp only [subject, decide_eq_true_eq] at fine
+    refine ⟨_, rfl, fun index value here => ?_, fine.2⟩
+    match index with
+    | 0 => cases here; intro place few; match place with | 0 => exact fine.1 | 1 => exact fine.2
+    | _ + 1 => cases here)
 
 def facts : List (Entry Mark) := steps ([7, 8].flatMap fun a => [6, 7, 8].map fun b => see [((0, 0), some (top a)), ((0, 1), some (low b))] (0, 2) (product (a * b)))
 def recite : List (Entry Mark) := steps ([7, 8].flatMap fun a => [6, 7, 8].map fun b => see [((0, 0), some (low b))] (0, entry a - 1) (product (a * b)))
@@ -51,7 +82,6 @@ def direct : Course (learner subject tasks) Unit where
   part _ := facts
   anchor _ := ()
   taught _ := by decide
-  writing := ()
 
 inductive Skill where | recite | read | whole
 deriving DecidableEq
@@ -69,7 +99,6 @@ def table : Course (learner subject tasks) Skill where
   part := fun | .recite => recite | .read => readOff | .whole => []
   anchor _ := .whole
   taught _ := by decide
-  writing := ()
 
 instance (first second : Unit) : Decidable (direct.dag.before first second) := inferInstanceAs (Decidable False)
 instance (first second : Skill) : Decidable (table.dag.before first second) := inferInstanceAs (Decidable (_ < _))
@@ -139,7 +168,10 @@ theorem work : ∀ question ∈ asks, weighted (ways (everything table) 3 (subje
 
 /-- So knowing the products is better than the lists, however often each product is asked for. That the practice is enough in both DAGs is only
 calculated: no habit of leaving something out survives it. Checking that here takes too much memory. -/
-theorem facts_better (mix : Mix tasks) (practised : PractisedEnough direct theirs mix ∧ PractisedEnough table questions mix) : Better mix direct table theirs questions := by
+theorem facts_better (problems : Problems fun _ : Unit => {question : Nat × Nat // .ask question.1 question.2 ∈ asks})
+    (practised : PractisedEnough direct theirs (asking.mix problems) ∧ PractisedEnough table questions (asking.mix problems)) :
+    Better problems asking asking direct table theirs questions := by
+  let mix := asking.mix problems
   have tags : mix.tags = [()] := by
     have here := mix.every (); have once := mix.once
     match tags : mix.tags with

@@ -34,19 +34,23 @@ inductive Question where
   | fact (value bottom : Nat)
   | subtract (problem : Problem)
 
-/-- The page and the answer that is wanted. For a column subtraction, the digits of the difference have to be in the answer row. -/
+/-- The page and the answer that is wanted. For a column subtraction, the digits of the difference have to be in the answer
+row, with nothing on either side of them. -/
 def subject : Subject Mark Question where
   page
     | .fact value bottom => [((0, 0), now value), ((0, 4), digit bottom)]
     | .subtract problem => page problem
   right
     | .fact value bottom, page => page.at (0, 6) = some (digit (value - bottom))
-    | .subtract problem, page => (List.range (size problem)).all fun column =>
-        page.at (site column 3) = some (digit (digitOf (problem.val.1 - problem.val.2) column))
+    | .subtract problem, page => page.at (0, 3) = none ∧ (List.range (size problem + 1)).all fun column =>
+        page.at (site column 3) = if column < size problem then some (digit (digitOf (problem.first - problem.second) column)) else none
 
 theorem finished_right {problem : Problem} {page : Page Mark} (ends : page.at = finished problem) : subject.right (.subtract problem) page = true := by
   simp only [subject, List.all_eq_true, List.mem_range, decide_eq_true_eq, ends]
-  exact fun column few => answer_right problem few
+  refine ⟨rfl, fun column _ => ?_⟩
+  split
+  · exact answer_right problem ‹_›
+  · rw [finished_site]; simp [cell, *]
 
 theorem written {all : List (Step Mark)} (rules : ∀ step ∈ all, Rule step) (problem : Problem) : Written all (page problem) (finished problem) (ruleAt problem) := by
   intro now midway move can
@@ -187,7 +191,7 @@ theorem rest_load {count : Nat} {weights : Weights Question} (subtracts : Subtra
 
 /-! The questions for the split skills. -/
 
-def subtracting (numbers : Nat × Nat) : Option Problem := if fits : numbers.2 ≤ numbers.1 then some ⟨numbers, fits⟩ else none
+def subtracting (numbers : Nat × Nat) : Option Problem := if less : numbers.2 ≤ numbers.1 then some (shortest ⟨numbers, less⟩) else none
 
 /-- 7 − 3 and all others with single digits. -/
 def easy : List Problem := (List.range 10).flatMap fun top => (List.range (top + 1)).filterMap fun bottom => subtracting (top, bottom)
@@ -325,7 +329,7 @@ theorem all_come : ∀ step ∈ inSteps, Comes problems step := by
   · obtain ⟨bottom_, few, member⟩ := List.mem_flatMap.mp member
     obtain ⟨answer, few_, rfl⟩ := List.mem_map.mp member
     obtain ⟨problem, there, value, same⟩ := difference_comes _ (List.mem_range.mp few) _ (List.mem_range.mp few_)
-    exact ⟨problem, List.mem_append_left _ there, site 0 3, blank_site.mpr (.inr ⟨by simp, width_pos _⟩), by rw [rule_answer, value, same]⟩
+    exact ⟨problem, List.mem_append_left _ there, site 0 3, blank_site.mpr (.inr ⟨by simp, size_pos _⟩), by rw [rule_answer, value, same]⟩
   · obtain ⟨problem, there, more⟩ := easy_suits.comes step member
     exact ⟨problem, by simp [problems, there], more⟩
   · obtain ⟨problem, there, more⟩ := borrows_suits.comes step member
@@ -358,8 +362,67 @@ theorem borrows_load : load subject (steps (differences ++ withoutBorrowing)) (s
 
 /-! Comparing the DAGs. -/
 
-/-- The only task is subtracting a number of any length from one that is at least as large. -/
+/-- The task is to subtract a number of any length from one that is at least as large. -/
+def subtraction (_ : Unit) : Contracts.Task Numbers Nat := ⟨⟨⟨(0, 0), by decide⟩⟩, fun numbers answer => answer = numbers.val.1 - numbers.val.2, fun _ => ⟨_, rfl⟩⟩
+
+/-- The question gives two numbers and the answer is one. -/
+def content : Content (fun _ : Unit => Numbers) (fun _ => Nat) where
+  Kind := Unit
+  Value _ := Nat
+  question _ numbers := [⟨(), numbers.val.1⟩, ⟨(), numbers.val.2⟩]
+  answer _ rest := [⟨(), rest⟩]
+
 def tasks : Unit → Question → Prop := fun _ question => ∃ problem, question = .subtract problem
+
+/-- The numbers go under each other, left of the minus sign, and the answer goes in row 3. -/
+def sheet : Sheet Mark where
+  sign := [((0, 0), minus)]
+  value index := ⟨(-1, index), (-1, 0)⟩
+  answer index := if index = 0 then ⟨(-1, 3), (-1, 0)⟩ else ⟨(0, 3), (-1, 0)⟩
+
+theorem drawn (problem : Problem) (site : Site) : (page problem).at site =
+    (sheet.page [(List.range problem.places).map fun place => digit (digitOf problem.first place), (List.range problem.places).map fun place => digit (digitOf problem.second place)]).at site := by
+  obtain ⟨x, y⟩ := site
+  rw [at_two_rows digit rfl (fun _ => rfl) fun _ => rfl]
+  by_cases left : x < 0
+  · rw [site_of left y, given_at, ite_eq_right (show ¬ (x = 0 ∧ y = 0) by omega)]
+    unfold cell top bottom size
+    grind
+  · rw [page_right problem x y (by omega)]
+    unfold finished
+    grind
+
+abbrev written_ : ∀ kind : content.Kind, Notation Mark (content.Value kind) := fun _ => padded digit fun same => by injection same
+
+theorem fits_iff {numbers : Numbers} {room : Unit → Nat} : Fits written_ room (content.question () numbers) ↔ width numbers.val.1 ≤ room () ∧ width numbers.val.2 ≤ room () := by
+  refine ⟨fun fits => ⟨fits _ (.head _), fits _ (.tail _ (.head _))⟩, fun ⟨one, two⟩ value member => ?_⟩
+  cases member with
+  | head => exact one
+  | tail _ member => cases member with
+    | head => exact two
+    | tail _ member => cases member
+
+theorem shorter {one other room : Nat} (less : other ≤ one) (fits : width one ≤ room) : width other ≤ room :=
+  width_le (Nat.lt_of_lt_of_le (width_pos _) fits) (Nat.lt_of_le_of_lt less (Nat.lt_of_lt_of_le (lt_width one) (Nat.pow_le_pow_right (by decide) fits)))
+
+/-- The numbers are written with as many digits as there is room for, and so is the answer. -/
+def asks : Asks subtraction content subject tasks where
+  style := written_
+  sheet _ _ := sheet
+  ask _ numbers room fits := .subtract ⟨numbers.val.1, numbers.val.2, numbers.property, room (), (fits_iff.mp fits).1⟩
+  every _ question := ⟨fun ⟨problem, same⟩ => ⟨⟨(problem.first, problem.second), problem.less⟩, fun _ => problem.places, fits_iff.mpr ⟨problem.fits, shorter problem.less problem.fits⟩, same⟩,
+    fun ⟨_, _, _, same⟩ => ⟨_, same⟩⟩
+  drawn _ _ _ _ site := drawn _ site
+  right _ numbers room fits last fine := by
+    simp only [subject, decide_eq_true_eq, List.all_eq_true, List.mem_range] at fine
+    obtain ⟨after, fine⟩ := fine
+    refine ⟨_, rfl, fun index value here => ?_, after⟩
+    match index with
+    | _ + 1 => cases here
+    | 0 => cases here; exact ⟨room (), shorter (Nat.sub_le _ _) (fits_iff.mp fits).1, reads_padded fun column few => fine column (Nat.lt_succ_of_le few)⟩
+  usual _ numbers _ := width numbers.val.1
+  fits _ numbers := fits_iff.mpr ⟨Nat.le_refl _, shorter numbers.property (Nat.le_refl _)⟩
+  tight _ numbers room fits _ := (fits_iff.mp fits).1
 
 inductive Skill where
   | differences
@@ -382,7 +445,6 @@ def gradually : Course (learner subject tasks) Skill where
   part := fun | .differences => steps Subtracting.differences | .withoutBorrowing => steps Subtracting.withoutBorrowing | .borrowing => steps Subtracting.borrowing | .borrowingFromZero => steps Subtracting.borrowingFromZero
   anchor _ := .borrowingFromZero
   taught _ := by simp
-  writing := ()
 
 inductive Large where
   | differences
@@ -401,7 +463,6 @@ def atOnce : Course (learner subject tasks) Large where
   part := fun | .differences => steps Subtracting.differences | .subtracting => steps rest
   anchor _ := .subtracting
   taught _ := by simp
-  writing := ()
 
 instance (first second : Skill) : Decidable (gradually.dag.before first second) := inferInstanceAs (Decidable (first.place < second.place))
 instance (first second : Large) : Decidable (atOnce.dag.before first second) := inferInstanceAs (Decidable (first = .differences ∧ second = .subtracting))
@@ -531,19 +592,19 @@ theorem split_lighter {theirs : Large → Weights Question} {count : Nat} (works
 
 /-- 0 − 0 can't be finished without the differences. -/
 theorem differences_help : Helps subject (steps []) (steps differences) (steps withoutBorrowing) (each easy) :=
-  helps_of_wrong subject easy_suits.masters (pair := (.subtract ⟨(0, 0), by decide⟩, 1)) (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (easy_suits.completes _ (by decide +kernel)) (easy_suits.written _ (by decide +kernel)) (place := site 0 (-1)) (by decide +kernel) (by decide +kernel)
+  helps_of_wrong subject easy_suits.masters (pair := (.subtract (shortest ⟨(0, 0), by decide⟩), 1)) (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (easy_suits.completes _ (by decide +kernel)) (easy_suits.written _ (by decide +kernel)) (place := site 0 (-1)) (by decide +kernel) (by decide +kernel)
     (List.replicate 20 0) (by decide +kernel) (by decide +kernel)
 
 /-- Without subtracting without borrowing, the learner doesn't know how to start 20 − 1. -/
 theorem without_helps : Helps subject (steps differences) (steps withoutBorrowing) (steps borrowing) (each borrows) :=
-  helps_of_wrong subject borrows_suits.masters (pair := (.subtract ⟨(20, 1), by decide⟩, 1)) (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (borrows_suits.completes _ (by decide +kernel)) (borrows_suits.written _ (by decide +kernel)) (place := site 1 (-1)) (by decide +kernel) (by decide +kernel)
+  helps_of_wrong subject borrows_suits.masters (pair := (.subtract (shortest ⟨(20, 1), by decide⟩), 1)) (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (borrows_suits.completes _ (by decide +kernel)) (borrows_suits.written _ (by decide +kernel)) (place := site 1 (-1)) (by decide +kernel) (by decide +kernel)
     (List.replicate 20 0) (by decide +kernel) (by decide +kernel)
 
 theorem every_suits : Suits (differences ++ withoutBorrowing ++ borrowing) borrowingFromZero problems := all_suits fun step => by simp [inSteps, or_assoc]
 
 /-- 403 − 105 can't be done without borrowing, also when the learner knows how to borrow from a 0. -/
 theorem borrowing_helps : Helps subject (steps (differences ++ withoutBorrowing)) (steps borrowing) (steps borrowingFromZero) (each problems) :=
-  helps_of_wrong subject every_suits.masters (pair := (.subtract ⟨(403, 105), by decide⟩, 1)) (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (every_suits.completes _ (by decide +kernel)) (every_suits.written _ (by decide +kernel)) (place := site 2 (-1)) (by decide +kernel) (by decide +kernel)
+  helps_of_wrong subject every_suits.masters (pair := (.subtract (shortest ⟨(403, 105), by decide⟩), 1)) (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (every_suits.completes _ (by decide +kernel)) (every_suits.written _ (by decide +kernel)) (place := site 2 (-1)) (by decide +kernel) (by decide +kernel)
     (List.replicate 20 0) (by decide +kernel) (by decide +kernel)
 
 theorem edge_differences : EdgeHelps gradually questions .differences .withoutBorrowing :=

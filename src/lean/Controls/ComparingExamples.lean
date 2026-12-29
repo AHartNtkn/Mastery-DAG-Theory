@@ -20,10 +20,32 @@ def subject : Subject Nat Question where
     | .left => [((0, 0), 7), ((0, 1), 8)]
     | .right => [((1, 0), 2), ((1, 1), 3)]
     | .both => [((0, 0), 7), ((0, 1), 8), ((1, 0), 2), ((1, 1), 3)]
-  right question page := (question = .right || page.at (0, 2) = some 15) && (question = .left || page.at (1, 2) = some 5)
+  right question page := (question = .right || page.at (0, 2) = some 15) && (question = .left || page.at (1, 2) = some 5) &&
+    page.at (0, 3) = none && page.at (1, 3) = none
 
 /-- The only task is to do the page with both sums. -/
 def tasks : Unit → Question → Prop := fun _ question => question = .both
+
+/-- The task gives 7, 8, 2 and 3, and wants the sum of the first two and the sum of the other two. -/
+def pairs (_ : Unit) : Contracts.Task Unit (Nat × Nat) := ⟨⟨()⟩, fun _ sums => sums = (7 + 8, 2 + 3), fun _ => ⟨_, rfl⟩⟩
+
+def content : Content (fun _ : Unit => Unit) (fun _ => Nat × Nat) where
+  Kind := Unit
+  Value _ := Nat
+  question _ _ := [⟨(), 7⟩, ⟨(), 8⟩, ⟨(), 2⟩, ⟨(), 3⟩]
+  answer _ sums := [⟨(), sums.1⟩, ⟨(), sums.2⟩]
+
+/-- Both DAGs ask it on the page with both sums. Every number is one mark. -/
+def asks : Asks pairs content subject tasks := .plain (fun _ number => [number]) (fun _ _ _ => List.singleton_inj.mp)
+  (fun _ => { sign := [], value := fun index => ⟨([(0, 0), (0, 1), (1, 0)] : List Site).getD index (1, 1), (0, 1)⟩, answer := fun index => ⟨([(0, 2), (1, 2)] : List Site).getD index (0, 3), (0, 1)⟩ })
+  (fun _ _ => .both) (fun _ _ => ⟨fun here => ⟨(), here⟩, fun ⟨_, here⟩ => here⟩) (fun _ _ _ => rfl) (by
+    intro _ _ page fine
+    simp [subject] at fine
+    refine ⟨_, rfl, fun index value here => ?_, fine.1.2⟩
+    match index with
+    | 0 => cases here; intro place few; match place with | 0 => exact fine.1.1.1 | 1 => exact fine.1.2
+    | 1 => cases here; intro place few; match place with | 0 => exact fine.1.1.2 | 1 => exact fine.2
+    | _ + 2 => cases here)
 
 def fifteen : List (Entry Nat) := steps [see [((0, 0), some 7), ((0, 1), some 8)] (0, 2) 15]
 def five : List (Entry Nat) := steps [see [((0, 0), some 2), ((0, 1), some 3)] (0, 2) 5]
@@ -44,7 +66,6 @@ def parts : Course (learner subject tasks) Skill where
   part := fun | .fifteen => fifteen | .five => five | .together => []
   anchor _ := .together
   taught _ := by decide
-  writing := ()
 
 def whole : Course (learner subject tasks) Unit where
   dag := {
@@ -57,7 +78,6 @@ def whole : Course (learner subject tasks) Unit where
   part _ := fifteen ++ five
   anchor _ := ()
   taught _ := by decide
-  writing := ()
 
 instance (first second : Skill) : Decidable (parts.dag.before first second) := inferInstanceAs (Decidable (_ ∧ _))
 instance (first second : Unit) : Decidable (whole.dag.before first second) := inferInstanceAs (Decidable False)
@@ -133,8 +153,8 @@ theorem both_enough (mix : Mix tasks) : PractisedEnough parts questions mix ∧ 
     ⟨3, fun more tag => (two.always (by decide +kernel) (by decide +kernel) (by decide +kernel) more).only (only tag)⟩⟩
 
 /-- Learning one sum at a time is better, however often each problem comes up. The work of the tasks is the same, because the rules are. -/
-theorem parts_better (mix : Mix tasks) : Better mix parts whole questions atOnce := by
-  refine better_of_same parts_works whole_works (fun entry => ?_) ?_ ?_ (.inr ?_) mix (both_enough mix)
+theorem parts_better (problems : Problems fun _ : Unit => Unit) : Better problems asks asks parts whole questions atOnce := by
+  refine better_of_same asks parts_works whole_works (fun entry => ?_) ?_ ?_ (.inr ?_) problems (both_enough _)
   · show entry ∈ fifteen ++ (five ++ []) ↔ entry ∈ (fifteen ++ five) ++ []
     simp
   · rw [numbers.1, numbers.2.2.1]; decide

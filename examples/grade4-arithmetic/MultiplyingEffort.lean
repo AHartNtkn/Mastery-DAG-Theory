@@ -38,7 +38,8 @@ inductive Question where
   | write (value : Nat)
   | multiply (problem : Problem)
 
-/-- The page and the answer that is wanted. For a multiplication, the digits of the product have to be in the answer row. -/
+/-- The page and the answer that is wanted. For a multiplication, the digits of the product have to be in the answer
+row, with nothing on either side of them. -/
 def subject : Subject Mark Question where
   page
     | .fact value multiplier => [((0, 0), digit value), ((0, -2), times multiplier)]
@@ -51,7 +52,7 @@ def subject : Subject Mark Question where
     | .write value, page => page.at (0, 5) = some (digit (value % 10)) ∧ page.at (-1, -1) = some (carry (value / 10))
     | .multiply problem, page =>
       let answer := problem.1 * problem.2.val
-      (List.range (size problem + 1)).all fun column => page.at (site column 5) =
+      page.at (0, 5) = none ∧ (List.range (size problem + 2)).all fun column => page.at (site column 5) =
         if column < size problem ∨ answer / 10 ^ column ≠ 0 then some (digit (answer / 10 ^ column % 10)) else none
 
 theorem carry_is (problem : Problem) (count : Nat) : carryInto problem count = problem.1 % 10 ^ count * problem.2.val / 10 ^ count := by
@@ -70,10 +71,19 @@ theorem digit_is (problem : Problem) (column : Nat) : columnSum problem column %
 theorem finished_right {sums : Bool} {problem : Problem} {page : Page Mark} (ends : page.at = finished sums problem) :
     subject.right (.multiply problem) page = true := by
   simp only [subject, List.all_eq_true, List.mem_range, decide_eq_true_eq, ends]
-  intro column few
+  refine ⟨rfl, fun column few => ?_⟩
   by_cases inside : column < size problem
   · rw [ite_eq_left (.inl inside), ← digit_is]
     exact (at_answer (by omega) (by omega)).trans (by rw [show (-1 - (-1 - (column : Int))).toNat = column by omega])
+  by_cases last : column = size problem + 1
+  · subst last
+    have : problem.1 * problem.2.val / 10 ^ (size problem + 1) = 0 := by
+      refine Nat.div_eq_of_lt ?_
+      rw [Nat.pow_succ]
+      exact Nat.mul_lt_mul_of_lt_of_le (lt_width problem.1) (by have := (multiplier_bounds problem).2; omega) (by decide)
+    rw [ite_eq_right (by simp only [this]; omega)]
+    simp only [finished, site]
+    grind
   · obtain rfl : column = size problem := by omega
     have over := carry_is problem (size problem)
     rw [show problem.1 % 10 ^ size problem = problem.1 from Nat.mod_eq_of_lt (lt_width problem.1)] at over
@@ -876,16 +886,109 @@ theorem carry_no_help : ¬ Helps subject (steps timesTables) (steps addingTheCar
 
 /-! Comparing the DAGs. -/
 
-/-- The only task is multiplying a number of any length by a digit from 2 to 9. -/
+/-- Multiplying a number by one digit from 2 to 9. -/
+def multiplication (_ : Unit) : Contracts.Task Problem Nat := ⟨⟨(0, ⟨2, by decide⟩)⟩, fun problem answer => answer = problem.1 * problem.2.val, fun _ => ⟨_, rfl⟩⟩
+
+inductive Kind where
+  | number
+  | multiplier
+
+def Value : Kind → Type
+  | .number => Nat
+  | .multiplier => {multiplier : Nat // multiplier ∈ multipliers}
+
+def content : Content (fun _ : Unit => Problem) (fun _ => Nat) where
+  Kind := Kind
+  Value := Value
+  question _ problem := [⟨.number, problem.1⟩, ⟨.multiplier, problem.2⟩]
+  answer _ result := [⟨.number, result⟩]
+
 def tasks : Unit → Question → Prop := fun _ question => ∃ problem, question = .multiply problem
+
+/-- The multiplier goes under the units, next to a cross, and there is a line under each digit of the number. The answer goes in row 5. -/
+def sheet : Sheet Mark where
+  sign := [((0, 1), cross)]
+  value index := ⟨(-1, index), (-1, 0)⟩
+  beside index := if index = 0 then [((0, 2), line)] else []
+  answer index := ⟨(if index = 0 then -1 else 0, 5), (-1, 0)⟩
+
+theorem drawn (problem : Problem) (site : Site) : (page problem).at site = (sheet.page [(digits problem.1).map digit, [digit problem.2.val]]).at site := by
+  obtain ⟨x, y⟩ := site
+  simp only [Sheet.page, List.zipIdx_cons, List.zipIdx_nil, List.flatMap_cons, List.flatMap_nil, List.append_nil, Page.at_append,
+    Sheet.at_underlined (sheet := sheet) (index := 0) (right := -1) (row := 0) rfl rfl, Sheet.at_draw (sheet := sheet) (index := 0 + 1) (right := -1) (row := 1) rfl rfl]
+  rw [given_at true]
+  have sign : Page.at sheet.sign (x, y) = if x = 0 ∧ y = 1 then some cross else none := by
+    simp only [sheet, Page.at_cons, Page.at_nil, Prod.mk.injEq, eq_comm (a := (0 : Int)), eq_comm (a := (1 : Int))]
+  rw [sign]
+  by_cases here : x = 0 ∧ y = 1
+  · obtain ⟨rfl, rfl⟩ := here; simp [at_cross]
+  rw [ite_eq_right here, Option.none_or]
+  by_cases second : x = -1 ∧ y = 1
+  · obtain ⟨rfl, rfl⟩ := second; simp [at_multiplier]
+  have rest : (if y = 1 ∧ x ≤ -1 then [digit problem.2.val][(-1 - x).toNat]? else none) = none := by
+    split
+    · rw [List.getElem?_eq_none]; simp; omega
+    · rfl
+  rw [show ((0 : Nat) + 1 : Nat) = 1 from rfl] at *
+  rw [rest, Option.or_none]
+  by_cases left : x < 0
+  · by_cases few : (-1 - x).toNat < size problem
+    · have few' : (-1 - x).toNat < width problem.1 := few
+      by_cases top : y = 0
+      · subst top
+        rw [ite_eq_left (.inr (.inr ⟨left, few, .inl rfl⟩)), at_digit left few]
+        simp [show x ≤ -1 by omega, digits, few']
+      · by_cases low : y = 2
+        · subst low
+          rw [ite_eq_left (.inr (.inr ⟨left, few, .inr rfl⟩)), at_line left few]
+          simp [show x ≤ -1 by omega, digits, few']
+        · rw [ite_eq_right (by omega)]; simp [top, low]
+    · have past : width problem.1 ≤ (-1 - x).toNat := Nat.le_of_not_lt few
+      rw [ite_eq_right (by omega)]
+      simp [digits, List.getElem?_eq_none, past]
+  · rw [ite_eq_right (by omega), ite_eq_right (by omega)]
+
+/-- Numbers are written with no more digits than they need. -/
+def word : ∀ kind, Value kind → List Mark
+  | .number, number => (digits number).map digit
+  | .multiplier, multiplier => [digit multiplier.val]
+
+def asks : Asks multiplication content subject tasks := .plain word
+  (fun kind value other same => match kind, value, other, same with
+    | .number, one, two, same => word_apart digit (fun same => by injection same) one two same
+    | .multiplier, _, _, same => Subtype.ext (by injection List.singleton_inj.mp same))
+  (fun _ => sheet) (fun _ problem => .multiply problem) (fun _ _ => Iff.rfl) (fun _ problem site => drawn problem site) (by
+    intro _ problem last fine
+    simp only [subject, decide_eq_true_eq, List.all_eq_true, List.mem_range] at fine
+    obtain ⟨after, fine⟩ := fine
+    refine ⟨_, rfl, fun index value here => ?_, after⟩
+    match index with
+    | _ + 1 => cases here
+    | 0 =>
+      cases here
+      have high := (multiplier_bounds problem).2
+      have low := (multiplier_bounds problem).1
+      have wide : width (problem.1 * problem.2.val) ≤ size problem + 1 := by
+        refine width_le (by omega) ?_
+        rw [Nat.pow_succ]
+        exact Nat.mul_lt_mul_of_lt_of_le (lt_width problem.1) (by omega) (by decide)
+      refine reads_digits fun column few => (fine column (by omega)).trans ?_
+      have same : (column < size problem ∨ problem.1 * problem.2.val / 10 ^ column ≠ 0) ↔ column < width (problem.1 * problem.2.val) := by
+        refine ⟨fun which => ?_, fun inside => (lt_width_iff.mp inside).imp (fun zero => by have := size_pos problem; omega) id⟩
+        refine lt_width_iff.mpr (which.elim (fun inside => (lt_width_iff.mp inside).imp id fun some_ none_ => some_ ?_) .inr)
+        have := (Nat.div_eq_zero_iff_lt (Nat.pow_pos (by decide))).mp none_
+        exact Nat.div_eq_of_lt (Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_right _ (by omega)) this)
+      by_cases inside : column < width (problem.1 * problem.2.val)
+      · rw [ite_eq_left (same.mpr inside), ite_eq_left inside]; rfl
+      · rw [ite_eq_right (mt same.mp inside), ite_eq_right inside])
 
 /-- The three DAGs of `Multiplying.lean`, for a learner who works in the way described in `Effort.lean`. -/
 def gradually : Course (learner subject tasks) SmallSkill :=
-  { dag := gradual.dag, part := fun skill => steps (gradual.part skill), anchor := gradual.anchor, taught := gradual.taught, writing := () }
+  { dag := gradual.dag, part := fun skill => steps (gradual.part skill), anchor := fun _ => .withCarrying, taught := fun _ => by simp [gradual] }
 def atOnceWith : Course (learner subject tasks) Skill :=
-  { dag := whole.dag, part := fun skill => steps (whole.part skill), anchor := whole.anchor, taught := whole.taught, writing := () }
+  { dag := whole.dag, part := fun skill => steps (whole.part skill), anchor := fun _ => .multiplying, taught := fun _ => by simp [whole, short] }
 def atOnceWithout : Course (learner subject tasks) Skill :=
-  { dag := short.dag, part := fun skill => steps (short.part skill), anchor := short.anchor, taught := short.taught, writing := () }
+  { dag := short.dag, part := fun skill => steps (short.part skill), anchor := fun _ => .multiplying, taught := fun _ => by simp [short] }
 
 instance (first second : SmallSkill) : Decidable (gradually.dag.before first second) :=
   inferInstanceAs (Decidable ((first = .timesTables ∧ second = .withoutCarrying) ∨ (first ≠ .withCarrying ∧ second = .withCarrying)))
@@ -1045,6 +1148,23 @@ Both cost the same to learn, apart from what is new again. -/
 theorem split_no_heavier {theirs : Skill → Weights Question} {count : Nat} (works : Works atOnceWith theirs count) :
     loadOfTaught gradually questions 20 ≤ loadOfTaught atOnceWith theirs count ∧ totalLearning gradually = totalLearning atOnceWith :=
   ⟨Nat.le_trans gradually_load (whole_load works), costs.1.trans costs.2.1.symm⟩
+
+/-- Without the sums, the DAG still covers multiplying by one digit. -/
+theorem without_sums_covers : atOnceWithout.Valid := by
+  have solves : ∀ {skills : Skill → Prop}, (∀ skill, skills skill) → atOnceWithout.Solves skills () := by
+    rintro skills every ⟨_, problem, rfl⟩
+    refine ⟨steps atOnce, _, fun entry => ?_, solved_by atOnce_enough problem⟩
+    rw [atOnce, steps_append, List.mem_append]
+    constructor
+    · rintro (member | member)
+      · exact ⟨.timesTables, every _, member⟩
+      · exact ⟨.multiplying, every _, member⟩
+    · rintro ⟨_ | _, _, member⟩
+      · exact .inl member
+      · exact .inr member
+  rintro ⟨⟩
+  exact ⟨solves (by intro skill; cases skill <;> simp [Course.program, atOnceWithout, short]), solves (by intro skill; cases skill <;> simp [Course.all, atOnceWithout, short])⟩
+
 
 /-! Every edge of `gradual` helps. -/
 

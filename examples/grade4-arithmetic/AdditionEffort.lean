@@ -1,5 +1,4 @@
 import ColumnAddition
-import Effort
 
 /-! Draft: learning digit sums before column addition takes less effort than learning to add both digits and the carry in one go.
 
@@ -17,103 +16,84 @@ open ColumnAddition
 def sums : List (Entry Mark) := steps digitSums
 def rest : List (Entry Mark) := steps columns
 
-/-- Questions about addition: the sum of two digits, or two numbers with the same number of digits, units first. Zeros can stand in
-front. -/
-inductive Question where
-  | sum (first second : Nat)
-  | add (columns : List (Nat × Nat))
-
-def number (digits : List Nat) : Nat := digits.foldr (fun digit rest => digit + 10 * rest) 0
-
-def subject : Subject Mark Question where
-  page
-    | .sum first second => [((0, 0), .digit first), ((0, 1), .digit second)]
-    | .add columns => ((0, 0), .plus) :: (List.range columns.length).flatMap fun column =>
-        let here := columns.getD column (0, 0)
-        [(site column 0, .digit here.1), (site column 1, .digit here.2)]
-  right
-    | .sum first second, page => page.at (0, 2) = some (.sum (first + second))
-    | .add columns, page =>
-      let answer := number (columns.map (·.1)) + number (columns.map (·.2))
-      (List.range (columns.length + 1)).all fun column => page.at (site column 3) =
-        if column < columns.length ∨ answer / 10 ^ column ≠ 0 then some (.digit (answer / 10 ^ column % 10)) else none
-
 /-- The finished page of an addition. -/
-def final (columns : List (Nat × Nat)) : Page Mark :=
-  let first := number (columns.map (·.1))
-  let second := number (columns.map (·.2))
-  let answer := first + second
-  let carried := fun column => (first % 10 ^ column + second % 10 ^ column) / 10 ^ column
-  subject.page (.add columns) ++ (List.range (columns.length + 1)).map (fun column => (site column (-1), .carry (carried column))) ++
-    (List.range columns.length).flatMap (fun column =>
-      let here := columns.getD column (0, 0)
-      [(site column 2, .sum (here.1 + here.2)), (site column 3, .digit (answer / 10 ^ column % 10))]) ++
-    if carried columns.length = 1 then [(site columns.length 3, .digit 1)] else []
+def final (problem : Problem) : Page Mark := (givenSites problem ++ blanks problem).filterMap fun place => (finished problem place).map fun mark => (place, mark)
 
 /-! Learning the column rules, with the digit sums mastered. -/
 
-/-- Two digits with this sum. -/
-def pair (value : Nat) : Nat × Nat := (min value 9, value - min value 9)
+theorem small {number count : Nat} (some_ : 0 < count) (less : number < 10 ^ count) : Decimal.width number ≤ count := Decimal.width_le some_ less
+
+/-- Two digits with this sum, for a sum up to 18. -/
+def pair (value : Nat) : Nat × Nat := (min value 9, min (value - 9) 9)
+
+theorem pair_small (value : Nat) : (pair value).1 ≤ 9 ∧ (pair value).2 ≤ 9 := ⟨Nat.min_le_right _ _, Nat.min_le_right _ _⟩
+
+/-- Two digits with this sum, and nothing is carried into their column. -/
+def plain (value : Nat) : Problem := ⟨(pair value).1, (pair value).2, 1, by have := pair_small value; exact ⟨small (by decide) (by omega), small (by decide) (by omega)⟩⟩
+
+/-- Two digits with this sum, and a 1 is carried into their column from 5 + 5. -/
+def carried (value : Nat) : Problem :=
+  ⟨10 * (pair value).1 + 5, 10 * (pair value).2 + 5, 2, by have := pair_small value; exact ⟨small (by decide) (by omega), small (by decide) (by omega)⟩⟩
 
 /-- For every sum, a question where no carry comes in and one where it comes in from 5 + 5. -/
-def additions : List (List (Nat × Nat)) := (List.range 19).flatMap fun value => [[pair value], [(5, 5), pair value]]
+def additions : List Problem := (List.range 19).flatMap fun value => [plain value, carried value]
 
 /-- All of these are equally common. -/
 def questions : Weights Question := additions.map (.add ·, 1)
 
 def marksOf : Question → Page Mark
   | .sum first second => ((0, 2), .sum (first + second)) :: subject.page (.sum first second)
-  | .add columns => final columns
+  | .add problem => final problem
 
-def all (columns_ : List (Nat × Nat)) : List (Entry Mark) := few subject marksOf (sums ++ rest) (.add columns_)
-def new (columns_ : List (Nat × Nat)) : List (Entry Mark) := few subject marksOf (fresh sums rest) (.add columns_)
+def all (problem : Problem) : List (Entry Mark) := few subject marksOf (sums ++ rest) (.add problem)
+def new (problem : Problem) : List (Entry Mark) := few subject marksOf (fresh sums rest) (.add problem)
 
 /-- What has to be checked for each question. The learner always gets it right, and the load is at most 10. -/
-def Fine (numbers : List (Nat × Nat)) : Prop :=
+def Fine (numbers : Problem) : Prop :=
   Checked subject sums rest 9 marksOf (.add numbers) ∧
     ∀ way ∈ ways (all numbers) 9 (subject.start (.add numbers)),
       peak (new numbers) (timeline (all numbers) [] (subject.start (.add numbers)) way.1) ≤ 10
 
-instance (numbers : List (Nat × Nat)) : Decidable (Fine numbers) := inferInstanceAs (Decidable (_ ∧ ∀ way ∈ _, _))
+instance (numbers : Problem) : Decidable (Fine numbers) := inferInstanceAs (Decidable (_ ∧ ∀ way ∈ _, _))
 
-theorem plain_0 : Fine [pair 0] := by decide +kernel
-theorem plain_1 : Fine [pair 1] := by decide +kernel
-theorem plain_2 : Fine [pair 2] := by decide +kernel
-theorem plain_3 : Fine [pair 3] := by decide +kernel
-theorem plain_4 : Fine [pair 4] := by decide +kernel
-theorem plain_5 : Fine [pair 5] := by decide +kernel
-theorem plain_6 : Fine [pair 6] := by decide +kernel
-theorem plain_7 : Fine [pair 7] := by decide +kernel
-theorem plain_8 : Fine [pair 8] := by decide +kernel
-theorem plain_9 : Fine [pair 9] := by decide +kernel
-theorem plain_10 : Fine [pair 10] := by decide +kernel
-theorem plain_11 : Fine [pair 11] := by decide +kernel
-theorem plain_12 : Fine [pair 12] := by decide +kernel
-theorem plain_13 : Fine [pair 13] := by decide +kernel
-theorem plain_14 : Fine [pair 14] := by decide +kernel
-theorem plain_15 : Fine [pair 15] := by decide +kernel
-theorem plain_16 : Fine [pair 16] := by decide +kernel
-theorem plain_17 : Fine [pair 17] := by decide +kernel
-theorem plain_18 : Fine [pair 18] := by decide +kernel
-theorem carried_0 : Fine [(5, 5), pair 0] := by decide +kernel
-theorem carried_1 : Fine [(5, 5), pair 1] := by decide +kernel
-theorem carried_2 : Fine [(5, 5), pair 2] := by decide +kernel
-theorem carried_3 : Fine [(5, 5), pair 3] := by decide +kernel
-theorem carried_4 : Fine [(5, 5), pair 4] := by decide +kernel
-theorem carried_5 : Fine [(5, 5), pair 5] := by decide +kernel
-theorem carried_6 : Fine [(5, 5), pair 6] := by decide +kernel
-theorem carried_7 : Fine [(5, 5), pair 7] := by decide +kernel
-theorem carried_8 : Fine [(5, 5), pair 8] := by decide +kernel
-theorem carried_9 : Fine [(5, 5), pair 9] := by decide +kernel
-theorem carried_10 : Fine [(5, 5), pair 10] := by decide +kernel
-theorem carried_11 : Fine [(5, 5), pair 11] := by decide +kernel
-theorem carried_12 : Fine [(5, 5), pair 12] := by decide +kernel
-theorem carried_13 : Fine [(5, 5), pair 13] := by decide +kernel
-theorem carried_14 : Fine [(5, 5), pair 14] := by decide +kernel
-theorem carried_15 : Fine [(5, 5), pair 15] := by decide +kernel
-theorem carried_16 : Fine [(5, 5), pair 16] := by decide +kernel
-theorem carried_17 : Fine [(5, 5), pair 17] := by decide +kernel
-theorem carried_18 : Fine [(5, 5), pair 18] := by decide +kernel
+theorem plain_0 : Fine (plain 0) := by decide +kernel
+theorem plain_1 : Fine (plain 1) := by decide +kernel
+theorem plain_2 : Fine (plain 2) := by decide +kernel
+theorem plain_3 : Fine (plain 3) := by decide +kernel
+theorem plain_4 : Fine (plain 4) := by decide +kernel
+theorem plain_5 : Fine (plain 5) := by decide +kernel
+theorem plain_6 : Fine (plain 6) := by decide +kernel
+theorem plain_7 : Fine (plain 7) := by decide +kernel
+theorem plain_8 : Fine (plain 8) := by decide +kernel
+theorem plain_9 : Fine (plain 9) := by decide +kernel
+theorem plain_10 : Fine (plain 10) := by decide +kernel
+theorem plain_11 : Fine (plain 11) := by decide +kernel
+theorem plain_12 : Fine (plain 12) := by decide +kernel
+theorem plain_13 : Fine (plain 13) := by decide +kernel
+theorem plain_14 : Fine (plain 14) := by decide +kernel
+theorem plain_15 : Fine (plain 15) := by decide +kernel
+theorem plain_16 : Fine (plain 16) := by decide +kernel
+theorem plain_17 : Fine (plain 17) := by decide +kernel
+theorem plain_18 : Fine (plain 18) := by decide +kernel
+theorem carried_0 : Fine (carried 0) := by decide +kernel
+theorem carried_1 : Fine (carried 1) := by decide +kernel
+theorem carried_2 : Fine (carried 2) := by decide +kernel
+theorem carried_3 : Fine (carried 3) := by decide +kernel
+theorem carried_4 : Fine (carried 4) := by decide +kernel
+theorem carried_5 : Fine (carried 5) := by decide +kernel
+theorem carried_6 : Fine (carried 6) := by decide +kernel
+theorem carried_7 : Fine (carried 7) := by decide +kernel
+theorem carried_8 : Fine (carried 8) := by decide +kernel
+theorem carried_9 : Fine (carried 9) := by decide +kernel
+theorem carried_10 : Fine (carried 10) := by decide +kernel
+theorem carried_11 : Fine (carried 11) := by decide +kernel
+theorem carried_12 : Fine (carried 12) := by decide +kernel
+theorem carried_13 : Fine (carried 13) := by decide +kernel
+theorem carried_14 : Fine (carried 14) := by decide +kernel
+theorem carried_15 : Fine (carried 15) := by decide +kernel
+theorem carried_16 : Fine (carried 16) := by decide +kernel
+theorem carried_17 : Fine (carried 17) := by decide +kernel
+theorem carried_18 : Fine (carried 18) := by decide +kernel
 
 theorem fine : ∀ numbers ∈ additions, Fine numbers := by
   simp only [additions, List.mem_flatMap, List.mem_range, List.mem_cons, List.not_mem_nil, or_false]
@@ -183,9 +163,9 @@ theorem sums_masters : Masters subject [] sums 2 sumQuestions := .of subject (by
 /-- Learning the digit sums and then the columns costs 300 + 387 = 687 in total. Learning to add in one go, as a single skill, costs 1807. Both
 DAGs cover addition, by `sumsFirst_valid` and `withoutSums_valid`. -/
 theorem sums_first_cheaper :
-    Masters subject [] (steps (sumsFirst.part .digitSums)) 2 sumQuestions ∧ learning [] (steps (sumsFirst.part .digitSums)) = 300 ∧
-      Masters subject (steps (sumsFirst.part .digitSums)) (steps (sumsFirst.part .columns)) 9 questions ∧
-      learning (steps (sumsFirst.part .digitSums)) (steps (sumsFirst.part .columns)) = 387 ∧ learning [] (steps (withoutSums.part ())) = 1807 :=
+    Masters subject [] (sumsFirst.part .digitSums) 2 sumQuestions ∧ learning [] (sumsFirst.part .digitSums) = 300 ∧
+      Masters subject (sumsFirst.part .digitSums) (sumsFirst.part .columns) 9 questions ∧
+      learning (sumsFirst.part .digitSums) (sumsFirst.part .columns) = 387 ∧ learning [] (withoutSums.part ()) = 1807 :=
   ⟨sums_masters, by decide +kernel, columns_masters, by decide +kernel, by decide +kernel⟩
 
 

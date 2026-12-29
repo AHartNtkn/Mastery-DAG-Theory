@@ -55,7 +55,6 @@ def apart : Course (learner subject tasks) Finer where
     | .byOneDigit => steps lastCarries
   anchor _ := .byOneDigit
   taught _ := by simp
-  writing := ()
 
 instance (first second : Finer) : Decidable (apart.dag.before first second) :=
   inferInstanceAs (Decidable ((first = .timesTables ∧ second = .withoutCarrying) ∨ (first ≠ .byOneDigit ∧ second = .byOneDigit)))

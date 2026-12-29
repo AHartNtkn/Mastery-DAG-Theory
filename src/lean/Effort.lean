@@ -296,7 +296,7 @@ theorem choices_nil {all : List (Step Mark)} {work : Work Mark} : choices (steps
 omit [DecidableEq Mark] in
 theorem rules_steps {all : List (Step Mark)} : rules (steps all) = all := by simp [rules, steps, List.filterMap_map, Function.comp_def]
 
-/-- So a program without limits that always solves a problem by the model in `Paper.lean` always ends right here too. -/
+/-- Without limits, it is enough that the work is over at some point, and right whenever it is. -/
 theorem ends_of_over {all : List (Step Mark)} {right : Page Mark → Bool} : ∀ {count : Nat} {work : Work Mark}, OverWithin all count work →
     (∀ last, Reaches all work last → options all last = [] → right last.page) → EndsRight (steps all) right count work
   | 0, _, over, ends => ⟨choices_nil.mpr over, ends _ .refl over⟩

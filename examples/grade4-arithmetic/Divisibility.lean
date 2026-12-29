@@ -1,5 +1,6 @@
 import Decimal
-import Paper
+import Comparing
+import Filling
 
 /-! Telling whether 2, 3, … or 9 divides a number, for numbers of any length.
 
@@ -24,7 +25,7 @@ inductive Mark where
   | times (divisor count : Nat)
   | product (value : Nat)
   /-- The digit sum so far, leaving out threes. -/
-  | total (sum : Nat)
+  | sumSoFar (sum : Nat)
 deriving DecidableEq
 
 open Mark
@@ -49,16 +50,22 @@ def readOff (divisor left : Nat) : Step Mark := see [((0, 0), rem divisor left),
 /-- After the last digit, see whether anything is left. -/
 def test : List (Step Mark) := divisors.flatMap fun divisor => (List.range divisor).map (readOff divisor)
 
-def beginSum : Step Mark := see [((0, 0), bar), ((-1, 0), digit 3)] (1, 1) (total 0)
-def addDigit (sum next : Nat) : Step Mark := see [((0, 1), total sum), ((0, 0), digit next)] (1, 1) (total ((sum + next) % 3))
-def readSum (sum : Nat) : Step Mark := see [((0, 0), total sum), ((0, -1), none)] (0, 1) (verdict (sum = 0))
+def beginSum : Step Mark := see [((0, 0), bar), ((-1, 0), digit 3)] (1, 1) (sumSoFar 0)
+def addDigit (sum next : Nat) : Step Mark := see [((0, 1), sumSoFar sum), ((0, 0), digit next)] (1, 1) (sumSoFar ((sum + next) % 3))
+def readSum (sum : Nat) : Step Mark := see [((0, 0), sumSoFar sum), ((0, -1), none)] (0, 1) (verdict (sum = 0))
 
 /-- To see whether 3 divides a number, add up its digits, leaving out threes. -/
 def trick : List (Step Mark) := beginSum :: (List.range 3).flatMap fun sum => readSum sum :: (List.range 10).map (addDigit sum)
 
-abbrev Problem := {divisor : Nat // divisor ∈ divisors} × Nat
+/-- Does this divisor go into this number? The number is written with this many digits, so there can be zeros in front. -/
+structure Problem where
+  divisor : {divisor : Nat // divisor ∈ divisors}
+  number : Nat
+  places : Nat
+  fits : width number ≤ places
+deriving DecidableEq
 
-def size (problem : Problem) : Nat := width problem.2
+def size (problem : Problem) : Nat := problem.places
 
 /-! The finished page, by long division or by the digit sum. -/
 
@@ -78,7 +85,7 @@ def finished (bySum : Bool) (problem : Problem) (place : Site) : Option Mark :=
     else if inside ∧ x < 0 then some (digit (digitOf problem.2 ((-x).toNat - 1)))
     else none
   else if place.2 = 1 then
-    if inside ∧ x ≤ 0 then some (if bySum then total (front problem.2 x % 3) else rem divisor (front problem.2 x % divisor)) else none
+    if inside ∧ x ≤ 0 then some (if bySum then sumSoFar (front problem.2 x % 3) else rem divisor (front problem.2 x % divisor)) else none
   else if place = (0, 2) then some (verdict (problem.2 % divisor = 0))
   else if bySum = false ∧ inside ∧ x < 0 then
     if place.2 = 2 then some (times divisor (dividend divisor problem.2 x / divisor))
@@ -138,7 +145,7 @@ theorem of_rem {divisor left : Nat} (here : finished bySum problem (x, y) = some
     -(size problem : Int) ≤ x ∧ x ≤ 0 ∧ divisor = problem.1.val ∧ left = front problem.2 x % problem.1.val := by
   unfold finished at here; grind (splits := 16)
 
-theorem of_total {sum : Nat} (here : finished bySum problem (x, y) = some (total sum)) : bySum = true ∧ y = 1 ∧
+theorem of_total {sum : Nat} (here : finished bySum problem (x, y) = some (sumSoFar sum)) : bySum = true ∧ y = 1 ∧
     -(size problem : Int) ≤ x ∧ x ≤ 0 ∧ sum = front problem.2 x % 3 := by
   unfold finished at here; grind (splits := 16)
 
@@ -151,7 +158,7 @@ theorem of_product {value : Nat} (here : finished bySum problem (x, y) = some (p
   unfold finished at here; grind (splits := 16)
 
 theorem at_state (low : -(size problem : Int) ≤ x) (high : x ≤ 0) : finished bySum problem (x, 1) =
-    some (if bySum then total (front problem.2 x % 3) else rem problem.1.val (front problem.2 x % problem.1.val)) := by
+    some (if bySum then sumSoFar (front problem.2 x % 3) else rem problem.1.val (front problem.2 x % problem.1.val)) := by
   unfold finished; grind
 
 theorem at_verdict : finished bySum problem (0, 2) = some (verdict (problem.2 % problem.1.val = 0)) := by
@@ -182,8 +189,8 @@ end Finished
 /-! One digit further. -/
 
 theorem front_zero (problem : Problem) : front problem.2 (-(size problem : Int)) = 0 := by
-  have : (-(-(size problem : Int))).toNat = width problem.2 := by simp [size]
-  rw [front, this, Nat.div_eq_of_lt (lt_width _)]
+  rw [front, show (-(-(size problem : Int))).toNat = size problem by simp]
+  exact Nat.div_eq_of_lt (Nat.lt_of_lt_of_le (lt_width _) (Nat.pow_le_pow_right (by decide) problem.fits))
 
 theorem front_edge (number : Nat) : front number 0 = number := by simp [front]
 
@@ -299,7 +306,7 @@ theorem fills (bySum : Bool) (problem : Problem) {all : List (Step Mark)} {start
       · cases here : start.at (first problem) with
         | none => rfl
         | some mark => rw [where_, midway.kept _ _ here] at blank; cases blank
-    have begins : finished bySum problem (first problem) = some (if bySum then total 0 else rem problem.1.val 0) := by
+    have begins : finished bySum problem (first problem) = some (if bySum then sumSoFar 0 else rem problem.1.val 0) := by
       rw [first, at_state (by omega) (by omega), front_zero]; simp
     rcases any _ member with belongs | belongs | belongs
     · obtain ⟨divisor, _, same | ⟨count, _, same⟩ | ⟨left, _, next, _, same | same⟩⟩ := mem_division.mp belongs <;>
@@ -470,67 +477,18 @@ theorem fills (bySum : Bool) (problem : Problem) {all : List (Step Mark)} {start
           exact ⟨_, _, _, (x, 0), (two rfl).2 _ (mem_trick.mpr (.inr ⟨_, Nat.mod_lt _ (by decide), .inr ⟨_, digit_lt _ _, rfl⟩⟩)),
             by simpa [shift] using ⟨state, next⟩, by simpa [shift] using empty⟩
 
-/-! The sheet. -/
+/-! How the task is asked. -/
 
-def table : List Mark := (List.range 10).map digit ++ [bar, verdict true, verdict false] ++
-  (List.range 9).flatMap (fun divisor => (List.range 9).map (rem (divisor + 1))) ++
-  (List.range 9).flatMap (fun divisor => (List.range 10).map (times (divisor + 1))) ++ (List.range 82).map product ++ (List.range 3).map total
-
-abbrev limits : Limits := ⟨269⟩
-
-def mark (glyph : Glyph limits) : Mark := table.getD glyph.val bar
-
-def glyph (number : Nat) : Glyph limits := ⟨number % 269, Nat.mod_lt _ (by decide)⟩
-
-def glyphOf : Mark → Glyph limits
-  | digit value => glyph value
-  | bar => glyph 10
-  | verdict divides => glyph (if divides then 11 else 12)
-  | rem divisor left => glyph (13 + 9 * (divisor - 1) + left)
-  | times divisor count => glyph (94 + 10 * (divisor - 1) + count)
-  | product value => glyph (184 + value)
-  | total sum => glyph (266 + sum)
-
-theorem mark_distinct : ∀ {first second}, mark first = mark second → first = second := by
-  have back : ∀ glyph, glyphOf (mark glyph) = glyph := by decide +kernel
-  exact @fun first second same => by rw [← back first, same, back second]
-
-theorem mark_digit : ∀ value < 10, mark (glyph value) = digit value := by decide +kernel
-theorem apart : Apart glyph := by intro one other first second same; simp only [glyph, Fin.mk.injEq] at same; omega
-
-/-- A mark that has a glyph. -/
-def Drawn (this : Mark) : Prop := mark (glyphOf this) = this
-
-theorem finished_drawn {bySum : Bool} {problem : Problem} {place : Site} {this : Mark} (here : finished bySum problem place = some this) : Drawn this := by
-  have digits : ∀ value < 10, Drawn (digit value) := by unfold Drawn; decide +kernel
-  have sign : Drawn bar := by unfold Drawn; decide +kernel
-  have verdicts : ∀ divides, Drawn (verdict divides) := by unfold Drawn; decide +kernel
-  have rems : ∀ divisor < 10, 2 ≤ divisor → ∀ left < divisor, Drawn (rem divisor left) := by unfold Drawn; decide +kernel
-  have counts : ∀ divisor < 10, 2 ≤ divisor → ∀ count < 10, Drawn (times divisor count) := by unfold Drawn; decide +kernel
-  have products : ∀ value < 82, Drawn (product value) := by unfold Drawn; decide +kernel
-  have sums : ∀ sum < 3, Drawn (total sum) := by unfold Drawn; decide +kernel
-  obtain ⟨low, high⟩ := divisor_bounds problem
-  have few : ∀ x, dividend problem.1.val problem.2 x / problem.1.val < 10 := fun x => by
-    have : front problem.2 x % problem.1.val < problem.1.val := Nat.mod_lt _ (by omega)
-    have := digit_lt problem.2 ((-x).toNat - 1)
-    rw [Nat.div_lt_iff_lt_mul (by omega), dividend]; omega
-  simp only [finished] at here
-  repeat' split at here
-  all_goals first | (cases here; done) | skip
-  all_goals cases here
-  all_goals first
-    | exact sign
-    | exact verdicts _
-    | exact digits _ (by omega)
-    | exact digits _ (digit_lt _ _)
-    | exact sums _ (Nat.mod_lt _ (by decide))
-    | exact rems _ (by omega) low _ (Nat.mod_lt _ (by omega))
-    | exact counts _ (by omega) low _ (few _)
-    | exact products _ (Nat.lt_succ_of_le (Nat.mul_le_mul (Nat.le_of_lt_succ (few _)) high))
+/-- The verdict has to be in row 2 behind the number, with nothing after it. -/
+def subject : Subject Mark Problem where
+  page := page
+  right problem last := last.at (0, 2) = some (verdict (problem.2 % problem.1.val = 0)) ∧ last.at (1, 2) = none
 
 /-- Does the divisor go into the number without anything left over? -/
-def tasks (_ : Unit) : Contracts.Task Problem Bool :=
-  ⟨⟨(⟨2, by decide⟩, 0)⟩, fun problem answer => answer = decide (problem.2 % problem.1.val = 0), fun _ => ⟨_, rfl⟩⟩
+def dividing (_ : Unit) : Contracts.Task ({divisor : Nat // divisor ∈ divisors} × Nat) Bool :=
+  ⟨⟨(⟨2, by decide⟩, 0)⟩, fun numbers answer => answer = decide (numbers.2 % numbers.1.val = 0), fun _ => ⟨_, rfl⟩⟩
+
+def tasks : Unit → Problem → Prop := fun _ _ => True
 
 inductive Kind where
   | divisor
@@ -542,193 +500,83 @@ def Value : Kind → Type
   | .number => Nat
   | .verdict => Bool
 
-def content : Content (fun _ : Unit => Problem) (fun _ => Bool) where
+/-- The question gives a divisor and a number. The answer is yes or no. -/
+def content : Content (fun _ : Unit => {divisor : Nat // divisor ∈ divisors} × Nat) (fun _ => Bool) where
   Kind := Kind
   Value := Value
-  question _ problem := [⟨.divisor, problem.1⟩, ⟨.number, problem.2⟩]
+  question _ numbers := [⟨.divisor, numbers.1⟩, ⟨.number, numbers.2⟩]
   answer _ divides := [⟨.verdict, divides⟩]
 
-theorem divisor_small (divisor : {divisor : Nat // divisor ∈ divisors}) : divisor.val < 10 := by
-  have := (divisor_bounds (divisor, 0)).2; simp only at this; omega
+/-- A divisor is one digit. The number has as many digits as there is room for. -/
+def style : ∀ kind, Notation Mark (Value kind)
+  | .divisor => .plain (fun divisor => [digit divisor.val]) fun _ _ same => Subtype.ext (by simpa using same)
+  | .number => padded digit fun same => by injection same
+  | .verdict => .plain (fun divides => [verdict divides]) fun _ _ same => Mark.verdict.inj (List.cons.inj same).1
 
-def divisorNotation : Notation limits (Value .divisor) where
-  writes divisor words := words = [[glyph divisor.val]]
-  writable _ := ⟨_, rfl⟩
-  readable {first second _} one other := by
-    have := one.symm.trans other
-    simp only [List.cons.injEq, and_true] at this
-    exact Subtype.ext (apart (divisor_small first) (divisor_small second) this)
+/-- The number ends at the edge. In front of it are a bar and the divisor, and the answer goes in row 2 behind it. -/
+def sheet (places : Nat) : Sheet Mark where
+  sign := [((-(places : Int) - 1, 0), bar)]
+  value index := if index = 0 then ⟨(-(places : Int) - 2, 0), (-1, 0)⟩ else ⟨(-1, 0), (-1, 0)⟩
+  answer index := if index = 0 then ⟨(0, 2), (1, 0)⟩ else ⟨(1, 2), (1, 0)⟩
 
-def verdictNotation : Notation limits (Value .verdict) where
-  writes divides words := words = [[glyphOf (verdict divides)]]
-  writable _ := ⟨_, rfl⟩
-  readable {first second _} one other := by
-    have : ∀ one other : Bool, [[glyphOf (verdict one)]] = [[glyphOf (verdict other)]] → one = other := by decide
-    exact this _ _ (one.symm.trans other)
-
-def home : ∀ kind, Notation limits (Value kind)
-  | .divisor => divisorNotation
-  | .number => numerals apart
-  | .verdict => verdictNotation
-
-/-- The number ends at the edge. In front of it are a bar and the divisor. -/
-def question : QuestionLayout limits where
-  cell sizes place :=
-    let long := (sizes.getD 1 []).getD 0 0
-    if place.2 = 0 then
-      if place.1 = -(long : Int) - 1 then .mark (some (glyph 10))
-      else if place.1 = -(long : Int) - 2 then .glyph 0 0 0 none
-      else if -(long : Int) ≤ place.1 ∧ place.1 < 0 then .glyph 1 0 ((-place.1).toNat - 1) none
-      else .mark none
-    else .mark none
-  cursor _ := (0, 0)
-
-/-- The answer is the mark in row 2 behind the number. -/
-def verdictTrack : Track limits := ⟨(.edge, .edge), (0, 2), (1, 2), (1, 0), none, false, none, none⟩
-def answer : AnswerLayout limits := fun value => if value = 0 then some verdictTrack else none
-
-abbrev written (problem : Problem) : List (Words limits) := [[[glyph problem.1.val]], [(digits problem.2).map glyph]]
-
-theorem spelled {problem : Problem} {words : List (Words limits)} (spells : Spells home (content.question () problem) words) :
-    words = written problem := by
-  match words, spells with
-  | [_, _], ⟨first, second, _⟩ => rw [show _ = _ from first, show _ = _ from second]
-
-theorem render_page (problem : Problem) (place : Site) :
-    (page problem).at place = ((question.render (written problem)).ink place).map mark := by
-  obtain ⟨x, y⟩ := place
+theorem drawn (problem : Problem) (site : Site) : (page problem).at site =
+    ((sheet problem.places).page [[digit problem.1.val], (List.range problem.places).map fun place => digit (digitOf problem.2 place)]).at site := by
+  obtain ⟨x, y⟩ := site
+  simp only [Sheet.page, List.zipIdx_cons, List.zipIdx_nil, List.flatMap_cons, List.flatMap_nil, List.append_nil, Page.at_append,
+    Sheet.at_draw (sheet := sheet problem.places) (index := 0) (right := -(problem.places : Int) - 2) (row := 0) rfl rfl,
+    Sheet.at_draw (sheet := sheet problem.places) (index := 0 + 1) (right := -1) (row := 0) rfl rfl]
   rw [page_at false]
-  simp only [QuestionLayout.render, question, sizes, List.map_cons, List.map_nil, length_digits, List.getD_cons_zero, List.getD_cons_succ]
+  simp only [sheet, Page.at_cons, Page.at_nil, Prod.mk.injEq]
   by_cases row : y = 0
   · subst row
-    simp only [ite_true, finished]
-    change (if x = -(size problem : Int) - 1 then _ else _) = Option.map mark (Cell.shown _ (if x = -(size problem : Int) - 1 then _ else if x = -(size problem : Int) - 2 then _ else if -(size problem : Int) ≤ x ∧ x < 0 then _ else _))
-    split
-    · change some bar = some (mark (glyph 10))
-      rw [show mark (glyph 10) = bar by decide +kernel]
-    · split
-      · simp only [Cell.shown, glyphAt]
-        change _ = Option.map mark (some (glyph problem.1.val))
-        rw [Option.map_some, mark_digit _ (divisor_small _)]
-      · split
-        · rename_i inside
-          simp only [Cell.shown, glyphAt]
-          change _ = Option.map mark ((((digits problem.2).map glyph)[(-x).toNat - 1]?).or none)
-          have : (-x).toNat - 1 < width problem.2 := by have := inside; simp only [size] at this; omega
-          rw [get_digits this]
-          simp [mark_digit _ (digit_lt _ _)]
-        · rfl
-  · simp [row, Cell.shown]
+    simp only [finished, size, true_and, and_true, ite_true]
+    by_cases one : x = -(problem.places : Int) - 1
+    · simp [one]
+    by_cases two : x = -(problem.places : Int) - 2
+    · simp [two, one, Ne.symm one]
+    by_cases three : -(problem.places : Int) ≤ x ∧ x < 0
+    · have less : (-1 - x).toNat < problem.places := by omega
+      simp [one, two, three, Ne.symm one, less, show ¬ x ≤ -(problem.places : Int) - 2 by omega, show x ≤ -1 by omega, show (-1 - x).toNat = (-x).toNat - 1 by omega, show (-x).toNat - 1 < problem.places by omega]
+    · have none_ : ((List.range problem.places).map fun place => digit (digitOf problem.2 place))[(-1 - x).toNat]? = none ∨ ¬ x ≤ -1 := by
+        by_cases left : x ≤ -1
+        · exact .inl (List.getElem?_eq_none (by simp; omega))
+        · exact .inr left
+      rcases none_ with none_ | none_ <;> simp [one, two, three, Ne.symm one, none_] <;> grind
+  · simp [row, Ne.symm row]
 
-theorem page_injective {first second : Problem} (same : ∀ place, (page first).at place = (page second).at place) : first = second := by
-  have here : ∀ x : Int, finished false first (x, 0) = finished false second (x, 0) := fun x => by
-    have := same (x, 0); rwa [page_at false, page_at false] at this
-  have wide : size first = size second := by
-    have := (of_bar ((here _).symm.trans at_bar)).2
-    omega
-  have divisor : first.1.val = second.1.val := by
-    have := (here _).symm.trans at_divisor
-    rw [wide, at_divisor] at this
-    exact (Mark.digit.inj (Option.some.inj this)).symm
-  refine Prod.ext (Subtype.ext divisor) ?_
-  rw [← value_digits first.2, ← value_digits second.2]
-  congr 1
-  refine List.ext_getElem? fun place => ?_
-  have wide : width first.2 = width second.2 := wide
-  by_cases inside : place < width first.2
-  · have := here (-(place : Int) - 1)
-    rw [at_digit (by simp only [size]; omega) (by omega), at_digit (by simp only [size]; omega) (by omega)] at this
-    have back : (-(-(place : Int) - 1)).toNat - 1 = place := by omega
-    rw [back] at this
-    have := Mark.digit.inj (Option.some.inj this)
-    simp [digits, inside, wide ▸ inside, this]
-  · rw [List.getElem?_eq_none (by simp [digits]; omega), List.getElem?_eq_none (by simp [digits]; omega)]
+theorem fits_iff {numbers : {divisor : Nat // divisor ∈ divisors} × Nat} {room : Kind → Nat} :
+    Fits (Kind := content.Kind) style room (content.question () numbers) ↔ width numbers.2 ≤ room .number := by
+  refine ⟨fun fits => fits _ (.tail _ (.head _)), fun fits value member => ?_⟩
+  cases member with
+  | head => exact Nat.zero_le _
+  | tail _ member => cases member with
+    | head => exact fits
+    | tail _ member => cases member
 
-def presentation : Presentation limits tasks content where
-  home := home
-  definite kind {_ _ _} one other := by cases kind <;> exact Eq.trans one (Eq.symm other)
-  sheet _ := {
-    question := question
-    answer := answer
-    displays := by
-      intro problem words spells
-      cases spelled spells
-      intro value word place present
-      match value, word, place with
-      | 0, 0, 0 =>
-        refine ⟨(-(size problem : Int) - 2, 0), none, ?_⟩
-        simp only [question, sizes, List.map_cons, List.map_nil, length_digits, List.getD_cons_zero, List.getD_cons_succ, size, ite_true]
-        rw [ite_eq_right (by omega)]
-      | 0, 0, _ + 1 => simp [glyphAt] at present
-      | 1, 0, place =>
-        have inside : place < width problem.2 := by simpa [glyphAt, digits] using present
-        refine ⟨(-(place : Int) - 1, 0), none, ?_⟩
-        have back : (-(-(place : Int) - 1)).toNat - 1 = place := by omega
-        simp only [question, sizes, List.map_cons, List.map_nil, length_digits, List.getD_cons_zero, List.getD_cons_succ, back, ite_true]
-        rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega)]
-      | 0, _ + 1, _ => simp [glyphAt] at present
-      | 1, _ + 1, _ => simp [glyphAt] at present
-      | _ + 2, _, _ => simp [glyphAt] at present
-    legible := by
-      intro first second one other spellsOne spellsOther same
-      cases spelled spellsOne
-      cases spelled spellsOther
-      exact page_injective fun place => by rw [render_page, render_page, same] }
+def asks : Asks dividing content subject tasks where
+  style := style
+  sheet _ room := sheet (room .number)
+  ask _ numbers room fits := ⟨numbers.1, numbers.2, room .number, fits_iff.mp fits⟩
+  every _ problem := ⟨fun _ => ⟨(problem.1, problem.2), fun _ => problem.places, fits_iff.mpr problem.fits, rfl⟩, fun _ => trivial⟩
+  drawn _ _ _ _ site := drawn _ site
+  right _ numbers room fits last fine := by
+    simp only [subject, decide_eq_true_eq] at fine
+    refine ⟨_, rfl, fun index value here => ?_, fine.2⟩
+    match index with
+    | _ + 1 => cases here
+    | 0 => cases here; exact ⟨0, Nat.zero_le _, fun place few => match place with | 0 => fine.1 | 1 => fine.2 | _ + 2 => absurd few (by simp [style, Notation.plain])⟩
+  usual _ numbers
+    | .number => width numbers.2
+    | _ => 0
+  fits _ numbers := fits_iff.mpr (Nat.le_refl _)
+  tight _ numbers room fits
+    | .number => fits_iff.mp fits
+    | .divisor | .verdict => Nat.zero_le _
 
-def drawing : Drawing presentation Mark where
-  mark := mark
-  distinct := mark_distinct
-  page _ := page
-  drawn _ {problem board} sets place := by
-    obtain ⟨words, spells, rfl⟩ := sets
-    cases spelled spells
-    exact render_page problem place
-
-theorem track_site (cursor : Site) : verdictTrack.site cursor 0 0 = (0, 2) ∧ verdictTrack.site cursor 0 1 = (1, 2) := by
-  simp [Track.site, verdictTrack, Origin.start]
-
-/-- What is read on the sheet is the mark behind the number, if nothing follows it. -/
-theorem shows_verdict {board : Board limits} (divides : Bool) (behind : board.ink (1, 2) = none) :
-    answer.Shows [[[glyphOf (verdict divides)]]] board ↔ board.ink (0, 2) = some (glyphOf (verdict divides)) := by
-  obtain ⟨zero, one⟩ := track_site board.pos
-  constructor
-  · intro shows
-    obtain ⟨_, text, along, _, _, same⟩ := shows 0 (Nat.zero_le _)
-    have same : text = [glyphOf (verdict divides)] := by simpa [verdictTrack, padding] using same
-    have := along 0 (Nat.zero_le _)
-    change board.ink (verdictTrack.site board.pos 0 0) = _ at this
-    rw [zero] at this; simp [this, same]
-  · intro here value inside
-    match value with
-    | 0 =>
-      refine ⟨Nat.le_refl _, [glyphOf (verdict divides)], fun place less => ?_, 0, 0, by simp [verdictTrack, padding]⟩
-      change board.ink (verdictTrack.site board.pos 0 place) = _
-      match place with
-      | 0 => rw [zero, here]; rfl
-      | 1 => rw [one, behind]; rfl
-      | _ + 2 => simp at less
-    | 1 => rfl
-    | _ + 2 => exact absurd inside (by simp)
-
-theorem answers (bySum : Bool) {problem : Problem} {last : Page Mark} (ends : last.at = finished bySum problem) :
-    drawing.Answers () problem last := by
-  intro start _
-  have behind : last.at (1, 2) = none := by rw [ends]; cases bySum <;> simp [finished]
-  have here : last.at (0, 2) = some (verdict (decide (problem.2 % problem.1.val = 0))) := by rw [ends]; exact at_verdict
-  have shows := fun divides => shows_verdict (board := ⟨fun place => (last.at place).map glyphOf, start.pos⟩) divides (by simp [behind])
-  refine ⟨⟨fun place => (last.at place).map glyphOf, start.pos⟩, rfl, fun place => ?_, decide (problem.2 % problem.1.val = 0),
-    ⟨⟨[[[glyphOf (verdict (decide (problem.2 % problem.1.val = 0)))]]], ⟨rfl, trivial⟩, (shows _).mpr (by simp [here])⟩, ?_⟩, rfl⟩
-  · cases seen : last.at place with
-    | none => simp [seen]
-    | some this => simp [seen]; exact (finished_drawn (ends ▸ seen)).symm
-  · intro other words spells shown
-    match words, spells with
-    | [_], ⟨first, _⟩ =>
-      cases show _ = _ from first
-      have := (shows other).mp shown
-      simp only [here, Option.map_some, Option.some.injEq] at this
-      have same : ∀ right other : Bool, glyphOf (verdict right) = glyphOf (verdict other) → other = right := by decide
-      exact same _ _ this
+theorem finished_right (bySum : Bool) {problem : Problem} {last : Page Mark} (ends : last.at = finished bySum problem) :
+    subject.right problem last = true := by
+  simp only [subject, decide_eq_true_eq, ends]
+  exact ⟨at_verdict, by cases bySum <;> simp [finished]⟩
 
 /-! The work, whatever the learner chooses. -/
 
@@ -749,7 +597,7 @@ theorem division_fills (any : ∀ step ∈ all, Any step) (one : (∀ step ∈ d
 
 /-! With the digit-sum test there are two ways to start on a question about 3, and each rules out the other. -/
 
-def marks (bySum : Bool) : Mark := if bySum then total 0 else rem 3 0
+def marks (bySum : Bool) : Mark := if bySum then sumSoFar 0 else rem 3 0
 
 theorem begins (three : problem.1.val = 3) (bySum : Bool) : finished bySum problem (first problem) = some (marks bySum) := by
   rw [first, at_state (by omega) (by omega), front_zero, three]; simp [marks]
@@ -852,12 +700,12 @@ theorem both_over (any : ∀ step ∈ all, Any step) (every : ∀ step, Any step
 
 theorem division_right (any : ∀ step ∈ all, Any step) (one : (∀ step ∈ division, step ∈ all) ∧ ∀ step ∈ test, step ∈ all)
     (closed : beginSum ∈ all → problem.1.val ≠ 3) {last : Work Mark} (reaches : Reaches all ⟨page problem, []⟩ last)
-    (over : options all last = []) : drawing.Answers () problem last.page :=
-  answers false ((division_fills any one closed).ends reaches over)
+    (over : options all last = []) : subject.right problem last.page = true :=
+  finished_right false ((division_fills any one closed).ends reaches over)
 
 theorem both_right (any : ∀ step ∈ all, Any step) (every : ∀ step, Any step → step ∈ all) (three : problem.1.val = 3)
     {last : Work Mark} (reaches : Reaches all ⟨page problem, []⟩ last) (over : options all last = []) :
-    drawing.Answers () problem last.page := by
+    subject.right problem last.page = true := by
   have starts := two_starts any every three
   cases reaches with
   | refl => have := starts.length_eq; simp [over] at this
@@ -865,14 +713,10 @@ theorem both_right (any : ∀ step ∈ all, Any step) (every : ∀ step, Any ste
     have := starts.mem_iff.mp can
     simp only [List.mem_cons, List.not_mem_nil, or_false] at this
     rcases this with rfl | rfl
-    · exact answers false ((after_fills any every three false).ends rest over)
-    · exact answers true ((after_fills any every three true).ends rest over)
+    · exact finished_right false ((after_fills any every three false).ends rest over)
+    · exact finished_right true ((after_fills any every three true).ends rest over)
 
 end Work
-
-/-- Paper and mind, for divisibility. -/
-abbrev model := paper tasks Mark
-def onPaper : model.Writing := ⟨drawing⟩
 
 /-! The DAGs, with and without the digit-sum test. -/
 
@@ -885,10 +729,10 @@ inductive Skill where
 deriving DecidableEq
 
 /-- What each skill contributes. It is the same in both DAGs. -/
-def part : Skill → List (Step Mark)
-  | .division => division
-  | .trick => trick
-  | .test => test
+def part : Skill → List (Entry Mark)
+  | .division => steps division
+  | .trick => steps trick
+  | .test => steps test
 
 /-- Testing divisibility comes after long division, and after the digit-sum test if that is taught. -/
 def before (withTrick : Bool) : Skill → Skill → Bool
@@ -896,7 +740,7 @@ def before (withTrick : Bool) : Skill → Skill → Bool
   | .trick, .test => withTrick
   | _, _ => false
 
-def course (withTrick : Bool) : Course model Skill where
+def course (withTrick : Bool) : Course (learner subject tasks) Skill where
   dag := {
     vertices := if withTrick then [.division, .trick, .test] else [.division, .test]
     nodup := by cases withTrick <;> decide
@@ -907,7 +751,6 @@ def course (withTrick : Bool) : Course model Skill where
   part := part
   anchor _ := .test
   taught _ := by cases withTrick <;> simp
-  writing := onPaper
 
 section Lists
 
@@ -922,18 +765,18 @@ theorem mem_stepsOf {skills : Skill → Prop} {step : Step Mark} : step ∈ step
   by_cases one : skills .division <;> by_cases two : skills .test <;> by_cases three : skills .trick <;>
     simp [one, two, three, or_assoc]
 
-theorem lists {withTrick : Bool} {skills : Skill → Prop} : Drawing.Lists ((course withTrick).parts skills) (stepsOf skills) := by
-  intro step
-  rw [mem_stepsOf]
+theorem lists {withTrick : Bool} {skills : Skill → Prop} (entry : Entry Mark) : entry ∈ steps (stepsOf skills) ↔ (course withTrick).parts skills entry := by
   constructor
-  · rintro (⟨taken, member⟩ | ⟨taken, member⟩ | ⟨taken, member⟩)
-    · exact ⟨.division, taken, member⟩
-    · exact ⟨.test, taken, member⟩
-    · exact ⟨.trick, taken, member⟩
-  · rintro ⟨_ | _ | _, taken, member⟩
-    · exact .inl ⟨taken, member⟩
-    · exact .inr (.inr ⟨taken, member⟩)
-    · exact .inr (.inl ⟨taken, member⟩)
+  · intro member
+    obtain ⟨step, inside, rfl⟩ := List.mem_map.mp member
+    rcases mem_stepsOf.mp inside with ⟨taken, member⟩ | ⟨taken, member⟩ | ⟨taken, member⟩
+    · exact ⟨.division, taken, List.mem_map.mpr ⟨_, member, rfl⟩⟩
+    · exact ⟨.test, taken, List.mem_map.mpr ⟨_, member, rfl⟩⟩
+    · exact ⟨.trick, taken, List.mem_map.mpr ⟨_, member, rfl⟩⟩
+  · rintro ⟨_ | _ | _, taken, member⟩ <;> obtain ⟨step, inside, rfl⟩ := List.mem_map.mp member
+    · exact List.mem_map.mpr ⟨_, mem_stepsOf.mpr (.inl ⟨taken, inside⟩), rfl⟩
+    · exact List.mem_map.mpr ⟨_, mem_stepsOf.mpr (.inr (.inr ⟨taken, inside⟩)), rfl⟩
+    · exact List.mem_map.mpr ⟨_, mem_stepsOf.mpr (.inr (.inl ⟨taken, inside⟩)), rfl⟩
 
 theorem stepsOf_any {skills : Skill → Prop} : ∀ step ∈ stepsOf skills, Any step := fun step member => by
   rcases mem_stepsOf.mp member with ⟨_, inside⟩ | ⟨_, inside⟩ | ⟨_, inside⟩
@@ -969,14 +812,15 @@ theorem every (taken : trickThere = true) : ∀ step, Any step → step ∈ step
   · exact mem_stepsOf.mpr (.inr (.inr ⟨three.mpr taken, member⟩))
 
 /-- With long division and reading off the remainder, every problem gets a right answer, and the work ends. -/
-theorem solves : (course withTrick).Solves skills () := fun problem => by
+theorem solves : (course withTrick).Solves skills () := fun ⟨problem, _⟩ => by
   have both : (∀ step ∈ division, step ∈ stepsOf skills) ∧ ∀ step ∈ test, step ∈ stepsOf skills :=
     ⟨has_division one, fun step member => mem_stepsOf.mpr (.inr (.inl ⟨two, member⟩))⟩
   by_cases mixed : trickThere = true ∧ problem.1.val = 3
   · have known := every one two three mixed.1
-    exact (solves_iff (writing := onPaper) lists).mpr ⟨both_over stepsOf_any known mixed.2, fun _ => both_right stepsOf_any known mixed.2⟩
-  · exact (solves_iff (writing := onPaper) lists).mpr
-      ⟨⟨_, (division_fills stepsOf_any both (closed three mixed)).over_within⟩, fun _ => division_right stepsOf_any both (closed three mixed)⟩
+    obtain ⟨count, over⟩ := both_over stepsOf_any known mixed.2
+    exact ⟨steps (stepsOf skills), count, lists, ends_of_over over fun _ => both_right stepsOf_any known mixed.2⟩
+  · exact ⟨steps (stepsOf skills), _, lists, ends_of_over (division_fills stepsOf_any both (closed three mixed)).over_within
+      fun _ => division_right stepsOf_any both (closed three mixed)⟩
 
 end Works
 

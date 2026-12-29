@@ -1,5 +1,6 @@
 import Decimal
-import Paper
+import Comparing
+import Filling
 
 /-! Column addition, for numbers of any length.
 
@@ -55,9 +56,14 @@ theorem carry_le (first second place : Nat) : carryInto first second place ≤ 1
   | zero => simp [carryInto]
   | succ place ih => simp only [carryInto, digitOf]; omega
 
-abbrev Problem := Nat × Nat
+/-- Two numbers, both written with this many digits. The shorter one has zeros in front. -/
+structure Problem where
+  first : Nat
+  second : Nat
+  places : Nat
+  fits : width first ≤ places ∧ width second ≤ places
 
-def size (problem : Problem) : Nat := max (width problem.1) (width problem.2)
+def size (problem : Problem) : Nat := problem.places
 
 /-- Column 0 is the units column, just left of the plus sign. -/
 def site (column : Nat) (row : Int) : Site := (-1 - column, row)
@@ -414,11 +420,11 @@ theorem value_answer (problem : Problem) (count : Nat) :
     grind
 
 theorem row (problem : Problem) : ∃ digits, Row (finished problem) digits ∧ value digits = problem.1 + problem.2 ∧
-    0 < digits.length ∧ ∀ digit ∈ digits, digit < 10 := by
+    (size problem ≤ digits.length ∧ ∀ column, size problem ≤ column → column < digits.length → digits[column]? = some 1) ∧ ∀ digit ∈ digits, digit < 10 := by
   have total := value_answer problem (size problem)
   have grows : ∀ number, width number ≤ size problem → number % 10 ^ size problem = number := fun number small =>
     Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le (lt_width number) (Nat.pow_le_pow_right (by decide) small))
-  rw [grows _ (Nat.le_max_left _ _), grows _ (Nat.le_max_right _ _)] at total
+  rw [grows _ problem.fits.1, grows _ problem.fits.2] at total
   have one_ := carry_le problem.1 problem.2 (size problem)
   have length : (answerDigits problem (size problem)).length = size problem := by simp [answerDigits]
   have back : ∀ column : Nat, (-1 - (-1 - (column : Int))).toNat = column := by omega
@@ -440,247 +446,135 @@ theorem row (problem : Problem) : ∃ digits, Row (finished problem) digits ∧ 
     · simp [value, *]
     · have none_ : carryInto problem.1 problem.2 (size problem) = 0 := by omega
       simp [value, none_]
-  · have := width_pos problem.1
-    have : 0 < size problem := Nat.lt_of_lt_of_le this (Nat.le_max_left _ _)
-    simp [answerDigits]; omega
+  · refine ⟨by simp [answerDigits], fun column past inside => ?_⟩
+    rw [List.getElem?_append, length, ite_eq_right (by omega)]
+    split at inside
+    · rw [ite_eq_left (by assumption)]
+      simp only [List.length_append, length, List.length_singleton] at inside
+      rw [show column - size problem = 0 by omega]; rfl
+    · simp [length] at inside; omega
   · intro digit member
     rcases List.mem_append.mp member with member | member
     · obtain ⟨_, _, rfl⟩ := List.mem_map.mp member; exact Nat.mod_lt _ (by decide)
     · split at member <;> simp at member; omega
 
-/-! The sheet: which glyphs there are, and where the question and the answer go. -/
+/-! The questions, and how the task is asked. -/
 
-/-- The marks that are used for addition, by the number of their glyph. -/
-def table : List Mark := (List.range 10).map digit ++ [plus, carry 0, carry 1] ++ (List.range 19).map sum
+inductive Question where
+  | sum (first second : Nat)
+  | add (problem : Problem)
 
-abbrev limits : Limits := ⟨32⟩
-
-def mark (glyph : Glyph limits) : Mark := table.getD glyph.val plus
-
-def glyph (digit : Nat) : Glyph limits := ⟨digit % 32, Nat.mod_lt _ (by decide)⟩
-
-def glyphOf : Mark → Glyph limits
-  | digit value => glyph value
-  | plus => glyph 10
-  | carry value => glyph (11 + value)
-  | sum value => glyph (13 + value)
-
-theorem mark_distinct : ∀ {first second}, mark first = mark second → first = second := by
-  have : ∀ first second, mark first = mark second → first = second := by decide +kernel
-  exact @fun first second => this first second
-
-theorem mark_digit : ∀ value < 10, mark (glyph value) = digit value := by decide +kernel
-theorem apart : Apart glyph := by intro one other first second same; simp only [glyph, Fin.mk.injEq] at same; omega
-
-/-- A mark that has a glyph. -/
-def Drawn (this : Mark) : Prop := mark (glyphOf this) = this
-
-theorem finished_drawn {problem : Problem} {place : Site} {this : Mark} (here : finished problem place = some this) : Drawn this := by
-  have digits : ∀ value < 10, Drawn (digit value) := by unfold Drawn; decide +kernel
-  have sums : ∀ value < 19, Drawn (sum value) := by unfold Drawn; decide +kernel
-  have sign : Drawn plus := by unfold Drawn; decide +kernel
-  have carries : ∀ value < 2, Drawn (carry value) := by unfold Drawn; decide +kernel
-  have one := digit_lt problem.1 (-1 - place.1).toNat
-  have two := digit_lt problem.2 (-1 - place.1).toNat
-  have three := carry_le problem.1 problem.2 (-1 - place.1).toNat
-  simp only [finished] at here
-  repeat' split at here
-  all_goals first | (cases here; done) | skip
-  all_goals cases here
-  all_goals first
-    | exact sign
-    | (refine carries _ ?_; omega)
-    | (refine digits _ ?_; omega)
-    | (refine sums _ ?_; omega)
+/-- For an addition, the digits of the answer have to be in row 3, with nothing on either side of them. -/
+def subject : Subject Mark Question where
+  page
+    | .sum first second => [((0, 0), digit first), ((0, 1), digit second)]
+    | .add problem => page problem
+  right
+    | .sum first second, page => page.at (0, 2) = some (sum (first + second))
+    | .add problem, page =>
+      let answer := problem.1 + problem.2
+      page.at (0, 3) = none ∧ (List.range (size problem + 2)).all fun column => page.at (site column 3) =
+        if column < size problem ∨ answer / 10 ^ column ≠ 0 then some (digit (answer / 10 ^ column % 10)) else none
 
 /-- Addition of natural numbers. -/
-def tasks (_ : Unit) : Contracts.Task Problem Nat :=
-  ⟨⟨(0, 0)⟩, fun problem answer => answer = problem.1 + problem.2, fun _ => ⟨_, rfl⟩⟩
+def adding (_ : Unit) : Contracts.Task (Nat × Nat) Nat := ⟨⟨(0, 0)⟩, fun numbers answer => answer = numbers.1 + numbers.2, fun _ => ⟨_, rfl⟩⟩
 
-/-- A problem gives two numbers and asks for one. -/
-def content : Content (fun _ : Unit => Problem) (fun _ => Nat) where
+/-- The question gives two numbers and the answer is one. -/
+def content : Content (fun _ : Unit => Nat × Nat) (fun _ => Nat) where
   Kind := Unit
   Value _ := Nat
-  question _ problem := [⟨(), problem.1⟩, ⟨(), problem.2⟩]
+  question _ numbers := [⟨(), numbers.1⟩, ⟨(), numbers.2⟩]
   answer _ total := [⟨(), total⟩]
 
-/-- The units are next to the plus sign. Zeros fill up the shorter number. -/
-def question : QuestionLayout limits where
-  cell sizes place :=
-    let column := (-1 - place.1).toNat
-    let first := (sizes.getD 0 []).getD 0 0
-    let second := (sizes.getD 1 []).getD 0 0
-    if place = (0, 0) then .mark (some (glyph 10))
-    else if place.1 < 0 ∧ column < max first second then
-      if place.2 = 0 then .glyph 0 0 column (some (glyph 0))
-      else if place.2 = 1 then .glyph 1 0 column (some (glyph 0))
-      else .mark none
-    else .mark none
-  cursor _ := (0, 0)
+def tasks : Unit → Question → Prop := fun _ question => ∃ problem, question = .add problem
 
-def answer : AnswerLayout limits := fun value => if value = 0 then some (track (glyph := glyph) (-1, 3) (-2, 3) (-1, 0)) else none
+/-- The numbers go under each other, left of the plus sign, and the answer goes in row 3. -/
+def sheet : Sheet Mark where
+  sign := [((0, 0), plus)]
+  value index := ⟨(-1, index), (-1, 0)⟩
+  answer index := if index = 0 then ⟨(-1, 3), (-1, 0)⟩ else ⟨(0, 3), (-1, 0)⟩
 
-abbrev written (problem : Problem) : List (Words limits) := [[(digits problem.1).map glyph], [(digits problem.2).map glyph]]
+theorem drawn (problem : Problem) (site : Site) : (page problem).at site =
+    (sheet.page [(List.range problem.places).map fun place => digit (digitOf problem.1 place), (List.range problem.places).map fun place => digit (digitOf problem.2 place)]).at site := by
+  obtain ⟨x, y⟩ := site
+  rw [given_at, at_two_rows digit rfl (fun _ => rfl) fun _ => rfl]
+  unfold finished size
+  grind
 
-theorem spelled {problem : Problem} {words : List (Words limits)}
-    (spells : Spells (Value := fun _ : Unit => Nat) (fun _ => numerals apart) [⟨(), problem.1⟩, ⟨(), problem.2⟩] words) :
-    words = written problem := by
-  match words, spells with
-  | [_, _], ⟨first, second, _⟩ => rw [show _ = _ from first, show _ = _ from second]
+/-- With the right marks in the answer row, the answer is right. -/
+theorem finished_right {problem : Problem} {page : Page Mark} (ends : ∀ x, page.at (x, 3) = finished problem (x, 3)) : subject.right (.add problem) page = true := by
+  obtain ⟨digits, row, total, ⟨long, ones⟩, small⟩ := row problem
+  simp only [subject, decide_eq_true_eq, List.all_eq_true, List.mem_range]
+  refine ⟨by rw [ends]; rfl, fun column _ => ?_⟩
+  rw [site, ends, ← site, row column, ← total]
+  by_cases inside : column < digits.length
+  · have get := value_get small column inside
+    rw [get, ite_eq_left]
+    · rfl
+    · refine (Nat.lt_or_ge column (size problem)).imp id fun past none_ => ?_
+      have := (ones column past inside).symm.trans get
+      simp [digitOf, none_] at this
+  · rw [List.getElem?_eq_none (by omega), ite_eq_right]
+    · rfl
+    · have : value digits < 10 ^ column := Nat.lt_of_lt_of_le (value_lt small) (Nat.pow_le_pow_right (by decide) (by omega))
+      simp only [Nat.div_eq_of_lt this, ne_eq, not_true_eq_false, or_false]; omega
 
-theorem shown (written : List (Words limits)) (value number place : Nat) (here : written.getD value [] = [(digits number).map glyph]) :
-    (Cell.glyph value 0 place (some (glyph 0))).shown written = some (glyph (digitOf number place)) := by
-  simp only [Cell.shown, glyphAt, here]
-  by_cases inside : place < width number
-  · change ((digits number).map glyph)[place]?.or _ = _
-    rw [get_digits inside]; rfl
-  · change ((digits number).map glyph)[place]?.or _ = _
-    rw [List.getElem?_eq_none (by rw [length_digits]; omega), beyond (Nat.le_of_not_lt inside)]; rfl
+abbrev written : ∀ kind : content.Kind, Notation Mark (content.Value kind) := fun _ => padded digit fun same => by injection same
 
-theorem render_page (problem : Problem) (place : Site) :
-    (page problem).at place = ((question.render (written problem)).ink place).map mark := by
-  obtain ⟨x, y⟩ := place
-  have first := shown (written problem) 0 problem.1 (-1 - x).toNat rfl
-  have second := shown (written problem) 1 problem.2 (-1 - x).toNat rfl
-  rw [given_at]
-  simp only [QuestionLayout.render, question, sizes, List.map_cons, List.map_nil, length_digits, List.getD_cons_zero,
-    List.getD_cons_succ, Prod.mk.injEq]
-  change _ = Option.map mark (Cell.shown _ (if _ then _ else if x < 0 ∧ (-1 - x).toNat < size problem then _ else _))
-  by_cases sign : x = 0 ∧ y = 0
-  · obtain ⟨rfl, rfl⟩ := sign
-    simp [Cell.shown, at_plus]; decide +kernel
-  · by_cases inside : x < 0 ∧ (-1 - x).toNat < size problem
-    · rw [ite_eq_right sign, ite_eq_left inside]
-      by_cases top : y = 0
-      · subst top
-        rw [ite_eq_left (.inr ⟨inside.1, inside.2, .inl rfl⟩), at_first inside.1 inside.2, ite_eq_left rfl, first]
-        simp [mark_digit _ (digit_lt _ _)]
-      · by_cases low : y = 1
-        · subst low
-          rw [ite_eq_left (.inr ⟨inside.1, inside.2, .inr rfl⟩), at_second inside.1 inside.2, ite_eq_right (by decide), ite_eq_left rfl, second]
-          simp [mark_digit _ (digit_lt _ _)]
-        · rw [ite_eq_right (by omega), ite_eq_right top, ite_eq_right low]; rfl
-    · rw [ite_eq_right (by omega), ite_eq_right sign, ite_eq_right inside]; rfl
+theorem fits_iff {numbers : Nat × Nat} {room : Unit → Nat} : Fits written room (content.question () numbers) ↔ width numbers.1 ≤ room () ∧ width numbers.2 ≤ room () := by
+  refine ⟨fun fits => ⟨fits _ (.head _), fits _ (.tail _ (.head _))⟩, fun ⟨one, two⟩ value member => ?_⟩
+  cases member with
+  | head => exact one
+  | tail _ member => cases member with
+    | head => exact two
+    | tail _ member => cases member
 
-theorem page_injective {first second : Problem} (same : ∀ place, (page first).at place = (page second).at place) : first = second := by
-  have cell : ∀ (problem : Problem) (column : Nat) (y : Int), (y = 0 ∨ y = 1) → (page problem).at (site column y) =
-      if column < size problem then some (digit (digitOf (if y = 0 then problem.1 else problem.2) column)) else none := by
-    intro problem column y row
-    have back : (-1 - (-1 - (column : Int))).toNat = column := by omega
-    rw [site, given_at, back]
-    by_cases inside : column < size problem
-    · rw [ite_eq_left (.inr ⟨by omega, inside, row⟩), ite_eq_left inside]
-      rcases row with rfl | rfl
-      · rw [at_first (by omega) (by omega), back]; rfl
-      · rw [at_second (by omega) (by omega), back]; rfl
-    · rw [ite_eq_right (by omega), ite_eq_right inside]
-  have wide : size first = size second := by
-    have one := (cell first (size second) 0 (.inl rfl)).symm.trans ((same _).trans (cell second (size second) 0 (.inl rfl)))
-    have two := (cell first (size first) 0 (.inl rfl)).symm.trans ((same _).trans (cell second (size first) 0 (.inl rfl)))
-    simp at one two; omega
-  have equal : ∀ one other count, one < 10 ^ count → other < 10 ^ count → (∀ column < count, digitOf one column = digitOf other column) → one = other := by
-    intro one other count
-    induction count generalizing one other with
-    | zero => intro a b _; simp at a b; omega
-    | succ count ih =>
-      intro a b each
-      have low := each 0 (by omega)
-      have high := ih (one / 10) (other / 10) (by rw [Nat.pow_succ] at a; omega) (by rw [Nat.pow_succ] at b; omega) fun column inside => by
-        have := each (column + 1) (by omega)
-        simpa [digitOf, Nat.pow_succ, Nat.mul_comm (10 ^ column), ← Nat.div_div_eq_div_mul] using this
-      simp [digitOf] at low; omega
-  have big : ∀ problem : Problem, problem.1 < 10 ^ size problem ∧ problem.2 < 10 ^ size problem := fun problem =>
-    ⟨Nat.lt_of_lt_of_le (lt_width _) (Nat.pow_le_pow_right (by decide) (Nat.le_max_left _ _)),
-      Nat.lt_of_lt_of_le (lt_width _) (Nat.pow_le_pow_right (by decide) (Nat.le_max_right _ _))⟩
-  have each : ∀ (y : Int), (y = 0 ∨ y = 1) → ∀ column < size first,
-      digitOf (if y = 0 then first.1 else first.2) column = digitOf (if y = 0 then second.1 else second.2) column := by
-    intro y row column inside
-    have := (cell first column y row).symm.trans ((same _).trans (cell second column y row))
-    have also : column < size second := wide ▸ inside
-    rcases row with rfl | rfl <;> simpa [inside, also] using this
-  exact Prod.ext (equal _ _ _ (big first).1 (wide ▸ (big second).1) (each 0 (.inl rfl)))
-    (equal _ _ _ (big first).2 (wide ▸ (big second).2) (each 1 (.inr rfl)))
+theorem reads_sum {page : Page Mark} {places total : Nat} (some_ : 0 < places) (small : total < 2 * 10 ^ places) (here : ∀ column < places + 2, page.at (site column 3) =
+    if column < places ∨ total / 10 ^ column ≠ 0 then some (digit (total / 10 ^ column % 10)) else none) :
+    ∃ room, width total ≤ room ∧ (Track.mk (-1, 3) (-1, 0)).Reads page ((written ()).writes room total) := by
+  by_cases more : total / 10 ^ places = 0
+  · have less := (Nat.div_eq_zero_iff_lt (Nat.pow_pos (by decide))).mp more
+    refine ⟨places, width_le some_ less, reads_padded fun column few => (here column (by omega)).trans ?_⟩
+    by_cases inside : column < places
+    · simp [inside, digitOf]
+    · obtain rfl : column = places := by omega
+      simp [more]
+  · refine ⟨places + 1, width_le (by omega) (by rw [Nat.pow_succ]; omega), reads_padded fun column few => (here column (by omega)).trans ?_⟩
+    by_cases inside : column < places
+    · simp [inside, Nat.lt_succ_of_lt inside, digitOf]
+    · by_cases last : column = places
+      · subst last; simp [more, digitOf]
+      · obtain rfl : column = places + 1 := by omega
+        have : total / 10 ^ (places + 1) = 0 := Nat.div_eq_of_lt (by rw [Nat.pow_succ]; omega)
+        simp [this]
 
-/-- Two numbers under each other, and room for the answer in row 3. -/
-def presentation : Presentation limits tasks content where
-  home _ := numerals apart
-  definite _ := definite apart
-  sheet _ := {
-    question := question
-    answer := answer
-    displays := by
-      intro problem words spells
-      cases spelled spells
-      intro value word place present
-      have inside : ∀ which < 2, word = 0 → value = which → place < width (if which = 0 then problem.1 else problem.2) → ∃ site filler,
-          question.cell (sizes (written problem)) site = .glyph value word place filler := by
-        rintro which few rfl rfl less
-        refine ⟨(-1 - place, value), some (glyph 0), ?_⟩
-        have back : (-1 - (-1 - (place : Int))).toNat = place := by omega
-        have large : place < max (width problem.1) (width problem.2) := by
-          rcases (by omega : value = 0 ∨ value = 1) with rfl | rfl
-          · exact Nat.lt_of_lt_of_le (show place < width problem.1 from less) (Nat.le_max_left _ _)
-          · exact Nat.lt_of_lt_of_le (show place < width problem.2 from less) (Nat.le_max_right _ _)
-        simp only [question, sizes, List.map_cons, List.map_nil, length_digits, List.getD_cons_zero, List.getD_cons_succ, back, large,
-          Prod.mk.injEq]
-        rcases (by omega : value = 0 ∨ value = 1) with rfl | rfl <;> simp
-        · rw [ite_eq_right (by omega), ite_eq_left (by omega)]
-        · omega
-      match value, word with
-      | 0, 0 => exact inside 0 (by decide) rfl rfl (by simpa [glyphAt, digits] using present)
-      | 1, 0 => exact inside 1 (by decide) rfl rfl (by simpa [glyphAt, digits] using present)
-      | 0, _ + 1 => simp [glyphAt] at present
-      | 1, _ + 1 => simp [glyphAt] at present
-      | _ + 2, _ => simp [glyphAt] at present
-    legible := by
-      intro first second one other spellsOne spellsOther same
-      cases spelled spellsOne
-      cases spelled spellsOther
-      exact page_injective fun place => by rw [render_page, render_page, same] }
-
-def drawing : Drawing presentation Mark where
-  mark := mark
-  distinct := mark_distinct
-  page _ := page
-  drawn _ {problem board} sets place := by
-    obtain ⟨words, spells, rfl⟩ := sets
-    cases spelled spells
-    exact render_page problem place
-
-/-- A page with the right digits in the answer row answers the problem. -/
-theorem answers {problem : Problem} {last : Page Mark} {digits : List Nat} (known : ∀ place this, last.at place = some this → Drawn this)
-    (row : Row last.at digits) (right : value digits = problem.1 + problem.2) (some_ : 0 < digits.length)
-    (small : ∀ digit ∈ digits, digit < 10) : drawing.Answers () problem last := by
-  intro start sets
-  have shows := fun number => shows_iff (limits := limits) (glyph := glyph) apart (first := (-1, 3)) (second := (-2, 3)) (step := (-1, 0))
-    (board := ⟨fun place => (last.at place).map glyphOf, start.pos⟩) some_ small (by
-      intro place _
-      have := row place
-      have same : (track (glyph := glyph) (-1, 3) (-2, 3) (-1, 0)).site start.pos 0 place = site place 3 := by
-        cases place <;> simp [Track.site, track, Origin.start, site] <;> omega
-      change Option.map glyphOf (last.at ((track (glyph := glyph) (-1, 3) (-2, 3) (-1, 0)).site start.pos 0 place)) = _
-      rw [same, this, List.getElem?_map, Option.map_map]; rfl) number
-  refine ⟨⟨fun place => (last.at place).map glyphOf, start.pos⟩, rfl, fun place => ?_, value digits, ⟨⟨[[(Decimal.digits (value digits)).map glyph]], ⟨rfl, trivial⟩, (shows _).mpr rfl⟩, ?_⟩, right⟩
-  · cases here : last.at place with
-    | none => simp [here]
-    | some this => simp [here]; exact (known _ _ here).symm
-  · intro other words spells shown
-    match words, spells with
-    | [_], ⟨first, _⟩ =>
-      cases show _ = _ from first
-      exact (shows other).mp shown
-
-/-- Paper and mind, for addition. -/
-abbrev model := paper tasks Mark
-def onPaper : model.Writing := ⟨drawing⟩
+/-- The numbers are written with as many digits as there is room for. The learner has to cope with any number of zeros in front. -/
+def asks : Asks adding content subject tasks where
+  style := written
+  sheet _ _ := sheet
+  ask _ numbers room fits := .add ⟨numbers.1, numbers.2, room (), fits_iff.mp fits⟩
+  every _ question := ⟨fun ⟨problem, same⟩ => ⟨(problem.1, problem.2), fun _ => problem.places, fits_iff.mpr problem.fits, same⟩,
+    fun ⟨_, _, _, same⟩ => ⟨_, same⟩⟩
+  drawn _ _ _ _ site := drawn _ site
+  right _ numbers room fits last fine := by
+    simp only [subject, decide_eq_true_eq, List.all_eq_true, List.mem_range] at fine
+    obtain ⟨after, fine⟩ := fine
+    have fits' := fits_iff.mp fits
+    have one := Nat.lt_of_lt_of_le (lt_width numbers.1) (Nat.pow_le_pow_right (by decide) fits'.1)
+    have two := Nat.lt_of_lt_of_le (lt_width numbers.2) (Nat.pow_le_pow_right (by decide) fits'.2)
+    have some_ : 0 < room () := Nat.lt_of_lt_of_le (width_pos numbers.1) fits'.1
+    refine ⟨_, rfl, fun index value here => ?_, after⟩
+    match index with
+    | _ + 1 => cases here
+    | 0 => cases here; exact reads_sum some_ (show numbers.1 + numbers.2 < _ by omega) fine
+  usual _ numbers _ := max (width numbers.1) (width numbers.2)
+  fits _ numbers := fits_iff.mpr ⟨Nat.le_max_left _ _, Nat.le_max_right _ _⟩
+  tight _ numbers room fits _ := Nat.max_le.mpr (fits_iff.mp fits)
 
 /-- With these steps, every addition is solved. -/
-theorem solved_all {program : Step Mark → Prop} {all : List (Step Mark)} (lists : Drawing.Lists program all)
-    (same : ∀ step, step ∈ all ↔ step ∈ addition) (problem : Problem) : model.solves onPaper program () problem := by
-  refine (solves_iff lists).mpr ⟨⟨_, (fills same problem).over_within⟩, fun last reaches over => ?_⟩
-  have ends := (fills same problem).ends reaches over
-  obtain ⟨digits, row, total, some_, small⟩ := row problem
-  exact answers (fun place this here => finished_drawn (by rwa [ends] at here)) (ends ▸ row) total some_ small
+theorem solved_all {all : List (Step Mark)} (same : ∀ step, step ∈ all ↔ step ∈ addition) (problem : Problem) :
+    EndsRight (steps all) (subject.right (.add problem)) (blanks problem).length (subject.start (.add problem)) :=
+  ends_of_over (fills same problem).over_within fun _ reaches over => finished_right fun _ => congrFun ((fills same problem).ends reaches over) _
 
 /-! DAGs for addition. -/
 
@@ -695,7 +589,7 @@ def alone : SkillModel.MasteryDAG Unit where
   trans := by simp
 
 /-- All of column addition as one skill. -/
-def oneSkill : Course model Unit := ⟨⟨alone, fun _ => addition⟩, fun _ => (), fun _ => List.mem_singleton.mpr rfl, onPaper⟩
+def oneSkill : Course (learner subject tasks) Unit := ⟨⟨alone, fun _ => steps addition⟩, fun _ => (), fun _ => List.mem_singleton.mpr rfl⟩
 
 inductive Skill where
   | digitSums
@@ -703,7 +597,7 @@ inductive Skill where
 deriving DecidableEq
 
 /-- The same two skills, with one before the other. -/
-def two (first last : Skill) (different : first ≠ last) : Course model Skill where
+def two (first last : Skill) (different : first ≠ last) : Course (learner subject tasks) Skill where
   dag := {
     vertices := [first, last]
     nodup := by simp [different]
@@ -711,23 +605,21 @@ def two (first last : Skill) (different : first ≠ last) : Course model Skill w
     ends := by rintro _ _ ⟨rfl, rfl⟩; simp
     irrefl := by rintro _ ⟨rfl, same⟩; exact different same
     trans := by rintro _ _ _ ⟨rfl, rfl⟩ ⟨same, _⟩; exact absurd same.symm different }
-  part := fun | .digitSums => digitSums | .columns => columns
+  part := fun | .digitSums => steps digitSums | .columns => steps columns
   anchor _ := last
   taught _ := by simp
-  writing := onPaper
 
 /-- Digit sums first, and then the rest of column addition. -/
-def sumsFirst : Course model Skill := two .digitSums .columns (by decide)
+def sumsFirst : Course (learner subject tasks) Skill := two .digitSums .columns (by decide)
 
 /-- The wrong way round. -/
-def sumsLast : Course model Skill := two .columns .digitSums (by decide)
+def sumsLast : Course (learner subject tasks) Skill := two .columns .digitSums (by decide)
 
-theorem one_lists {skills : Unit → Prop} (some_ : skills ()) : Drawing.Lists (oneSkill.parts skills) addition :=
-  fun _ => ⟨fun member => ⟨(), some_, member⟩, fun ⟨_, _, member⟩ => member⟩
-
-theorem two_lists {first last : Skill} {different : first ≠ last} {skills : Skill → Prop} (one : skills .digitSums) (other : skills .columns) :
-    Drawing.Lists ((two first last different).parts skills) addition := fun step => by
-  simp only [addition, List.mem_append]
+theorem two_solves {skills : Skill → Prop} {first last : Skill} {different : first ≠ last} (one : skills .digitSums) (other : skills .columns) :
+    (two first last different).Solves skills () := by
+  rintro ⟨_, problem, rfl⟩
+  refine ⟨steps addition, _, fun entry => ?_, solved_all (fun _ => Iff.rfl) problem⟩
+  rw [addition, steps, List.map_append, List.mem_append]
   constructor
   · rintro (member | member)
     · exact ⟨_, one, member⟩
@@ -736,14 +628,11 @@ theorem two_lists {first last : Skill} {different : first ≠ last} {skills : Sk
     · exact .inl member
     · exact .inr member
 
-theorem two_solves {skills : Skill → Prop} {first last : Skill} {different : first ≠ last} (one : skills .digitSums) (other : skills .columns) :
-    (two first last different).Solves skills () := fun problem =>
-  solved_all (two_lists one other) (fun _ => Iff.rfl) problem
-
 theorem oneSkill_valid : oneSkill.Valid := by
   rintro ⟨⟩
-  have solves : ∀ {skills : Unit → Prop}, skills () → oneSkill.Solves skills () := fun some_ problem =>
-    solved_all (one_lists some_) (fun _ => Iff.rfl) problem
+  have solves : ∀ {skills : Unit → Prop}, skills () → oneSkill.Solves skills () := by
+    rintro skills some_ ⟨_, problem, rfl⟩
+    exact ⟨steps addition, _, fun _ => ⟨fun member => ⟨(), some_, member⟩, fun ⟨_, _, member⟩ => member⟩, solved_all (fun _ => Iff.rfl) problem⟩
   exact ⟨solves (.inl rfl), solves (by simp [Course.all, oneSkill, alone])⟩
 
 theorem sumsFirst_valid : sumsFirst.Valid := by
@@ -907,23 +796,14 @@ theorem direct_fills (problem : Problem) : Completes inOneGo (page problem) (dir
           exact empty
 
 /-- All of column addition as one skill, without writing the digit sums. -/
-def withoutSums : Course model Unit := { oneSkill with part := fun _ => inOneGo }
-
-theorem direct_lists {skills : Unit → Prop} (some_ : skills ()) : Drawing.Lists (withoutSums.parts skills) inOneGo := fun _ =>
-  ⟨fun member => ⟨(), some_, member⟩, fun ⟨_, _, member⟩ => member⟩
+def withoutSums : Course (learner subject tasks) Unit := { oneSkill with part := fun _ => steps inOneGo }
 
 /-- It adds numbers of any length. -/
-theorem direct_solves {skills : Unit → Prop} (some_ : skills ()) (problem : Problem) :
-    model.solves onPaper (withoutSums.parts skills) () problem := by
-  refine (solves_iff (writing := onPaper) (direct_lists some_)).mpr ⟨⟨_, (direct_fills problem).over_within⟩, fun last reaches over => ?_⟩
-  have ends := (direct_fills problem).ends reaches over
-  obtain ⟨digits, row, total, some_, small⟩ := row problem
-  refine answers (fun place this here => ?_) (fun column => ?_) total some_ small
-  · rw [ends] at here
-    unfold direct at here; split at here
-    · cases here
-    · exact finished_drawn here
-  · rw [ends]; exact (direct_eq (by decide)).trans (row column)
+theorem direct_solves {skills : Unit → Prop} (some_ : skills ()) : withoutSums.Solves skills () := by
+  rintro ⟨_, problem, rfl⟩
+  refine ⟨steps inOneGo, _, fun _ => ⟨fun member => ⟨(), some_, member⟩, fun ⟨_, _, member⟩ => member⟩,
+    ends_of_over (direct_fills problem).over_within fun _ reaches over => finished_right fun x => ?_⟩
+  rw [(direct_fills problem).ends reaches over]; exact direct_eq (by decide)
 
 theorem withoutSums_valid : withoutSums.Valid := by
   rintro ⟨⟩

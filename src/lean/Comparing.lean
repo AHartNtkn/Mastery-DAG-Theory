@@ -1,6 +1,7 @@
 import Helping
 import Practice
 import Programs
+import Sheets
 
 /-! Draft: when one mastery DAG is better than another.
 
@@ -22,8 +23,7 @@ variable {Tag Skill Question Mark : Type} [DecidableEq Mark] {subject : Subject 
 /-- A learner who works in the way described in `Effort.lean`. Each task has some of the subject's questions as its problems. With a
 program, the learner solves a problem when the work always ends with a right answer. -/
 def learner (subject : Subject Mark Question) (tasks : Tag → Question → Prop) : Model (fun tag => {question // tasks tag question}) (Entry Mark) where
-  Writing := Unit
-  solves _ program _ problem := ∃ all count, (∀ entry, entry ∈ all ↔ program entry) ∧ EndsRight all (subject.right problem.1) count (subject.start problem.1)
+  solves program _ problem := ∃ all count, (∀ entry, entry ∈ all ↔ program entry) ∧ EndsRight all (subject.right problem.1) count (subject.start problem.1)
 
 section Known
 
@@ -107,8 +107,7 @@ fails when a limit takes away what the skill was good for and nothing else does 
 It needs no tasks, only the skill's own questions. -/
 def Kept (skill : Skill) : Prop := ∃ count, Answers subject (everything course) count (questions skill)
 
-/-- How often the problems of each task come up. This belongs to the tasks and not to a DAG, so it is the same for all the DAGs that are
-compared. Only finitely many problems can have a weight. -/
+/-- How often each question comes up for each task. -/
 structure Mix (tasks : Tag → Question → Prop) where
   tags : List Tag
   every : ∀ tag, tag ∈ tags
@@ -116,6 +115,28 @@ structure Mix (tasks : Tag → Question → Prop) where
   problems : Tag → Weights Question
   some_ : ∀ tag, problems tag ≠ []
   fair : ∀ tag, ∀ pair ∈ problems tag, tasks tag pair.1 ∧ 0 < pair.2
+
+/-- How often the problems of each task come up. This belongs to the tasks and not to a DAG, so it is the same for all the DAGs that are
+compared, however they write the problems. Only finitely many problems can have a weight. -/
+structure Problems (Input : Tag → Type) where
+  tags : List Tag
+  every : ∀ tag, tag ∈ tags
+  once : tags.Nodup
+  often : ∀ tag, Weights (Input tag)
+  some_ : ∀ tag, often tag ≠ []
+  fair : ∀ tag, ∀ pair ∈ often tag, 0 < pair.2
+
+/-- The problems, asked the way a DAG asks them. -/
+def Asks.mix {Input Output : Tag → Type} {these : ∀ tag, Contracts.Task (Input tag) (Output tag)} {content : Content Input Output}
+    (asks : Asks these content subject tasks) (problems : Problems Input) : Mix tasks where
+  tags := problems.tags
+  every := problems.every
+  once := problems.once
+  problems tag := (problems.often tag).map fun pair => (asks.usually tag pair.1, pair.2)
+  some_ tag := by simpa using problems.some_ tag
+  fair tag pair member := by
+    obtain ⟨problem, there, rfl⟩ := List.mem_map.mp member
+    exact ⟨(asks.every tag _).mpr ⟨_, _, _, rfl⟩, problems.fair tag problem there⟩
 
 /-- The practice in the DAG is enough for these problems of the tasks: every habit that survives all the skills gets them right, and does nothing there that no
 rule of the DAG would do. Otherwise a DAG could count on rules that its learners never had to learn in full. It has to hold for every large enough
@@ -258,17 +279,26 @@ theorem use_same {Question : Type} (subject : Subject Mark Question) (count : Na
 
 end SameRules
 
-/-- One DAG is better than another for the same tasks: both teach what they say and their practice is enough, and one is no worse on any of the three axes
-and better on one. -/
-def Better {Other : Type} (mix : Mix tasks) (course : Course (learner subject tasks) Skill) (rival : Course (learner subject tasks) Other)
+section Better
+
+variable {Input Output : Tag → Type} {these : ∀ tag, Contracts.Task (Input tag) (Output tag)} {content : Content Input Output}
+  {Other Mark' Question' : Type} [DecidableEq Mark'] {subject' : Subject Mark' Question'} {tasks' : Tag → Question' → Prop}
+
+/-- One DAG is better than another for the same tasks. Each DAG has its own marks, its own questions and its own way of asking the tasks. Both
+teach what they say and their practice is enough, and one is no worse on any of the three axes and better on one. -/
+def Better (problems : Problems Input) (asks : Asks these content subject tasks) (rivals : Asks these content subject' tasks')
+    (course : Course (learner subject tasks) Skill) (rival : Course (learner subject' tasks') Other)
     [∀ first second, Decidable (course.dag.before first second)] [∀ first second, Decidable (rival.dag.before first second)]
-    (questions : Skill → Weights Question) (theirs : Other → Weights Question) : Prop :=
-  (PractisedEnough course questions mix ∧ PractisedEnough rival theirs mix) ∧
-  ∃ count, (Works course questions count ∧ EnoughMoves course mix count) ∧ (Works rival theirs count ∧ EnoughMoves rival mix count) ∧
+    (questions : Skill → Weights Question) (theirs : Other → Weights Question') : Prop :=
+  (PractisedEnough course questions (asks.mix problems) ∧ PractisedEnough rival theirs (rivals.mix problems)) ∧
+  ∃ count, (Works course questions count ∧ EnoughMoves course (asks.mix problems) count) ∧
+    (Works rival theirs count ∧ EnoughMoves rival (rivals.mix problems) count) ∧
     (totalLearning course ≤ totalLearning rival ∧ maxLoad course questions count ≤ maxLoad rival theirs count ∧
-      taskWork course mix count ≤ taskWork rival mix count) ∧
+      taskWork course (asks.mix problems) count ≤ taskWork rival (rivals.mix problems) count) ∧
     (totalLearning course < totalLearning rival ∨ maxLoad course questions count < maxLoad rival theirs count ∨
-      taskWork course mix count < taskWork rival mix count)
+      taskWork course (asks.mix problems) count < taskWork rival (rivals.mix problems) count)
+
+end Better
 
 section Finite
 
@@ -312,11 +342,14 @@ theorem EnoughMoves.more {count : Nat} (enough : EnoughMoves course mix count) (
 
 /-- When two DAGs teach the same rules and limits, only the learning cost and the load decide, whichever problems the tasks have. -/
 theorem better_of_same {Other : Type} {rival : Course (learner subject tasks) Other} [∀ first second, Decidable (rival.dag.before first second)]
-    {theirs : Other → Weights Question} {count : Nat} (ours : Works course questions count) (works : Works rival theirs count)
+    {theirs : Other → Weights Question} {count : Nat} {Input Output : Tag → Type} {these : ∀ tag, Contracts.Task (Input tag) (Output tag)}
+    {content : Content Input Output} (asks : Asks these content subject tasks) (ours : Works course questions count) (works : Works rival theirs count)
     (same : ∀ entry, entry ∈ everything course ↔ entry ∈ everything rival)
     (total : totalLearning course ≤ totalLearning rival) (load_ : maxLoad course questions count ≤ maxLoad rival theirs count)
     (less : totalLearning course < totalLearning rival ∨ maxLoad course questions count < maxLoad rival theirs count)
-    (mix : Mix tasks) (practised : PractisedEnough course questions mix ∧ PractisedEnough rival theirs mix) : Better mix course rival questions theirs := by
+    (problems : Problems Input) (practised : PractisedEnough course questions (asks.mix problems) ∧ PractisedEnough rival theirs (asks.mix problems)) :
+    Better problems asks asks course rival questions theirs := by
+  let mix := asks.mix problems
   obtain ⟨more, enough⟩ := enough_of_covers ours.covers mix
   have enough : EnoughMoves course mix (count + more) := Nat.add_comm more count ▸ enough.more count
   have mine := ours.same (ours.more more)

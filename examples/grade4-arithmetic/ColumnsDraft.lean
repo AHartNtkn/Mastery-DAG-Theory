@@ -231,7 +231,6 @@ def draft : Course (learner subject tasks) Skill where
     | .subtract => .columnSubtraction
     | .multiply => .byOneDigit
   taught := by rintro (_ | _) <;> simp
-  writing := ()
 
 instance (first second : Skill) : Decidable (draft.dag.before first second) := inferInstanceAs (Decidable (first ∈ second.before))
 
@@ -407,7 +406,7 @@ def loose : List (Step Mark) := (List.range 10).flatMap fun first => (List.range
   see [((0, 0), some (digit first)), ((0, 1), some (digit second))] (0, 2) (both (first + second))
 
 /-- With those, a learner who sees 8 − 3 can write 11 under it. -/
-theorem loose_adds : ∃ move ∈ choices (steps (loose ++ Subtracting.inSteps)) (SubtractingEffort.subject.start (.subtract ⟨(8, 3), by decide⟩)),
+theorem loose_adds : ∃ move ∈ choices (steps (loose ++ Subtracting.inSteps)) (SubtractingEffort.subject.start (.subtract (Subtracting.shortest ⟨(8, 3), by decide⟩))),
     move.act = ⟨[], .written (-1, 2) (both 11)⟩ := by decide +kernel
 
 

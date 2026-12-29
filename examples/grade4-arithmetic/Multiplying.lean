@@ -1,6 +1,7 @@
 import Decimal
 import ColumnMarks
-import Paper
+import Filling
+import Judging
 
 /-! Multiplying a number of any length by one digit, from 2 to 9.
 
@@ -632,9 +633,6 @@ theorem fills {sums : Bool} {all : List (Step Mark)} (enough : Enough sums all) 
 
 /-! Reading the answer. -/
 
-/-- The answer row holds exactly these digits, units first. -/
-def Row (marks : Site → Option Mark) (digits : List Nat) : Prop := ∀ column : Nat, marks (site column 5) = digits[column]?.map digit
-
 def answerDigits (problem : Problem) (count : Nat) : List Nat := (List.range count).map fun column => columnSum problem column % 10
 
 theorem value_answer (problem : Problem) (count : Nat) :
@@ -660,291 +658,9 @@ theorem value_answer (problem : Problem) (count : Nat) :
     generalize (here * problem.2.val + over) / 10 = moved at *
     grind
 
-theorem row (sums : Bool) (problem : Problem) : ∃ digits, Row (finished sums problem) digits ∧ value digits = problem.1 * problem.2.val ∧
-    0 < digits.length ∧ ∀ digit ∈ digits, digit < 10 := by
-  have total := value_answer problem (size problem)
-  rw [show problem.1 % 10 ^ size problem = problem.1 from Nat.mod_eq_of_lt (lt_width problem.1)] at total
-  have less := carry_lt problem (size problem)
-  have bounds := multiplier_bounds problem
-  have length : (answerDigits problem (size problem)).length = size problem := by simp [answerDigits]
-  have back : ∀ column : Nat, (-1 - (-1 - (column : Int))).toNat = column := by omega
-  refine ⟨answerDigits problem (size problem) ++ if carryInto problem (size problem) ≠ 0 then [carryInto problem (size problem)] else [], ?_, ?_, ?_, ?_⟩
-  · intro column
-    rw [List.getElem?_append, length]
-    by_cases few : column < size problem
-    · rw [ite_eq_left few, site, at_answer (by omega) (by omega), back]
-      simp [answerDigits, few]
-    · rw [ite_eq_right few]
-      by_cases last : column = size problem
-      · subst last
-        rw [site, at_last (by omega) (back _)]
-        split <;> simp
-      · rw [List.getElem?_eq_none (by split <;> simp <;> omega)]
-        unfold site finished; grind (splits := 20)
-  · rw [value_append, length, ← total]
-    split
-    · simp [value]
-    · rename_i none_
-      simp only [ne_eq, Decidable.not_not] at none_
-      simp [value, none_]
-  · have := width_pos problem.1
-    simp [answerDigits, size]; omega
-  · intro digit member
-    rcases List.mem_append.mp member with member | member
-    · obtain ⟨_, _, rfl⟩ := List.mem_map.mp member; exact Nat.mod_lt _ (by decide)
-    · split at member <;> simp at member; omega
-
-/-! The sheet: which glyphs there are, and where the question and the answer go. -/
-
-/-- The marks that are used for multiplying, by the number of their glyph. -/
-def table : List Mark := (List.range 10).map digit ++ [cross, line] ++ (List.range 10).map times ++ (List.range 10).map carry ++
-  (List.range 82).map product ++ (List.range 90).map sum
-
-abbrev limits : Limits := ⟨204⟩
-
-def mark (glyph : Glyph limits) : Mark := table.getD glyph.val cross
-
-def glyph (number : Nat) : Glyph limits := ⟨number % 204, Nat.mod_lt _ (by decide)⟩
-
-def glyphOf : Mark → Glyph limits
-  | digit value => glyph value
-  | cross => glyph 10
-  | line => glyph 11
-  | times multiplier => glyph (12 + multiplier)
-  | carry value => glyph (22 + value)
-  | product value => glyph (32 + value)
-  | sum value => glyph (114 + value)
-  | _ => glyph 10
-
-theorem mark_distinct : ∀ {first second}, mark first = mark second → first = second := by
-  have back : ∀ glyph, glyphOf (mark glyph) = glyph := by decide +kernel
-  exact @fun first second same => by rw [← back first, same, back second]
-
-theorem mark_digit : ∀ value < 10, mark (glyph value) = digit value := by decide +kernel
-theorem apart : Apart glyph := by intro one other first second same; simp only [glyph, Fin.mk.injEq] at same; omega
-
-/-- A mark that has a glyph. -/
-def Drawn (this : Mark) : Prop := mark (glyphOf this) = this
-
-theorem all_drawn : (∀ value < 10, Drawn (digit value)) ∧ Drawn cross ∧ Drawn line ∧ (∀ value < 10, Drawn (times value)) ∧
-    (∀ value < 10, Drawn (carry value)) ∧ (∀ value < 82, Drawn (product value)) ∧ ∀ value < 90, Drawn (sum value) := by
-  unfold Drawn; decide +kernel
-
-attribute [local irreducible] Drawn in
-theorem finished_drawn {sums : Bool} {problem : Problem} {place : Site} {this : Mark} (here : finished sums problem place = some this) : Drawn this := by
-  obtain ⟨digits, cross_, line_, noted, carries, products, sums_⟩ := all_drawn
-  obtain ⟨low, high⟩ := multiplier_bounds problem
-  have less := carry_lt problem (-1 - place.1).toNat
-  have most : digitOf problem.1 (-1 - place.1).toNat * problem.2.val ≤ 81 :=
-    Nat.mul_le_mul (Nat.le_of_lt_succ (digit_lt problem.1 _)) high
-  simp only [finished] at here
-  repeat' split at here
-  all_goals first | (cases here; done) | skip
-  all_goals cases here
-  all_goals first
-    | exact cross_
-    | exact line_
-    | exact digits _ (by omega)
-    | exact digits _ (digit_lt _ _)
-    | exact digits _ (Nat.mod_lt _ (by decide))
-    | exact noted _ (by omega)
-    | exact carries _ (by omega)
-    | exact products _ (by omega)
-    | exact sums_ _ (by unfold columnSum; omega)
-
-/-- Multiplying a number by one digit from 2 to 9. -/
-def tasks (_ : Unit) : Contracts.Task Problem Nat :=
-  ⟨⟨(0, ⟨2, by decide⟩)⟩, fun problem answer => answer = problem.1 * problem.2.val, fun _ => ⟨_, rfl⟩⟩
-
-inductive Kind where
-  | number
-  | multiplier
-
-def Value : Kind → Type
-  | .number => Nat
-  | .multiplier => {multiplier : Nat // multiplier ∈ multipliers}
-
-def content : Content (fun _ : Unit => Problem) (fun _ => Nat) where
-  Kind := Kind
-  Value := Value
-  question _ problem := [⟨.number, problem.1⟩, ⟨.multiplier, problem.2⟩]
-  answer _ result := [⟨.number, result⟩]
-
-theorem multiplier_small (multiplier : {multiplier : Nat // multiplier ∈ multipliers}) : multiplier.val < 10 := by
-  have := (multiplier_bounds (0, multiplier)).2; simp only at this; omega
-
-def multiplierNotation : Notation limits (Value .multiplier) where
-  writes multiplier words := words = [[glyph multiplier.val]]
-  writable _ := ⟨_, rfl⟩
-  readable {first second _} one other := by
-    have := one.symm.trans other
-    simp only [List.cons.injEq, and_true] at this
-    exact Subtype.ext (apart (multiplier_small first) (multiplier_small second) this)
-
-def home : ∀ kind, Notation limits (Value kind)
-  | .number => numerals apart
-  | .multiplier => multiplierNotation
-
-/-- The number, with the multiplier and a cross under it, and a line. -/
-def question : QuestionLayout limits where
-  cell sizes place :=
-    let column := (-1 - place.1).toNat
-    let long := (sizes.getD 0 []).getD 0 0
-    if place = (0, 1) then .mark (some (glyph 10))
-    else if place = (-1, 1) then .glyph 1 0 0 none
-    else if place.1 < 0 ∧ column < long then
-      if place.2 = 0 then .glyph 0 0 column none
-      else if place.2 = 2 then .mark (some (glyph 11))
-      else .mark none
-    else .mark none
-  cursor _ := (0, 0)
-
-def answer : AnswerLayout limits := fun value => if value = 0 then some (track (glyph := glyph) (-1, 5) (-2, 5) (-1, 0)) else none
-
-abbrev written (problem : Problem) : List (Words limits) := [[(digits problem.1).map glyph], [[glyph problem.2.val]]]
-
-theorem spelled {problem : Problem} {words : List (Words limits)} (spells : Spells home (content.question () problem) words) :
-    words = written problem := by
-  match words, spells with
-  | [_, _], ⟨first, second, _⟩ => rw [show _ = _ from first, show _ = _ from second]
-
-theorem render_page (problem : Problem) (place : Site) :
-    (page problem).at place = ((question.render (written problem)).ink place).map mark := by
-  obtain ⟨x, y⟩ := place
-  rw [given_at true]
-  simp only [QuestionLayout.render, question, sizes, List.map_cons, List.map_nil, length_digits, List.getD_cons_zero, Prod.mk.injEq]
-  change _ = Option.map mark (Cell.shown _ (if _ then _ else if _ then _ else if x < 0 ∧ (-1 - x).toNat < size problem then _ else _))
-  by_cases sign : x = 0 ∧ y = 1
-  · obtain ⟨rfl, rfl⟩ := sign
-    simp [Cell.shown, at_cross]; decide +kernel
-  by_cases second : x = -1 ∧ y = 1
-  · obtain ⟨rfl, rfl⟩ := second
-    rw [ite_eq_left (.inr (.inl ⟨rfl, rfl⟩)), at_multiplier, ite_eq_right (by omega), ite_eq_left ⟨rfl, rfl⟩]
-    change _ = Option.map mark (some (glyph problem.2.val))
-    rw [Option.map_some, mark_digit _ (multiplier_small _)]
-  rw [ite_eq_right sign, ite_eq_right second]
-  by_cases inside : x < 0 ∧ (-1 - x).toNat < size problem
-  · rw [ite_eq_left inside]
-    by_cases top : y = 0
-    · subst top
-      rw [ite_eq_left (.inr (.inr ⟨inside.1, inside.2, .inl rfl⟩)), at_digit inside.1 inside.2, ite_eq_left rfl]
-      change _ = Option.map mark (((digits problem.1).map glyph)[(-1 - x).toNat]?.or none)
-      rw [get_digits inside.2]
-      simp [mark_digit _ (digit_lt _ _)]
-    · by_cases low : y = 2
-      · subst low
-        rw [ite_eq_left (.inr (.inr ⟨inside.1, inside.2, .inr rfl⟩)), at_line inside.1 inside.2, ite_eq_right (by decide), ite_eq_left rfl]
-        change _ = some (mark (glyph 11))
-        rw [show mark (glyph 11) = line by decide +kernel]
-      · rw [ite_eq_right (by omega), ite_eq_right top, ite_eq_right low]; rfl
-  · rw [ite_eq_right (by omega), ite_eq_right inside]; rfl
-
-theorem page_injective {first second : Problem} (same : ∀ place, (page first).at place = (page second).at place) : first = second := by
-  have back : ∀ column : Nat, (-1 - (-1 - (column : Int))).toNat = column := by omega
-  have cell : ∀ (problem : Problem) (column : Nat), (page problem).at (-1 - column, 0) =
-      if column < size problem then some (digit (digitOf problem.1 column)) else none := by
-    intro problem column
-    rw [given_at true, back]
-    by_cases inside : column < size problem
-    · rw [ite_eq_left (.inr (.inr ⟨by omega, inside, .inl rfl⟩)), ite_eq_left inside, at_digit (by omega) (by omega), back]
-    · rw [ite_eq_right (by omega), ite_eq_right inside]
-  have other : first.2 = second.2 := by
-    have := same (-1, 1)
-    rw [given_at true, given_at true, ite_eq_left (.inr (.inl ⟨rfl, rfl⟩)), ite_eq_left (.inr (.inl ⟨rfl, rfl⟩)), at_multiplier, at_multiplier] at this
-    exact Subtype.ext (Mark.digit.inj (Option.some.inj this))
-  have here := fun column => (cell first column).symm.trans ((same _).trans (cell second column))
-  have wide : size first = size second := by
-    have one := here (size second)
-    have two := here (size first)
-    simp at one two; omega
-  refine Prod.ext ?_ other
-  rw [← value_digits first.1, ← value_digits second.1]
-  congr 1
-  refine List.ext_getElem? fun place => ?_
-  have := here place
-  have wide : width first.1 = width second.1 := wide
-  by_cases inside : place < width first.1
-  · simp only [size, inside, wide ▸ inside, ite_true, Option.some.injEq, digit.injEq] at this
-    simp [digits, inside, wide ▸ inside, this]
-  · rw [List.getElem?_eq_none (by simp [digits]; omega), List.getElem?_eq_none (by simp [digits]; omega)]
-
-/-- The question, with room for the answer in row 5. -/
-def presentation : Presentation limits tasks content where
-  home := home
-  definite kind {_ _ _} one other := by cases kind <;> exact Eq.trans one (Eq.symm other)
-  sheet _ := {
-    question := question
-    answer := answer
-    displays := by
-      intro problem words spells
-      cases spelled spells
-      intro value word place present
-      match value, word, place with
-      | 1, 0, 0 =>
-        refine ⟨(-1, 1), none, ?_⟩
-        simp [question]
-      | 1, 0, _ + 1 => simp [glyphAt] at present
-      | 0, 0, place =>
-        have inside : place < width problem.1 := by simpa [glyphAt, digits] using present
-        refine ⟨(-1 - place, 0), none, ?_⟩
-        have back : (-1 - (-1 - (place : Int))).toNat = place := by omega
-        simp only [question, sizes, List.map_cons, List.map_nil, length_digits, List.getD_cons_zero, back, ite_true, Prod.mk.injEq]
-        rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega)]
-      | 0, _ + 1, _ => simp [glyphAt] at present
-      | 1, _ + 1, _ => simp [glyphAt] at present
-      | _ + 2, _, _ => simp [glyphAt] at present
-    legible := by
-      intro first second one other spellsOne spellsOther same
-      cases spelled spellsOne
-      cases spelled spellsOther
-      exact page_injective fun place => by rw [render_page, render_page, same] }
-
-def drawing : Drawing presentation Mark where
-  mark := mark
-  distinct := mark_distinct
-  page _ := page
-  drawn _ {problem board} sets place := by
-    obtain ⟨words, spells, rfl⟩ := sets
-    cases spelled spells
-    exact render_page problem place
-
-/-- A page with the right digits in the answer row answers the problem. -/
-theorem answers {problem : Problem} {last : Page Mark} {digits : List Nat} (known : ∀ place this, last.at place = some this → Drawn this)
-    (row : Row last.at digits) (right : value digits = problem.1 * problem.2.val) (some_ : 0 < digits.length)
-    (small : ∀ digit ∈ digits, digit < 10) : drawing.Answers () problem last := by
-  intro start sets
-  have shows := fun number => shows_iff (limits := limits) (glyph := glyph) apart (first := (-1, 5)) (second := (-2, 5)) (step := (-1, 0))
-    (board := ⟨fun place => (last.at place).map glyphOf, start.pos⟩) some_ small (by
-      intro place _
-      have := row place
-      have same : (track (glyph := glyph) (-1, 5) (-2, 5) (-1, 0)).site start.pos 0 place = site place 5 := by
-        cases place <;> simp [Track.site, track, Origin.start, site] <;> omega
-      change Option.map glyphOf (last.at ((track (glyph := glyph) (-1, 5) (-2, 5) (-1, 0)).site start.pos 0 place)) = _
-      rw [same, this, List.getElem?_map, Option.map_map]; rfl) number
-  refine ⟨⟨fun place => (last.at place).map glyphOf, start.pos⟩, rfl, fun place => ?_, value digits, ⟨⟨[[(Decimal.digits (value digits)).map glyph]], ⟨rfl, trivial⟩, (shows _).mpr rfl⟩, ?_⟩, right⟩
-  · cases here : last.at place with
-    | none => simp [here]
-    | some this => simp [here]; exact (known _ _ here).symm
-  · intro other words spells shown
-    match words, spells with
-    | [_], ⟨first, _⟩ =>
-      cases show _ = _ from first
-      exact (shows other).mp shown
-
-/-- Paper and mind, for multiplying. -/
-abbrev model := paper tasks Mark
-def onPaper : model.Writing := ⟨drawing⟩
-
-theorem solved {sums : Bool} {all : List (Step Mark)} (enough : Enough sums all) {program : Step Mark → Prop} (lists : Drawing.Lists program all)
-    (problem : Problem) : model.solves onPaper program () problem := by
-  refine (solves_iff lists).mpr ⟨⟨_, (fills enough problem).over_within⟩, fun last reaches over => ?_⟩
-  have ends := (fills enough problem).ends reaches over
-  obtain ⟨digits, row, total, some_, small⟩ := row sums problem
-  exact answers (fun place this here => finished_drawn (by rwa [ends] at here)) (ends ▸ row) total some_ small
-
 /-! The DAGs. -/
 
-open Mastery Course
+open Mastery
 
 inductive Skill where
   | timesTables
@@ -952,7 +668,7 @@ inductive Skill where
 deriving DecidableEq
 
 /-- Times tables, and then multiplying by one digit without forming the sums. -/
-def short : Course model Skill where
+def short : SkillDAG (List (Step Mark)) Skill where
   dag := {
     vertices := [.timesTables, .multiplying]
     nodup := by decide
@@ -961,12 +677,9 @@ def short : Course model Skill where
     irrefl := by rintro _ ⟨rfl, same⟩; cases same
     trans := by rintro _ _ _ ⟨rfl, rfl⟩ ⟨same, _⟩; cases same }
   part := fun | .timesTables => timesTables | .multiplying => allAtOnce
-  anchor _ := .multiplying
-  taught _ := by simp
-  writing := onPaper
 
 /-- Times tables, and then multiplying by one digit, with the sums. -/
-def whole : Course model Skill :=
+def whole : SkillDAG (List (Step Mark)) Skill :=
   { short with part := fun | .timesTables => timesTables | .multiplying => addingTheCarry ++ withoutCarrying ++ withCarrying }
 
 inductive SmallSkill where
@@ -977,7 +690,7 @@ inductive SmallSkill where
 deriving DecidableEq
 
 /-- Times tables and then multiplying without carrying. With these and with adding the carry, multiplying with carrying. -/
-def gradual : Course model SmallSkill where
+def gradual : SkillDAG (List (Step Mark)) SmallSkill where
   dag := {
     vertices := [.timesTables, .addingTheCarry, .withoutCarrying, .withCarrying]
     nodup := by decide
@@ -986,54 +699,5 @@ def gradual : Course model SmallSkill where
     irrefl := by intro one; cases one <;> simp
     trans := by intro one other third; cases one <;> cases other <;> cases third <;> simp }
   part := fun | .timesTables => timesTables | .addingTheCarry => addingTheCarry | .withoutCarrying => withoutCarrying | .withCarrying => withCarrying
-  anchor _ := .withCarrying
-  taught _ := by simp
-  writing := onPaper
-
-theorem short_valid : short.Valid := by
-  have solves : ∀ {skills : Skill → Prop}, (∀ skill, skills skill) → short.Solves skills () := fun every problem =>
-    solved atOnce_enough (fun step => by
-      simp only [atOnce, List.mem_append]
-      constructor
-      · rintro (member | member)
-        · exact ⟨.timesTables, every _, member⟩
-        · exact ⟨.multiplying, every _, member⟩
-      · rintro ⟨_ | _, _, member⟩
-        · exact .inl member
-        · exact .inr member) problem
-  rintro ⟨⟩
-  exact ⟨solves (by intro skill; cases skill <;> simp [program, short]), solves (by intro skill; cases skill <;> simp [Course.all, short])⟩
-
-theorem whole_valid : whole.Valid := by
-  have solves : ∀ {skills : Skill → Prop}, (∀ skill, skills skill) → whole.Solves skills () := fun every problem =>
-    solved inSteps_enough (fun step => by
-      simp only [inSteps, List.append_assoc, List.mem_append (s := timesTables)]
-      constructor
-      · rintro (member | member)
-        · exact ⟨.timesTables, every _, member⟩
-        · exact ⟨.multiplying, every _, by simpa [whole] using member⟩
-      · rintro ⟨_ | _, _, member⟩
-        · exact .inl member
-        · exact .inr (by simpa [whole] using member)) problem
-  rintro ⟨⟩
-  exact ⟨solves (by intro skill; cases skill <;> simp [program, whole, short]), solves (by intro skill; cases skill <;> simp [Course.all, whole, short])⟩
-
-theorem gradual_valid : gradual.Valid := by
-  have solves : ∀ {skills : SmallSkill → Prop}, (∀ skill, skills skill) → gradual.Solves skills () := fun every problem =>
-    solved inSteps_enough (fun step => by
-      simp only [inSteps, List.mem_append]
-      constructor
-      · rintro (((member | member) | member) | member)
-        · exact ⟨.timesTables, every _, member⟩
-        · exact ⟨.addingTheCarry, every _, member⟩
-        · exact ⟨.withoutCarrying, every _, member⟩
-        · exact ⟨.withCarrying, every _, member⟩
-      · rintro ⟨_ | _ | _ | _, _, member⟩
-        · exact .inl (.inl (.inl member))
-        · exact .inl (.inl (.inr member))
-        · exact .inl (.inr member)
-        · exact .inr member) problem
-  rintro ⟨⟩
-  exact ⟨solves (by intro skill; cases skill <;> simp [program, gradual]), solves (by intro skill; cases skill <;> simp [Course.all, gradual])⟩
 
 end Ink.Multiplying

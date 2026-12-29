@@ -1,4 +1,4 @@
-import Board
+import Std
 
 /-! What a learner can notice on a page.
 
@@ -9,6 +9,9 @@ only be named by going there square by square. How much there is to notice is th
 set_option autoImplicit false
 
 namespace Ink
+
+/-- A square of the page. There is no edge. -/
+abbrev Site := Int × Int
 
 variable {Mark : Type} [DecidableEq Mark]
 

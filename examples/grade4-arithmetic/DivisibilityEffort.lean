@@ -14,12 +14,12 @@ namespace Ink.DivisibilityEffort
 
 open Divisibility
 
-/-- Does this divisor go into this number? -/
-def subject : Subject Mark Problem where
-  page := page
-  right problem last := last.at (0, 2) = some (.verdict (problem.2 % problem.1.val = 0))
-
-def ask (divisor : {divisor : Nat // divisor ∈ divisors}) (left : Nat) : Problem := (divisor, 10 + (left + 9 * divisor.val - 10) % divisor.val)
+def ask (divisor : {divisor : Nat // divisor ∈ divisors}) (left : Nat) : Problem :=
+  ⟨divisor, 10 + (left + 9 * divisor.val - 10) % divisor.val, 2, Decimal.width_le (by decide) (by
+    have small : ∀ divisor ∈ divisors, 0 < divisor ∧ divisor ≤ 9 := by decide
+    have := small _ divisor.property
+    have := Nat.mod_lt (left + 9 * divisor.val - 10) this.1
+    omega)⟩
 
 /-- For each divisor and each remainder, a number from 10 to 18 that leaves it. All are equally common. -/
 def questions : Weights Problem := divisors.attach.flatMap fun divisor => (List.range divisor.val).map fun left => (ask divisor left, 1)
@@ -350,7 +350,7 @@ def lie : List (Entry Mark) := steps [see [((0, 0), some (.digit 1)), ((1, 0), n
 
 /-- The false rule doesn't help. The questions have 2 into 11, and the learner may answer that it goes. -/
 theorem lie_spoils : ¬ Helps subject long lie testing questions := by
-  have wrong := not_masters subject (known := long ++ lie) (skill := testing) (weights := questions) ((⟨2, by decide⟩, 11), 1) (by decide +kernel)
+  have wrong := not_masters subject (known := long ++ lie) (skill := testing) (weights := questions) (⟨⟨2, by decide⟩, 11, 2, by decide +kernel⟩, 1) (by decide +kernel)
     (1 :: List.replicate 10 0) (by decide +kernel) (by decide +kernel)
   exact fun ⟨⟨count, masters⟩, _⟩ => wrong count masters
 

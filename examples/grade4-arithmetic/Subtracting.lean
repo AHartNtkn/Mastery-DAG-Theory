@@ -1,4 +1,5 @@
 import Decimal
+import ColumnMarks
 import Filling
 
 /-! Column subtraction with borrowing, for numbers of any length. The top number is at least as large as the bottom one, which has zeros in
@@ -15,30 +16,7 @@ set_option autoImplicit false
 
 namespace Ink.Subtracting
 
-open Decimal
-
-inductive Mark where
-  | minus
-  | digit (value : Nat)
-  /-- How many tens were borrowed from this column. -/
-  | lent (value : Nat)
-  /-- What is left of the top digit after that. -/
-  | left (value : Nat)
-  /-- The 9 that a 0 becomes. A ten still has to be borrowed for it from the next column. -/
-  | nine
-  /-- What the bottom digit is taken from. -/
-  | now (value : Nat)
-  /-- This mark and the ones after it are for addition and for asking about a place. No rule for subtraction looks at them. -/
-  | plus
-  /-- A note over a column that its digits are to be added. -/
-  | adding
-  | sum (value : Nat)
-  | carry (value : Nat)
-  /-- Which place is asked for. The units are place 0. -/
-  | asked (place : Nat)
-deriving DecidableEq
-
-open Mark
+open Decimal Columns Columns.Mark
 
 /-! The rules. The digits are in rows 0 and 1, and the answer goes in row 3. Row −1 has what was borrowed from a column, row −2 what is
 left of its top digit, and row −3 what the bottom digit is taken from. -/

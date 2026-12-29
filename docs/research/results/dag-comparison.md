@@ -10,13 +10,13 @@ The [charter](../charter.md) says what judgments about skills and edges depend o
 
 So a DAG can be cut down. Keep some of the skills of a DAG, and with each of them everything that comes before it. The result is a DAG, and every judgment about the skills and edges in it is the same as in the whole DAG. This is proved for every judgment that meets the requirement. If something before a skill is cut away, what is left is still a DAG and its skills can still be judged, but the answers may differ, because the learner has less to work with.
 
-The requirement comes before any definition of effort or of a helpful edge, and every such definition has to meet it. It holds whatever a skill is taken to consist of. A definition that uses problems picked from the tasks fails it, even if the list of tasks is fixed.
+The requirement comes before any definition of effort or of a beneficial edge, and every such definition has to meet it. It holds whatever a skill is taken to consist of. A definition that uses problems picked from the tasks fails it, even if the list of tasks is fixed.
 
 Some judgments are about a whole DAG, and the requirement does not apply to them. One example is interference. A later skill can get in the way of an earlier one once both are mastered, because their cues fit the same situation. That does not make the earlier skill or its edges any worse. When the skill that interferes comes before the other one, it is part of what that skill is judged on.
 
-## Learning effort and helpful edges
+## Learning effort and beneficial edges
 
-How to measure the effort of learning a skill, and how to prove that an edge helps, are [open questions](../questions.md#preparation-and-comparison). The points below guide the answer. They are meant in their ordinary sense, and none of them is a definition. A [tentative definition](#a-tentative-definition-of-effort) follows them.
+How to measure the effort of learning a skill, and how to prove that an edge is beneficial, are [open questions](../questions.md#preparation-and-comparison). The points below guide the answer. They are meant in their ordinary sense, and none of them is a definition. A [tentative test for an edge](#a-tentative-test-for-an-edge) and a [tentative definition of effort](#a-tentative-definition-of-effort) follow them.
 
 - **Authors prove, they don't declare.** An author who says what a skill is good for, or that an edge helps, has to prove it. For an edge from A to B, the author proves that learning A first can reduce the effort of learning B. This is a weak requirement, because A does not have to help on every problem.
 - **A skill's problems come from the skill itself.** A simple way to get them is to take the problems that the skill solves together with everything before it. A skill that handles only easy problems is then an easy skill that does less. Nothing is wrong with that, and there is nothing to guard against.
@@ -28,7 +28,7 @@ How to measure the effort of learning a skill, and how to prove that an edge hel
 
 A tentative argument is that counting how much a skill contains cannot measure the effort of learning it by itself. The count is the same whatever comes before the skill, so a DAG with no edges would tie with the same skills in a good order.
 
-**What stays the same when an edge is judged?** An edge from A to B helps when learning A first can reduce the effort of learning B. This can be read in more than one way, and which one is right is open.
+**What stays the same when an edge is judged?** An edge from A to B helps when learning A first can reduce the effort of learning B. This can be read in more than one way. The test below uses the first reading.
 
 - **The same skill B, learned with and without A.** B contains the same steps either way. What can differ is how hard they are to learn, and what the learner can do with them.
 - **The same ability, reached with and without A.** Without A, the learner needs another skill that also does A's part, so two different skills are compared. An example is column addition that uses digit sums learned before, against column addition that has its own digit sums built in.
@@ -36,9 +36,52 @@ A tentative argument is that counting how much a skill contains cannot measure t
 
 A gain found under one reading may not be a gain under another.
 
+### A tentative test for an edge
+
+A DAG has only one kind of edge, the prerequisite: A is mastered before B is learned. The charter asks that this order is beneficial, and that the author justifies it. This test is how an author can do that. An edge that passes is a prerequisite like any other, with a proof that the order is good. An edge that hasn't been tested is still an edge, but its order is a judgment. The test is written in Lean in [Helping.lean](../../../src/lean/Helping.lean) (`Helps`, and `EdgeHelps` for an edge of a DAG). It is a draft and can change.
+
+An edge from A to B is judged on B's own questions, for a learner who has mastered everything else that comes before B. It is beneficial if both of these are true:
+
+1. With A, B can be mastered on its questions.
+2. The author can point to one of B's questions and to something that B teaches, a rule or a limit, that takes less effort to practise there with A. There is a way of doing the question with A in which the rule or limit comes up, and it takes less effort than every such way without A. Without A, a way counts only if the learner always gets this question right. If they can get stuck or go wrong, or if the rule or limit can't come up, nothing is left to compare, and the edge passes.
+
+An edge that fails isn't shown to be bad. It only means that this test gives no reason for it.
+
+The effort is everything that the learner has to think about during the whole question while B is still new, familiar steps included. It is the sum over the steps of [what the learner thinks about](#a-tentative-definition-of-effort), as defined below.
+
+| A | B | Beneficial? | Why |
+| --- | --- | --- | --- |
+| [borrowing](../../../examples/grade4-arithmetic/SubtractingEffort.lean) | borrowing from a 0 | yes | 403 − 105 can't be done without A. |
+| [a quick method](../../../src/lean/Controls/HelpingExamples.lean) | what is done with the result | yes, if the learner only has a slow one | There are fewer steps before B's rule comes up. |
+| another rule that does the same as that quick method | the same | no | The learner already has a way that is as short. |
+| [how to go on](../../../src/lean/Controls/HelpingExamples.lean) where a known habit gets stuck | what is done with the result | yes | A lucky learner never takes the habit, but nobody can be sure of that. |
+| half of [a second method](../../../src/lean/Controls/HelpingExamples.lean) | the other half | yes | B's questions can be answered in the old way, but what B teaches can't be practised without A. |
+| [the rule for verbs in -er](../../../examples/beginner-french/Skills.lean) | *aller*, which isn't regular | yes | Only a learner who has the rule can practise where it doesn't hold. |
+| [the digit-sum test for 3](../../../examples/grade4-arithmetic/DivisibilityEffort.lean) | testing a divisor by dividing | no | The learner skips the division, so nothing that B teaches gets easier. |
+| the digit-sum test for 3 | not dividing by 3 any more | yes | Without A, a learner who doesn't divide by 3 can't start. |
+| [a false rule](../../../src/lean/Controls/Limits.lean) | the right answers, and dropping the false rule | yes | Dropping it can only be practised by a learner who has it. |
+
+The last row looks odd, but the order is right for these two skills. The mistake is to teach the false rule at all, and that shows when whole DAGs are compared. In this example, the skills without it cost less to learn, their load is lower, and the work is the same (`without_lie`). If the test rejected this edge, it would also reject the one from the rule for -er, and nothing else would tell the author that this order is a sensible one.
+
+For an author this means:
+
+- **A beneficial edge says that the order is good, not that A is worth learning.** Whether a skill belongs in the DAG shows when DAGs are compared.
+- **Skills in between.** For an edge of a DAG, no skill may come between A and B, because without A such a skill couldn't have been learned either.
+- **A skill that puts earlier ones together has to list what it practises.** Listing a rule that is already mastered costs nothing. If the skill lists nothing, no edge to it can pass.
+- **Mixed review alone doesn't count.** If some of B's questions only practise A, that doesn't make the edge beneficial. If B also lists what A teaches, it does count, because then B teaches that part too, and learning it first makes B easier.
+
+Known limits:
+
+- **Some reasons for an order don't show.** The test doesn't see that a skill makes the next one easier to understand, or that its answers can be checked against an estimate.
+- **One question is enough.** The author can give B an odd question that needs A, and the edge passes. The question and its weight are visible, and so is how small the benefit is.
+- **The whole question counts.** Suppose that a page has 7 + 8 on it and also some other work. A skill that makes the other work quicker passes as a prerequisite of learning 7 + 8. So does a skill that answers one of two places where B's rule is used. In both cases B's rule itself isn't any easier. Whether A was worth learning still shows when DAGs are compared.
+- **A copy of B passes as a prerequisite of B**, because B's rules are then known already. Comparing DAGs shows that the copy adds nothing.
+- **The way with A is one that the learner can take.** They may take a longer one instead. The charter allows for that.
+- **Two prerequisites that do the same can both fail**, because each is judged with the other one mastered. The author can remove one and test the other again.
+
 ### A tentative definition of effort
 
-This is a draft, and it can change. It is written in Lean in [Effort.lean](../../../src/lean/Effort.lean), for one skill and one edge, and in [Comparing.lean](../../../src/lean/Comparing.lean), for whole DAGs.
+This is a draft, and it can change. It is written in Lean in [Effort.lean](../../../src/lean/Effort.lean), for one skill, and in [Comparing.lean](../../../src/lean/Comparing.lean), for whole DAGs.
 
 - **What is known before a skill.** This is worked out from the DAG: what all the skills before it teach, and nothing else. Nobody can state it, so a skill can't lean on something that was never taught. Before the first skill the learner knows no rules. They can see marks, act on a rule and keep marks in mind. If learners are to know anything else at the start, it is a skill in the DAG, and learning it counts.
 - **Questions of a skill.** The author gives each skill its own questions, with weights. The choice is free and visible. A skill is mastered on its questions when the learner always gets them right, whatever they choose, and everything in the skill can come up in some question. A DAG has no questions of its own. [Tasks](#when-a-dag-covers-its-tasks) only say what it has to cover.
@@ -50,7 +93,6 @@ This is a draft, and it can change. It is written in Lean in [Effort.lean](../..
 - **Work of the tasks.** Each task has a distribution that says how often its problems come up (`Mix`). It has to be fixed with the tasks, before DAGs are compared, and it is the same for all of them. Lean doesn't check who chose it, so a result has to say which distribution it uses, or hold for every one. The work of a task is the average over its problems, with everything in the DAG mastered. The tasks are added up, and each counts the same.
 - **Load.** This is the highest count at any step of a question. Other new things that the learner waits to use add to it, but they don't add to each other's learning cost.
 - **Comparing DAGs.** The three numbers are the sum of the learning costs, the highest load in any skill, and the work of the tasks. They count only if the DAG covers its tasks and each skill can be mastered with what is known before it. One DAG is better than another (`Better`) if it is no worse on any of them and better on one. Otherwise it is a tradeoff, or the other DAG is better.
-- **Helpful edge from A to B.** This is judged on B's questions, with B's other prerequisites mastered. B can be mastered with A, and one of three things is true. Without A, the learner can't always answer B's questions (`Needs`). Or B costs less to learn with A (`Cheaper`). Or B's questions take less work with A (`Quicker`). A prerequisite doesn't count as help just because B teaches learners to stop using it. No skill may come between A and B, because without A such a skill couldn't have been learned either. For `Cheaper`, everything new in B has to come up in the same questions with A as without it. Otherwise A could lower B's average by answering the harder questions itself. How large the benefit is matters too: an edge that is needed for one question in ten thousand still counts.
 - **A rule and its exception.** Nothing makes the exception win by itself. When two rules fit the same place, the learner may use either, so some skill has to teach where the rule doesn't hold. It can be the skill that is learned second or a later one. If the exception is never among a skill's questions, nothing forces that skill to teach it, but then the DAG doesn't cover the tasks with the exception. Without limits, a program that always solves a problem by the [model below](#paper-and-mind) still does (`ends_of_over`).
 - **Keeping what was learned.** A later limit can take away what an earlier skill was good for, and another skill's rule can get in its way. An author can check this for each skill, on the skill's own questions: with the whole DAG mastered, can the learner still answer them, by any method (`Kept`)? A slow method that was replaced by a quick one passes. A DAG in which some skill fails isn't forbidden, because giving something up can be intended.
 - **Putting parts together.** Besides getting a right answer, a task needs a skill that was mastered on whole tasks which use every rule that the task needs (`Anchors`). Filling in single steps on nearly finished pages is not enough.
@@ -60,21 +102,21 @@ What is proved:
 
 - [An edge judged in a small DAG helps in a larger one just as well](../../../src/lean/Carrying.lean) if each rule that the learner knows in addition looks for a mark that is neither in the later skill's questions nor written by the other rules (`helps_carries`). Extra limits aren't covered. That no skill comes between the two has to be checked again in the larger DAG. If some extra rule can come up, the edge has to be judged again.
 - [Seven edges of the full Grade 4 draft help](../../../examples/grade4-arithmetic/ColumnsDraft.lean): the ones from digit differences to column subtraction and from times tables, adding a carry and writing down a sum to multiplying by one digit, with the rules and questions written there. There, digit sums are used only in columns that are marked for adding, in an addition the last carried 1 is written in front only after such a column, and a borrowed ten looks different from a carried one. An edge into a skill depends only on the skills before it, so writing down those is enough, however large the DAG is.
-- [Familiar work doesn't count as help](../../../examples/grade4-arithmetic/ColumnsDraft.lean) if no rule is shared. With the same rules, column addition doesn't help with subtracting without borrowing (`addition_no_help`), although both go through the columns from the right. With a shared rule for starting on the right it would help, but the shared rule is an extra step. By calculation, subtracting then costs 378 if the rule is known and 379 if it isn't, against 301 without it. So a helpful edge doesn't by itself make a DAG better.
+- [Familiar work doesn't make an edge beneficial](../../../examples/grade4-arithmetic/ColumnsDraft.lean) if no rule is shared. With the same rules, column addition doesn't help with subtracting without borrowing (`addition_no_help`), although both go through the columns from the right. With a shared rule for starting on the right it would help, because the rule isn't new any more, but the shared rule is an extra step. By calculation, subtracting then costs 378 if the rule is known and 379 if it isn't, against 301 without it. So a beneficial edge doesn't by itself make a DAG better.
 - On the same questions, one skill costs exactly as much as its two parts, each with the other mastered (`split`). So splitting a skill lowers the learning cost only if a part can then be learned on shorter questions. Having fewer new things at a time shows in the load.
 - Learning one part before the other can cost more than learning both at once: [11 and then 3, against 9](../../../src/lean/Controls/Splitting.lean). The first part has to leave out a short question that needs the second.
 - A slow way can be learned first and [replaced by a quick one](../../../src/lean/Controls/Limits.lean). In the example, what comes next then costs 3, as if the learner had only ever known the quick way. It costs 13 after the slow way alone, and 8 if the learner keeps both. Learning to drop the slow way adds 1 to the quick one. With twenty ways to choose from, the load of the next rule is 21. If each way replaces the one before, it is 2.
 - [A cue that is too short](../../../src/lean/Controls/Limits.lean) can be cheaper at first and cost more in the end. Someone who only ever sees a carry of 0 can learn to ignore it. That costs 1 instead of 2. Learning when to look at the carry then costs 4 instead of 2.
-- [A false rule doesn't help](../../../src/lean/Controls/Limits.lean) a skill that knows the right answers and teaches learners to drop the false rule, although that skill couldn't be mastered as it stands without it.
+- [A false rule makes nothing easier but dropping it](../../../src/lean/Controls/Limits.lean), in a small example (`only_dropping`). The skills without it cost less to learn there and have a lower load (`without_lie`).
 - [Two DAGs that teach the same rules and limits take the same work](../../../src/lean/Comparing.lean) (`use_same`). So the learning cost and the load decide between them, whichever problems the tasks have (`better_of_same`). Splitting a skill differently or changing the order never costs work.
 - [Facts hidden in places don't make a DAG better](../../../src/lean/Controls/Places.lean), in a small example. Six products written out as lists cost 10 to learn against 12, with the same load. But each product takes 3 moves instead of 1, so the lists aren't `Better`, however often each product is asked for.
 - [Two sums learned one at a time, and then practised together](../../../src/lean/Controls/ComparingExamples.lean), are better than both learned at once, in the sense of `Better`. This is a very small example.
-- [The digit-sum test for 3 helps with testing a divisor](../../../examples/grade4-arithmetic/DivisibilityEffort.lean). It makes testing quicker to use, and not cheaper to learn: 7 instead of 8 on average for the divisor 3, because the learner sometimes adds up the digits and sometimes divides. A later skill can teach them not to divide by 3 any more. It costs 1, and then the work is 4. The false rule "a number that ends in 1 can be divided" doesn't help.
+- [The digit-sum test for 3 doesn't help with testing a divisor](../../../examples/grade4-arithmetic/DivisibilityEffort.lean) by dividing (`trick_no_help`). It makes testing quicker to use, 7 instead of 8 on average for the divisor 3, because the learner sometimes adds up the digits and sometimes divides. But it leaves testing just as hard to learn. A later skill can teach them not to divide by 3 any more. The digit-sum test helps with that (`trick_first`). It costs 1, and then the work is 4. With the false rule "a number that ends in 1 can be divided", testing can't be mastered at all.
 - [Digit sums and then column addition cost less than adding in one go](../../../examples/grade4-arithmetic/AdditionEffort.lean): at most 902 on the questions given there, against at least 1203 on any questions. It is still a tradeoff, because adding in one go takes less work: 5.5 against 7.5 on average for two-digit numbers, by calculation.
 - [Splitting multiplication by one digit is better than teaching the same rules at once](../../../examples/grade4-arithmetic/MultiplyingEffort.lean), in the sense of `Better`, after the times tables and whatever questions the other DAG uses. The split is into adding a carry, multiplying without carrying, and the rest. It costs at most 3504, against at least 3748, with a load of at most 11 against at least 11. Each edge of the split DAG helps.
 - [Learning to write down the sum of a column first](../../../examples/grade4-arithmetic/WritingSumsEffort.lean) (for 63, write 3 and carry 6) makes that split better still, in the sense of `Better`. The rules are the same, and the total is lower by at least 870, whichever questions the DAG without this skill uses (`apart_total`). That DAG has to practice these rules on whole multiplications, because its last skill has to be mastered on whole tasks. Each edge helps here too.
 - [Splitting column subtraction lowers the load](../../../examples/grade4-arithmetic/SubtractingEffort.lean) from at least 11 to at most 6, after the differences up to 18 − 9 and whatever questions the other DAG uses. The split is into subtracting without borrowing, borrowing, and borrowing from a 0. Which one costs less depends on the questions. By calculation, the split costs less if both use the same questions, and the two cost the same if the other DAG picks the cheapest ones. What is proved is at most 867 for the split and at least 786 for the other. Subtracting without borrowing is practiced only on single digits there. The [table below](#calculated-costs) shows what happens with longer numbers. Each edge of the split DAG helps.
-- [*Je vais* can be learned after the rule for regular verbs](../../../examples/beginner-french/Skills.lean) or before it, and *je tue* stays right. Some skill also has to teach that *aller* isn't regular. Knowing the forms of *aller* isn't enough.
+- [*Je vais* can be learned after the rule for regular verbs](../../../examples/beginner-french/Skills.lean) or before it, and *je tue* stays right. Some skill also has to teach that *aller* isn't regular. Knowing the forms of *aller* isn't enough. The rule helps with the skill that teaches both (`rule_helps`).
 
 #### Calculated costs
 
@@ -94,19 +136,16 @@ These are calculated by a program that follows the definitions, and not proved. 
 | With 120 random two-digit questions as well: in steps | 884 | 8 |
 | The same rules at once, on the same questions | 1485 | 14 |
 
-Long division can't be mastered on all divisions of numbers below 100 without borrowing, because the learner can get stuck on 16% of them. Its own rules never come up in borrowing. So the edge helps in one direction only.
+Long division can't be mastered on all divisions of numbers below 100 without borrowing, because the learner can get stuck on 16% of them. Its own rules never come up in borrowing. So the edge is beneficial in one direction only.
 
 Known limits:
 
 - **The total favors finer cuts, and short questions.** For column addition, the lowest cost comes from learning each rule alone, on a page where everything else is filled in: 355, against 743 for digit sums and then columns. A last skill on whole additions adds nothing, because each rule already looks at everything it needs, including the carry. So how finely to cut is left to the author, and the number of skills shows it.
 - **Easy questions bring the average down.** A skill that mixes such pages with whole questions costs less than one with whole questions only. The questions and their weights are visible, and the load doesn't fall.
-- **The author can make an edge look necessary** by giving B an odd question that needs A. The question and its weight are visible, and so is how small the benefit is.
 - **A second copy of a quick method** makes a learner who also kept a slow one choose the slow one less often, because each choice is equally likely. Dropping the slow method costs less and does more, so an author who looks for the lowest cost has no reason to teach copies.
 - **Long cues are cheap to learn.** Recognizing eight letters at once costs 8, one for each letter, with a load of 9. Looking at the first letter, and learning seven limits for the others, costs 15 even if each letter has only one wrong alternative. The load is then 2. Recognizing two halves first, and then both together, costs 12, with a load of 5. So a smaller step shows as a lower load and not as a lower cost.
 - **Distractions don't make a rule harder to learn.** A new rule costs the same whether or not familiar options have to be ruled out at the step, or marks held in mind. That shows only in the load and in the work.
-- **A can take over part of B's work.** If B's new rule comes up twice in one question, and A answers the harder of the two, B looks cheaper although the rule is no easier. The other way round, an edge that makes a rule easier in one question and unnecessary in another doesn't count as `Cheaper`. It can still count as `Quicker`.
 - **The same thing may be recognized twice.** After the rule for -er, a learner recognizes *aller* once for the limit and once more to know which verb it is. A real learner probably recognizes it once. That makes learning an exception after its rule look harder than it is.
-- **A second method can look unnecessary.** Suppose that B teaches a second way to answer its questions, and that way builds on A. If the learner already has another way and keeps it, A doesn't count as needed, although B can't be mastered without A. The author can give B a question that only the new way answers, or let B teach learners to drop the old way.
 - **Forgetting is cheap.** A learner who can add 7 and 8 also learns 7 × 8. Teaching them never to add again takes one more look, and teaching them not to add where there is a times sign takes two. If adding isn't a task, only `Kept` shows that it was lost.
 - **A limit can't be taken back.** Later skills can't use the rule again where it was stopped. An exception to an exception needs a new rule of its own.
 - **What a limit can say.** It looks only at the page, not at marks in mind, and it is about one rule. Dropping a method that can start in several ways takes a limit for each. Noticing a limit costs the same however many other options there are.

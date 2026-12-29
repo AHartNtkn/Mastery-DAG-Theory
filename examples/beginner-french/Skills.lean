@@ -1,5 +1,5 @@
 import Verbs
-import Effort
+import Helping
 import Filling
 
 /-! Skills for writing French verbs in the present tense, with a rule and its exception.
@@ -113,6 +113,10 @@ theorem forms_fail (count : Nat) : ¬ Masters subject (before ++ regular) aller 
 theorem exception_masters : Masters subject (before ++ regular) (aller ++ [irregular .aller]) 14 (forms .aller) :=
   ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
 
+/-- The rule helps with that skill. That “aller” isn't regular can only come up for a learner who knows the rule. -/
+theorem rule_helps : Helps subject before regular (aller ++ [irregular .aller]) (forms .aller) :=
+  .of_limit subject exception_masters (List.mem_append_right _ List.mem_cons_self) (by decide +kernel)
+
 /-- Learning “aller” after the rule doesn't spoil “je tue”. -/
 theorem rule_stays : ∀ pair ∈ forms tuer, EndsRight (before ++ regular ++ (aller ++ [irregular .aller])) (subject.right pair.1) 14 (subject.start pair.1) := by
   decide +kernel
@@ -146,6 +150,7 @@ def costs : List (Rat × Nat) :=
 
 #eval costs
 #print axioms exception_masters
+#print axioms rule_helps
 #print axioms rule_alone
 #print axioms forms_fail
 end French

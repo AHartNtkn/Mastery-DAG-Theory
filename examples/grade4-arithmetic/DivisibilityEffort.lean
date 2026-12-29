@@ -1,8 +1,9 @@
 import Divisibility
-import Effort
+import Helping
 
-/-! Draft: the digit-sum test for 3 helps with testing whether one number divides another. Testing costs the same to learn, and is
-quicker to use. A later skill can teach the learner not to divide by 3 any more. This takes about half an hour to check, and `build.sh` leaves it out. -/
+/-! Draft: the digit-sum test for 3 doesn't help with testing whether one number divides another by dividing. The learner is quicker with it,
+but only because they skip the division. No rule of testing gets easier to practise. The digit-sum test does help with a skill that teaches the
+learner not to divide by 3 any more. This takes about half an hour to check, and `build.sh` leaves it out. -/
 
 set_option autoImplicit false
 set_option maxRecDepth 100000
@@ -297,19 +298,39 @@ theorem withTrick_learning : learning subject (long ++ sums) testing 12 question
 theorem withTrick_use : use subject (long ++ sums) testing 12 questions = weighted questions fun question => if question.1.val = 3 then 7 else 8 :=
   use_is subject (Known.of subject fun pair member => (withTrick pair member).1) (fun question => if question.1.val = 3 then 7 else 8) fun pair member => (withTrick pair member).2.2
 
-/-- The digit-sum test helps with testing a divisor, once long division is mastered. It makes testing quicker to use. -/
-theorem trick_helps : Helps subject long sums testing questions :=
-  .inr (.inr ⟨12, withTrick_masters, without_masters.ends, by rw [withTrick_use, without_use]; decide +kernel⟩)
+/-- With the digit-sum test, the learner answers these questions with less work. -/
+theorem quicker : use subject (long ++ sums) testing 12 questions < use subject long testing 12 questions := by rw [withTrick_use, without_use]; decide +kernel
 
-/-- It doesn't make testing cheaper to learn, because its new rules are only for reading off what long division leaves. -/
+/-- But it doesn't make testing cheaper to learn, because its new rules are only for reading off what long division leaves. -/
 theorem same_learning : learning subject (long ++ sums) testing 12 questions = learning subject long testing 12 questions := by
   rw [withTrick_learning, without_learning]
+
+/-- In this question, whatever is practised with the digit-sum test mastered can be practised without it for no more effort. -/
+def NoEasier (question : Problem) : Prop :=
+  ∀ entry ∈ few subject written testing question, ∀ way ∈ waysWith subject (few subject written (long ++ sums ++ testing) question) entry 12 question,
+    ∃ other ∈ waysWith subject (few subject written (long ++ testing) question) entry 12 question,
+      effort (few subject written (long ++ testing) question) (fresh long testing) (subject.start question) other.1 ≤
+        effort (few subject written (long ++ sums ++ testing) question) (fresh (long ++ sums) testing) (subject.start question) way.1
+
+instance (question : Problem) : Decidable (NoEasier question) := inferInstanceAs (Decidable (∀ entry ∈ _, _))
+
+theorem no_easier : ∀ pair ∈ questions, NoEasier pair.1 := fun pair member => by
+  have others : ∀ pair ∈ questions, pair.1.1.val = 3 ∨ few subject written (long ++ sums ++ testing) pair.1 = few subject written (long ++ testing) pair.1 := by decide +kernel
+  rcases others pair member with three | same
+  · exact (by decide +kernel : ∀ pair ∈ questions.filter (·.1.1.val = 3), NoEasier pair.1) pair (List.mem_filter.mpr ⟨member, by simpa using three⟩)
+  · intro entry _ way there
+    refine ⟨way, same ▸ there, Nat.le_of_eq ?_⟩
+    rw [same, without_fresh, withTrick_fresh]
+
+/-- So it doesn't help with testing a divisor. -/
+theorem trick_no_help : ¬ Helps subject long sums testing questions :=
+  not_helps_of subject fun pair member _ taught => not_eases_few subject (withTrick pair member).1 (without pair member).1 (no_easier pair member) taught
 
 /-! Later, a skill can teach the learner not to divide by 3 any more, because they know something better. -/
 
 def threes : Weights Problem := (List.range 3).map fun left => (ask ⟨3, by decide⟩ left, 1)
 def dontDivide : List (Entry Mark) := [.limit ⟨begin_ 3, []⟩]
-def everything : List (Entry Mark) := long ++ sums ++ testing
+def everything : List (Entry Mark) := long ++ testing ++ sums
 
 /-- This costs 1 to learn, and then every question about 3 takes 4, because there is nothing left to rule out. -/
 def Dropped (question : Problem) : Prop :=
@@ -332,6 +353,15 @@ theorem dropped_costs : learning subject everything dontDivide 12 threes = 1 ∧
   · rw [use_is subject (Known.of subject fun pair member => (dropped pair member).1) (fun _ => 4) fun pair member => (dropped pair member).2.2]
     decide +kernel
 
+/-- Without the digit-sum test, a learner who doesn't divide by 3 can't start. So the test helps with this skill. -/
+theorem trick_first : Helps subject (long ++ testing) sums dontDivide threes := by
+  have known : Known subject (everything ++ dontDivide) threes written := .of subject fun pair member => (dropped pair member).1
+  have there : (ask ⟨3, by decide⟩ 0, 1) ∈ threes := List.mem_cons_self
+  have member : .limit ⟨begin_ 3, []⟩ ∈ dontDivide := List.mem_cons_self
+  have up : waysWith subject (everything ++ dontDivide) (.limit ⟨begin_ 3, []⟩) 12 (ask ⟨3, by decide⟩ 0) ≠ [] := by
+    rw [waysWith_few known there]; exact (dropped _ there).1.uses _ (by decide +kernel)
+  exact .of_wrong subject dropped_masters _ there member up [] (by decide +kernel) (by decide +kernel)
+
 /-- A false rule: a number that ends in 1 can be divided. -/
 def lie : List (Entry Mark) := steps [see [((0, 0), some (.digit 1)), ((1, 0), none)] (1, 2) (.verdict true)]
 
@@ -339,9 +369,10 @@ def lie : List (Entry Mark) := steps [see [((0, 0), some (.digit 1)), ((1, 0), n
 theorem lie_spoils : ¬ Helps subject long lie testing questions := by
   have wrong := not_masters subject (known := long ++ lie) (skill := testing) (weights := questions) ((⟨2, by decide⟩, 11), 1) (by decide +kernel)
     (1 :: List.replicate 10 0) (by decide +kernel) (by decide +kernel)
-  rintro (⟨⟨count, masters⟩, _⟩ | ⟨count, masters, _⟩ | ⟨count, masters, _⟩) <;> exact wrong count masters
+  exact fun ⟨⟨count, masters⟩, _⟩ => wrong count masters
 
-#print axioms trick_helps
+#print axioms trick_no_help
+#print axioms trick_first
 #print axioms same_learning
 #print axioms dropped_costs
 end Ink.DivisibilityEffort

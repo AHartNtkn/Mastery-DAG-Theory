@@ -1,7 +1,7 @@
 import Machine
 
-/-! Draft: what it costs to learn a skill, how much the learner has to think about at once, and when mastering one skill helps with
-learning another.
+/-! Draft: what it costs to learn a skill, and how much the learner has to think about at once. `Helping.lean` says when mastering one skill
+helps with learning another.
 
 An author gives each skill a distribution: questions with weights, on which the skill is to be mastered. The questions say only what
 a right answer is. They are not the tasks of a DAG.
@@ -188,7 +188,7 @@ def highest : List Nat → Nat
   | [] => 0
   | value :: values => max value (highest values)
 
-/-! Learning a skill, and what helps. -/
+/-! Learning a skill. -/
 
 variable (subject : Subject Mark Question)
 
@@ -246,32 +246,6 @@ def Anchors (known skill : List (Entry Mark)) (count : Nat) (weights : Weights Q
   Masters subject known skill count weights ∧ (∀ pair ∈ weights, task (subject.page pair.1)) ∧
     ∀ page, task page → ∀ way, Way (known ++ skill) ⟨page, []⟩ way → ∀ entry ∈ known ++ skill, comes (known ++ skill) entry ⟨page, []⟩ way = true →
       ∃ pair ∈ weights, waysWith subject (known ++ skill) entry count pair.1 ≠ []
-
-/-! Three ways in which mastering A can help with B, all judged on B's own distribution. -/
-
-/-- B can be mastered with A, and without A the learner can't always answer B's questions. It isn't enough that something in B never comes
-up without A. A limit that only undoes A is like that, and undoing A isn't help. -/
-def Needs (known first second : List (Entry Mark)) (weights : Weights Question) : Prop :=
-  (∃ count, Masters subject (known ++ first) second count weights) ∧ ∀ count, ¬ Answers subject (known ++ second) count weights
-
-/-- B costs less to learn with A. Everything new in B has to come up in the same questions with A as without it. Otherwise A could make B
-look cheaper by answering B's harder questions, although nothing in B gets easier. A can still take over one of several uses in the same
-question. -/
-def Cheaper (known first second : List (Entry Mark)) (weights : Weights Question) : Prop :=
-  ∃ count, Masters subject (known ++ first) second count weights ∧ Masters subject known second count weights ∧
-    fresh (known ++ first) second = fresh known second ∧
-    (∀ entry ∈ fresh known second, ∀ pair ∈ weights,
-      waysWith subject (known ++ first ++ second) entry count pair.1 ≠ [] ↔ waysWith subject (known ++ second) entry count pair.1 ≠ []) ∧
-    learning subject (known ++ first) second count weights < learning subject known second count weights
-
-/-- B's questions can be answered without A, and with A they take less work. -/
-def Quicker (known first second : List (Entry Mark)) (weights : Weights Question) : Prop :=
-  ∃ count, Masters subject (known ++ first) second count weights ∧ Answers subject (known ++ second) count weights ∧
-    use subject (known ++ first) second count weights < use subject known second count weights
-
-/-- Mastering A helps with B. -/
-def Helps (known first second : List (Entry Mark)) (weights : Weights Question) : Prop :=
-  Needs subject known first second weights ∨ Cheaper subject known first second weights ∨ Quicker subject known first second weights
 
 /-! What the learner may do, move by move. -/
 

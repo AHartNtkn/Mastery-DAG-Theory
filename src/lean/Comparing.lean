@@ -1,4 +1,4 @@
-import Effort
+import Helping
 import Programs
 
 /-! Draft: when one mastery DAG is better than another.
@@ -53,7 +53,7 @@ variable [DecidableEq Skill] (course)
 def knownWithout (left : Skill) (skill : Skill) : List (Entry Mark) :=
   (course.dag.vertices.filter fun other => course.dag.before other skill ∧ other ≠ left).flatMap course.part
 
-/-- This prerequisite helps with this skill, on the skill's own questions. No skill comes between the two. If one did, what is left
+/-- The test for an edge: this prerequisite helps with this skill, on the skill's own questions. No skill comes between the two. If one did, what is left
 without the prerequisite could not have been learned either. -/
 def EdgeHelps (questions : Skill → Weights Question) (first second : Skill) : Prop :=
   SkillModel.Cover course.dag first second ∧ Helps subject (knownWithout course first second) (course.part first) (course.part second) (questions second)

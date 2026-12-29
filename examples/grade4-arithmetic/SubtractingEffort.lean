@@ -870,32 +870,35 @@ theorem split_lighter {theirs : Large → Weights Question} {count : Nat} (works
 /-! Every edge of `gradually` helps, because the learner can't do without the skill before. -/
 
 /-- 0 − 0 can't be finished without the differences. -/
-theorem needs_differences : Needs subject [] (steps differences) (steps withoutBorrowing) (each easy) :=
-  ⟨⟨20, easy_suits.masters⟩, not_answers subject (.subtract ⟨(0, 0), by decide⟩, 1) (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (List.replicate 20 0) (by decide +kernel) (by decide +kernel)⟩
+theorem differences_help : Helps subject (steps []) (steps differences) (steps withoutBorrowing) (each easy) :=
+  helps_of_wrong subject easy_suits.masters (pair := (.subtract ⟨(0, 0), by decide⟩, 1)) (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (easy_suits.completes _ (by decide +kernel)) (easy_suits.written _ (by decide +kernel)) (place := site 0 (-1)) (by decide +kernel) (by decide +kernel)
+    (List.replicate 20 0) (by decide +kernel) (by decide +kernel)
 
 /-- Without subtracting without borrowing, the learner doesn't know how to start 20 − 1. -/
-theorem needs_without : Needs subject (steps differences) (steps withoutBorrowing) (steps borrowing) (each borrows) :=
-  ⟨⟨20, by rw [← steps_append]; exact borrows_suits.masters⟩,
-    not_answers subject (.subtract ⟨(20, 1), by decide⟩, 1) (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (List.replicate 20 0) (by decide +kernel) (by decide +kernel)⟩
+theorem without_helps : Helps subject (steps differences) (steps withoutBorrowing) (steps borrowing) (each borrows) :=
+  helps_of_wrong subject borrows_suits.masters (pair := (.subtract ⟨(20, 1), by decide⟩, 1)) (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (borrows_suits.completes _ (by decide +kernel)) (borrows_suits.written _ (by decide +kernel)) (place := site 1 (-1)) (by decide +kernel) (by decide +kernel)
+    (List.replicate 20 0) (by decide +kernel) (by decide +kernel)
 
-/-- 20 − 1 can't be done without borrowing, also when the learner knows how to borrow from a 0. -/
-theorem needs_borrowing : Needs subject (steps (differences ++ withoutBorrowing)) (steps borrowing) (steps borrowingFromZero) (each problems) :=
-  ⟨⟨20, by rw [← steps_append]; exact (all_suits fun step => by simp [inSteps, or_assoc]).masters⟩,
-    not_answers subject (.subtract ⟨(20, 1), by decide⟩, 1) (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (List.replicate 20 0) (by decide +kernel) (by decide +kernel)⟩
+theorem every_suits : Suits (differences ++ withoutBorrowing ++ borrowing) borrowingFromZero problems := all_suits fun step => by simp [inSteps, or_assoc]
+
+/-- 403 − 105 can't be done without borrowing, also when the learner knows how to borrow from a 0. -/
+theorem borrowing_helps : Helps subject (steps (differences ++ withoutBorrowing)) (steps borrowing) (steps borrowingFromZero) (each problems) :=
+  helps_of_wrong subject every_suits.masters (pair := (.subtract ⟨(403, 105), by decide⟩, 1)) (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (every_suits.completes _ (by decide +kernel)) (every_suits.written _ (by decide +kernel)) (place := site 2 (-1)) (by decide +kernel) (by decide +kernel)
+    (List.replicate 20 0) (by decide +kernel) (by decide +kernel)
 
 theorem edge_differences : EdgeHelps gradually questions .differences .withoutBorrowing :=
-  ⟨⟨by decide, by rintro ⟨middle, one, two⟩; cases middle <;> revert one two <;> decide⟩, .inl needs_differences⟩
+  ⟨⟨by decide, by rintro ⟨middle, one, two⟩; cases middle <;> revert one two <;> decide⟩, differences_help⟩
 
 theorem edge_without : EdgeHelps gradually questions .withoutBorrowing .borrowing := by
-  refine ⟨⟨by decide, by rintro ⟨middle, one, two⟩; cases middle <;> revert one two <;> decide⟩, .inl ?_⟩
+  refine ⟨⟨by decide, by rintro ⟨middle, one, two⟩; cases middle <;> revert one two <;> decide⟩, ?_⟩
   rw [show knownWithout gradually .withoutBorrowing .borrowing = steps differences from List.append_nil _]
-  exact needs_without
+  exact without_helps
 
 theorem edge_borrowing : EdgeHelps gradually questions .borrowing .borrowingFromZero := by
-  refine ⟨⟨by decide, by rintro ⟨middle, one, two⟩; cases middle <;> revert one two <;> decide⟩, .inl ?_⟩
+  refine ⟨⟨by decide, by rintro ⟨middle, one, two⟩; cases middle <;> revert one two <;> decide⟩, ?_⟩
   rw [show knownWithout gradually .borrowing .borrowingFromZero = steps (differences ++ withoutBorrowing) from
     (congrArg (steps differences ++ ·) (List.append_nil _)).trans steps_append.symm]
-  exact needs_borrowing
+  exact borrowing_helps
 
 #print axioms split_lighter
 #print axioms other_works

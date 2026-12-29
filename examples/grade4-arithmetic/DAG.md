@@ -23,7 +23,8 @@ A skill with a task named beside it is meant to be enough for that task, togethe
 | times tables | Recall the product of two digits, such as 7 × 8 = 56. |  |
 | adding a carry | Add a number up to 8 to a product, such as 56 + 7 = 63. |  |
 | multiplying without carrying | Multiply a number by a single digit, column by column from the right, when every product is below 10, such as 32 × 3. |  |
-| multiplying by one digit | Multiply any number by a single digit. In each column, add the carry to the product, write the last digit and carry the rest. |  |
+| writing down a sum | When a column makes 10 or more, write the last digit and carry the rest: for 63, write 3 and carry 6. |  |
+| multiplying by one digit | Multiply any number by a single digit. In each column, add the carry to the product, then write down the sum. At the end, write the last carry in front. |  |
 | multiplying by 10 and 100 | Multiply by 10, 100 and so on by writing zeros at the end. |  |
 | long multiplication | Multiply by each digit of the second number, write each product in its place, and add them. | `multiply` |
 | fitting a one-digit divisor | Find how many times a single digit fits into a number, when the answer is from 0 to 9, and what is left over. 8 fits into 59 seven times, because 56 is the largest multiple of 8 that isn't too big, and 3 is left. |  |
@@ -60,7 +61,7 @@ Each row says that the first skill is mastered before the second is learned. A s
 
 An edge marked **draft** is a judgment about what plausibly helps a learner, with the reason given. It becomes **proved** when there is a proof that mastering the first skill helps with the second, with everything known that comes before the second here.
 
-Six edges are proved, by a [draft definition of effort](../../docs/research/results/dag-comparison.md#a-tentative-definition-of-effort): the three from digit differences to column subtraction, and the three from times tables and adding a carry to multiplying by one digit. Whether an edge helps depends only on what the learner knows before the later skill. So [ColumnsDraft.lean](ColumnsDraft.lean) writes down column subtraction, multiplying by one digit and the nine skills that come before them here. Nothing else in this DAG can change the result. The learner can't do the later skill without the earlier one, even though they can already add, because the rules written for the later skill leave out what the earlier one teaches. The proofs show that, and not the reason given in the table. This holds for the rules and questions written down there. In them:
+Seven edges are proved, by a [draft definition of effort](../../docs/research/results/dag-comparison.md#a-tentative-definition-of-effort): the three from digit differences to column subtraction, and the four from times tables, adding a carry and writing down a sum to multiplying by one digit. Whether an edge helps depends only on what the learner knows before the later skill. So [ColumnsDraft.lean](ColumnsDraft.lean) writes down column subtraction, multiplying by one digit and the ten skills that come before them here. Nothing else in this DAG can change the result. The learner can't do the later skill without the earlier one, even though they can already add, because the rules written for the later skill leave out what the earlier one teaches. The proofs show that, and not the reason given in the table. This holds for the rules and questions written down there. In them:
 
 - **Digit sums go by a note that the column is to be added.** The learner copies this note from the plus sign over each column. It stands for remembering that this is an addition. In [ColumnAddition.lean](ColumnAddition.lean) the digit sums look only at two digits, one above the other. A learner with that habit can start adding in the middle of a subtraction. They still get the right answer, but learning to subtract costs more: 35 instead of 32 on 8 − 3 without borrowing, and 36 instead of 31 on 20 − 1 with borrowing. The note has a price too: learning the digit sums costs 900 instead of 500, and column addition gets 11 more rules. These costs are calculated on a few questions, not proved.
 - **In an addition, the last carried 1 is written in front only after a column that was added.** A multiplication such as 7 × 2 = 14 can end with a carried 1 too. In a multiplication, the last carry is written in front only next to the line under the leftmost digit. That works because additions are written without a line here. If they had one, the learner would need another sign that this is a multiplication. So a learner who always gets the additions practiced there right still does after learning to subtract and to multiply, which is proved.
@@ -71,16 +72,19 @@ Six edges are proved, by a [draft definition of effort](../../docs/research/resu
 
 That column addition can be mastered with these rules was only checked by running them on 38 questions. The proofs don't depend on it.
 
-With the same rules, four other edges are proved not to help:
+Four other edges are proved not to help with the rules and questions written there, because the learner never uses a rule for addition in the later skill. That is a result about those rules, and not about the topics. Other rules for the same skill can give an edge. The four stay here as judgments:
 
-- column addition → subtracting without borrowing
-- column addition → times tables
-- digit sums → digit differences
-- digit sums → adding a carry
+- **Column addition → subtracting without borrowing.** The reason is that working in columns from the right is familiar. The rules don't say that by themselves. If addition and subtraction share a rule for starting in the units column, the edge does help: subtracting then costs 828 instead of 906. But it costs only 752 without the shared rule, because that rule is one more step in every question.
+- **Digit sums → digit differences, and column addition → times tables.** The reason is that a new fact can be worked out from a known one until it is recalled. Whether that makes the new fact easier to learn isn't shown here, and the measure [doesn't count it](../../docs/research/results/dag-comparison.md#a-tentative-definition-of-effort).
+- **Digit sums → adding a carry.** Here 56 + 7 = 63 is recalled as one fact. A learner can also find it from 6 + 7 = 13, and then this edge does help. In one version of that method, there is less to learn for a column with a product and a carry: 1439 instead of 1947. But a two-digit multiplication then takes about 22 steps instead of 12.
 
-The learner never uses a rule for addition in the later skill. The reasons in the table are that working in columns is already familiar, and that a new fact can be worked out from a known one until it is recalled. The rules say neither of these, so they can't show a benefit. These edges stay here as judgments.
+These costs are calculated, not proved.
 
-[SubtractingEffort.lean](SubtractingEffort.lean) and [MultiplyingEffort.lean](MultiplyingEffort.lean) also prove that teaching each of the two procedures in these steps is better than teaching its rules at once. That is for a learner who has mastered the differences or the times tables first, and can't add yet. [Carrying.lean](../../src/lean/Carrying.lean) proves in general when an edge from a small DAG also helps in a larger one.
+[SubtractingEffort.lean](SubtractingEffort.lean) and [MultiplyingEffort.lean](MultiplyingEffort.lean) also prove that teaching each of the two procedures in these steps is better than teaching its rules at once. That is for a learner who has mastered the differences or the times tables first, and can't add yet.
+
+For the same learner, [WritingSumsEffort.lean](WritingSumsEffort.lean) proves that it is better to learn writing down a sum before multiplying by one digit than along with it. That holds whichever questions the other DAG uses. The rules are the same, and the total is lower by at least 514. By calculation, multiplying by one digit and everything before it costs 2916 instead of 4591 on two-digit numbers, with the same maximum load of 11. The measure [favors small skills in general](../../docs/research/results/dag-comparison.md#a-tentative-definition-of-effort), so that alone is no reason for a split. The reason here is that it is easy to write the 6 and carry the 3 by mistake. This way the learner can get that right before they also have to keep track of a whole multiplication.
+
+[Carrying.lean](../../src/lean/Carrying.lean) proves in general when an edge from a small DAG also helps in a larger one.
 
 | Learn first | Then | Why it could help | Status |
 | --- | --- | --- | --- |
@@ -102,7 +106,8 @@ The learner never uses a rule for addition in the later skill. The reasons in th
 | digit sums | adding a carry | 56 + 7 starts with 6 + 7 = 13. | draft |
 | times tables | multiplying without carrying | With the products known, the only new things are the columns. | proved |
 | adding a carry | multiplying by one digit | In 27 × 8 the learner has to add 5 to 16. With such sums known, that is no longer new. | proved |
-| multiplying without carrying | multiplying by one digit | The columns are familiar, so the only new thing is what to do with sums of 10 or more. | proved |
+| multiplying without carrying | multiplying by one digit | The columns are familiar, so the new things are the carries and how the multiplication ends. | proved |
+| writing down a sum | multiplying by one digit | The learner already knows which digit of 63 to write and which to carry, so attention can stay on the columns. | proved |
 | multiplying by one digit | long multiplication | Each line of a long multiplication is one of these. | draft |
 | multiplying by one digit | fitting a larger divisor | Trying a digit means multiplying the divisor by it. | draft |
 | multiplying by 10 and 100 | long multiplication | The line for the tens digit is a multiplication by one digit with a zero at the end. | draft |

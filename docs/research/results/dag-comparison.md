@@ -82,6 +82,8 @@ These are calculated by a program that follows the definitions, and not proved. 
 | Adding both digits and the carry in one go | 7275 | 8 |
 | [Multiplying by one digit](../../../examples/grade4-arithmetic/Multiplying.lean), two-digit numbers: `gradual` | 4551 | 11 |
 | `gradual`, with [writing down a sum](../../../examples/grade4-arithmetic/WritingSumsEffort.lean) as a skill of its own | 2916 | 11 |
+| The same rules and number of skills, with all sums learned before 32 × 3 | 2463 | 5 |
+| 56 + 7 worked out from 6 + 7, also before 32 × 3, with digit sums already known | 1932 | 7 |
 | `whole` | 9742 | 12 |
 | `short` | 11527 | 10 |
 | [Column subtraction](../../../examples/grade4-arithmetic/SubtractingEffort.lean), each rule practiced on short questions: in steps | 1810 | 5 |
@@ -92,6 +94,10 @@ These are calculated by a program that follows the definitions, and not proved. 
 | The same rules at once, on the same questions | 2847 | 11 |
 
 So with an ordinary mix of questions, subtraction in steps still costs less than the same rules at once on the same mix. It isn't better whatever the other DAG practices, though: 2436 is more than the 2148 that the rules cost at once on short questions.
+
+The lower cost of learning all sums before 32 × 3 is no reason to change the Grade 4 draft. The learner would have to be able to add 7 to 56, and to write down 63, before multiplying without carrying. But 32 × 3 needs none of that. It only needs the easy sums, such as 6 + 0, because in these rules the learner always writes a carry and adds it, even when it is 0. In the draft, those are learned with 32 × 3 itself. That is why this skill has the highest load there. So the gain comes from how the rules treat a carry of 0, and it doesn't show that teachers should change the order.
+
+Working out 56 + 7 from 6 + 7 is a different method. It costs less to learn, but 32 × 3 comes late here too, and a question takes about 22 steps instead of 12. The comparison of DAGs doesn't count that.
 
 Long division can't be mastered on all divisions of numbers below 100 without borrowing, because the learner can get stuck on 16% of them. With borrowing it costs 113. Borrowing costs 1271 with or without long division. So the edge helps in one direction only.
 

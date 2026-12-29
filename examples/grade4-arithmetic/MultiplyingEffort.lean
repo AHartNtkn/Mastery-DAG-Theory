@@ -1137,16 +1137,16 @@ theorem with_costs : learning subject (steps earlier) (steps withCarrying) 20 (e
 `addingTheCarry` teaches. -/
 theorem carry_needed : Needs subject (steps (timesTables ++ withoutCarrying)) (steps addingTheCarry) (steps withCarrying) (each problems) :=
   ⟨⟨20, steps_append ▸ all_masters fun step => by simp only [inSteps, List.mem_append]; grind⟩,
-    not_masters subject (.multiply (12, ⟨5, by decide⟩), 1) (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (List.replicate 20 0) (by decide +kernel) (by decide +kernel)⟩
+    not_answers subject (.multiply (12, ⟨5, by decide⟩), 1) (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (List.replicate 20 0) (by decide +kernel) (by decide +kernel)⟩
 
 /-- Without multiplying without carrying, the learner doesn't know how to start. -/
 theorem without_needed : Needs subject (steps (timesTables ++ addingTheCarry)) (steps withoutCarrying) (steps withCarrying) (each problems) :=
   ⟨⟨20, steps_append ▸ all_masters fun step => by simp only [inSteps, List.mem_append]⟩,
-    not_masters subject (.multiply (12, ⟨5, by decide⟩), 1) (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (List.replicate 20 0) (by decide +kernel) (by decide +kernel)⟩
+    not_answers subject (.multiply (12, ⟨5, by decide⟩), 1) (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (List.replicate 20 0) (by decide +kernel) (by decide +kernel)⟩
 
 theorem tables_needed : Needs subject [] (steps timesTables) (steps withoutCarrying) (each easy) :=
   ⟨⟨20, without_masters⟩,
-    not_masters subject (.multiply (10, ⟨2, by decide⟩), 1) (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (List.replicate 20 0) (by decide +kernel) (by decide +kernel)⟩
+    not_answers subject (.multiply (10, ⟨2, by decide⟩), 1) (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (List.replicate 20 0) (by decide +kernel) (by decide +kernel)⟩
 
 /-- Adding the carry never comes up when nothing is carried. -/
 theorem carry_no_help : ¬ Helps subject (steps timesTables) (steps addingTheCarry) (steps withoutCarrying) (each easy) := by

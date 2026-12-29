@@ -570,7 +570,7 @@ theorem not_helps {known first second : List (Step Mark)} {weights : Weights Que
       waysWith subject (steps (known ++ second)) (.step step) count pair.1 := fun count step pair member => by
     unfold waysWith; rw [ways_ count pair member]; simp only [comes_steps]
   rintro (needs | ⟨count, _, _, _, _, less⟩ | ⟨count, _, _, less⟩)
-  · exact needs.2 _ masters
+  · exact needs.2 _ masters.ends
   · suffices same_ : learning subject (steps known ++ steps first) (steps second) count weights = learning subject (steps known) (steps second) count weights by
       rw [same_] at less; exact Rat.lt_irrefl less
     unfold learning

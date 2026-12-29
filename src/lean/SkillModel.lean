@@ -6,7 +6,7 @@ set_option autoImplicit false
 
 namespace SkillModel
 
-/-- The set of currently mastered programs. -/
+/-- The set of skills that are mastered. -/
 abbrev MasteryState (Skill : Type) := Skill → Prop
 
 variable {Skill : Type}

@@ -6,7 +6,7 @@ Each DAG brings its own notations and layouts, so a comparison can favour a nota
 
 ## Who performs the computation?
 
-The grader can use the original request privately to check an answer. Giving the learner or a later user a computed property of that answer is a separate service. For example, an expression can be a satisfactory submission if the recipient wants the expression. If the learner must decide whether its value fits a budget, the decision must appear in the required response. The assessment must say independently of the DAG which aids the environment supplies and charge any conversion the learner performs. [Earlier reasoning on external access](../responses/T1-T3-task-contracts-and-interfaces.md#meaning-observations-and-access) · [Distinctions required by use](../responses/ink-observable-distinction.md)
+The grader can use the original request privately to check an answer. Giving the learner or a later user a computed property of that answer is a separate service. For example, an expression can be a satisfactory submission if the recipient wants the expression. If the learner must decide whether its value fits a budget, the decision must appear in the required response. The author must say which help the sheets give, and any conversion that the learner performs has to be learned. [Earlier reasoning on external access](../responses/T1-T3-task-contracts-and-interfaces.md#meaning-observations-and-access) · [Distinctions required by use](../responses/ink-observable-distinction.md)
 
 The computational complexity of a readout does not determine whether a representation is legitimate. What matters is the capability being claimed and what the recipient must actually be able to do with the result. Deferred computation can be entirely legitimate.
 
@@ -30,9 +30,7 @@ The second is the notation of a value that no task asks the learner to write. If
 
 If such help covers every task, a DAG that teaches nothing covers the tasks with no effort. A comparison is therefore only as good as the case for the presentations of both sides, whose layouts and notations are all explicit. The author has to show that they give only help that the learner would really have.
 
-**Worked example.** The [Grade 4 sheets](../../../examples/grade4-arithmetic/InkSuiteSheets.lean) cover every task of the suite except listing all factors. The file names the help that the sheets give, and does not argue that a learner would really have it. The sheets for \(1/2+1/2\) and \(1/2-1/2\) look the same, so no valid DAG can use both of them [as they are](#what-the-learner-must-observe).
-
-If the result must go straight back into the same operation under the same bijective code, the learner must implement $e\circ f\circ e^{-1}$. A changed value now needs a changed code. This argument depends on the intended use and the absence of free repacking. With multiple boards per value, a blank board whose cursor is at $(n,i)$ can represent $f^n(x_i)$ for an enumeration $x_i$ of a finite domain and $n\ge 0$. One step east genuinely supports repeated iteration. Whether that board supports any other required use remains a separate question. Nothing here gives a general test for which external services a task should include.
+**Worked example.** The [Grade 4 sheets](../../../examples/grade4-arithmetic/InkSuiteSheets.lean) give a question sheet and a place for the answer for every task except listing all factors. The file names the help that the sheets give, and does not argue that a learner would really have it. The sheets for \(1/2+1/2\) and \(1/2-1/2\) look the same, so no valid DAG can use both of them [as they are](#what-the-learner-must-observe).
 
 ## What the learner must observe
 

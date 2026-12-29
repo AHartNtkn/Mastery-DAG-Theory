@@ -40,7 +40,7 @@ def Fine (known : List (Entry Mark)) (work : Rat) (question : Problem) : Prop :=
       charge (few subject written (fresh known testing) question) entry
         (timeline (few subject written (known ++ testing) question) (few subject written (fresh known testing) question) [] (subject.start question) way.1) = 12) ∧
     weighted (ways (few subject written (known ++ testing) question) 12 (subject.start question)) (fun way =>
-      ((((timeline (few subject written (known ++ testing) question) [] [] (subject.start question) way).map (·.2)).sum : Nat) : Rat)) = work
+      ((((timeline (few subject written (known ++ testing) question) [] [] (subject.start question) way).map (·.busy)).sum : Nat) : Rat)) = work
 
 instance (known : List (Entry Mark)) (work : Rat) (question : Problem) : Decidable (Fine known work question) := inferInstanceAs (Decidable (_ ∧ _ ∧ _))
 
@@ -318,7 +318,7 @@ def Dropped (question : Problem) : Prop :=
       charge (few subject written (fresh everything dontDivide) question) entry
         (timeline (few subject written (everything ++ dontDivide) question) (few subject written (fresh everything dontDivide) question) [] (subject.start question) way.1) = 2) ∧
     weighted (ways (few subject written (everything ++ dontDivide) question) 12 (subject.start question)) (fun way =>
-      ((((timeline (few subject written (everything ++ dontDivide) question) [] [] (subject.start question) way).map (·.2)).sum : Nat) : Rat)) = 5
+      ((((timeline (few subject written (everything ++ dontDivide) question) [] [] (subject.start question) way).map (·.busy)).sum : Nat) : Rat)) = 5
 
 instance (question : Problem) : Decidable (Dropped question) := inferInstanceAs (Decidable (_ ∧ _ ∧ _))
 

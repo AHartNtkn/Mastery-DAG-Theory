@@ -76,22 +76,23 @@ class Exercise:
 
     def busy(self, work, move):
         """What is in the head at every moment of a move. What a mastered limit stops is no option, and what a new one stops still is.
-        A move also rules out what a limit comes to stop because of it."""
+        A move rules out whatever can't be chosen after it."""
         def find():
             later = self.after(work, move[2])
-            still = {other[2] for other in self.moves(later) if set(self.stopped(later, other)) <= set(self.stopped(work, other))}
+            still = {other[2] for other in self.moves(later) if not self.stopped(later, other)}
             options = {other[2] for other in self.moves(work) if all(limit in self.new for limit in self.stopped(work, other))}
             return 1 + len(work[1]) + sum(act != move[2] and act not in still for act in options)
         return self.remember(('busy', work, move[2]), find)
 
-    def before(self, entry, busy, later):
-        """What `follow` gives for something that comes up, from what it gives for everything after it."""
+    def before(self, entry, busy, later, together=frozenset()):
+        """What `follow` gives for something that comes up, from what it gives for everything after it. New limits
+        that are noticed together don't wait for each other."""
         charges, sets, load = later
         new, parts = entry in self.new, entry.parts
-        found = {other: (used, charge + used * (1 + parts if new else 1)) for other, (used, charge) in charges.items() if other is not entry}
+        found = {other: (used, charge + (0 if other in together else used * (1 + parts if new else 1))) for other, (used, charge) in charges.items() if other is not entry}
         if new: found[entry] = 1, parts * busy + parts * (parts + 1) // 2 + charges.get(entry, (0, 0))[1]
         return found, frozenset(steps | {entry} for steps in sets) if new else sets, \
-            max(load, busy + (parts if new else 0) + max(len(steps - {entry}) for steps in sets))
+            max(load, busy + (parts if new else 0) + max(len((steps | together) - {entry}) for steps in sets))
 
     def follow(self, work=None, seen=frozenset()):
         """What comes of working on from here: for everything new the chance that it comes up and its charge times that chance, the sets of
@@ -112,7 +113,7 @@ class Exercise:
                         charges[entry] = old[0] + Q(used) / len(now), old[1] + Q(charge) / len(now)
                 result = charges, frozenset(sets), load
             else: result = {}, frozenset([frozenset()]), 0
-            for limit in reversed(noticed): result = self.before(limit, 1 + len(work[1]), result)
+            for limit in reversed(noticed): result = self.before(limit, 1 + len(work[1]), result, frozenset(noticed))
             return result
         return self.remember(('follow', work, seen), find)
 

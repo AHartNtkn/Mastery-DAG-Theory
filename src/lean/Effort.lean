@@ -76,43 +76,51 @@ def Entry.stopsSome (all : List (Entry Mark)) (work : Work Mark) : Entry Mark �
   | .step _ => false
   | .limit this => (moves (rules all) work).any (this.stops work ·)
 
-/-- What is still open after a move: what fits then, unless a limit has come to stop it because of the move. -/
-def stillOpen (all : List (Entry Mark)) (work next : Work Mark) : List (Move Mark) :=
-  (moves (rules all) next).filter fun other => (limits all).all fun limit => limit.stops work other || !limit.stops next other
-
 /-- In the learner's head at every moment of a move: the act, the marks held in mind, and the options that the move rules out, which are
-those that aren't open after it. What a mastered limit stops already is no option any more. What a new limit stops still is. -/
+those that the learner can't choose after it. What a mastered limit stops is no option to begin with. What a new limit stops still comes to
+mind, and has to be ruled out. -/
 def busy (all new : List (Entry Mark)) (work : Work Mark) (move : Move Mark) : Nat :=
-  1 + work.mind.length + ((options (rules all) work).filter fun act => act ≠ move.act ∧ (∀ other ∈ stillOpen all work (work.after move.act), other.act ≠ act) ∧
+  1 + work.mind.length + ((options (rules all) work).filter fun act => act ≠ move.act ∧ (∀ other ∈ choices all (work.after move.act), other.act ≠ act) ∧
     (moves (rules all) work).any fun other => other.act = act && (limits all).all fun limit => .limit limit ∈ new || !limit.stops work other).length
 
 /-- New limits that stop something now for the first time in the question. -/
 def noticed (all new seen : List (Entry Mark)) (work : Work Mark) : List (Entry Mark) :=
   new.filter fun entry => entry ∉ seen && entry.stopsSome all work
 
-/-- What comes up on the way, in order, and what is in the learner's head then besides its cue. -/
-def timeline (all new : List (Entry Mark)) : List (Entry Mark) → Work Mark → List (Move Mark) → List (Entry Mark × Nat)
-  | seen, work, [] => (noticed all new seen work).map (·, 1 + work.mind.length)
-  | seen, work, move :: later => (noticed all new seen work).map (·, 1 + work.mind.length) ++
-      (.step move.step, busy all new work move) :: timeline all new (noticed all new seen work ++ seen) (work.after move.act) later
+/-- Something that comes up. -/
+structure Moment (Mark : Type) where
+  entry : Entry Mark
+  /-- What is in the learner's head besides the cue. -/
+  busy : Nat
+  /-- The new limits noticed at the same time. Which of them is listed first makes no difference. -/
+  together : List (Entry Mark) := []
+
+/-- New limits, all noticed now. -/
+def notice (now : List (Entry Mark)) (busy : Nat) : List (Moment Mark) := now.map (⟨·, busy, now⟩)
+
+/-- What comes up on the way, in order. -/
+def timeline (all new : List (Entry Mark)) : List (Entry Mark) → Work Mark → List (Move Mark) → List (Moment Mark)
+  | seen, work, [] => notice (noticed all new seen work) (1 + work.mind.length)
+  | seen, work, move :: later => notice (noticed all new seen work) (1 + work.mind.length) ++
+      ⟨.step move.step, busy all new work move, []⟩ :: timeline all new (noticed all new seen work ++ seen) (work.after move.act) later
 
 /-- What it costs that this is new, while all the `new` entries are new. Using it takes a moment for each part of the cue, with the parts
 looked at so far in mind, along with what is there at every moment. Until its last use the learner keeps it in mind through every moment
-of everything else. -/
-def charge (new : List (Entry Mark)) (entry : Entry Mark) : List (Entry Mark × Nat) → Nat
+of everything else. New limits that are noticed at the same time don't wait for each other. -/
+def charge (new : List (Entry Mark)) (entry : Entry Mark) : List (Moment Mark) → Nat
   | [] => 0
-  | item :: later => (if item.1 = entry then entry.parts * item.2 + entry.parts * (entry.parts + 1) / 2
-      else if later.any (·.1 = entry) then (if item.1 ∈ new then 1 + item.1.parts else 1) else 0) + charge new entry later
+  | item :: later => (if item.entry = entry then entry.parts * item.busy + entry.parts * (entry.parts + 1) / 2
+      else if entry ∉ item.together ∧ later.any (·.entry = entry) then (if item.entry ∈ new then 1 + item.entry.parts else 1) else 0) + charge new entry later
 
-/-- New things that are still to come up, other than this one. -/
-def pending (new : List (Entry Mark)) (entry : Entry Mark) (later : List (Entry Mark × Nat)) : Nat :=
-  (((later.map (·.1)).filter fun other => other ∈ new ∧ other ≠ entry).eraseDups).length
+/-- New things that are still to come up, or come up now, other than this one. -/
+def pending (new : List (Entry Mark)) (entry : Entry Mark) (others : List (Entry Mark)) : Nat :=
+  ((others.filter fun other => other ∈ new ∧ other ≠ entry).eraseDups).length
 
 /-- The most that the learner has to think about at any moment. For something new, that is when all of its cue has been looked at. The
 other new things that are still to come up count too. -/
-def peak (new : List (Entry Mark)) : List (Entry Mark × Nat) → Nat
+def peak (new : List (Entry Mark)) : List (Moment Mark) → Nat
   | [] => 0
-  | item :: later => max (item.2 + (if item.1 ∈ new then item.1.parts else 0) + pending new item.1 later) (peak new later)
+  | item :: later => max (item.busy + (if item.entry ∈ new then item.entry.parts else 0) + pending new item.entry (item.together ++ later.map (·.entry))) (peak new later)
 
 /-! The ways of doing a question. -/
 
@@ -198,7 +206,7 @@ def load (known skill : List (Entry Mark)) (count : Nat) (weights : Weights Ques
 /-- The average work of a question once the skill is mastered. -/
 def use (known skill : List (Entry Mark)) (count : Nat) (weights : Weights Question) : Rat :=
   weighted weights fun question => weighted (ways (known ++ skill) count (subject.start question)) fun way =>
-    ((((timeline (known ++ skill) [] [] (subject.start question) way).map (·.2)).sum : Nat) : Rat)
+    ((((timeline (known ++ skill) [] [] (subject.start question) way).map (·.busy)).sum : Nat) : Rat)
 
 /-- The skill is mastered on whole tasks, and everything that can come up in a task has come up in them. So the learner has put the parts
 together. This doesn't say that every task gets a right answer, which a DAG has to show as well. -/
@@ -328,12 +336,12 @@ theorem mem_noticed [DecidableEq Mark] {all new seen : List (Entry Mark)} {work 
     entry ∈ noticed all new seen work ↔ entry ∈ new ∧ entry ∉ seen ∧ entry.stopsSome all work = true := by
   simp [noticed, List.mem_filter]
 
-theorem any_here {here : List (Entry Mark)} {entry : Entry Mark} {value : Nat} (member : entry ∈ here) : (here.map (·, value)).any (·.1 = entry) = true :=
-  List.any_eq_true.mpr ⟨(entry, value), List.mem_map.mpr ⟨entry, member, rfl⟩, by simp⟩
+theorem any_here {here : List (Entry Mark)} {entry : Entry Mark} {value : Nat} (member : entry ∈ here) : (notice here value).any (·.entry = entry) = true :=
+  List.any_eq_true.mpr ⟨⟨entry, value, here⟩, List.mem_map.mpr ⟨entry, member, rfl⟩, by simp⟩
 
 /-- A new entry that comes up on the way is on the timeline. -/
 theorem any_of_comes {all new : List (Entry Mark)} {entry : Entry Mark} (new_ : entry ∈ new) : ∀ {way : List (Move Mark)} {seen : List (Entry Mark)} {work : Work Mark},
-    entry ∉ seen → comes all entry work way = true → (timeline all new seen work way).any (·.1 = entry) = true
+    entry ∉ seen → comes all entry work way = true → (timeline all new seen work way).any (·.entry = entry) = true
   | [], _, _, unseen, up => any_here (mem_noticed.mpr ⟨new_, unseen, up⟩)
   | move :: later, seen, work, unseen, up => by
     unfold timeline
@@ -351,8 +359,8 @@ theorem any_of_comes {all new : List (Entry Mark)} {entry : Entry Mark} (new_ : 
       · rw [any_of_comes new_ (fun member => (List.mem_append.mp member).elim now unseen) up]; simp
 
 /-- What is on the timeline comes up on the way. -/
-theorem comes_of_mem {all new : List (Entry Mark)} : ∀ {way : List (Move Mark)} {seen : List (Entry Mark)} {work : Work Mark} {item : Entry Mark × Nat},
-    item ∈ timeline all new seen work way → comes all item.1 work way = true
+theorem comes_of_mem {all new : List (Entry Mark)} : ∀ {way : List (Move Mark)} {seen : List (Entry Mark)} {work : Work Mark} {item : Moment Mark},
+    item ∈ timeline all new seen work way → comes all item.entry work way = true
   | [], _, _, _, member => by
     obtain ⟨entry, there, rfl⟩ := List.mem_map.mp member
     exact (mem_noticed.mp there).2.2
@@ -411,49 +419,55 @@ theorem weighted_congr {weights : Weights Question} {one other : Question → Ra
 
 /-! Learning something while more is new costs more. -/
 
-/-- The first timeline has some of what is on the second, with no more in the learner's head. -/
-inductive Under : List (Entry Mark × Nat) → List (Entry Mark × Nat) → Prop where
-  | nil : Under [] []
-  | both {entry less more rest later} (fewer : less ≤ more) (under : Under rest later) : Under ((entry, less) :: rest) ((entry, more) :: later)
-  | skip {item rest later} (under : Under rest later) : Under rest (item :: later)
+/-- The first timeline has some of what is on the second, with no more in the learner's head. What is noticed together on the second
+and is among the `less` is noticed together on the first. -/
+inductive Under (less : List (Entry Mark)) : List (Moment Mark) → List (Moment Mark) → Prop where
+  | nil : Under less [] []
+  | both {entry few many here there rest later} (fewer : few ≤ many) (same : ∀ other ∈ less, other ∈ there → other ∈ here)
+      (under : Under less rest later) : Under less (⟨entry, few, here⟩ :: rest) (⟨entry, many, there⟩ :: later)
+  | skip {item rest later} (under : Under less rest later) : Under less rest (item :: later)
 
 omit [DecidableEq Mark] in
-theorem Under.append {one other three four : List (Entry Mark × Nat)} (first : Under one other) (second : Under three four) : Under (one ++ three) (other ++ four) := by
+theorem Under.append {less : List (Entry Mark)} {one other three four : List (Moment Mark)} (first : Under less one other) (second : Under less three four) :
+    Under less (one ++ three) (other ++ four) := by
   induction first with
   | nil => exact second
-  | both fewer _ ih => exact .both fewer ih
+  | both fewer same _ ih => exact .both fewer same ih
   | skip _ ih => exact .skip ih
 
 omit [DecidableEq Mark] in
-theorem Under.of_sublist {value : Nat} {one other : List (Entry Mark)} (sub : one.Sublist other) : Under (one.map (·, value)) (other.map (·, value)) := by
+theorem Under.of_sublist {less here there : List (Entry Mark)} {value : Nat} (same : ∀ other ∈ less, other ∈ there → other ∈ here) {one other : List (Entry Mark)}
+    (sub : one.Sublist other) : Under less (one.map (⟨·, value, here⟩)) (other.map (⟨·, value, there⟩)) := by
   induction sub with
   | slnil => exact .nil
   | cons _ _ ih => exact .skip ih
-  | cons_cons _ _ ih => exact .both (Nat.le_refl _) ih
+  | cons_cons _ _ ih => exact .both (Nat.le_refl _) same ih
 
 omit [DecidableEq Mark] in
-theorem Under.any {one other : List (Entry Mark × Nat)} (under : Under one other) (keep : Entry Mark → Bool) (some_ : one.any (fun item => keep item.1) = true) :
-    other.any (fun item => keep item.1) = true := by
+theorem Under.any {less : List (Entry Mark)} {one other : List (Moment Mark)} (under : Under less one other) (keep : Entry Mark → Bool)
+    (some_ : one.any (fun item => keep item.entry) = true) : other.any (fun item => keep item.entry) = true := by
   induction under with
   | nil => exact some_
-  | both _ _ ih =>
+  | both _ _ _ ih =>
     rw [List.any_cons, Bool.or_eq_true] at some_ ⊢
     exact some_.imp id ih
   | skip _ ih => rw [List.any_cons, ih some_, Bool.or_true]
 
-theorem charge_mono {less more : List (Entry Mark)} (sub : ∀ entry ∈ less, entry ∈ more) (entry : Entry Mark) {one other : List (Entry Mark × Nat)}
-    (under : Under one other) : charge less entry one ≤ charge more entry other := by
+theorem charge_mono {less more : List (Entry Mark)} (sub : ∀ entry ∈ less, entry ∈ more) {entry : Entry Mark} (member : entry ∈ less) {one other : List (Moment Mark)}
+    (under : Under less one other) : charge less entry one ≤ charge more entry other := by
   induction under with
   | nil => exact Nat.le_refl _
-  | @both same less_ more_ rest later fewer under ih =>
+  | @both this few many here there rest later fewer same under ih =>
     unfold charge
     refine Nat.add_le_add ?_ ih
-    by_cases here : same = entry
-    · simp only [here, ite_true]; have := Nat.mul_le_mul_left entry.parts fewer; omega
-    · simp only [here, ite_false]
-      by_cases last : rest.any (·.1 = entry) = true
-      · rw [ite_eq_left last, ite_eq_left (under.any (fun other => decide (other = entry)) last)]
-        have := sub same
+    dsimp only
+    by_cases is_ : this = entry
+    · simp only [is_, ite_true]; have := Nat.mul_le_mul_left entry.parts fewer; omega
+    · simp only [is_, ite_false]
+      by_cases last : entry ∉ here ∧ rest.any (·.entry = entry) = true
+      · have yes : entry ∉ there ∧ later.any (·.entry = entry) = true := ⟨fun there_ => last.1 (same entry member there_), under.any (fun other => decide (other = entry)) last.2⟩
+        rw [ite_eq_left last, ite_eq_left yes]
+        have := sub this
         split <;> split <;> simp_all
       · rw [ite_eq_right last]; exact Nat.zero_le _
   | skip _ ih => rw [charge.eq_2 (new := more)]; exact Nat.le_trans ih (Nat.le_add_left _ _)
@@ -469,19 +483,25 @@ theorem busy_mono {all less more : List (Entry Mark)} (sub : ∀ entry ∈ less,
   exact ⟨one, two, other, there, same, fun limit member => (free limit member).imp (fun new => sub _ new) id⟩
 
 theorem timeline_mono {all less more : List (Entry Mark)} (sub : less.Sublist more) : ∀ (way : List (Move Mark)) (work : Work Mark) (seen others : List (Entry Mark)),
-    (∀ entry ∈ less, entry ∈ seen ↔ entry ∈ others) → Under (timeline all less seen work way) (timeline all more others work way) := by
+    (∀ entry ∈ less, entry ∈ seen ↔ entry ∈ others) → Under less (timeline all less seen work way) (timeline all more others work way) := by
   have now : ∀ (work : Work Mark) (seen others : List (Entry Mark)), (∀ entry ∈ less, entry ∈ seen ↔ entry ∈ others) →
       (noticed all less seen work).Sublist (noticed all more others work) := by
     intro work seen others same
     unfold noticed
     rw [List.filter_congr fun entry member => by rw [decide_eq_decide.mpr (not_congr (same entry member))]]
     exact sub.filter _
+  have together : ∀ (work : Work Mark) (seen others : List (Entry Mark)), (∀ entry ∈ less, entry ∈ seen ↔ entry ∈ others) →
+      ∀ other ∈ less, other ∈ noticed all more others work → other ∈ noticed all less seen work := by
+    intro work seen others same other member there
+    rw [mem_noticed] at there ⊢
+    exact ⟨member, fun old => there.2.1 ((same other member).mp old), there.2.2⟩
   intro way
   induction way with
-  | nil => intro work seen others same; exact .of_sublist (now work seen others same)
+  | nil => intro work seen others same; exact .of_sublist (together work seen others same) (now work seen others same)
   | cons move later ih =>
     intro work seen others same
-    refine (Under.of_sublist (now work seen others same)).append (.both (busy_mono (fun _ member => sub.subset member) work move) (ih _ _ _ fun entry member => ?_))
+    refine (Under.of_sublist (together work seen others same) (now work seen others same)).append
+      (.both (busy_mono (fun _ member => sub.subset member) work move) (fun _ _ member => member) (ih _ _ _ fun entry member => ?_))
     have := same entry member
     have more_ := sub.subset member
     simp only [List.mem_append, mem_noticed]
@@ -489,17 +509,17 @@ theorem timeline_mono {all less more : List (Entry Mark)} (sub : less.Sublist mo
 
 /-- Learning something while other things are new too costs at least as much as learning it with those mastered. -/
 theorem cost_mono {all less more : List (Entry Mark)} (sub : less.Sublist more) {count : Nat} {weights : Weights Question}
-    (fair : ∀ pair ∈ weights, 0 < pair.2) (entries : List (Entry Mark)) :
+    (fair : ∀ pair ∈ weights, 0 < pair.2) {entries : List (Entry Mark)} (among : ∀ entry ∈ entries, entry ∈ less) :
     cost subject all less count weights entries ≤ cost subject all more count weights entries :=
-  sum_le_sum _ _ _ fun entry _ => weighted_le_on (fun pair member => fair pair (List.mem_filter.mp member).1) fun _ _ =>
+  sum_le_sum _ _ _ fun entry there => weighted_le_on (fun pair member => fair pair (List.mem_filter.mp member).1) fun _ _ =>
     weighted_le_on (waysWith_fair subject) fun way _ => Rat.natCast_le_natCast.mpr
-      (charge_mono (fun _ member => sub.subset member) entry (timeline_mono sub way.1 _ [] [] fun _ _ => Iff.rfl))
+      (charge_mono (fun _ member => sub.subset member) (among entry there) (timeline_mono sub way.1 _ [] [] fun _ _ => Iff.rfl))
 
 /-- One skill costs at least as much as its two parts, each learned with the other mastered. -/
 theorem split {all one other : List (Entry Mark)} {count : Nat} {weights : Weights Question} (fair : ∀ pair ∈ weights, 0 < pair.2) :
     cost subject all one count weights one + cost subject all other count weights other ≤ cost subject all (one ++ other) count weights (one ++ other) := by
-  have := cost_mono subject (all := all) (count := count) (List.sublist_append_left one other) fair one
-  have := cost_mono subject (all := all) (count := count) (List.sublist_append_right one other) fair other
+  have := cost_mono subject (all := all) (count := count) (List.sublist_append_left one other) fair fun _ member => member
+  have := cost_mono subject (all := all) (count := count) (List.sublist_append_right one other) fair fun _ member => member
   have same : cost subject all (one ++ other) count weights (one ++ other) = cost subject all (one ++ other) count weights one + cost subject all (one ++ other) count weights other := by
     simp [cost, List.map_append, List.sum_append]
   rw [same]; grind
@@ -742,17 +762,7 @@ theorem noticed_within {seen : List (Entry Mark)} {work : Work Mark} (inside : S
 theorem busy_within {work : Work Mark} {move : Move Mark} (inside : Stays start final work) (can : move ∈ choices all work) :
     busy all new work move = busy (all.filter (·.canCome start final)) (new.filter (·.canCome start final)) work move := by
   unfold busy
-  have open_ : stillOpen (all.filter (·.canCome start final)) work (work.after move.act) = stillOpen all work (work.after move.act) := by
-    have next := stays_after closed inside (choices_options can)
-    unfold stillOpen
-    rw [moves_few next]
-    refine List.filter_congr fun other member => Bool.eq_iff_iff.mpr ?_
-    simp only [List.all_eq_true, mem_limits, List.mem_filter, Bool.or_eq_true, Bool.not_eq_true']
-    refine ⟨fun free limit there => ?_, fun free limit there => free limit there.1⟩
-    cases stops : limit.stops (work.after move.act) other with
-    | false => exact .inr rfl
-    | true => exact .inl ((free limit ⟨there, canCome_of_stops next member stops⟩).resolve_right (by simp [stops]))
-  rw [options_few inside, open_, moves_few inside]
+  rw [options_few inside, choices_within (stays_after closed inside (choices_options can)), moves_few inside]
   refine congrArg (fun items : List (Act Mark) => 1 + work.mind.length + items.length) (List.filter_congr fun act _ => decide_eq_decide.mpr ?_)
   refine and_congr_right fun _ => and_congr_right fun _ => ?_
   simp only [List.any_eq_true, Bool.and_eq_true, List.all_eq_true, mem_limits, List.mem_filter, Bool.or_eq_true, decide_eq_true_eq, Bool.not_eq_true']
@@ -786,7 +796,7 @@ theorem comes_within {entry : Entry Mark} : ∀ {way : List (Move Mark)} {work :
     rw [comes, comes, stopsSome_few inside, comes_within (stays_after closed inside (choices_options can.1)) can.2]
 
 omit closed in
-theorem charge_new (entry : Entry Mark) : ∀ {items : List (Entry Mark × Nat)}, (∀ item ∈ items, item.1.canCome start final = true) →
+theorem charge_new (entry : Entry Mark) : ∀ {items : List (Moment Mark)}, (∀ item ∈ items, item.entry.canCome start final = true) →
     charge new entry items = charge (new.filter (·.canCome start final)) entry items
   | [], _ => rfl
   | item :: later, can => by
@@ -794,22 +804,49 @@ theorem charge_new (entry : Entry Mark) : ∀ {items : List (Entry Mark × Nat)}
     simp [List.mem_filter, can item List.mem_cons_self]
 
 omit closed in
-theorem peak_new : ∀ {items : List (Entry Mark × Nat)}, (∀ item ∈ items, item.1.canCome start final = true) →
+theorem peak_new : ∀ {items : List (Moment Mark)}, (∀ item ∈ items, item.entry.canCome start final = true ∧ ∀ other ∈ item.together, other.canCome start final = true) →
     peak new items = peak (new.filter (·.canCome start final)) items
   | [], _ => rfl
   | item :: later, can => by
     have rest := fun other member => can other (List.mem_cons_of_mem item member)
-    have same : pending new item.1 later = pending (new.filter (·.canCome start final)) item.1 later := by
+    have here := can item List.mem_cons_self
+    have same : pending new item.entry (item.together ++ later.map (·.entry)) = pending (new.filter (·.canCome start final)) item.entry (item.together ++ later.map (·.entry)) := by
       unfold pending
       refine congrArg (fun items : List (Entry Mark) => items.eraseDups.length) (List.filter_congr fun other member => ?_)
-      obtain ⟨one, there, rfl⟩ := List.mem_map.mp member
-      simp [List.mem_filter, rest one there]
+      have : other.canCome start final = true := by
+        rcases List.mem_append.mp member with member | member
+        · exact here.2 other member
+        · obtain ⟨one, there, rfl⟩ := List.mem_map.mp member
+          exact (rest one there).1
+      simp [List.mem_filter, this]
     rw [peak, peak, peak_new rest, same]
-    simp [List.mem_filter, can item List.mem_cons_self]
+    simp [List.mem_filter, here.1]
 
 theorem timeline_canCome {way : List (Move Mark)} {seen : List (Entry Mark)} {work : Work Mark} (inside : Stays start final work) (can : Way all work way) :
-    ∀ item ∈ timeline all new seen work way, item.1.canCome start final = true := fun _ member =>
+    ∀ item ∈ timeline all new seen work way, item.entry.canCome start final = true := fun _ member =>
   canCome_of_comes closed inside can (comes_of_mem member)
+
+omit closed in
+/-- What is noticed together is on the timeline. -/
+theorem mem_together : ∀ {way : List (Move Mark)} {seen : List (Entry Mark)} {work : Work Mark}, ∀ item ∈ timeline all new seen work way,
+    ∀ other ∈ item.together, ∃ one ∈ timeline all new seen work way, one.entry = other
+  | [], _, _, item, member, other, there => by
+    obtain ⟨_, _, rfl⟩ := List.mem_map.mp member
+    exact ⟨_, List.mem_map.mpr ⟨other, there, rfl⟩, rfl⟩
+  | move :: way, seen, work, item, member, other, there => by
+    rcases List.mem_append.mp member with member | member
+    · obtain ⟨_, _, rfl⟩ := List.mem_map.mp member
+      exact ⟨_, List.mem_append_left _ (List.mem_map.mpr ⟨other, there, rfl⟩), rfl⟩
+    · rcases List.mem_cons.mp member with rfl | member
+      · cases there
+      · obtain ⟨one, here, same⟩ := mem_together item member other there
+        exact ⟨one, List.mem_append_right _ (List.mem_cons_of_mem _ here), same⟩
+
+theorem timeline_all {way : List (Move Mark)} {seen : List (Entry Mark)} {work : Work Mark} (inside : Stays start final work) (can : Way all work way) :
+    ∀ item ∈ timeline all new seen work way, item.entry.canCome start final = true ∧ ∀ other ∈ item.together, other.canCome start final = true := fun item member =>
+  ⟨timeline_canCome closed inside can item member, fun other there => by
+    obtain ⟨one, here, rfl⟩ := mem_together (all := all) item member other there
+    exact timeline_canCome closed inside can one here⟩
 
 theorem ends_within (right : Page Mark → Bool) : ∀ (count : Nat) {work : Work Mark}, Stays start final work →
     (EndsRight all right count work ↔ EndsRight (all.filter (·.canCome start final)) right count work)
@@ -961,7 +998,7 @@ theorem load_within : load subject known skill count weights = highest (weights.
   refine congrArg highest (List.map_congr_left fun pair member => ?_)
   rw [← ways_few marks member]
   refine congrArg highest (List.map_congr_left fun way here => ?_)
-  rw [peak_new (timeline_canCome (marks pair member).1 (stays_start subject (marks pair member).2) (mem_ways here).1), timeline_few marks member (mem_ways here).1]; rfl
+  rw [peak_new (timeline_all (marks pair member).1 (stays_start subject (marks pair member).2) (mem_ways here).1), timeline_few marks member (mem_ways here).1]; rfl
 
 theorem Masters.within (fair : ∀ pair ∈ weights, 0 < pair.2)
     (ends : ∀ pair ∈ weights, EndsRight (few subject final (known ++ skill) pair.1) (subject.right pair.1) count (subject.start pair.1))
@@ -997,8 +1034,8 @@ theorem Masters.of {known skill : List (Entry Mark)} {count : Nat} {weights : We
 /-- What something new costs at the very least: coming up once, with nothing else to keep in mind. -/
 def Entry.least (entry : Entry Mark) : Nat := entry.parts + entry.parts * (entry.parts + 1) / 2
 
-theorem one_le_timeline {all new : List (Entry Mark)} : ∀ {way : List (Move Mark)} {seen : List (Entry Mark)} {work : Work Mark} {item : Entry Mark × Nat},
-    item ∈ timeline all new seen work way → 1 ≤ item.2
+theorem one_le_timeline {all new : List (Entry Mark)} : ∀ {way : List (Move Mark)} {seen : List (Entry Mark)} {work : Work Mark} {item : Moment Mark},
+    item ∈ timeline all new seen work way → 1 ≤ item.busy
   | [], _, _, _, member => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp member; dsimp only; omega
   | move :: later, _, _, _, member => by
     rcases List.mem_append.mp member with member | member
@@ -1007,13 +1044,13 @@ theorem one_le_timeline {all new : List (Entry Mark)} : ∀ {way : List (Move Ma
       · unfold busy; dsimp only; omega
       · exact one_le_timeline member
 
-theorem charge_least {new : List (Entry Mark)} {entry : Entry Mark} : ∀ {items : List (Entry Mark × Nat)}, (∀ item ∈ items, 1 ≤ item.2) → items.any (·.1 = entry) = true →
+theorem charge_least {new : List (Entry Mark)} {entry : Entry Mark} : ∀ {items : List (Moment Mark)}, (∀ item ∈ items, 1 ≤ item.busy) → items.any (·.entry = entry) = true →
     entry.least ≤ charge new entry items
   | [], _, used => by cases used
   | item :: later, some_, used => by
     unfold charge
     split
-    · have : entry.parts * 1 ≤ entry.parts * item.2 := Nat.mul_le_mul_left _ (some_ item List.mem_cons_self)
+    · have : entry.parts * 1 ≤ entry.parts * item.busy := Nat.mul_le_mul_left _ (some_ item List.mem_cons_self)
       unfold Entry.least; omega
     · rename_i other
       rw [List.any_cons, Bool.or_eq_true, decide_eq_true_eq] at used
@@ -1057,13 +1094,13 @@ theorem learning_most {known skill : List (Entry Mark)} {count : Nat} {weights :
   refine Rat.le_trans each ?_
   rw [← sum_cast, List.map_const', List.sum_replicate_nat]; exact Rat.le_refl
 
-theorem charge_none {new : List (Entry Mark)} {entry : Entry Mark} : ∀ {items : List (Entry Mark × Nat)}, items.any (·.1 = entry) = false →
+theorem charge_none {new : List (Entry Mark)} {entry : Entry Mark} : ∀ {items : List (Moment Mark)}, items.any (·.entry = entry) = false →
     charge new entry items = 0
   | [], _ => rfl
   | item :: later, never => by
     rw [List.any_cons, Bool.or_eq_false_iff, decide_eq_false_iff_not] at never
     unfold charge
-    rw [ite_eq_right never.1, never.2, charge_none never.2]; rfl
+    rw [ite_eq_right never.1, never.2, charge_none never.2]; simp
 
 theorem steps_of_way {all : List (Entry Mark)} : ∀ {way : List (Move Mark)} {work : Work Mark}, Way all work way → ∀ move ∈ way, .step move.step ∈ all
   | [], _, _, _, member => by cases member
@@ -1116,7 +1153,7 @@ theorem learning_is {known skill : List (Entry Mark)} {count : Nat} {weights : W
 theorem use_is {known skill : List (Entry Mark)} {count : Nat} {weights : Weights Question} {final : Question → Page Mark}
     (marks : Known subject (known ++ skill) weights final) (value : Question → Rat)
     (same : ∀ pair ∈ weights, weighted (ways (few subject final (known ++ skill) pair.1) count (subject.start pair.1)) (fun way =>
-      ((((timeline (few subject final (known ++ skill) pair.1) [] [] (subject.start pair.1) way).map (·.2)).sum : Nat) : Rat)) = value pair.1) :
+      ((((timeline (few subject final (known ++ skill) pair.1) [] [] (subject.start pair.1) way).map (·.busy)).sum : Nat) : Rat)) = value pair.1) :
     use subject known skill count weights = weighted weights value := by
   refine weighted_congr fun pair member => ?_
   rw [← same pair member, ← ways_few marks member]

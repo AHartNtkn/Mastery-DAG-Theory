@@ -64,7 +64,7 @@ The sixth row is the order of the Oak course.
 - **The measure prefers *aller* before the regular verbs.** The course does the opposite. Nearly all of the difference comes from [recognizing *aller* twice](#the-exception), so this says little about real learners.
 - **The measure doesn't put *être* first.** Starting with the regular verbs costs 1558 instead of 1565. Courses probably start with *être* because it is so common, which the measure doesn't count. Here each of the two only helps the other by teaching the learner to keep the subject in mind.
 - **The rule is worth learning.** After *être* it costs 299, against 505 to know just *tuer* by heart.
-- **A small exception is cheap.** *Nous mangeons* costs 172 after the rule, with three limits, one for each letter of the usual ending *-ons*. The other five forms of *manger* already come out right.
+- **A small exception is cheap.** *Nous mangeons* costs 176 after the rule, with three limits, one for each letter of the usual ending *-ons*. The other five forms of *manger* already come out right.
 
 ## Choices in this example
 

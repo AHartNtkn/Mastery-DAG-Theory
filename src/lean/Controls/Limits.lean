@@ -64,7 +64,17 @@ def bare (each : Nat) : Step Nat := see [((0, 0), some 100)] ((each : Int) + 1, 
 def byLimit : List (Entry Nat) := steps ((List.range 3).map bare) ++ (List.range 3).flatMap fun each =>
   ((List.range 3).filter (· ≠ each)).map fun (other : Nat) => .limit ⟨bare each, [(((other : Int) + 1, 0), some (.mark 99))]⟩
 
-theorem only_one : numbers byCue next true = (3, 4, 4) ∧ numbers byLimit next true = (3, 4, 4) := by decide +kernel
+/-- Rules that were replaced long ago don't change that either. -/
+def replaced : List (Entry Nat) := steps ((List.range 3).map bare) ++ (List.range 3).map fun each => .limit ⟨bare each, []⟩
+
+theorem only_one : numbers byCue next true = (3, 4, 4) ∧ numbers byLimit next true = (3, 4, 4) ∧
+    numbers (replaced ++ byCue) next true = (3, 4, 4) := by decide +kernel
+
+/-- When two new limits are noticed at once, it doesn't matter which is listed first. The second one also looks at the start. -/
+theorem order :
+    let short : Entry Nat := .limit ⟨bare 1, []⟩
+    let long : Entry Nat := .limit ⟨bare 2, [((0, 0), some (.mark 100))]⟩
+    numbers (steps quick ++ steps [bare 1, bare 2]) [short, long] false = numbers (steps quick ++ steps [bare 1, bare 2]) [long, short] false := by decide +kernel
 
 /-! Stopping when the answer is there. A learner counts up from 0 to 10, writes 11 below, and then uses that. Or they know the answer for 0
 at once. Whoever keeps both still counts to the end, although the answer is there. -/

@@ -17,17 +17,26 @@ def subject : Subject Nat Bool where
 def slow : List (Step Nat) := [(100, 11), (11, 12), (12, 13), (13, 14), (14, 99)].map fun (old, new) => see [((0, 0), some old), ((1, 0), none)] (1, 0) new
 /-- From 100 to 99 in one move. -/
 def quick : List (Step Nat) := [see [((0, 0), some 100), ((1, 0), none)] (1, 0) 99]
-/-- The same, but with a mark in the middle. -/
-def copy : List (Step Nat) := [see [((0, 0), some 100), ((1, 0), none)] (1, 0) 21, see [((0, 0), some 21), ((1, 0), none)] (1, 0) 99]
+/-- The same with a shorter cue, so it is another rule. -/
+def copy : List (Step Nat) := [see [((0, 0), some 100)] (1, 0) 99]
 def next : List (Entry Nat) := steps [see [((0, 0), some 99)] (0, 1) 98]
 
 /-- A quick method helps with what comes next, if the learner only has a slow one. -/
 theorem quick_helps : Helps subject (steps slow) (steps quick) next [(true, 1)] :=
   (helps_iff subject (count := 7) ⟨by decide, by decide +kernel, by decide +kernel⟩ (by decide +kernel)).mpr (by decide +kernel)
 
-/-- Another method that is no better than the quick one doesn't help. -/
+/-- Another rule that does the same doesn't help. -/
 theorem copy_no_help : ¬ Helps subject (steps slow ++ steps quick) (steps copy) next [(true, 1)] :=
   mt (helps_iff subject (count := 7) ⟨by decide, by decide +kernel, by decide +kernel⟩ (by decide +kernel)).mp (by decide +kernel)
+
+/-! Going wrong. The learner has the quick method and also a habit that ends at 21, where they don't know how to go on. -/
+
+def habit : List (Step Nat) := [see [((0, 0), some 100), ((1, 0), none)] (1, 0) 21]
+def goOn : List (Step Nat) := [see [((0, 0), some 21), ((1, 0), none)] (1, 0) 99]
+
+/-- If they are lucky, they get through without knowing how to go on, with no more effort. But they can't be sure, so knowing it helps. -/
+theorem stuck_helps : Helps subject (steps quick ++ steps habit) (steps goOn) next [(true, 1)] :=
+  (helps_iff subject (count := 4) ⟨by decide, by decide +kernel, by decide +kernel⟩ (by decide +kernel)).mpr (by decide +kernel)
 
 /-! A second method. The learner can already get from 100 to 99 the slow way. The new skill finishes a shorter way that another skill starts.
 The questions can be answered without either, but the new skill can't be practised without the other one. -/
@@ -55,6 +64,16 @@ theorem review_no_help : ¬ Helps mixed [] other fifteen [(0, 1), (1, 1)] :=
 theorem together_helps : Helps mixed [] other fifteen [(0, 1), (2, 1)] :=
   (helps_iff mixed (count := 3) ⟨by decide, by decide +kernel, by decide +kernel⟩ (by decide +kernel)).mpr (by decide +kernel)
 
+/-- If the later skill also lists the rule for the other question, it teaches that too. Then the earlier skill makes that part easier. -/
+theorem listed_review_helps : Helps mixed [] other (fifteen ++ other) [(0, 1), (1, 1)] :=
+  (helps_iff mixed (count := 3) ⟨by decide, by decide +kernel, by decide +kernel⟩ (by decide +kernel)).mpr (by decide +kernel)
+
+/-- The effort is that of the whole question. The learner has a slow way to 201, and a quicker one makes the last question easier, although 7 + 8 has
+nothing to do with it. -/
+theorem unrelated_helps :
+    Helps mixed (steps [see [((0, 0), some 200)] (1, 0) 11, see [((0, 0), some 11)] (0, 1) 201]) (steps [see [((0, 0), some 200)] (0, 1) 201]) fifteen [(2, 1)] :=
+  (helps_iff mixed (count := 5) ⟨by decide, by decide +kernel, by decide +kernel⟩ (by decide +kernel)).mpr (by decide +kernel)
+
 /-- A skill that puts earlier ones together has to list what is practised in it. Listing a rule that is mastered already costs nothing. If it
 lists nothing, then nothing helps with it. -/
 theorem listed_helps : Helps mixed fifteen other (fifteen ++ other) [(2, 1)] ∧ ¬ Helps mixed fifteen other [] [(2, 1)] :=
@@ -62,6 +81,8 @@ theorem listed_helps : Helps mixed fifteen other (fifteen ++ other) [(2, 1)] ∧
 
 #print axioms quick_helps
 #print axioms copy_no_help
+#print axioms stuck_helps
 #print axioms second_method
+#print axioms unrelated_helps
 #print axioms review_no_help
 end Ink.HelpingExamples

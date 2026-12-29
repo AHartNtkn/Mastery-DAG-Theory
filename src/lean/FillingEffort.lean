@@ -562,6 +562,18 @@ theorem flatMap_keep {Item Other : Type} (keep : Item → Bool) (value : Item �
     cases here : keep item <;> simp [here, rest]
     exact none_ item List.mem_cons_self here
 
+/-- A skill helps if the learner can get a question wrong without it, and with it a rule of the later skill is used at one of the places. -/
+theorem helps_of_wrong {known first second : List (Step Mark)} {weights : Weights Question} {count : Nat} (masters : Masters subject (steps (known ++ first)) (steps second) count weights)
+    {pair : Question × Rat} (there : pair ∈ weights) {finished : Site → Option Mark} {places : List Site} {writer : Site → Step Mark}
+    (completes : Completes (known ++ first ++ second) (subject.page pair.1) finished places) (written : Written (known ++ first ++ second) (subject.page pair.1) finished writer)
+    {place : Site} (due : place ∈ places) (mine : writer place ∈ second) (picks : List Nat)
+    (over : choices (steps known ++ steps second) (follow (steps known ++ steps second) picks (subject.start pair.1)) = [])
+    (wrong : ¬ subject.right pair.1 (follow (steps known ++ steps second) picks (subject.start pair.1)).page) : Helps subject (steps known) (steps first) (steps second) weights := by
+  have up := comes_up subject completes written (by rw [steps_append]; exact masters.ends pair there) due
+  rw [steps_append, steps_append] at up
+  rw [steps_append] at masters
+  exact .of_wrong subject masters pair there (mem_steps.mpr mine) up picks over wrong
+
 /-- A skill that only adds steps that never come up in B's questions doesn't help with B. -/
 theorem not_helps {known first second : List (Step Mark)} {weights : Weights Question}
     {finished : Question → Site → Option Mark} {places : Question → List Site} {writer : Question → Site → Step Mark}

@@ -355,15 +355,11 @@ theorem dropped_costs : learning subject everything dontDivide 12 threes = 2 ∧
 
 /-- Without the digit-sum test, a learner who doesn't divide by 3 can't start. So the test helps with this skill. -/
 theorem trick_first : Helps subject (long ++ testing) sums dontDivide threes := by
-  have none_ : choices (long ++ testing ++ dontDivide) (subject.start (ask ⟨3, by decide⟩ 0)) = [] := by decide +kernel
   obtain ⟨entry, member, pair, there, eases⟩ : ∃ entry ∈ dontDivide, ∃ pair ∈ threes, pair.1 = ask ⟨3, by decide⟩ 0 := ⟨_, List.mem_cons_self, _, List.mem_cons_self, rfl⟩
   obtain ⟨way, here⟩ := List.exists_mem_of_ne_nil _ ((dropped pair there).1.uses entry (by rw [eases]; revert entry; decide +kernel))
-  rw [← waysWith_few (Known.of subject fun pair member => (dropped pair member).1) there] at here
-  refine ⟨⟨12, dropped_masters⟩, entry, member, pair, there, _, practises_of_ways subject (dropped_masters.ends pair there) here, fun other does => ?_⟩
-  rw [eases] at does
-  cases other with
-  | nil => exact absurd does.right (by decide +kernel)
-  | cons move _ => have := does.can.1; rw [none_] at this; cases this
+  refine .of_wrong subject dropped_masters pair there member ?_ [] (by rw [eases]; decide +kernel) (by rw [eases]; decide +kernel)
+  rw [waysWith_few (Known.of subject fun pair member => (dropped pair member).1) there]
+  exact List.ne_nil_of_mem here
 
 /-- A false rule: a number that ends in 1 can be divided. -/
 def lie : List (Entry Mark) := steps [see [((0, 0), some (.digit 1)), ((1, 0), none)] (1, 2) (.verdict true)]

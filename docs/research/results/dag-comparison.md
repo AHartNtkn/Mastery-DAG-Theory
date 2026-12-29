@@ -43,34 +43,39 @@ A DAG has only one kind of edge, the prerequisite: A is mastered before B is lea
 An edge from A to B is judged on B's own questions, for a learner who has mastered everything else that comes before B. It is beneficial if both of these are true:
 
 1. With A, B can be mastered on its questions.
-2. The author can point to one of B's questions and to something that B teaches, a rule or a limit, that is easier to practise there with A. There is a way of getting the question right with A in which the rule or limit comes up, and it takes less effort than every such way without A. If there is no such way without A, nothing is left to compare, and the edge passes.
+2. The author can point to one of B's questions and to something that B teaches, a rule or a limit, that takes less effort to practise there with A. There is a way of doing the question with A in which the rule or limit comes up, and it takes less effort than every such way without A. Without A, a way counts only if the learner always gets this question right. If they can get stuck or go wrong, or if the rule or limit can't come up, nothing is left to compare, and the edge passes.
 
-The effort is everything that the learner has to think about during the question while B is still new: the [work of the question, and what the newness adds to it](#a-tentative-definition-of-effort).
+An edge that fails isn't shown to be bad. It only means that this test gives no reason for it.
+
+The effort is everything that the learner has to think about during the whole question while B is still new, familiar steps included. It is counted in the same way as in the [definition of effort](#a-tentative-definition-of-effort) below.
 
 | A | B | Beneficial? | Why |
 | --- | --- | --- | --- |
 | [borrowing](../../../examples/grade4-arithmetic/SubtractingEffort.lean) | borrowing from a 0 | yes | 403 − 105 can't be done without A. |
-| [a quick method](../../../src/lean/Controls/HelpingExamples.lean) | what is done with the result | yes, if the learner only has a slow one | B's rule waits for a shorter time. |
-| a copy of that quick method | the same | no | The learner already has a way that is as short. |
+| [a quick method](../../../src/lean/Controls/HelpingExamples.lean) | what is done with the result | yes, if the learner only has a slow one | There are fewer steps before B's rule comes up. |
+| another rule that does the same as that quick method | the same | no | The learner already has a way that is as short. |
+| [how to go on](../../../src/lean/Controls/HelpingExamples.lean) where a known habit gets stuck | what is done with the result | yes | A lucky learner never takes the habit, but nobody can be sure of that. |
 | half of [a second method](../../../src/lean/Controls/HelpingExamples.lean) | the other half | yes | B's questions can be answered in the old way, but what B teaches can't be practised without A. |
 | [the rule for verbs in -er](../../../examples/beginner-french/Skills.lean) | *aller*, which isn't regular | yes | Only a learner who has the rule can practise where it doesn't hold. |
 | [the digit-sum test for 3](../../../examples/grade4-arithmetic/DivisibilityEffort.lean) | testing a divisor by dividing | no | The learner skips the division, so nothing that B teaches gets easier. |
 | the digit-sum test for 3 | not dividing by 3 any more | yes | Without A, a learner who doesn't divide by 3 can't start. |
 | [a false rule](../../../src/lean/Controls/Limits.lean) | the right answers, and dropping the false rule | yes | Dropping it can only be practised by a learner who has it. |
 
-The last row looks odd, but the order is right for these two skills. The mistake is to teach the false rule at all, and that shows when whole DAGs are compared: without it, learning costs less, the load is lower, and the work is the same (`without_lie`). If the test rejected this edge, it would also reject the one from the rule for -er, and nothing else would tell the author that this order is a sensible one.
+The last row looks odd, but the order is right for these two skills. The mistake is to teach the false rule at all, and that shows when whole DAGs are compared. In this example, the skills without it cost less to learn, their load is lower, and the work is the same (`without_lie`). If the test rejected this edge, it would also reject the one from the rule for -er, and nothing else would tell the author that this order is a sensible one.
 
 For an author this means:
 
 - **A beneficial edge says that the order is good, not that A is worth learning.** Whether a skill belongs in the DAG shows when DAGs are compared.
 - **Skills in between.** For an edge of a DAG, no skill may come between A and B, because without A such a skill couldn't have been learned either.
 - **A skill that puts earlier ones together has to list what it practises.** Listing a rule that is already mastered costs nothing. If the skill lists nothing, no edge to it can pass.
-- **Mixed review doesn't count.** If some of B's questions only practise A, that alone doesn't make the edge beneficial.
+- **Mixed review alone doesn't count.** If some of B's questions only practise A, that doesn't make the edge beneficial. If B also lists what A teaches, it does count, because then B teaches that part too, and learning it first makes B easier.
 
 Known limits:
 
-- **An edge that fails isn't shown to be bad.** The test doesn't see that a skill makes the next one easier to understand, or that its answers can be checked against an estimate.
+- **Some reasons for an order don't show.** The test doesn't see that a skill makes the next one easier to understand, or that its answers can be checked against an estimate.
 - **One question is enough.** The author can give B an odd question that needs A, and the edge passes. The question and its weight are visible, and so is how small the benefit is.
+- **The whole question counts.** Suppose that a page has 7 + 8 on it and also some other work. A skill that makes the other work quicker passes as a prerequisite of learning 7 + 8. So does a skill that answers one of two places where B's rule is used. In both cases B's rule itself isn't any easier. Whether A was worth learning still shows when DAGs are compared.
+- **A copy of B passes as a prerequisite of B**, because B's rules are then known already. Comparing DAGs shows that the copy adds nothing.
 - **The way with A is one that the learner can take.** They may take a longer one instead. The charter allows for that.
 - **Two prerequisites that do the same can both fail**, because each is judged with the other one mastered. The author can remove one and test the other again.
 
@@ -95,12 +100,12 @@ What is proved:
 
 - [An edge judged in a small DAG helps in a larger one just as well](../../../src/lean/Carrying.lean) if each rule that the learner knows in addition looks for a mark that is neither in the later skill's questions nor written by the other rules (`helps_carries`). Extra limits aren't covered. That no skill comes between the two has to be checked again in the larger DAG. If some extra rule can come up, the edge has to be judged again.
 - [Seven edges of the full Grade 4 draft help](../../../examples/grade4-arithmetic/ColumnsDraft.lean): the ones from digit differences to column subtraction and from times tables, adding a carry and writing down a sum to multiplying by one digit, with the rules and questions written there. There, digit sums are used only in columns that are marked for adding, in an addition the last carried 1 is written in front only after such a column, and a borrowed ten looks different from a carried one. An edge into a skill depends only on the skills before it, so writing down those is enough, however large the DAG is.
-- [Familiar work doesn't make an edge beneficial](../../../examples/grade4-arithmetic/ColumnsDraft.lean) if no rule is shared. With the same rules, column addition doesn't help with subtracting without borrowing (`addition_no_help`), although both go through the columns from the right. With a shared rule for starting on the right it would help, but the shared rule is an extra step. By calculation, subtracting then costs 828 if the rule is known and 906 if it isn't, against 752 without it. So a beneficial edge doesn't by itself make a DAG better.
+- [Familiar work doesn't make an edge beneficial](../../../examples/grade4-arithmetic/ColumnsDraft.lean) if no rule is shared. With the same rules, column addition doesn't help with subtracting without borrowing (`addition_no_help`), although both go through the columns from the right. With a shared rule for starting on the right it would help, because the rule isn't new any more, but the shared rule is an extra step. By calculation, subtracting then costs 828 if the rule is known and 906 if it isn't, against 752 without it. So a beneficial edge doesn't by itself make a DAG better.
 - With the same questions, one skill costs at least as much as its two parts, each with the other mastered (`split`). That compares costs, and no learner can learn both parts this way, because one has to come first.
 - Learning one part before the other can cost more than learning both at once: [12 and then 6, against 14](../../../src/lean/Controls/Splitting.lean). The first part has to leave out a short question that needs the second.
 - A slow way can be learned first and [replaced by a quick one](../../../src/lean/Controls/Limits.lean). In the example, what comes next then costs 4, as if the learner had only ever known the quick way. It costs 14 after the slow way alone, and 9 if the learner keeps both. Learning to drop the slow way adds 6 to the quick one. With twenty ways to choose from, the load of the next rule is 21. If each way replaces the one before, it is 2.
 - [A cue that is too short](../../../src/lean/Controls/Limits.lean) can be cheaper at first and cost more in the end. Someone who only ever sees a carry of 0 can learn to ignore it. That costs 2 instead of 5. Learning when to look at the carry then costs 15 instead of 5.
-- [A false rule makes nothing easier but dropping it](../../../src/lean/Controls/Limits.lean) (`only_dropping`), and a DAG without it is better on learning cost and load (`without_lie`).
+- [A false rule makes nothing easier but dropping it](../../../src/lean/Controls/Limits.lean), in a small example (`only_dropping`). The skills without it cost less to learn there and have a lower load (`without_lie`).
 - [Two DAGs that teach the same rules and limits take the same work](../../../src/lean/Comparing.lean) (`use_same`). So the learning cost and the load decide between them, whichever problems the tasks have (`better_of_same`). Splitting a skill differently or changing the order never costs work.
 - [Facts hidden in places don't make a DAG better](../../../src/lean/Controls/Places.lean), in a small example. Six products written out as lists cost 22 to learn against 30, with the same load. But each product takes 3 moves instead of 1, so the lists aren't `Better`, however often each product is asked for.
 - [Two sums learned one at a time, and then practised together](../../../src/lean/Controls/ComparingExamples.lean), are better than both learned at once, in the sense of `Better`. This is a very small example.

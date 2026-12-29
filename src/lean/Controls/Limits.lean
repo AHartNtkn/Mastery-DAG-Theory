@@ -1,4 +1,3 @@
-import Effort
 import Comparing
 import Filling
 
@@ -156,10 +155,13 @@ theorem unlearn_first (count : Nat) : ¬ Masters threes [] unlearn count mixed :
 
 theorem lie_first : Helps threes [] (steps [endsInOne]) unlearn mixed := .of_limit threes unlearn_masters (limit := ⟨endsInOne, []⟩) (by decide) (by decide)
 
-/-- The false rule makes nothing easier but dropping it. -/
+/-- Here the false rule makes nothing easier but dropping it. -/
 theorem only_dropping : ∀ pair ∈ mixed, ∀ entry ∈ answers, ¬ Eases threes [] (steps [endsInOne]) unlearn entry pair.1 := fun pair there entry member =>
   mt (eases_iff threes (count := 2) ((by decide +kernel : ∀ pair ∈ mixed, Over threes ([] ++ steps [endsInOne] ++ unlearn) 2 pair.1 ∧ Over threes ([] ++ unlearn) 2 pair.1) pair there)).mp
     ((by decide +kernel : ∀ pair ∈ mixed, ∀ entry ∈ answers, ¬ Easier threes [] (steps [endsInOne]) unlearn 2 entry pair.1) pair there entry member)
+
+theorem lie_masters : Masters threes [] (steps [endsInOne]) 2 [(2, 1)] ∧ Masters threes [] answers 2 mixed :=
+  ⟨⟨by decide, by decide +kernel, by decide +kernel⟩, ⟨by decide, by decide +kernel, by decide +kernel⟩⟩
 
 /-- Learning the false rule and then dropping it costs more in all than learning the answers alone, and has a higher load. The work is the same
 afterwards. -/

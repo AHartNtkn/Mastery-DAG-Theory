@@ -9,7 +9,7 @@ lean_bin="${LEAN:-lean}"
 mkdir -p "$build_dir"
 export LEAN_PATH="$build_dir${LEAN_PATH:+:$LEAN_PATH}"
 
-for module in Board DataRepresentation TaskContract Machine Filling Effort; do
+for module in Board DataRepresentation TaskContract Machine Filling Effort Helping; do
     (cd "$library_dir" && "$lean_bin" -o "$build_dir/$module.olean" "$module.lean")
 done
 for module in Verbs Skills; do

@@ -927,39 +927,22 @@ theorem split_better (theirs : Large → Weights Question) (works : ∃ count, W
 
 /-! Every edge of `gradually` helps, because the learner can't do without the skill before. -/
 
-/-- A skill helps if a subtraction can't be done without it. With the skill, a rule of the later one is always used at this place. Without it, the
-marks that are on the page after these picks are the only ones that can be written, and a digit of the answer isn't among them. -/
-theorem helps_if_stuck {known first second : List (Step Mark)} {some_ : List Problem} (suits : Suits (known ++ first) second some_)
-    (masters : Masters subject (steps (known ++ first)) (steps second) 20 (each some_)) (problem : Problem) (member : problem ∈ some_)
-    {place : Site} (due : place ∈ blanks problem) (mine : ruleAt problem place ∈ second) (picks : List Nat) (column : Nat) (few : column < size problem)
-    (stuck : Closed (rules (steps known ++ steps second)) (page problem) (follow (steps known ++ steps second) picks (subject.start (.subtract problem))).page ∧
-      (∀ mark ∈ page problem, mark ∈ (follow (steps known ++ steps second) picks (subject.start (.subtract problem))).page) ∧
-      (site column 3, digit (digitOf (problem.val.1 - problem.val.2) column)) ∉ (follow (steps known ++ steps second) picks (subject.start (.subtract problem))).page) :
-    Helps subject (steps known) (steps first) (steps second) (each some_) := by
-  have there : ((.subtract problem, 1) : Question × Rat) ∈ each some_ := List.mem_map.mpr ⟨_, member, rfl⟩
-  have up := comes_up subject (question := .subtract problem) (suits.completes _ member) (suits.written _ member) (by rw [steps_append]; exact masters.ends _ there) due
-  rw [steps_append, steps_append] at up
-  rw [steps_append] at masters
-  exact .of_missing subject masters _ there (mem_steps.mpr mine) up ⟨stuck.1, stuck.2.1, stuck.2.2, fun _ right => by
-    have := of_decide_eq_true (List.all_eq_true.mp right column (List.mem_range.mpr few))
-    exact this⟩
-
 /-- 0 − 0 can't be finished without the differences. -/
 theorem differences_help : Helps subject (steps []) (steps differences) (steps withoutBorrowing) (each easy) :=
-  helps_if_stuck easy_suits easy_suits.masters ⟨(0, 0), by decide⟩ (by decide +kernel) (place := site 0 (-1)) (by decide +kernel) (by decide +kernel)
-    (List.replicate 20 0) 0 (by decide +kernel) (by decide +kernel)
+  helps_of_wrong subject easy_suits.masters (pair := (.subtract ⟨(0, 0), by decide⟩, 1)) (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (easy_suits.completes _ (by decide +kernel)) (easy_suits.written _ (by decide +kernel)) (place := site 0 (-1)) (by decide +kernel) (by decide +kernel)
+    (List.replicate 20 0) (by decide +kernel) (by decide +kernel)
 
 /-- Without subtracting without borrowing, the learner doesn't know how to start 20 − 1. -/
 theorem without_helps : Helps subject (steps differences) (steps withoutBorrowing) (steps borrowing) (each borrows) :=
-  helps_if_stuck borrows_suits borrows_suits.masters ⟨(20, 1), by decide⟩ (by decide +kernel) (place := site 1 (-1)) (by decide +kernel) (by decide +kernel)
-    (List.replicate 20 0) 0 (by decide +kernel) (by decide +kernel)
+  helps_of_wrong subject borrows_suits.masters (pair := (.subtract ⟨(20, 1), by decide⟩, 1)) (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (borrows_suits.completes _ (by decide +kernel)) (borrows_suits.written _ (by decide +kernel)) (place := site 1 (-1)) (by decide +kernel) (by decide +kernel)
+    (List.replicate 20 0) (by decide +kernel) (by decide +kernel)
 
 theorem every_suits : Suits (differences ++ withoutBorrowing ++ borrowing) borrowingFromZero problems := all_suits fun step => by simp [inSteps, or_assoc]
 
 /-- 403 − 105 can't be done without borrowing, also when the learner knows how to borrow from a 0. -/
 theorem borrowing_helps : Helps subject (steps (differences ++ withoutBorrowing)) (steps borrowing) (steps borrowingFromZero) (each problems) :=
-  helps_if_stuck every_suits every_suits.masters ⟨(403, 105), by decide⟩ (by decide +kernel) (place := site 2 (-1)) (by decide +kernel) (by decide +kernel)
-    (List.replicate 20 0) 0 (by decide +kernel) (by decide +kernel)
+  helps_of_wrong subject every_suits.masters (pair := (.subtract ⟨(403, 105), by decide⟩, 1)) (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (every_suits.completes _ (by decide +kernel)) (every_suits.written _ (by decide +kernel)) (place := site 2 (-1)) (by decide +kernel) (by decide +kernel)
+    (List.replicate 20 0) (by decide +kernel) (by decide +kernel)
 
 theorem edge_differences : EdgeHelps gradually questions .differences .withoutBorrowing :=
   ⟨⟨by decide, by rintro ⟨middle, one, two⟩; cases middle <;> revert one two <;> decide⟩, differences_help⟩

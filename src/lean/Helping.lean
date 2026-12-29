@@ -3,12 +3,12 @@ import Effort
 /-! Draft: when mastering one skill helps with learning another. This is the test for a prerequisite: an edge from A to B is beneficial if
 mastering A helps with learning B.
 
-A helps if it makes it possible, or less effort, to practise something that B teaches. The author shows one question of B, one rule or limit
-that B teaches, and a way of getting the question right in which it comes up. Every way of doing so without A has to take more effort. If there
-is no such way without A, nothing is left to compare, and A helps however effort is counted.
+A helps if something that B teaches takes less effort to practise with it. The author shows one question of B, one rule or limit that B teaches, and a
+way of doing the question in which it comes up. Every such way without A has to take more effort. Without A, a way only counts if the learner always
+gets this question right. If there is no such way, nothing is left to compare, and A helps however effort is counted.
 
-So it isn't help when A answers a question of B by itself, because then nothing that B teaches is practised. A second copy of something that the
-learner knows already is no help either.
+The effort is that of the whole question, not only of the new rule. If A answers a question of B by itself, that isn't help, because then nothing
+that B teaches is practised. Another rule that does the same as one that the learner has is no help either.
 
 This says only that A before B is a good order for these two skills. It doesn't say that A is worth learning. If B only teaches learners to stop
 using a rule of A, that can't be practised without A, so A helps. Whether A should be taught at all shows when whole DAGs are compared. -/
@@ -33,12 +33,12 @@ section Definition
 
 variable (subject : Subject Mark Question)
 
-/-- A way of practising something on a question: the learner works until there is nothing left to do, gets a right answer, and this comes up on
-the way. -/
+/-- A way of practising something on a question: the learner works until there is nothing left to do, and this comes up on the way. It only counts
+if they always get the question right, whatever they choose. Someone who can get stuck there or go wrong needs something else first. -/
 structure Practises (all : List (Entry Mark)) (entry : Entry Mark) (question : Question) (way : List (Move Mark)) : Prop where
+  sure : ∃ count, EndsRight all (subject.right question) count (subject.start question)
   can : Way all (subject.start question) way
   over : choices all (finish (subject.start question) way) = []
-  right : subject.right question (finish (subject.start question) way).page = true
   up : comes all entry (subject.start question) way = true
 
 /-- With A mastered, there is a way of practising this on the question that takes less effort than any way without A. -/
@@ -120,19 +120,13 @@ end Same
 
 /-! Showing that A helps because there is no way without it. -/
 
-/-- Marks that can never be written stay away, however the learner works. -/
-theorem stays_way {all : List (Entry Mark)} {start final : Page Mark} (closed : Closed (rules all) start final) : ∀ {way : List (Move Mark)} {work : Work Mark},
-    Stays start final work → Way all work way → Stays start final (finish work way)
-  | [], _, inside, _ => inside
-  | move :: _, work, inside, can => stays_way (work := work.after move.act) closed (stays_after closed inside (choices_options can.1)) can.2
-
 theorem over_of_ways {all : List (Entry Mark)} {right : Page Mark → Bool} : ∀ {count : Nat} {work : Work Mark} {way : List (Move Mark) × Rat},
-    EndsRight all right count work → way ∈ ways all count work → choices all (finish work way.1) = [] ∧ right (finish work way.1).page = true
-  | 0, _, _, ends, there => by simp only [ways, List.mem_singleton] at there; subst there; exact ends
+    EndsRight all right count work → way ∈ ways all count work → choices all (finish work way.1) = []
+  | 0, _, _, ends, there => by simp only [ways, List.mem_singleton] at there; subst there; exact ends.1
   | count + 1, work, way, ends, there => by
     unfold ways at there
     split at there
-    · rename_i none_; simp only [List.mem_singleton] at there; subst there; exact ⟨none_, ends.1 none_⟩
+    · rename_i none_; simp only [List.mem_singleton] at there; subst there; exact none_
     · obtain ⟨move, can, there⟩ := List.mem_flatMap.mp there
       obtain ⟨later, inside, rfl⟩ := List.mem_map.mp there
       have := over_of_ways (ends.2 _ can) inside; exact this
@@ -141,31 +135,22 @@ section Needed
 
 variable (subject : Subject Mark Question)
 
-/-- With these rules and limits, only the marks on this page can ever be written, and one that every right answer has isn't among them. -/
-structure Missing (all : List (Entry Mark)) (question : Question) (final : Page Mark) (place : Site) (mark : Mark) : Prop where
-  closed : Closed (rules all) (subject.page question) final
-  start : ∀ mark ∈ subject.page question, mark ∈ final
-  gone : (place, mark) ∉ final
-  needs : ∀ page, subject.right question page = true → page.at place = some mark
-
-theorem Missing.never {all : List (Entry Mark)} {question : Question} {final : Page Mark} {place : Site} {mark : Mark} (missing : Missing subject all question final place mark)
-    {entry : Entry Mark} {way : List (Move Mark)} : ¬ Practises subject all entry question way := fun does =>
-  missing.gone ((stays_way missing.closed (stays_start subject missing.start) does.can).2 _ _ (missing.needs _ does.right))
-
 /-- Every way that is counted in `waysWith` is one of practising the entry, once the learner always gets the question right. -/
 theorem practises_of_ways {all : List (Entry Mark)} {entry : Entry Mark} {question : Question} {count : Nat}
     (ends : EndsRight all (subject.right question) count (subject.start question)) {way : List (Move Mark) × Rat} (there : way ∈ waysWith subject all entry count question) :
     Practises subject all entry question way.1 := by
   obtain ⟨there, up⟩ := List.mem_filter.mp there
-  exact ⟨(mem_ways there).1, (over_of_ways ends there).1, (over_of_ways ends there).2, up⟩
+  exact ⟨⟨count, ends⟩, (mem_ways there).1, over_of_ways ends there, up⟩
 
-/-- A helps if B can be mastered with it, and there is a question that can't be answered without it, however the learner works. Something that B
-teaches has to come up on one way of doing the question with A. How effort is counted makes no difference here. -/
-theorem Helps.of_missing {known first second : List (Entry Mark)} {count : Nat} {weights : Weights Question} (masters : Masters subject (known ++ first) second count weights)
+/-- A helps if B can be mastered with it, and there is a question that the learner can get wrong without it. These picks show how. Something that
+B teaches has to come up on one way of doing the question with A. How effort is counted makes no difference here. -/
+theorem Helps.of_wrong {known first second : List (Entry Mark)} {count : Nat} {weights : Weights Question} (masters : Masters subject (known ++ first) second count weights)
     (pair : Question × Rat) (there : pair ∈ weights) {entry : Entry Mark} (member : entry ∈ second) (up : waysWith subject (known ++ first ++ second) entry count pair.1 ≠ [])
-    {final : Page Mark} {place : Site} {mark : Mark} (missing : Missing subject (known ++ second) pair.1 final place mark) : Helps subject known first second weights := by
+    (picks : List Nat) (over : choices (known ++ second) (follow (known ++ second) picks (subject.start pair.1)) = [])
+    (wrong : ¬ subject.right pair.1 (follow (known ++ second) picks (subject.start pair.1)).page) : Helps subject known first second weights := by
   obtain ⟨way, here⟩ := List.exists_mem_of_ne_nil _ up
-  exact ⟨⟨count, masters⟩, entry, member, pair, there, _, practises_of_ways subject (masters.ends pair there) here, fun other does => absurd does missing.never⟩
+  exact ⟨⟨count, masters⟩, entry, member, pair, there, _, practises_of_ways subject (masters.ends pair there) here, fun _ does =>
+    have ⟨_, ends⟩ := does.sure; absurd (right_of_ends picks ends over) wrong⟩
 
 /-- A limit never comes up for a learner who doesn't know its rule. -/
 theorem limit_idle {all : List (Entry Mark)} {limit : Limit Mark} (unknown : limit.rule ∉ rules all) : ∀ {way : List (Move Mark)} {work : Work Mark},
@@ -212,19 +197,32 @@ theorem mem_ways_of {all : List (Entry Mark)} {right : Page Mark → Bool} : ∀
     · rename_i none_; rw [none_] at here; cases here
     · exact List.mem_map.mpr ⟨_, List.mem_flatMap.mpr ⟨move, here, List.mem_map.mpr ⟨way, there, rfl⟩⟩, by rw [← same]⟩
 
+theorem sure_within {all : List (Entry Mark)} {right : Page Mark → Bool} : ∀ {count other : Nat} {work : Work Mark}, EndsRight all (fun _ => true) count work →
+    EndsRight all right other work → EndsRight all right count work
+  | 0, 0, _, _, ends => ends
+  | 0, _ + 1, _, over, ends => ⟨over.1, ends.1 over.1⟩
+  | _ + 1, 0, _, _, ends => ⟨fun _ => ends.2, fun move can => by rw [ends.1] at can; cases can⟩
+  | _ + 1, _ + 1, _, over, ends => ⟨ends.1, fun move can => sure_within (over.2 move can) (ends.2 move can)⟩
+
 /-- All the ways of practising this on the question, if the work is over within this many moves. -/
 def practice (all : List (Entry Mark)) (count : Nat) (entry : Entry Mark) (question : Question) : List (List (Move Mark)) :=
-  ((ways all count (subject.start question)).map (·.1)).filter fun way => (choices all (finish (subject.start question) way)).isEmpty &&
-    subject.right question (finish (subject.start question) way).page && comes all entry (subject.start question) way
+  if EndsRight all (subject.right question) count (subject.start question) then (waysWith subject all entry count question).map (·.1) else []
 
 theorem mem_practice {all : List (Entry Mark)} {count : Nat} {entry : Entry Mark} {question : Question} (over : Over subject all count question) {way : List (Move Mark)} :
     way ∈ practice subject all count entry question ↔ Practises subject all entry question way := by
-  simp only [practice, List.mem_filter, Bool.and_eq_true, List.isEmpty_iff]
+  unfold practice
   constructor
-  · rintro ⟨there, ⟨done, right⟩, up⟩
-    obtain ⟨item, inside, rfl⟩ := List.mem_map.mp there
-    exact ⟨(mem_ways inside).1, done, right, up⟩
-  · exact fun does => ⟨mem_ways_of over does.can does.over, ⟨does.over, does.right⟩, does.up⟩
+  · intro there
+    split at there
+    · rename_i ends
+      obtain ⟨item, inside, rfl⟩ := List.mem_map.mp there
+      exact practises_of_ways subject ends inside
+    · cases there
+  · intro does
+    obtain ⟨_, ends⟩ := does.sure
+    rw [ite_eq_left (sure_within over ends)]
+    obtain ⟨item, inside, same⟩ := List.mem_map.mp (mem_ways_of over does.can does.over)
+    exact List.mem_map.mpr ⟨item, List.mem_filter.mpr ⟨inside, by rw [same]; exact does.up⟩, same⟩
 
 /-- `Eases`, checked way by way. -/
 def Easier (known first second : List (Entry Mark)) (count : Nat) (entry : Entry Mark) (question : Question) : Prop :=
@@ -320,12 +318,13 @@ theorem practises_alike {fine : Work Mark → Prop} (limits_ : limits one = limi
     (stays : ∀ work, fine work → ∀ move ∈ choices one work, fine (work.after move.act)) (start : fine (subject.start question)) {entry : Entry Mark} {way : List (Move Mark)} :
     Practises subject one entry question way ↔ Practises subject other entry question way := by
   have ways_ := way_alike limits_ same stays start (way := way)
+  have sure_ := exists_congr fun count => ends_alike limits_ same stays (subject.right question) count start
   constructor
-  · rintro ⟨can, over, right, up⟩
-    exact ⟨ways_.mp can, by rw [← choices_alike limits_ same (fine_finish stays start can)]; exact over, right, by rw [← comes_alike same stays entry start can]; exact up⟩
-  · rintro ⟨can, over, right, up⟩
+  · rintro ⟨sure, can, over, up⟩
+    exact ⟨sure_.mp sure, ways_.mp can, by rw [← choices_alike limits_ same (fine_finish stays start can)]; exact over, by rw [← comes_alike same stays entry start can]; exact up⟩
+  · rintro ⟨sure, can, over, up⟩
     have can := ways_.mpr can
-    exact ⟨can, by rw [choices_alike limits_ same (fine_finish stays start can)]; exact over, right, by rw [comes_alike same stays entry start can]; exact up⟩
+    exact ⟨sure_.mpr sure, can, by rw [choices_alike limits_ same (fine_finish stays start can)]; exact over, by rw [comes_alike same stays entry start can]; exact up⟩
 
 theorem effort_alike {fine : Work Mark → Prop} (limits_ : limits one = limits other) (same : ∀ work, fine work → moves (rules one) work = moves (rules other) work)
     (stays : ∀ work, fine work → ∀ move ∈ choices one work, fine (work.after move.act)) {new : List (Entry Mark)} {work : Work Mark} (start : fine work)
@@ -344,7 +343,7 @@ theorem not_eases_alike {fine : Work Mark → Prop} {known first second : List (
 
 end Unused
 
-#print axioms Helps.of_missing
+#print axioms Helps.of_wrong
 #print axioms Helps.of_limit
 #print axioms helps_iff
 #print axioms not_eases_few

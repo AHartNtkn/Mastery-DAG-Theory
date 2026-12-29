@@ -418,19 +418,22 @@ theorem apart_better (theirs : SmallSkill → Weights Question) (works : ∃ cou
 /-! Every edge helps. 35 × 4 can't be done if any one of the three skills before multiplying by one digit is missing. -/
 
 theorem writing_helps : Helps subject (steps (timesTables ++ addingTheCarry ++ withoutCarrying)) (steps writingSums) (steps lastCarries) (each problems) :=
-  helps_if_stuck (all_suits fun step => by simp only [writingSums, inSteps, withCarrying, List.mem_append]; grind)
-    (all_masters fun step => by simp only [writingSums, inSteps, withCarrying, List.mem_append]; grind)
-    (35, ⟨4, by decide⟩) (by decide +kernel) (place := site 2 5) (by decide +kernel) (by decide +kernel) (List.replicate 8 0) 0 (by decide +kernel) (by decide +kernel)
+  have suits_ : Suits (timesTables ++ addingTheCarry ++ withoutCarrying ++ writingSums) lastCarries problems := all_suits fun step => by simp only [writingSums, inSteps, withCarrying, List.mem_append]; grind
+  helps_of_wrong subject (all_masters fun step => by simp only [writingSums, inSteps, withCarrying, List.mem_append]; grind) (pair := (.multiply (35, ⟨4, by decide⟩), 1))
+    (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (suits_.completes _ (by decide +kernel)) (suits_.written _ (by decide +kernel)) (place := site 2 5) (by decide +kernel) (by decide +kernel)
+    (List.replicate 8 0) (by decide +kernel) (by decide +kernel)
 
 theorem adding_helps : Helps subject (steps (timesTables ++ withoutCarrying ++ writingSums)) (steps addingTheCarry) (steps lastCarries) (each problems) :=
-  helps_if_stuck (all_suits fun step => by simp only [writingSums, inSteps, withCarrying, List.mem_append]; grind)
-    (all_masters fun step => by simp only [writingSums, inSteps, withCarrying, List.mem_append]; grind)
-    (35, ⟨4, by decide⟩) (by decide +kernel) (place := site 2 5) (by decide +kernel) (by decide +kernel) (List.replicate 8 0) 0 (by decide +kernel) (by decide +kernel)
+  have suits_ : Suits (timesTables ++ withoutCarrying ++ writingSums ++ addingTheCarry) lastCarries problems := all_suits fun step => by simp only [writingSums, inSteps, withCarrying, List.mem_append]; grind
+  helps_of_wrong subject (all_masters fun step => by simp only [writingSums, inSteps, withCarrying, List.mem_append]; grind) (pair := (.multiply (35, ⟨4, by decide⟩), 1))
+    (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (suits_.completes _ (by decide +kernel)) (suits_.written _ (by decide +kernel)) (place := site 2 5) (by decide +kernel) (by decide +kernel)
+    (List.replicate 8 0) (by decide +kernel) (by decide +kernel)
 
 theorem easy_helps : Helps subject (steps (timesTables ++ addingTheCarry ++ writingSums)) (steps withoutCarrying) (steps lastCarries) (each problems) :=
-  helps_if_stuck (all_suits fun step => by simp only [writingSums, inSteps, withCarrying, List.mem_append]; grind)
-    (all_masters fun step => by simp only [writingSums, inSteps, withCarrying, List.mem_append]; grind)
-    (35, ⟨4, by decide⟩) (by decide +kernel) (place := site 2 5) (by decide +kernel) (by decide +kernel) (List.replicate 8 0) 0 (by decide +kernel) (by decide +kernel)
+  have suits_ : Suits (timesTables ++ addingTheCarry ++ writingSums ++ withoutCarrying) lastCarries problems := all_suits fun step => by simp only [writingSums, inSteps, withCarrying, List.mem_append]; grind
+  helps_of_wrong subject (all_masters fun step => by simp only [writingSums, inSteps, withCarrying, List.mem_append]; grind) (pair := (.multiply (35, ⟨4, by decide⟩), 1))
+    (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (suits_.completes _ (by decide +kernel)) (suits_.written _ (by decide +kernel)) (place := site 2 5) (by decide +kernel) (by decide +kernel)
+    (List.replicate 8 0) (by decide +kernel) (by decide +kernel)
 
 /-- No skill comes between the two. -/
 theorem apart_direct {first second : Finer} (edge : (first, second) ∈ [(Finer.writingSums, Finer.byOneDigit), (.addingTheCarry, .byOneDigit),

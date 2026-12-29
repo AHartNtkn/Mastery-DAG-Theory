@@ -236,8 +236,8 @@ theorem helps_among {Other : Type} (subject : Subject Mark Question) (larger : S
     Helps larger known first second (weights.map fun pair => (as pair.1, pair.2)) ↔ Helps subject known first second weights := by
   have start : ∀ question, larger.start (as question) = subject.start question := fun question => by unfold Subject.start; rw [page]
   have practises : ∀ {all entry question way}, Practises larger all entry (as question) way ↔ Practises subject all entry question way := fun {all entry question way} =>
-    ⟨fun ⟨can, over, good, up⟩ => ⟨start question ▸ can, start question ▸ over, by rw [← right, ← start]; exact good, start question ▸ up⟩,
-      fun ⟨can, over, good, up⟩ => ⟨(start question).symm ▸ can, (start question).symm ▸ over, by rw [right, start]; exact good, (start question).symm ▸ up⟩⟩
+    ⟨fun ⟨⟨count, sure⟩, can, over, up⟩ => ⟨⟨count, by rw [← right, ← start]; exact sure⟩, start question ▸ can, start question ▸ over, start question ▸ up⟩,
+      fun ⟨⟨count, sure⟩, can, over, up⟩ => ⟨⟨count, by rw [right, start]; exact sure⟩, (start question).symm ▸ can, (start question).symm ▸ over, (start question).symm ▸ up⟩⟩
   have eases : ∀ {entry question}, Eases larger known first second entry (as question) ↔ Eases subject known first second entry question := by
     intro entry question; unfold Eases; simp only [practises, start]
   refine and_congr (exists_congr fun count => ⟨fun masters => ⟨?_, ?_, ?_⟩, fun masters => ⟨?_, ?_, ?_⟩⟩)

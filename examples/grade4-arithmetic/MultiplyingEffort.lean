@@ -1136,40 +1136,25 @@ theorem with_costs : learning subject (steps earlier) (steps withCarrying) 20 (e
 
 /-! Which skills help which. -/
 
-/-- A skill helps if a multiplication can't be done without it. With the skill, a rule of the later one is always used at this place. Without it, the
-marks that are on the page after these picks are the only ones that can be written, and a digit of the answer isn't among them. -/
-theorem helps_if_stuck {known first second : List (Step Mark)} {some_ : List Problem} (suits : Suits (known ++ first) second some_)
-    (masters : Masters subject (steps (known ++ first)) (steps second) 20 (each some_)) (problem : Problem) (member : problem ∈ some_)
-    {place : Site} (due : place ∈ blanks true problem) (mine : ruleAt true problem place ∈ second) (picks : List Nat) (column : Nat) (few : column < size problem)
-    (stuck : Closed (rules (steps known ++ steps second)) (page problem) (follow (steps known ++ steps second) picks (subject.start (.multiply problem))).page ∧
-      (∀ mark ∈ page problem, mark ∈ (follow (steps known ++ steps second) picks (subject.start (.multiply problem))).page) ∧
-      (site column 5, digit (problem.1 * problem.2.val / 10 ^ column % 10)) ∉ (follow (steps known ++ steps second) picks (subject.start (.multiply problem))).page) :
-    Helps subject (steps known) (steps first) (steps second) (each some_) := by
-  have there : ((.multiply problem, 1) : Question × Rat) ∈ each some_ := List.mem_map.mpr ⟨_, member, rfl⟩
-  have up := comes_up subject (question := .multiply problem) (suits.completes _ member) (suits.written _ member) (by rw [steps_append]; exact masters.ends _ there) due
-  rw [steps_append, steps_append] at up
-  rw [steps_append] at masters
-  exact .of_missing subject masters _ there (mem_steps.mpr mine) up ⟨stuck.1, stuck.2.1, stuck.2.2, fun _ right => by
-    have := of_decide_eq_true (List.all_eq_true.mp right column (List.mem_range.mpr (Nat.lt_succ_of_lt few)))
-    rwa [ite_eq_left (.inl few)] at this⟩
-
 /-- 12 × 5 can't be done without adding the carry. The learner has to add the carry of 0 to the product 10, and that is one of the sums that
 `addingTheCarry` teaches. -/
 theorem carry_helps : Helps subject (steps (timesTables ++ withoutCarrying)) (steps addingTheCarry) (steps withCarrying) (each problems) :=
-  helps_if_stuck (all_suits fun step => by simp only [inSteps, List.mem_append]; grind) 
-    (all_masters fun step => by simp only [inSteps, List.mem_append]; grind) (12, ⟨5, by decide⟩) (by decide +kernel) (place := site 1 (-1)) (by decide +kernel) (by decide +kernel)
-    (List.replicate 8 0) 0 (by decide +kernel) (by decide +kernel)
+  have suits_ : Suits (timesTables ++ withoutCarrying ++ addingTheCarry) withCarrying problems := all_suits fun step => by simp only [inSteps, List.mem_append]; grind
+  helps_of_wrong subject (all_masters fun step => by simp only [inSteps, List.mem_append]; grind) (pair := (.multiply (12, ⟨5, by decide⟩), 1))
+    (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (suits_.completes _ (by decide +kernel)) (suits_.written _ (by decide +kernel)) (place := site 1 (-1)) (by decide +kernel) (by decide +kernel)
+    (List.replicate 8 0) (by decide +kernel) (by decide +kernel)
 
 /-- Without multiplying without carrying, the learner doesn't know how to start. -/
 theorem without_helps : Helps subject (steps (timesTables ++ addingTheCarry)) (steps withoutCarrying) (steps withCarrying) (each problems) :=
-  helps_if_stuck (all_suits fun step => by simp only [inSteps, List.mem_append]) 
-    (all_masters fun step => by simp only [inSteps, List.mem_append]) (12, ⟨5, by decide⟩) (by decide +kernel) (place := site 1 (-1)) (by decide +kernel) (by decide +kernel)
-    (List.replicate 8 0) 0 (by decide +kernel) (by decide +kernel)
+  have suits_ : Suits (timesTables ++ addingTheCarry ++ withoutCarrying) withCarrying problems := all_suits fun step => by simp only [inSteps, List.mem_append]
+  helps_of_wrong subject (all_masters fun step => by simp only [inSteps, List.mem_append]) (pair := (.multiply (12, ⟨5, by decide⟩), 1))
+    (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (suits_.completes _ (by decide +kernel)) (suits_.written _ (by decide +kernel)) (place := site 1 (-1)) (by decide +kernel) (by decide +kernel)
+    (List.replicate 8 0) (by decide +kernel) (by decide +kernel)
 
 /-- 10 × 2 can't be done without the times tables. -/
 theorem tables_help : Helps subject (steps []) (steps timesTables) (steps withoutCarrying) (each easy) :=
-  helps_if_stuck without_suits without_masters (10, ⟨2, by decide⟩) (by decide +kernel) (place := site 0 (-1)) (by decide +kernel) (by decide +kernel)
-    (List.replicate 8 0) 0 (by decide +kernel) (by decide +kernel)
+  helps_of_wrong subject without_masters (pair := (.multiply (10, ⟨2, by decide⟩), 1)) (List.mem_map.mpr ⟨_, by decide +kernel, rfl⟩) (without_suits.completes _ (by decide +kernel)) (without_suits.written _ (by decide +kernel)) (place := site 0 (-1)) (by decide +kernel) (by decide +kernel)
+    (List.replicate 8 0) (by decide +kernel) (by decide +kernel)
 
 /-- Adding the carry never comes up when nothing is carried. -/
 theorem carry_no_help : ¬ Helps subject (steps timesTables) (steps addingTheCarry) (steps withoutCarrying) (each easy) := by

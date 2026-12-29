@@ -95,6 +95,4 @@ theorem contents_local (compare : Content → Content → Verdict) :
   intro _ _ one other first second edge alike
   exact congr (congrArg compare (alike.part first (.inr edge))) (alike.part second (.inl rfl))
 
-#print axioms Local.cut
-#print axioms LocalEdge.cut
 end Mastery

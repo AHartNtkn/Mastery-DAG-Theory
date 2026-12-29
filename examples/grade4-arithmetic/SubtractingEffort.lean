@@ -19,7 +19,7 @@ knows nothing else. `ColumnsDraft.lean` proves the same edges for a learner who 
 The learner always notes whether a ten was borrowed, also when nothing is. One who skipped it at first would have to learn later when to
 look for it.
 
-Checking this takes a few minutes. `build.sh` leaves this file out. -/
+Checking this takes a few minutes. Only `make everything` includes this file. -/
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -894,10 +894,5 @@ theorem edge_borrowing : EdgeHelps gradually questions .borrowing .borrowingFrom
     (congrArg (steps differences ++ ·) (List.append_nil _)).trans steps_append.symm]
   exact borrowing_helps
 
-#print axioms split_lighter
-#print axioms other_works
-#print axioms edge_differences
-#print axioms edge_without
-#print axioms edge_borrowing
 
 end Ink.SubtractingEffort

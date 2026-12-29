@@ -88,11 +88,4 @@ lists nothing, then nothing helps with it. -/
 theorem listed_helps : Helps mixed fifteen other (fifteen ++ other) [(2, 1)] ∧ ¬ Helps mixed fifteen other [] [(2, 1)] :=
   ⟨(helps_iff mixed (count := 3) ⟨by decide, by decide +kernel, by decide +kernel⟩ (by decide +kernel)).mpr (by decide +kernel), fun ⟨_, _, none_, _⟩ => by cases none_⟩
 
-#print axioms quick_helps
-#print axioms copy_no_help
-#print axioms stuck_helps
-#print axioms second_method
-#print axioms unrelated_helps
-#print axioms review_no_help
-#print axioms either_order
 end Ink.HelpingExamples

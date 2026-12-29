@@ -156,5 +156,4 @@ theorem lists_not_better (mix : Mix tasks) : ¬ Better mix table direct question
   rw [lists, knows] at less
   exact absurd less (by decide)
 
-#print axioms lists_not_better
 end Ink.Places

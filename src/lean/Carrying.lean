@@ -256,8 +256,5 @@ theorem helps_among {Other : Type} (subject : Subject Mark Question) (larger : S
   · obtain ⟨pair, inside, rfl⟩ := List.mem_map.mp there
     exact ⟨pair, inside, eases.mp ease⟩
 
-#print axioms helps_carries
-#print axioms no_help
-#print axioms helps_among
 
 end Ink

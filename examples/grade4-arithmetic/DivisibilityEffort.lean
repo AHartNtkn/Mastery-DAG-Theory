@@ -299,7 +299,7 @@ theorem withTrick_use : use subject (long ++ sums) testing 12 questions = weight
 
 /-- The digit-sum test helps with testing a divisor, once long division is mastered. It makes testing quicker to use. -/
 theorem trick_helps : Helps subject long sums testing questions :=
-  .inr (.inr ⟨12, withTrick_masters, without_masters, by rw [withTrick_use, without_use]; decide +kernel⟩)
+  .inr (.inr ⟨12, withTrick_masters, without_masters.ends, by rw [withTrick_use, without_use]; decide +kernel⟩)
 
 /-- It doesn't make testing cheaper to learn, because its new rules are only for reading off what long division leaves. -/
 theorem same_learning : learning subject (long ++ sums) testing 12 questions = learning subject long testing 12 questions := by

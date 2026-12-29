@@ -80,6 +80,14 @@ def totalLearning (count : Nat) : Rat := (course.dag.vertices.map fun skill =>
 def maxLoad (count : Nat) : Nat := highest (course.dag.vertices.map fun skill =>
   load subject (known course skill) (course.part skill) count (questions skill))
 
+/-- Everything that the DAG teaches. -/
+def everything : List (Entry Mark) := course.dag.vertices.flatMap course.part
+
+/-- With everything in the DAG mastered, the learner can still answer the questions of this skill, by this skill's method or by another. It
+fails when a later limit takes away what the skill was good for and nothing else does it. That isn't forbidden, and the tasks don't say so.
+It needs no tasks, only the skill's own questions. -/
+def Kept (skill : Skill) : Prop := ∃ count, Answers subject (everything course) count (questions skill)
+
 section More
 
 /-! More moves than are needed change nothing. -/

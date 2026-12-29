@@ -83,7 +83,12 @@ def Entry.stopsSome (all : List (Entry Mark)) (work : Work Mark) : Entry Mark �
   | .limit this => (moves (rules all) work).any (this.stops work ·)
 
 /-- What the learner thinks about at a step when everything is mastered: the act, the marks held in mind, and the options that the move
-rules out, which are those that the learner can choose before it and not after it. What a limit stops is no option to begin with. -/
+rules out, which are those that the learner can choose before it and not after it.
+
+What a limit stops is no option to begin with. While the limit is new, noticing it costs effort. Once it is mastered, it costs nothing, like
+everything mastered: the learner sees at once that this is a case for something else, as they would with a longer cue. An exception that takes
+working out isn't a limit but steps, and each of them counts. An option that stays open doesn't count yet. It counts later, as a step if the
+learner takes it, or as ruled out if another move takes it away. -/
 def busy (all : List (Entry Mark)) (work : Work Mark) (move : Move Mark) : Nat :=
   1 + work.mind.length + ((options (rules all) work).filter fun act => act ≠ move.act ∧ (∃ other ∈ choices all work, other.act = act) ∧
     ∀ other ∈ choices all (work.after move.act), other.act ≠ act).length
@@ -155,7 +160,8 @@ abbrev Weights (Question : Type) := List (Question × Rat)
 def weighted (weights : Weights Question) (value : Question → Rat) : Rat := (weights.map fun pair => pair.2 * value pair.1).sum / (weights.map (·.2)).sum
 
 /-- Every way of working on until there is nothing left to do, or until this many moves, and how likely it is. All the moves that the
-learner can choose from are equally likely. -/
+learner can choose from are equally likely, assuming that nothing they know tells them which is better. If a mark on the page shows which one
+is, going by it is something to learn, and a skill can teach it as a limit. -/
 def ways (all : List (Entry Mark)) : Nat → Work Mark → Weights (List (Move Mark))
   | 0, _ => [([], 1)]
   | count + 1, work => match choices all work with

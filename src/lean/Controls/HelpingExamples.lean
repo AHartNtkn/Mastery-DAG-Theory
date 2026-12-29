@@ -64,15 +64,24 @@ theorem review_no_help : ¬ Helps mixed [] other fifteen [(0, 1), (1, 1)] :=
 theorem together_helps : Helps mixed [] other fifteen [(0, 1), (2, 1)] :=
   (helps_iff mixed (count := 3) ⟨by decide, by decide +kernel, by decide +kernel⟩ (by decide +kernel)).mpr (by decide +kernel)
 
+/-- The two rules have nothing to do with each other, so each helps with the other on that page. The test shows that the later skill can't do without
+the earlier one there, and not that the other order would be worse. -/
+theorem either_order : Helps mixed [] other fifteen [(2, 1)] ∧ Helps mixed [] fifteen other [(2, 1)] :=
+  ⟨(helps_iff mixed (count := 3) ⟨by decide, by decide +kernel, by decide +kernel⟩ (by decide +kernel)).mpr (by decide +kernel),
+    (helps_iff mixed (count := 3) ⟨by decide, by decide +kernel, by decide +kernel⟩ (by decide +kernel)).mpr (by decide +kernel)⟩
+
 /-- If the later skill also lists the rule for the other question, it teaches that too. Then the earlier skill makes that part easier. -/
 theorem listed_review_helps : Helps mixed [] other (fifteen ++ other) [(0, 1), (1, 1)] :=
   (helps_iff mixed (count := 3) ⟨by decide, by decide +kernel, by decide +kernel⟩ (by decide +kernel)).mpr (by decide +kernel)
 
-/-- The effort is that of the whole question. The learner has a slow way to 201, and a quicker one makes the last question easier, although 7 + 8 has
-nothing to do with it. -/
-theorem unrelated_helps :
-    Helps mixed (steps [see [((0, 0), some 200)] (1, 0) 11, see [((0, 0), some 11)] (0, 1) 201]) (steps [see [((0, 0), some 200)] (0, 1) 201]) fifteen [(2, 1)] :=
-  (helps_iff mixed (count := 5) ⟨by decide, by decide +kernel, by decide +kernel⟩ (by decide +kernel)).mpr (by decide +kernel)
+/-- A slow way from 200 to 201, by way of 11 and 12. -/
+def detour : List (Entry Nat) := steps [see [((0, 0), some 200), ((0, 1), none)] (1, 0) 11, see [((0, 0), some 11)] (1, 0) 12, see [((0, 0), some 12), ((-2, 1), none)] (-2, 1) 201]
+
+/-- The effort is that of the whole question. The learner always gets the last question right the slow way. A quicker way to 201 makes it easier,
+although 7 + 8 has nothing to do with it. -/
+theorem unrelated_helps : Masters mixed detour fifteen 6 [(2, 1)] ∧ Helps mixed detour other fifteen [(2, 1)] :=
+  ⟨⟨by decide, by decide +kernel, by decide +kernel⟩,
+    (helps_iff mixed (count := 6) ⟨by decide, by decide +kernel, by decide +kernel⟩ (by decide +kernel)).mpr (by decide +kernel)⟩
 
 /-- A skill that puts earlier ones together has to list what is practised in it. Listing a rule that is mastered already costs nothing. If it
 lists nothing, then nothing helps with it. -/

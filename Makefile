@@ -1,4 +1,4 @@
-# `make -j4` checks the Lean files. Only what has changed is checked again. `make everything` also checks those that take many minutes.
+# `make` checks the Lean files. Only what has changed is checked again. `make everything` also checks those that take many minutes.
 LEAN ?= lean
 build := .lean-build
 sources := $(wildcard src/lean/*.lean src/lean/*/*.lean examples/*/*.lean)

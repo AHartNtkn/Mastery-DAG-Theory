@@ -55,12 +55,19 @@ def total (all new : List (Step Mark)) : Work Mark → List (Move Mark) → Nat
   | _, [] => 0
   | work, move :: later => move.moments new * load all new work move later + total all new (work.after move.act) later
 
-/-- Average over everything that the learner might do within this many steps, when each option is equally likely. -/
+def across {Item : Type} (items : List Item) (value : Item → Rat) : Rat := (items.map value).sum / items.length
+
+/-- Average over the options, with each thing to do equally likely. When several steps offer to do the same thing, each of them is
+equally likely. So knowing two rules that say the same is no more likely to lead the learner that way. -/
+def choice (now : List (Move Mark)) (value : Move Mark → Rat) : Rat :=
+  across (now.map (·.act)).eraseDups fun act => across (now.filter (·.act = act)) value
+
+/-- Average over everything that the learner might do within this many steps. -/
 def mean (all : List (Step Mark)) (value : List (Move Mark) → Rat) : Nat → Work Mark → Rat
   | 0, _ => value []
   | count + 1, work => match moves all work with
     | [] => value []
-    | now => (now.map fun move => mean all (fun later => value (move :: later)) count (work.after move.act)).sum / now.length
+    | now => choice now fun move => mean all (fun later => value (move :: later)) count (work.after move.act)
 
 /-- Whatever the learner chooses, the work is over within this many steps and leaves a right answer. -/
 def EndsRight (all : List (Step Mark)) (right : Page Mark → Bool) : Nat → Work Mark → Prop
@@ -72,6 +79,11 @@ instance (all : List (Step Mark)) (right : Page Mark → Bool) : ∀ count work,
   | count + 1, work =>
     have := fun act => instDecidableEndsRight all right count (work.after act)
     inferInstanceAs (Decidable (_ ∧ ∀ act ∈ options all work, EndsRight all right count (work.after act)))
+
+/-- The learner can work in this way. -/
+def Way (all : List (Step Mark)) : Work Mark → List (Move Mark) → Prop
+  | _, [] => True
+  | work, move :: later => move ∈ moves all work ∧ Way all (work.after move.act) later
 
 /-! Learning a skill, and what helps. -/
 
@@ -97,48 +109,36 @@ def Answers (known new : List (Step Mark)) (question : Question) (most : Rat) : 
 def WorksOn (known new : List (Step Mark)) (question : Question) : Prop :=
   ∃ work, Reaches (known ++ new) (subject.start question) work ∧ ∃ step ∈ new, step.acts work ≠ []
 
-/-- Some question that the second skill works on can be answered without the first, and takes less work once the first is mastered. -/
+/-- With these steps, the learner always answers this question. -/
+def Solves (all : List (Step Mark)) (question : Question) : Prop := ∃ count, EndsRight all (subject.right question) count (subject.start question)
+
+/-- A question that the second skill works on, and that the learner can answer without the first skill, takes less work once the first
+is mastered. The first skill may take over part of the question, as a quick test does for some divisors. So this is about using the
+second skill while it is new, and not about how soon each of its rules is practised. -/
 def Eases (known first second : List (Step Mark)) : Prop :=
-  ∃ question most, WorksOn subject known second question ∧ (∃ more, Answers subject known second question more) ∧
+  ∃ question most, WorksOn subject known second question ∧ Solves subject (known ++ second) question ∧
     Answers subject (known ++ first) second question most ∧ ¬ Answers subject known second question most
 
 /-- The second skill can be learned once the first is mastered, and not before. -/
 def Enables (known first second : List (Step Mark)) : Prop :=
   (∃ most, Learnable subject (known ++ first) second most) ∧ ∀ most, ¬ Learnable subject known second most
 
-/-- Mastering the first skill helps with learning the second. It doesn't have to help on every question. A question that the second
-skill can only answer together with the first is no reason by itself: otherwise column addition would help with learning digit sums. -/
-def Helps (known first second : List (Step Mark)) : Prop := Eases subject known first second ∨ Enables subject known first second
+/-- The first skill never spoils a question that the learner could always answer without it, neither with a wrong answer nor by leading
+to a place where the learner gets stuck. -/
+def Safe (known first second : List (Step Mark)) : Prop :=
+  ∀ question, Solves subject (known ++ second) question → Solves subject ((known ++ first) ++ second) question
+
+/-- Mastering the first skill helps with the second. It doesn't have to help on every question, but it must not spoil any. -/
+def Helps (known first second : List (Step Mark)) : Prop :=
+  Safe subject known first second ∧ (Eases subject known first second ∨ Enables subject known first second)
 
 /-! What the learner may do, move by move. -/
-
-/-- The learner can work in this way. -/
-def Way (all : List (Step Mark)) : Work Mark → List (Move Mark) → Prop
-  | _, [] => True
-  | work, move :: later => move ∈ moves all work ∧ Way all (work.after move.act) later
 
 theorem mem_moves {all : List (Step Mark)} {work : Work Mark} {move : Move Mark} (member : move ∈ moves all work) :
     move.step ∈ all ∧ move.act ∈ move.step.acts work := by
   simp only [moves, List.mem_flatMap, List.mem_map] at member
   obtain ⟨step, there, place, at_, act, can, rfl⟩ := member
   exact ⟨there, List.mem_flatMap.mpr ⟨place, at_, can⟩⟩
-
-theorem mean_mono {all : List (Step Mark)} : ∀ (count : Nat) (work : Work Mark) (one other : List (Move Mark) → Rat),
-    (∀ way, Way all work way → one way ≤ other way) → mean all one count work ≤ mean all other count work
-  | 0, _, _, _, less => less [] trivial
-  | count + 1, work, one, other, less => by
-    unfold mean
-    split
-    · exact less [] trivial
-    · rename_i now _
-      rw [Rat.div_def, Rat.div_def]
-      refine Rat.mul_le_mul_of_nonneg_right (sum_le_sum _ _ _ fun move member => ?_) (inv_nonneg _)
-      exact mean_mono count _ _ _ fun way can => less _ ⟨member, can⟩
-
-theorem mean_congr {all : List (Step Mark)} {count : Nat} {work : Work Mark} {one other : List (Move Mark) → Rat}
-    (same : ∀ way, Way all work way → one way = other way) : mean all one count work = mean all other count work :=
-  Rat.le_antisymm (mean_mono _ _ _ _ fun way can => by rw [same way can]; exact Rat.le_refl)
-    (mean_mono _ _ _ _ fun way can => by rw [same way can]; exact Rat.le_refl)
 
 theorem sum_add {Item : Type} (one other : Item → Rat) : ∀ items : List Item,
     (items.map fun item => one item + other item).sum = (items.map one).sum + (items.map other).sum
@@ -150,6 +150,60 @@ theorem sum_scale {Item : Type} (scale : Rat) (one : Item → Rat) : ∀ items :
   | [] => by simp
   | item :: items => by simp only [List.map_cons, List.sum_cons, sum_scale scale one items]; grind
 
+theorem across_le {Item : Type} {items : List Item} {one other : Item → Rat} (less : ∀ item ∈ items, one item ≤ other item) :
+    across items one ≤ across items other := by
+  rw [across, across, Rat.div_def, Rat.div_def]
+  exact Rat.mul_le_mul_of_nonneg_right (sum_le_sum _ _ _ less) (inv_nonneg _)
+
+theorem across_add {Item : Type} (items : List Item) (one other : Item → Rat) :
+    across items (fun item => one item + other item) = across items one + across items other := by
+  simp only [across, sum_add, Rat.div_def, Rat.add_mul]
+
+theorem across_scale {Item : Type} (items : List Item) (scale : Rat) (one : Item → Rat) :
+    across items (fun item => scale * one item) = scale * across items one := by
+  simp only [across, sum_scale, Rat.div_def, Rat.mul_assoc]
+
+theorem across_one {Item : Type} {items : List Item} (some_ : items ≠ []) : across items (fun _ => 1) = 1 := by
+  have same : ∀ items : List Item, (items.map fun _ => (1 : Rat)).sum = items.length := by
+    intro items; induction items with
+    | nil => rfl
+    | cons _ _ ih => rw [List.map_cons, List.sum_cons, ih, List.length_cons]; push_cast; grind
+  rw [across, same, Rat.div_def]
+  exact Rat.mul_inv_cancel _ (by exact_mod_cast fun none_ => some_ (List.length_eq_zero_iff.mp none_))
+
+theorem choice_le {now : List (Move Mark)} {one other : Move Mark → Rat} (less : ∀ move ∈ now, one move ≤ other move) :
+    choice now one ≤ choice now other :=
+  across_le fun _ _ => across_le fun _ member => less _ (List.mem_filter.mp member).1
+
+theorem choice_congr {now : List (Move Mark)} {one other : Move Mark → Rat} (same : ∀ move ∈ now, one move = other move) :
+    choice now one = choice now other :=
+  Rat.le_antisymm (choice_le fun _ member => by rw [same _ member]; exact Rat.le_refl) (choice_le fun _ member => by rw [same _ member]; exact Rat.le_refl)
+
+theorem choice_one {now : List (Move Mark)} (some_ : now ≠ []) : choice now (fun _ => 1) = 1 := by
+  have each : ∀ act ∈ (now.map (·.act)).eraseDups, across (now.filter (·.act = act)) (fun _ => (1 : Rat)) = 1 := fun act member => by
+    obtain ⟨move, there, same⟩ := List.mem_map.mp (List.mem_eraseDups.mp member)
+    exact across_one (List.ne_nil_of_mem (List.mem_filter.mpr ⟨there, by simpa using same⟩))
+  have acts : (now.map (·.act)).eraseDups ≠ [] := by
+    obtain ⟨move, there⟩ := List.exists_mem_of_ne_nil _ some_
+    exact List.ne_nil_of_mem (List.mem_eraseDups.mpr (List.mem_map.mpr ⟨move, there, rfl⟩))
+  refine Eq.trans ?_ (across_one acts)
+  exact Rat.le_antisymm (across_le fun act member => by rw [each act member]; exact Rat.le_refl) (across_le fun act member => by rw [each act member]; exact Rat.le_refl)
+
+theorem mean_mono {all : List (Step Mark)} : ∀ (count : Nat) (work : Work Mark) (one other : List (Move Mark) → Rat),
+    (∀ way, Way all work way → one way ≤ other way) → mean all one count work ≤ mean all other count work
+  | 0, _, _, _, less => less [] trivial
+  | count + 1, work, one, other, less => by
+    unfold mean
+    split
+    · exact less [] trivial
+    · refine choice_le fun move member => ?_
+      exact mean_mono count _ _ _ fun way can => less _ ⟨member, can⟩
+
+theorem mean_congr {all : List (Step Mark)} {count : Nat} {work : Work Mark} {one other : List (Move Mark) → Rat}
+    (same : ∀ way, Way all work way → one way = other way) : mean all one count work = mean all other count work :=
+  Rat.le_antisymm (mean_mono _ _ _ _ fun way can => by rw [same way can]; exact Rat.le_refl)
+    (mean_mono _ _ _ _ fun way can => by rw [same way can]; exact Rat.le_refl)
+
 theorem mean_add {all : List (Step Mark)} : ∀ (count : Nat) (work : Work Mark) (one other : List (Move Mark) → Rat),
     mean all (fun way => one way + other way) count work = mean all one count work + mean all other count work
   | 0, _, _, _ => rfl
@@ -157,7 +211,7 @@ theorem mean_add {all : List (Step Mark)} : ∀ (count : Nat) (work : Work Mark)
     unfold mean
     split
     · rfl
-    · simp only [mean_add count, sum_add, Rat.div_def, Rat.add_mul]
+    · simp only [mean_add count, choice, across_add]
 
 theorem mean_scale {all : List (Step Mark)} (scale : Rat) : ∀ (count : Nat) (work : Work Mark) (one : List (Move Mark) → Rat),
     mean all (fun way => scale * one way) count work = scale * mean all one count work
@@ -166,7 +220,7 @@ theorem mean_scale {all : List (Step Mark)} (scale : Rat) : ∀ (count : Nat) (w
     unfold mean
     split
     · rfl
-    · simp only [mean_scale scale count, sum_scale, Rat.div_def, Rat.mul_assoc]
+    · simp only [mean_scale scale count, choice, across_scale]
 
 theorem mean_zero {all : List (Step Mark)} (count : Nat) (work : Work Mark) : mean all (fun _ => 0) count work = 0 := by
   have := mean_scale (all := all) 0 count work fun _ => 0
@@ -394,7 +448,7 @@ theorem mean_within {all : List (Step Mark)} {start final : Page Mark} (closed :
     rw [← moves_within inside]
     split
     · rfl
-    · refine congrArg (· / _) (congrArg List.sum (List.map_congr_left fun move member => ?_))
+    · refine choice_congr fun move member => ?_
       exact mean_within closed count _ _ (stays_after closed inside (moves_options member))
 
 section Within
@@ -494,12 +548,7 @@ theorem mean_one {all : List (Step Mark)} {count : Nat} {work : Work Mark} : mea
     · rfl
     · rename_i some_
       simp only [ih]
-      have same : ∀ items : List (Move Mark), (items.map fun _ => (1 : Rat)).sum = items.length := by
-        intro items; induction items with
-        | nil => rfl
-        | cons _ _ ih => rw [List.map_cons, List.sum_cons, ih, List.length_cons]; push_cast; grind
-      rw [same, Rat.div_def]
-      exact Rat.mul_inv_cancel _ (by exact_mod_cast fun none_ => some_ (List.length_eq_zero_iff.mp none_))
+      exact choice_one some_
 
 theorem often_of_sure {all : List (Step Mark)} {right : Page Mark → Bool} {step : Step Mark} : ∀ {count : Nat} {work : Work Mark}
     {steps : List (Step Mark)}, Sure all right count work steps = true → step ∈ steps →
@@ -515,21 +564,30 @@ theorem often_of_sure {all : List (Step Mark)} {right : Page Mark → Bool} {ste
       split
       · rename_i none_; exact absurd none_ some_
       · rename_i now' _
-        have each := sum_le_sum (fun _ => (1 : Rat)) (fun move => mean all (fun later => (((move :: later).countP (·.step = step) : Nat) : Rat)) count (work.after move.act))
-          (moves all work) fun move there => by
-            have sure := List.all_eq_true.mp sure move there
-            by_cases same : move.step = step
-            · refine mean_one (all := all) (count := count) (work := work.after move.act) ▸ mean_mono _ _ _ _ fun way _ => ?_
-              rw [List.countP_cons, ite_eq_left (by simpa using same)]; exact_mod_cast Nat.le_add_left 1 _
-            · refine Rat.le_trans (often_of_sure sure (List.mem_filter.mpr ⟨member, by simpa using Ne.symm same⟩)) (mean_mono _ _ _ _ fun way _ => ?_)
-              simp [same]
-        have total := mean_one (all := all) (count := count + 1) (work := work)
-        unfold mean at total
-        split at total
-        · rename_i none_; exact absurd none_ some_
-        · simp only [mean_one] at total
-          rw [← total, Rat.div_def, Rat.div_def]
-          exact Rat.mul_le_mul_of_nonneg_right each (inv_nonneg _)
+        refine choice_one (now := moves all work) some_ ▸ choice_le fun move there => ?_
+        have sure := List.all_eq_true.mp sure move there
+        by_cases same : move.step = step
+        · refine mean_one (all := all) (count := count) (work := work.after move.act) ▸ mean_mono _ _ _ _ fun way _ => ?_
+          rw [List.countP_cons, ite_eq_left (by simpa using same)]; exact_mod_cast Nat.le_add_left 1 _
+        · refine Rat.le_trans (often_of_sure sure (List.mem_filter.mpr ⟨member, by simpa using Ne.symm same⟩)) (mean_mono _ _ _ _ fun way _ => ?_)
+          simp [same]
+
+/-- When the work is always over in time, and always over with a right answer, the learner always answers. -/
+theorem ends_of_over {all : List (Step Mark)} {right : Page Mark → Bool} : ∀ {count : Nat} {work : Work Mark}, OverWithin all count work →
+    (∀ last, Reaches all work last → options all last = [] → right last.page) → EndsRight all right count work
+  | 0, _, over, ends => ⟨over, ends _ .refl over⟩
+  | _ + 1, _, over, ends => ⟨ends _ .refl, fun act can => ends_of_over (over act can) fun last reaches => ends last (.step can reaches)⟩
+
+theorem right_of_ends {all : List (Step Mark)} {right : Page Mark → Bool} : ∀ {count : Nat} {work last : Work Mark}, EndsRight all right count work →
+    Reaches all work last → options all last = [] → right last.page
+  | 0, _, _, ends, reaches, over => by
+    cases reaches with
+    | refl => exact ends.2
+    | step can _ => rw [ends.1] at can; cases can
+  | _ + 1, _, _, ends, reaches, over => by
+    cases reaches with
+    | refl => exact ends.1 over
+    | step can rest => exact right_of_ends (ends.2 _ can) rest over
 
 theorem no_moves {all : List (Step Mark)} {work : Work Mark} (over : options all work = []) : moves all work = [] :=
   List.eq_nil_iff_forall_not_mem.mpr fun _ member => by have := moves_options member; rw [over] at this; cases this
@@ -546,7 +604,7 @@ theorem mean_more {all : List (Step Mark)} {right : Page Mark → Bool} (value :
     unfold mean
     split
     · rfl
-    · refine congrArg (· / _) (congrArg List.sum (List.map_congr_left fun move member => ?_))
+    · refine choice_congr fun move member => ?_
       exact mean_more _ more (ends.2 _ (moves_options member))
 
 theorem mean_same {all : List (Step Mark)} {right : Page Mark → Bool} (value : List (Move Mark) → Rat) {one other : Nat} {work : Work Mark}

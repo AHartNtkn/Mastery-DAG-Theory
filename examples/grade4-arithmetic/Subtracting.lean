@@ -28,6 +28,14 @@ inductive Mark where
   | nine
   /-- What the bottom digit is taken from. -/
   | now (value : Nat)
+  /-- This mark and the ones after it are for addition and for asking about a place. No rule for subtraction looks at them. -/
+  | plus
+  /-- A note over a column that its digits are to be added. -/
+  | adding
+  | sum (value : Nat)
+  | carry (value : Nat)
+  /-- Which place is asked for. The units are place 0. -/
+  | asked (place : Nat)
 deriving DecidableEq
 
 open Mark

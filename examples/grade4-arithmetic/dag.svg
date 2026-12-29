@@ -210,7 +210,7 @@
 <!-- digit differences&#45;&gt;subtracting without borrowing -->
 <g id="edge13" class="edge">
 <title>digit differences&#45;&gt;subtracting without borrowing</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M239.56,-642.91C238.03,-632.24 236.05,-618.36 234.38,-606.65"/>
+<path fill="none" stroke="#64748b" d="M239.56,-642.91C238.03,-632.24 236.05,-618.36 234.38,-606.65"/>
 <polygon fill="#64748b" stroke="#64748b" points="236.61,-606.15 233.43,-600.04 232.1,-606.8 236.61,-606.15"/>
 </g>
 <!-- borrowing -->
@@ -222,7 +222,7 @@
 <!-- subtracting without borrowing&#45;&gt;borrowing -->
 <g id="edge14" class="edge">
 <title>subtracting without borrowing&#45;&gt;borrowing</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M224.34,-563.91C220.15,-553.14 214.68,-539.1 210.09,-527.32"/>
+<path fill="none" stroke="#64748b" d="M224.34,-563.91C220.15,-553.14 214.68,-539.1 210.09,-527.32"/>
 <polygon fill="#64748b" stroke="#64748b" points="212.12,-526.27 207.64,-521.04 207.88,-527.92 212.12,-526.27"/>
 </g>
 <!-- column subtraction -->
@@ -234,7 +234,7 @@
 <!-- borrowing&#45;&gt;column subtraction -->
 <g id="edge15" class="edge">
 <title>borrowing&#45;&gt;column subtraction</title>
-<path fill="none" stroke="#64748b" stroke-dasharray="5,2" d="M190.79,-484.91C184.24,-473.95 175.66,-459.58 168.54,-447.67"/>
+<path fill="none" stroke="#64748b" d="M190.79,-484.91C184.24,-473.95 175.66,-459.58 168.54,-447.67"/>
 <polygon fill="#64748b" stroke="#64748b" points="170.47,-446.45 165.18,-442.04 166.56,-448.79 170.47,-446.45"/>
 </g>
 <!-- borrowing&#45;&gt;fitting a one&#45;digit divisor -->

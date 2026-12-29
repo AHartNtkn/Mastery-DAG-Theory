@@ -6,7 +6,8 @@ import Filling
 
 The infinitive is in row 0, one letter in each place, with the subject two places to the left of it. The answer goes in row 1. The
 learner keeps the subject in mind, because its distance from the ending depends on the verb. What kind of verb it is gets noted over the
-ending. So “ends in -er: regular” and “aller” compete for one place, and the exception wins, because the rule fits wherever “aller” does. -/
+ending. “Ends in -er: regular” and “aller” compete for one place. Unless a skill also teaches that
+“aller” isn't regular, the learner may write “je alle”. -/
 
 set_option autoImplicit false
 
@@ -77,47 +78,67 @@ def byHeart (verb : Verb) : List (Step Mark) :=
     learned.flatMap fun person => (verb.form person).zipIdx.map fun (char, place) =>
       { sees := [((0, -1), some (.mark (known verb.infinitive)))], recalls := [keep person], does := .write (start + place, 1) (.mark (letter char)) }
 
+/-- “It isn't regular if it is this verb.” The learner has already seen the -er, so what counts is the letters before it. -/
+def irregular (verb : Verb) : Entry Mark :=
+  let start : Int := 2 - verb.infinitive.length
+  .limit ⟨noticeEr, reads (verb.infinitive.take (verb.infinitive.length - 2)) start ++ [((start - 1, 0), none)]⟩
+
 /-! The rule and its exception. -/
 
 def forms (verb : Verb) : Weights Question := learned.map fun person => ((person, verb), 1)
 
+def before : List (Entry Mark) := steps subjects
+def regular : List (Entry Mark) := steps rule
+def aller : List (Entry Mark) := steps (byHeart .aller)
+
 /-- The rule can be mastered on a regular verb. -/
-theorem rule_masters : Masters subject subjects rule 14 (forms tuer) := ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
-
-/-- “Aller” can be mastered after the regular rule, although the rule fits it too. -/
-theorem exception_masters : Masters subject (subjects ++ rule) (byHeart .aller) 14 (forms .aller) :=
-  ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
-
-/-- The other order works too. -/
-theorem exception_first : Masters subject subjects (byHeart .aller) 14 (forms .aller) := ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
-theorem rule_after : Masters subject (subjects ++ byHeart .aller) rule 14 (forms tuer) := ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
-
-/-- Learning “aller” after the rule doesn't spoil “je tue”. -/
-theorem rule_stays : ∀ pair ∈ forms tuer, EndsRight (subjects ++ rule ++ byHeart .aller) (subject.right pair.1) 14 (subject.start pair.1) := by decide +kernel
+theorem rule_masters : Masters subject before regular 14 (forms tuer) := ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
 
 /-- With the regular rule alone, the learner doesn't get “je vais” right. -/
-theorem rule_alone (count : Nat) : ¬ Masters subject subjects rule count (forms .aller) :=
+theorem rule_alone (count : Nat) : ¬ Masters subject before regular count (forms .aller) :=
   not_masters subject ((.je, .aller), 1) (List.mem_map.mpr ⟨.je, by decide, rfl⟩) (List.replicate 14 0) (by decide +kernel) (by decide +kernel) count
 
-/-- Like `byHeart` for “aller”, but the learner notices the verb only with the subject already in mind. -/
-def late : List (Step Mark) := match byHeart .aller with
+/-- After the regular rule, it isn't enough to know “aller” by heart. The learner may still take it for a regular verb. -/
+theorem forms_fail (count : Nat) : ¬ Masters subject (before ++ regular) aller count (forms .aller) :=
+  not_masters subject ((.je, .aller), 1) (List.mem_map.mpr ⟨.je, by decide, rfl⟩) (1 :: List.replicate 13 0) (by decide +kernel) (by decide +kernel) count
+
+/-- “Aller” can be mastered after the regular rule when the skill also teaches that it isn't regular. -/
+theorem exception_masters : Masters subject (before ++ regular) (aller ++ [irregular .aller]) 14 (forms .aller) :=
+  ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
+
+/-- Learning “aller” after the rule doesn't spoil “je tue”. -/
+theorem rule_stays : ∀ pair ∈ forms tuer, EndsRight (before ++ regular ++ (aller ++ [irregular .aller])) (subject.right pair.1) 14 (subject.start pair.1) := by
+  decide +kernel
+
+/-- The other order works too. Then “aller” is learned as it is, and the rule comes with its exception. -/
+theorem exception_first : Masters subject before aller 14 (forms .aller) := ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
+theorem rule_after : Masters subject (before ++ aller) (regular ++ [irregular .aller]) 14 (forms tuer ++ forms .aller) :=
+  ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
+
+/-- If “aller” is among the questions, the rule can't be learned after it without its exception. -/
+theorem rule_after_fails (count : Nat) : ¬ Masters subject (before ++ aller) regular count (forms .aller) :=
+  not_masters subject ((.je, .aller), 1) (List.mem_map.mpr ⟨.je, by decide, rfl⟩) (0 :: 1 :: List.replicate 12 0) (by decide +kernel) (by decide +kernel) count
+
+/-- Learned apart, they need a skill after both that teaches the exception. -/
+theorem joined : Masters subject (before ++ regular ++ aller) [irregular .aller] 14 (forms .aller) := ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
+
+/-- Like `aller`, but the learner notices the verb only with the subject already in mind. -/
+def late : List (Entry Mark) := steps <| match byHeart .aller with
   | notice :: forms => (learned.map fun person => { notice with recalls := [keep person] }) ++ forms
   | [] => []
 
-/-- This can be mastered before the rule is known. -/
-theorem late_alone : Masters subject subjects late 14 (forms .aller) := ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
+/-- This can be mastered after the rule too. The learner first sees that the verb isn't regular, and later which forms it has. -/
+theorem late_masters : Masters subject (before ++ regular) (late ++ [irregular .aller]) 14 (forms .aller) :=
+  ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
 
-/-- It can't be mastered after the rule. Before the learner has the subject in mind, only the rule fits, and it can be used first. -/
-theorem late_fails (count : Nat) : ¬ Masters subject (subjects ++ rule) late count (forms .aller) :=
-  not_masters subject ((.je, .aller), 1) (List.mem_map.mpr ⟨.je, by decide, rfl⟩) (1 :: List.replicate 13 0) (by decide +kernel) (by decide +kernel) count
-
-/-- Learning cost and maximum load: the rule and then “aller”, and the other order. Calculated, not proved. -/
+/-- Learning cost and maximum load: the rule and then “aller”, the other order, and “aller” noticed late. Calculated, not proved. -/
 def costs : List (Rat × Nat) :=
-  [(subjects, rule, tuer), (subjects ++ rule, byHeart .aller, .aller), (subjects, byHeart .aller, .aller), (subjects ++ byHeart .aller, rule, tuer)].map fun part =>
-    (learning subject part.1 part.2.1 14 (forms part.2.2), load subject part.1 part.2.1 14 (forms part.2.2))
+  [(before, regular, forms tuer), (before ++ regular, aller ++ [irregular .aller], forms .aller), (before, aller, forms .aller),
+    (before ++ aller, regular ++ [irregular .aller], forms tuer ++ forms .aller), (before ++ regular, late ++ [irregular .aller], forms .aller)].map fun part =>
+    (learning subject part.1 part.2.1 14 part.2.2, load subject part.1 part.2.1 14 part.2.2)
 
 #eval costs
 #print axioms exception_masters
 #print axioms rule_alone
-#print axioms late_fails
+#print axioms forms_fail
 end French

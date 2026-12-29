@@ -2,7 +2,7 @@ import Divisibility
 import Effort
 
 /-! Draft: the digit-sum test for 3 helps with testing whether one number divides another. Testing costs the same to learn, and is
-quicker to use. This takes some minutes to check, and `build.sh` leaves it out. -/
+quicker to use. A later skill can teach the learner not to divide by 3 any more. This takes some minutes to check, and `build.sh` leaves it out. -/
 
 set_option autoImplicit false
 set_option maxRecDepth 100000
@@ -23,68 +23,77 @@ def ask (divisor : {divisor : Nat // divisor ∈ divisors}) (left : Nat) : Probl
 /-- For each divisor and each remainder, a number from 10 to 18 that leaves it. All are equally common. -/
 def questions : Weights Problem := divisors.attach.flatMap fun divisor => (List.range divisor.val).map fun left => (ask divisor left, 1)
 
+/-- Long division, testing a divisor by dividing, and the digit-sum test for 3. -/
+def long : List (Entry Mark) := steps division
+def testing : List (Entry Mark) := steps test
+def sums : List (Entry Mark) := steps trick
+
 /-- Every mark that long division, or the digit sum, writes for a question. -/
 def written (question : Problem) : Page Mark := page question ++ (if question.1.val = 3 then [false, true] else [false]).flatMap fun bySum =>
   (blanks bySum question).filterMap fun place => (finished bySum question place).map (place, ·)
 
-theorem without_fresh : fresh division test = test := by decide +kernel
+/-- What there is to check for a question when this is known already. The learner gets it right, each new rule costs 12 to learn whichever
+way they take, and this is the average work once testing is mastered. -/
+def Fine (known : List (Entry Mark)) (work : Rat) (question : Problem) : Prop :=
+  Checked subject known testing 12 written question ∧
+    (∀ entry ∈ few subject written (fresh known testing) question, ∀ way ∈ waysWith subject (few subject written (known ++ testing) question) entry 12 question,
+      charge (few subject written (fresh known testing) question) entry
+        (timeline (few subject written (known ++ testing) question) (few subject written (fresh known testing) question) [] (subject.start question) way.1) = 12) ∧
+    weighted (ways (few subject written (known ++ testing) question) 12 (subject.start question)) (fun way =>
+      ((((timeline (few subject written (known ++ testing) question) [] [] (subject.start question) way).map (·.busy)).sum : Nat) : Rat)) = work
 
-/-- With long division mastered, the learner gets the question right, each new rule costs 12 to learn and the work once mastered is 8. -/
-def withoutFine (question : Problem) : Prop :=
-  Checked subject division test 12 written question ∧
-    (∀ step ∈ few subject written (fresh division test) question, halfway ((waysWith subject (few subject written (division ++ test) question) step 12 question).map
-      (charge (few subject written (division ++ test) question) (few subject written (fresh division test) question) step (subject.start question))) = 12) ∧
-    halfway ((ways (few subject written (division ++ test) question) 12 (subject.start question)).map
-      (using_ (few subject written (division ++ test) question) (subject.start question))) = 8
+instance (known : List (Entry Mark)) (work : Rat) (question : Problem) : Decidable (Fine known work question) := inferInstanceAs (Decidable (_ ∧ _ ∧ _))
 
-instance (question : Problem) : Decidable (withoutFine question) := inferInstanceAs (Decidable (_ ∧ _ ∧ _))
+/-! With long division mastered, and nothing else. -/
 
-theorem without_2_0 : withoutFine (ask ⟨2, by decide⟩ 0) := by decide +kernel
-theorem without_2_1 : withoutFine (ask ⟨2, by decide⟩ 1) := by decide +kernel
-theorem without_3_0 : withoutFine (ask ⟨3, by decide⟩ 0) := by decide +kernel
-theorem without_3_1 : withoutFine (ask ⟨3, by decide⟩ 1) := by decide +kernel
-theorem without_3_2 : withoutFine (ask ⟨3, by decide⟩ 2) := by decide +kernel
-theorem without_4_0 : withoutFine (ask ⟨4, by decide⟩ 0) := by decide +kernel
-theorem without_4_1 : withoutFine (ask ⟨4, by decide⟩ 1) := by decide +kernel
-theorem without_4_2 : withoutFine (ask ⟨4, by decide⟩ 2) := by decide +kernel
-theorem without_4_3 : withoutFine (ask ⟨4, by decide⟩ 3) := by decide +kernel
-theorem without_5_0 : withoutFine (ask ⟨5, by decide⟩ 0) := by decide +kernel
-theorem without_5_1 : withoutFine (ask ⟨5, by decide⟩ 1) := by decide +kernel
-theorem without_5_2 : withoutFine (ask ⟨5, by decide⟩ 2) := by decide +kernel
-theorem without_5_3 : withoutFine (ask ⟨5, by decide⟩ 3) := by decide +kernel
-theorem without_5_4 : withoutFine (ask ⟨5, by decide⟩ 4) := by decide +kernel
-theorem without_6_0 : withoutFine (ask ⟨6, by decide⟩ 0) := by decide +kernel
-theorem without_6_1 : withoutFine (ask ⟨6, by decide⟩ 1) := by decide +kernel
-theorem without_6_2 : withoutFine (ask ⟨6, by decide⟩ 2) := by decide +kernel
-theorem without_6_3 : withoutFine (ask ⟨6, by decide⟩ 3) := by decide +kernel
-theorem without_6_4 : withoutFine (ask ⟨6, by decide⟩ 4) := by decide +kernel
-theorem without_6_5 : withoutFine (ask ⟨6, by decide⟩ 5) := by decide +kernel
-theorem without_7_0 : withoutFine (ask ⟨7, by decide⟩ 0) := by decide +kernel
-theorem without_7_1 : withoutFine (ask ⟨7, by decide⟩ 1) := by decide +kernel
-theorem without_7_2 : withoutFine (ask ⟨7, by decide⟩ 2) := by decide +kernel
-theorem without_7_3 : withoutFine (ask ⟨7, by decide⟩ 3) := by decide +kernel
-theorem without_7_4 : withoutFine (ask ⟨7, by decide⟩ 4) := by decide +kernel
-theorem without_7_5 : withoutFine (ask ⟨7, by decide⟩ 5) := by decide +kernel
-theorem without_7_6 : withoutFine (ask ⟨7, by decide⟩ 6) := by decide +kernel
-theorem without_8_0 : withoutFine (ask ⟨8, by decide⟩ 0) := by decide +kernel
-theorem without_8_1 : withoutFine (ask ⟨8, by decide⟩ 1) := by decide +kernel
-theorem without_8_2 : withoutFine (ask ⟨8, by decide⟩ 2) := by decide +kernel
-theorem without_8_3 : withoutFine (ask ⟨8, by decide⟩ 3) := by decide +kernel
-theorem without_8_4 : withoutFine (ask ⟨8, by decide⟩ 4) := by decide +kernel
-theorem without_8_5 : withoutFine (ask ⟨8, by decide⟩ 5) := by decide +kernel
-theorem without_8_6 : withoutFine (ask ⟨8, by decide⟩ 6) := by decide +kernel
-theorem without_8_7 : withoutFine (ask ⟨8, by decide⟩ 7) := by decide +kernel
-theorem without_9_0 : withoutFine (ask ⟨9, by decide⟩ 0) := by decide +kernel
-theorem without_9_1 : withoutFine (ask ⟨9, by decide⟩ 1) := by decide +kernel
-theorem without_9_2 : withoutFine (ask ⟨9, by decide⟩ 2) := by decide +kernel
-theorem without_9_3 : withoutFine (ask ⟨9, by decide⟩ 3) := by decide +kernel
-theorem without_9_4 : withoutFine (ask ⟨9, by decide⟩ 4) := by decide +kernel
-theorem without_9_5 : withoutFine (ask ⟨9, by decide⟩ 5) := by decide +kernel
-theorem without_9_6 : withoutFine (ask ⟨9, by decide⟩ 6) := by decide +kernel
-theorem without_9_7 : withoutFine (ask ⟨9, by decide⟩ 7) := by decide +kernel
-theorem without_9_8 : withoutFine (ask ⟨9, by decide⟩ 8) := by decide +kernel
+theorem without_fresh : fresh long testing = testing := by decide +kernel
 
-theorem without : ∀ pair ∈ questions, withoutFine pair.1 := by
+theorem without_2_0 : Fine long 8 (ask ⟨2, by decide⟩ 0) := by decide +kernel
+theorem without_2_1 : Fine long 8 (ask ⟨2, by decide⟩ 1) := by decide +kernel
+theorem without_3_0 : Fine long 8 (ask ⟨3, by decide⟩ 0) := by decide +kernel
+theorem without_3_1 : Fine long 8 (ask ⟨3, by decide⟩ 1) := by decide +kernel
+theorem without_3_2 : Fine long 8 (ask ⟨3, by decide⟩ 2) := by decide +kernel
+theorem without_4_0 : Fine long 8 (ask ⟨4, by decide⟩ 0) := by decide +kernel
+theorem without_4_1 : Fine long 8 (ask ⟨4, by decide⟩ 1) := by decide +kernel
+theorem without_4_2 : Fine long 8 (ask ⟨4, by decide⟩ 2) := by decide +kernel
+theorem without_4_3 : Fine long 8 (ask ⟨4, by decide⟩ 3) := by decide +kernel
+theorem without_5_0 : Fine long 8 (ask ⟨5, by decide⟩ 0) := by decide +kernel
+theorem without_5_1 : Fine long 8 (ask ⟨5, by decide⟩ 1) := by decide +kernel
+theorem without_5_2 : Fine long 8 (ask ⟨5, by decide⟩ 2) := by decide +kernel
+theorem without_5_3 : Fine long 8 (ask ⟨5, by decide⟩ 3) := by decide +kernel
+theorem without_5_4 : Fine long 8 (ask ⟨5, by decide⟩ 4) := by decide +kernel
+theorem without_6_0 : Fine long 8 (ask ⟨6, by decide⟩ 0) := by decide +kernel
+theorem without_6_1 : Fine long 8 (ask ⟨6, by decide⟩ 1) := by decide +kernel
+theorem without_6_2 : Fine long 8 (ask ⟨6, by decide⟩ 2) := by decide +kernel
+theorem without_6_3 : Fine long 8 (ask ⟨6, by decide⟩ 3) := by decide +kernel
+theorem without_6_4 : Fine long 8 (ask ⟨6, by decide⟩ 4) := by decide +kernel
+theorem without_6_5 : Fine long 8 (ask ⟨6, by decide⟩ 5) := by decide +kernel
+theorem without_7_0 : Fine long 8 (ask ⟨7, by decide⟩ 0) := by decide +kernel
+theorem without_7_1 : Fine long 8 (ask ⟨7, by decide⟩ 1) := by decide +kernel
+theorem without_7_2 : Fine long 8 (ask ⟨7, by decide⟩ 2) := by decide +kernel
+theorem without_7_3 : Fine long 8 (ask ⟨7, by decide⟩ 3) := by decide +kernel
+theorem without_7_4 : Fine long 8 (ask ⟨7, by decide⟩ 4) := by decide +kernel
+theorem without_7_5 : Fine long 8 (ask ⟨7, by decide⟩ 5) := by decide +kernel
+theorem without_7_6 : Fine long 8 (ask ⟨7, by decide⟩ 6) := by decide +kernel
+theorem without_8_0 : Fine long 8 (ask ⟨8, by decide⟩ 0) := by decide +kernel
+theorem without_8_1 : Fine long 8 (ask ⟨8, by decide⟩ 1) := by decide +kernel
+theorem without_8_2 : Fine long 8 (ask ⟨8, by decide⟩ 2) := by decide +kernel
+theorem without_8_3 : Fine long 8 (ask ⟨8, by decide⟩ 3) := by decide +kernel
+theorem without_8_4 : Fine long 8 (ask ⟨8, by decide⟩ 4) := by decide +kernel
+theorem without_8_5 : Fine long 8 (ask ⟨8, by decide⟩ 5) := by decide +kernel
+theorem without_8_6 : Fine long 8 (ask ⟨8, by decide⟩ 6) := by decide +kernel
+theorem without_8_7 : Fine long 8 (ask ⟨8, by decide⟩ 7) := by decide +kernel
+theorem without_9_0 : Fine long 8 (ask ⟨9, by decide⟩ 0) := by decide +kernel
+theorem without_9_1 : Fine long 8 (ask ⟨9, by decide⟩ 1) := by decide +kernel
+theorem without_9_2 : Fine long 8 (ask ⟨9, by decide⟩ 2) := by decide +kernel
+theorem without_9_3 : Fine long 8 (ask ⟨9, by decide⟩ 3) := by decide +kernel
+theorem without_9_4 : Fine long 8 (ask ⟨9, by decide⟩ 4) := by decide +kernel
+theorem without_9_5 : Fine long 8 (ask ⟨9, by decide⟩ 5) := by decide +kernel
+theorem without_9_6 : Fine long 8 (ask ⟨9, by decide⟩ 6) := by decide +kernel
+theorem without_9_7 : Fine long 8 (ask ⟨9, by decide⟩ 7) := by decide +kernel
+theorem without_9_8 : Fine long 8 (ask ⟨9, by decide⟩ 8) := by decide +kernel
+
+theorem without : ∀ pair ∈ questions, Fine long 8 pair.1 := by
   intro pair member
   obtain ⟨⟨divisor, belongs⟩, _, member⟩ := List.mem_flatMap.mp member
   obtain ⟨left, small, rfl⟩ := List.mem_map.mp member
@@ -152,74 +161,66 @@ theorem without : ∀ pair ∈ questions, withoutFine pair.1 := by
     | 8, _ => exact without_9_8
     | left + 9, small => exact absurd small (by simp)
 
-theorem without_masters : Masters subject division test 12 questions := .of subject (by decide +kernel) (fun pair member => (without pair member).1) (by decide +kernel)
+theorem without_masters : Masters subject long testing 12 questions := .of subject (by decide +kernel) (fun pair member => (without pair member).1) (by decide +kernel)
 
-theorem without_learning : learning subject division test 12 questions = 528 := by
+theorem without_learning : learning subject long testing 12 questions = 528 := by
   rw [learning_is subject (Known.of subject fun pair member => (without pair member).1) without_masters (fun _ => 12) fun pair member => (without pair member).2.1, without_fresh]
   decide +kernel
 
-theorem without_use : use subject division test 12 questions = weighted questions fun _ => 8 := by
-  rw [use_within (Known.of subject fun pair member => (without pair member).1)]
-  exact congrArg (· / _) (congrArg List.sum (List.map_congr_left fun pair member => congrArg (pair.2 * ·) (without pair member).2.2))
+theorem without_use : use subject long testing 12 questions = weighted questions fun _ => 8 :=
+  use_is subject (Known.of subject fun pair member => (without pair member).1) (fun _ => 8) fun pair member => (without pair member).2.2
 
-theorem withTrick_fresh : fresh (division ++ trick) test = test := by decide +kernel
+/-! With the digit-sum test mastered too. For the divisor 3, the learner either adds up the digits, which takes 5, or divides, which takes 9.
+Dividing has to rule out the digit sums. -/
 
-/-- With the digit-sum test mastered too, the learner gets the question right, the test costs 5 to learn and the work once mastered is 7 for 3 and 8 otherwise. -/
-def withTrickFine (question : Problem) : Prop :=
-  Checked subject (division ++ trick) test 12 written question ∧
-    (∀ step ∈ few subject written (fresh (division ++ trick) test) question, halfway ((waysWith subject (few subject written ((division ++ trick) ++ test) question) step 12 question).map
-      (charge (few subject written ((division ++ trick) ++ test) question) (few subject written (fresh (division ++ trick) test) question) step (subject.start question))) = 12) ∧
-    halfway ((ways (few subject written ((division ++ trick) ++ test) question) 12 (subject.start question)).map
-      (using_ (few subject written ((division ++ trick) ++ test) question) (subject.start question))) = (if question.1.val = 3 then 7 else 8)
+theorem withTrick_fresh : fresh (long ++ sums) testing = testing := by decide +kernel
 
-instance (question : Problem) : Decidable (withTrickFine question) := inferInstanceAs (Decidable (_ ∧ _ ∧ _))
+theorem withTrick_2_0 : Fine (long ++ sums) 8 (ask ⟨2, by decide⟩ 0) := by decide +kernel
+theorem withTrick_2_1 : Fine (long ++ sums) 8 (ask ⟨2, by decide⟩ 1) := by decide +kernel
+theorem withTrick_3_0 : Fine (long ++ sums) 7 (ask ⟨3, by decide⟩ 0) := by decide +kernel
+theorem withTrick_3_1 : Fine (long ++ sums) 7 (ask ⟨3, by decide⟩ 1) := by decide +kernel
+theorem withTrick_3_2 : Fine (long ++ sums) 7 (ask ⟨3, by decide⟩ 2) := by decide +kernel
+theorem withTrick_4_0 : Fine (long ++ sums) 8 (ask ⟨4, by decide⟩ 0) := by decide +kernel
+theorem withTrick_4_1 : Fine (long ++ sums) 8 (ask ⟨4, by decide⟩ 1) := by decide +kernel
+theorem withTrick_4_2 : Fine (long ++ sums) 8 (ask ⟨4, by decide⟩ 2) := by decide +kernel
+theorem withTrick_4_3 : Fine (long ++ sums) 8 (ask ⟨4, by decide⟩ 3) := by decide +kernel
+theorem withTrick_5_0 : Fine (long ++ sums) 8 (ask ⟨5, by decide⟩ 0) := by decide +kernel
+theorem withTrick_5_1 : Fine (long ++ sums) 8 (ask ⟨5, by decide⟩ 1) := by decide +kernel
+theorem withTrick_5_2 : Fine (long ++ sums) 8 (ask ⟨5, by decide⟩ 2) := by decide +kernel
+theorem withTrick_5_3 : Fine (long ++ sums) 8 (ask ⟨5, by decide⟩ 3) := by decide +kernel
+theorem withTrick_5_4 : Fine (long ++ sums) 8 (ask ⟨5, by decide⟩ 4) := by decide +kernel
+theorem withTrick_6_0 : Fine (long ++ sums) 8 (ask ⟨6, by decide⟩ 0) := by decide +kernel
+theorem withTrick_6_1 : Fine (long ++ sums) 8 (ask ⟨6, by decide⟩ 1) := by decide +kernel
+theorem withTrick_6_2 : Fine (long ++ sums) 8 (ask ⟨6, by decide⟩ 2) := by decide +kernel
+theorem withTrick_6_3 : Fine (long ++ sums) 8 (ask ⟨6, by decide⟩ 3) := by decide +kernel
+theorem withTrick_6_4 : Fine (long ++ sums) 8 (ask ⟨6, by decide⟩ 4) := by decide +kernel
+theorem withTrick_6_5 : Fine (long ++ sums) 8 (ask ⟨6, by decide⟩ 5) := by decide +kernel
+theorem withTrick_7_0 : Fine (long ++ sums) 8 (ask ⟨7, by decide⟩ 0) := by decide +kernel
+theorem withTrick_7_1 : Fine (long ++ sums) 8 (ask ⟨7, by decide⟩ 1) := by decide +kernel
+theorem withTrick_7_2 : Fine (long ++ sums) 8 (ask ⟨7, by decide⟩ 2) := by decide +kernel
+theorem withTrick_7_3 : Fine (long ++ sums) 8 (ask ⟨7, by decide⟩ 3) := by decide +kernel
+theorem withTrick_7_4 : Fine (long ++ sums) 8 (ask ⟨7, by decide⟩ 4) := by decide +kernel
+theorem withTrick_7_5 : Fine (long ++ sums) 8 (ask ⟨7, by decide⟩ 5) := by decide +kernel
+theorem withTrick_7_6 : Fine (long ++ sums) 8 (ask ⟨7, by decide⟩ 6) := by decide +kernel
+theorem withTrick_8_0 : Fine (long ++ sums) 8 (ask ⟨8, by decide⟩ 0) := by decide +kernel
+theorem withTrick_8_1 : Fine (long ++ sums) 8 (ask ⟨8, by decide⟩ 1) := by decide +kernel
+theorem withTrick_8_2 : Fine (long ++ sums) 8 (ask ⟨8, by decide⟩ 2) := by decide +kernel
+theorem withTrick_8_3 : Fine (long ++ sums) 8 (ask ⟨8, by decide⟩ 3) := by decide +kernel
+theorem withTrick_8_4 : Fine (long ++ sums) 8 (ask ⟨8, by decide⟩ 4) := by decide +kernel
+theorem withTrick_8_5 : Fine (long ++ sums) 8 (ask ⟨8, by decide⟩ 5) := by decide +kernel
+theorem withTrick_8_6 : Fine (long ++ sums) 8 (ask ⟨8, by decide⟩ 6) := by decide +kernel
+theorem withTrick_8_7 : Fine (long ++ sums) 8 (ask ⟨8, by decide⟩ 7) := by decide +kernel
+theorem withTrick_9_0 : Fine (long ++ sums) 8 (ask ⟨9, by decide⟩ 0) := by decide +kernel
+theorem withTrick_9_1 : Fine (long ++ sums) 8 (ask ⟨9, by decide⟩ 1) := by decide +kernel
+theorem withTrick_9_2 : Fine (long ++ sums) 8 (ask ⟨9, by decide⟩ 2) := by decide +kernel
+theorem withTrick_9_3 : Fine (long ++ sums) 8 (ask ⟨9, by decide⟩ 3) := by decide +kernel
+theorem withTrick_9_4 : Fine (long ++ sums) 8 (ask ⟨9, by decide⟩ 4) := by decide +kernel
+theorem withTrick_9_5 : Fine (long ++ sums) 8 (ask ⟨9, by decide⟩ 5) := by decide +kernel
+theorem withTrick_9_6 : Fine (long ++ sums) 8 (ask ⟨9, by decide⟩ 6) := by decide +kernel
+theorem withTrick_9_7 : Fine (long ++ sums) 8 (ask ⟨9, by decide⟩ 7) := by decide +kernel
+theorem withTrick_9_8 : Fine (long ++ sums) 8 (ask ⟨9, by decide⟩ 8) := by decide +kernel
 
-theorem withTrick_2_0 : withTrickFine (ask ⟨2, by decide⟩ 0) := by decide +kernel
-theorem withTrick_2_1 : withTrickFine (ask ⟨2, by decide⟩ 1) := by decide +kernel
-theorem withTrick_3_0 : withTrickFine (ask ⟨3, by decide⟩ 0) := by decide +kernel
-theorem withTrick_3_1 : withTrickFine (ask ⟨3, by decide⟩ 1) := by decide +kernel
-theorem withTrick_3_2 : withTrickFine (ask ⟨3, by decide⟩ 2) := by decide +kernel
-theorem withTrick_4_0 : withTrickFine (ask ⟨4, by decide⟩ 0) := by decide +kernel
-theorem withTrick_4_1 : withTrickFine (ask ⟨4, by decide⟩ 1) := by decide +kernel
-theorem withTrick_4_2 : withTrickFine (ask ⟨4, by decide⟩ 2) := by decide +kernel
-theorem withTrick_4_3 : withTrickFine (ask ⟨4, by decide⟩ 3) := by decide +kernel
-theorem withTrick_5_0 : withTrickFine (ask ⟨5, by decide⟩ 0) := by decide +kernel
-theorem withTrick_5_1 : withTrickFine (ask ⟨5, by decide⟩ 1) := by decide +kernel
-theorem withTrick_5_2 : withTrickFine (ask ⟨5, by decide⟩ 2) := by decide +kernel
-theorem withTrick_5_3 : withTrickFine (ask ⟨5, by decide⟩ 3) := by decide +kernel
-theorem withTrick_5_4 : withTrickFine (ask ⟨5, by decide⟩ 4) := by decide +kernel
-theorem withTrick_6_0 : withTrickFine (ask ⟨6, by decide⟩ 0) := by decide +kernel
-theorem withTrick_6_1 : withTrickFine (ask ⟨6, by decide⟩ 1) := by decide +kernel
-theorem withTrick_6_2 : withTrickFine (ask ⟨6, by decide⟩ 2) := by decide +kernel
-theorem withTrick_6_3 : withTrickFine (ask ⟨6, by decide⟩ 3) := by decide +kernel
-theorem withTrick_6_4 : withTrickFine (ask ⟨6, by decide⟩ 4) := by decide +kernel
-theorem withTrick_6_5 : withTrickFine (ask ⟨6, by decide⟩ 5) := by decide +kernel
-theorem withTrick_7_0 : withTrickFine (ask ⟨7, by decide⟩ 0) := by decide +kernel
-theorem withTrick_7_1 : withTrickFine (ask ⟨7, by decide⟩ 1) := by decide +kernel
-theorem withTrick_7_2 : withTrickFine (ask ⟨7, by decide⟩ 2) := by decide +kernel
-theorem withTrick_7_3 : withTrickFine (ask ⟨7, by decide⟩ 3) := by decide +kernel
-theorem withTrick_7_4 : withTrickFine (ask ⟨7, by decide⟩ 4) := by decide +kernel
-theorem withTrick_7_5 : withTrickFine (ask ⟨7, by decide⟩ 5) := by decide +kernel
-theorem withTrick_7_6 : withTrickFine (ask ⟨7, by decide⟩ 6) := by decide +kernel
-theorem withTrick_8_0 : withTrickFine (ask ⟨8, by decide⟩ 0) := by decide +kernel
-theorem withTrick_8_1 : withTrickFine (ask ⟨8, by decide⟩ 1) := by decide +kernel
-theorem withTrick_8_2 : withTrickFine (ask ⟨8, by decide⟩ 2) := by decide +kernel
-theorem withTrick_8_3 : withTrickFine (ask ⟨8, by decide⟩ 3) := by decide +kernel
-theorem withTrick_8_4 : withTrickFine (ask ⟨8, by decide⟩ 4) := by decide +kernel
-theorem withTrick_8_5 : withTrickFine (ask ⟨8, by decide⟩ 5) := by decide +kernel
-theorem withTrick_8_6 : withTrickFine (ask ⟨8, by decide⟩ 6) := by decide +kernel
-theorem withTrick_8_7 : withTrickFine (ask ⟨8, by decide⟩ 7) := by decide +kernel
-theorem withTrick_9_0 : withTrickFine (ask ⟨9, by decide⟩ 0) := by decide +kernel
-theorem withTrick_9_1 : withTrickFine (ask ⟨9, by decide⟩ 1) := by decide +kernel
-theorem withTrick_9_2 : withTrickFine (ask ⟨9, by decide⟩ 2) := by decide +kernel
-theorem withTrick_9_3 : withTrickFine (ask ⟨9, by decide⟩ 3) := by decide +kernel
-theorem withTrick_9_4 : withTrickFine (ask ⟨9, by decide⟩ 4) := by decide +kernel
-theorem withTrick_9_5 : withTrickFine (ask ⟨9, by decide⟩ 5) := by decide +kernel
-theorem withTrick_9_6 : withTrickFine (ask ⟨9, by decide⟩ 6) := by decide +kernel
-theorem withTrick_9_7 : withTrickFine (ask ⟨9, by decide⟩ 7) := by decide +kernel
-theorem withTrick_9_8 : withTrickFine (ask ⟨9, by decide⟩ 8) := by decide +kernel
-
-theorem withTrick : ∀ pair ∈ questions, withTrickFine pair.1 := by
+theorem withTrick : ∀ pair ∈ questions, Fine (long ++ sums) (if pair.1.1.val = 3 then 7 else 8) pair.1 := by
   intro pair member
   obtain ⟨⟨divisor, belongs⟩, _, member⟩ := List.mem_flatMap.mp member
   obtain ⟨left, small, rfl⟩ := List.mem_map.mp member
@@ -287,34 +288,60 @@ theorem withTrick : ∀ pair ∈ questions, withTrickFine pair.1 := by
     | 8, _ => exact withTrick_9_8
     | left + 9, small => exact absurd small (by simp)
 
-theorem withTrick_masters : Masters subject (division ++ trick) test 12 questions := .of subject (by decide +kernel) (fun pair member => (withTrick pair member).1) (by decide +kernel)
+theorem withTrick_masters : Masters subject (long ++ sums) testing 12 questions := .of subject (by decide +kernel) (fun pair member => (withTrick pair member).1) (by decide +kernel)
 
-theorem withTrick_learning : learning subject (division ++ trick) test 12 questions = 528 := by
+theorem withTrick_learning : learning subject (long ++ sums) testing 12 questions = 528 := by
   rw [learning_is subject (Known.of subject fun pair member => (withTrick pair member).1) withTrick_masters (fun _ => 12) fun pair member => (withTrick pair member).2.1, withTrick_fresh]
   decide +kernel
 
-theorem withTrick_use : use subject (division ++ trick) test 12 questions = weighted questions fun question => (if question.1.val = 3 then 7 else 8) := by
-  rw [use_within (Known.of subject fun pair member => (withTrick pair member).1)]
-  exact congrArg (· / _) (congrArg List.sum (List.map_congr_left fun pair member => congrArg (pair.2 * ·) (withTrick pair member).2.2))
+theorem withTrick_use : use subject (long ++ sums) testing 12 questions = weighted questions fun question => if question.1.val = 3 then 7 else 8 :=
+  use_is subject (Known.of subject fun pair member => (withTrick pair member).1) (fun question => if question.1.val = 3 then 7 else 8) fun pair member => (withTrick pair member).2.2
 
-theorem quicker : use subject (division ++ trick) test 12 questions < use subject division test 12 questions := by
-  rw [withTrick_use, without_use]; decide +kernel
+/-- The digit-sum test helps with testing a divisor, once long division is mastered. It makes testing quicker to use. -/
+theorem trick_helps : Helps subject long sums testing questions :=
+  .inr (.inr ⟨12, withTrick_masters, without_masters, by rw [withTrick_use, without_use]; decide +kernel⟩)
 
-/-- The digit-sum test helps with testing a divisor, once long division is mastered. It makes the test quicker to use. -/
-theorem trick_helps : Helps subject division trick test questions := .inr (.inr ⟨12, withTrick_masters, without_masters, quicker⟩)
-
-/-- It doesn't make the test cheaper to learn, because its new rules are only for reading off what long division leaves. -/
-theorem same_learning : learning subject (division ++ trick) test 12 questions = learning subject division test 12 questions := by
+/-- It doesn't make testing cheaper to learn, because its new rules are only for reading off what long division leaves. -/
+theorem same_learning : learning subject (long ++ sums) testing 12 questions = learning subject long testing 12 questions := by
   rw [withTrick_learning, without_learning]
 
+/-! Later, a skill can teach the learner not to divide by 3 any more, because they know something better. -/
+
+def threes : Weights Problem := (List.range 3).map fun left => (ask ⟨3, by decide⟩ left, 1)
+def dontDivide : List (Entry Mark) := [.limit ⟨begin_ 3, []⟩]
+def everything : List (Entry Mark) := long ++ sums ++ testing
+
+/-- This costs 2 to learn, and then every question about 3 takes 4, because there is nothing left to rule out. -/
+def Dropped (question : Problem) : Prop :=
+  Checked subject everything dontDivide 12 written question ∧
+    (∀ entry ∈ few subject written (fresh everything dontDivide) question, ∀ way ∈ waysWith subject (few subject written (everything ++ dontDivide) question) entry 12 question,
+      charge (few subject written (fresh everything dontDivide) question) entry
+        (timeline (few subject written (everything ++ dontDivide) question) (few subject written (fresh everything dontDivide) question) [] (subject.start question) way.1) = 2) ∧
+    weighted (ways (few subject written (everything ++ dontDivide) question) 12 (subject.start question)) (fun way =>
+      ((((timeline (few subject written (everything ++ dontDivide) question) [] [] (subject.start question) way).map (·.busy)).sum : Nat) : Rat)) = 4
+
+instance (question : Problem) : Decidable (Dropped question) := inferInstanceAs (Decidable (_ ∧ _ ∧ _))
+
+theorem dropped : ∀ pair ∈ threes, Dropped pair.1 := by decide +kernel
+theorem dropped_masters : Masters subject everything dontDivide 12 threes := .of subject (by decide +kernel) (fun pair member => (dropped pair member).1) (by decide +kernel)
+
+theorem dropped_costs : learning subject everything dontDivide 12 threes = 2 ∧ use subject everything dontDivide 12 threes = 4 := by
+  refine ⟨?_, ?_⟩
+  · rw [learning_is subject (Known.of subject fun pair member => (dropped pair member).1) dropped_masters (fun _ => 2) fun pair member => (dropped pair member).2.1]
+    decide +kernel
+  · rw [use_is subject (Known.of subject fun pair member => (dropped pair member).1) (fun _ => 4) fun pair member => (dropped pair member).2.2]
+    decide +kernel
+
 /-- A false rule: a number that ends in 1 can be divided. -/
-def lie : List (Step Mark) := [see [((0, 0), some (.digit 1)), ((1, 0), none)] (1, 2) (.verdict true)]
+def lie : List (Entry Mark) := steps [see [((0, 0), some (.digit 1)), ((1, 0), none)] (1, 2) (.verdict true)]
 
 /-- The false rule doesn't help. The questions have 2 into 11, and the learner may answer that it goes. -/
-theorem lie_spoils : ¬ Helps subject division lie test questions := by
-  have wrong := not_masters subject (known := division ++ lie) (skill := test) (weights := questions) ((⟨2, by decide⟩, 11), 1) (by decide +kernel)
+theorem lie_spoils : ¬ Helps subject long lie testing questions := by
+  have wrong := not_masters subject (known := long ++ lie) (skill := testing) (weights := questions) ((⟨2, by decide⟩, 11), 1) (by decide +kernel)
     (1 :: List.replicate 10 0) (by decide +kernel) (by decide +kernel)
   rintro (⟨⟨count, masters⟩, _⟩ | ⟨count, masters, _⟩ | ⟨count, masters, _⟩) <;> exact wrong count masters
 
 #print axioms trick_helps
+#print axioms same_learning
+#print axioms dropped_costs
 end Ink.DivisibilityEffort

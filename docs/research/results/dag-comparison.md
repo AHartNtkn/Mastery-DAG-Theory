@@ -16,7 +16,7 @@ Some judgments are about a whole DAG, and the requirement does not apply to them
 
 ## Learning effort and helpful edges
 
-How to measure the effort of learning a skill, and how to prove that an edge helps, are [open questions](../questions.md#preparation-and-comparison). The points below guide the answer. They are meant in their ordinary sense, and none of them is a definition.
+How to measure the effort of learning a skill, and how to prove that an edge helps, are [open questions](../questions.md#preparation-and-comparison). The points below guide the answer. They are meant in their ordinary sense, and none of them is a definition. A [tentative definition](#a-tentative-definition-of-effort) follows them.
 
 - **Authors prove, they don't declare.** An author who says what a skill is good for, or that an edge helps, has to prove it. For an edge from A to B, the author proves that learning A first can reduce the effort of learning B. This is a weak requirement, because A does not have to help on every problem.
 - **A skill's problems come from the skill itself.** A simple way to get them is to take the problems that the skill solves together with everything before it. A skill that handles only easy problems is then an easy skill that does less. Nothing is wrong with that, and there is nothing to guard against.
@@ -35,6 +35,28 @@ A tentative argument is that counting how much a skill contains cannot measure t
 - **B learned after A, against both learned together.** The same two skills are learned either way.
 
 A gain found under one reading may not be a gain under another.
+
+### A tentative definition of effort
+
+This is a draft, and it can change. It is written in Lean in [Effort.lean](../../../src/lean/Effort.lean), and it takes the first reading above.
+
+- **Work of a question.** At each moment, count what the learner has in their head: what they are doing, the marks that they hold in mind, the marks on the page that a new step still needs later, and the options that they rule out. The work is the sum over all moments, averaged over the different things that the learner could do next. A mastered step takes one moment. A new step also takes one for each part of what it looks at.
+- **Effort of a skill.** This is the least work of questions that the learner always gets right and in which every new step comes up at least once on average. Nobody has to say which questions a skill is for.
+- **Helpful edge from A to B.** Some question that B works on, and that the learner could already answer, takes less work once A is mastered (`Eases`), or B can only be learned once A is mastered (`Enables`). In both cases, A must not spoil a question that the learner could always answer without it (`Safe`).
+
+Two Grade 4 examples are proved:
+
+- [The digit-sum test for 3 helps with testing a divisor](../../../examples/grade4-arithmetic/DivisibilityEffort.lean). For 3 into 51, the work goes from 10 to 8. The same file proves that the false rule "a number that ends in 1 can be divided" doesn't help.
+- [Digit sums and then column addition take less effort than adding in one go](../../../examples/grade4-arithmetic/AdditionEffort.lean): at most 1565 in total and 1265 for the harder skill, against at least 1605.
+
+Known limits:
+
+- **Some edges that teachers would include get no credit.** Borrowing before long division is one, because every step of long division can be practised without borrowing. Giving credit when B can finish more questions after A doesn't solve this, even if B has to go on from marks that A made. That would accept column addition before digit sums, because the question "add 2 and 3 in columns, then add 4" alternates between the two skills. Knowing that two skills work together doesn't show which should come first.
+- **An edge can look helpful for a poor reason.** Memorising the answer to one question makes that question easier. A useless step in B that only comes up after A makes A look necessary. The total effort of the DAG shows the cost of both.
+- **Getting stuck counts as spoiling.** So A can be rejected because it opens a way that B has no steps to finish.
+- **The author supplies how questions look and which answers are right.** Two DAGs can only be compared if these are the same for both.
+- **Digits printed in the question count as things to keep in mind**, so skills with long questions look harder.
+- **Cutting a skill into smaller ones often lowers the total.** The definition doesn't say how small is too small.
 
 ## What a DAG says
 

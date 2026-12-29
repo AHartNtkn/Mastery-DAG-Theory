@@ -58,7 +58,7 @@ Each row says that the first skill is mastered before the second is learned. A s
 
 An edge marked **draft** is a judgment about what plausibly helps a learner, with the reason given. It becomes **proved** when there is a proof that mastering the first skill can reduce the effort of learning the second.
 
-No edge here is proved yet. [MultiplyingEffort.lean](MultiplyingEffort.lean) proves, by a [draft definition of effort](../../docs/research/results/dag-comparison.md#a-tentative-definition-of-effort), that three of these edges help in a small DAG that has only the times tables and the three skills for multiplying by a digit from 2 to 9. Splitting the multiplication into those skills makes that small DAG better. The learner in that DAG also writes down and adds a carry of 0. [SubtractingEffort.lean](SubtractingEffort.lean) proves the same for the three edges from digit differences to column subtraction, in a small DAG with only those four skills. Neither proof settles the edges here, because in this DAG the learner already knows column addition and could sometimes work out what is missing.
+No edge here is proved yet. [MultiplyingEffort.lean](MultiplyingEffort.lean) proves, by a [draft definition of effort](../../docs/research/results/dag-comparison.md#a-tentative-definition-of-effort), that three of these edges help in a small DAG that has only the times tables and the three skills for multiplying by a digit from 2 to 9. Splitting the multiplication into those skills makes that small DAG better. The learner in that DAG also writes down and adds a carry of 0. [SubtractingEffort.lean](SubtractingEffort.lean) proves the same for the three edges from digit differences to column subtraction, in a small DAG with only those four skills. There the learner writes down four things for each column: what was borrowed from it, what is left of the top digit, what the bottom digit is taken from, and the answer. Subtracting without borrowing is practiced only on single digits, and the proof depends on that. Neither proof settles the edges here, because in this DAG the learner already knows column addition and could sometimes work out what is missing.
 
 | Learn first | Then | Why it could help | Status |
 | --- | --- | --- | --- |
@@ -75,7 +75,7 @@ No edge here is proved yet. [MultiplyingEffort.lean](MultiplyingEffort.lean) pro
 | column addition | times tables | A product that is not yet known can be found from a known one: 6 × 7 is 5 × 7 plus 7. | draft |
 | times tables | quick divisibility tests | The learner can see at once whether a small sum of digits is a multiple of 3 or 9. | draft |
 | digit differences | subtracting without borrowing | With the differences known, the only new things are the columns and the notes above them. | draft |
-| subtracting without borrowing | borrowing | The columns are familiar, so the only new thing is what to do when a digit is too small. | draft |
+| subtracting without borrowing | borrowing | The learner already checks each digit and notes what was borrowed, so the only new thing is what to do when a digit is too small. | draft |
 | borrowing | column subtraction | The learner already knows when to borrow, so the only new thing is what to do with a 0. | draft |
 | digit sums | adding a carry | 56 + 7 starts with 6 + 7 = 13. | draft |
 | times tables | multiplying without carrying | With the products known, the only new things are the columns. | draft |

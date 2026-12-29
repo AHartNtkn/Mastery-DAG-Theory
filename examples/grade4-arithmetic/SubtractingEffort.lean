@@ -9,6 +9,10 @@ a 0. `atOnce` teaches all of these together. `split_better` says that `gradually
 is at most 1894 against at least 1963, and the maximum load is at most 6 against at least 11. The other DAG isn't allowed to split the skill in
 some other way, and the measure tends to favor smaller skills.
 
+The first skill is practiced on single digits only, such as 7 − 3, and a second column first comes with borrowing. That is enough here, because
+no rule is new in the second column. Practice on longer numbers would cost more, and with enough of it the total could pass the 1963 that is
+proved for the other DAG. The two were not compared on such questions.
+
 Every edge of `gradually` helps, because the learner can't do the questions of the later skill without the earlier one. In these DAGs the learner
 knows nothing else. A learner who can add in columns could work out some of what is missing, so the edges may help less in a larger DAG.
 
@@ -415,7 +419,7 @@ def subtracting (numbers : Nat × Nat) : Option Problem := if fits : numbers.2 �
 /-- 7 − 3 and all others with single digits. -/
 def easy : List Problem := (List.range 10).flatMap fun top => (List.range (top + 1)).filterMap fun bottom => subtracting (top, bottom)
 
-/-- 53 − 08 and others like it: a ten is borrowed for every pair of digits that needs it, and from every digit but 0. -/
+/-- 33 − 08 and others like it: a ten is borrowed for every pair of digits that needs it, and from every digit but 0. -/
 def borrows : List Problem := (List.range 10).flatMap fun bottom => (List.range bottom).filterMap fun top => subtracting (10 * (1 + (top * 7 + bottom) % 9) + top, bottom)
 
 /-- 403 − 105 and nine others that borrow from the 0. -/
@@ -480,7 +484,7 @@ def note (place : Site) : Nat :=
   let column := (-1 - place.1).toNat
   if place.2 = -1 then 2 * column else if place.2 = -2 then 2 * column + 1 else 2 * column + 2
 
-/-- The places that can only be filled after this one. -/
+/-- A note itself, and the places that can only be filled after it. For another place, only those that come after it. -/
 def after (problem : Problem) (use : Site) : List Site := (blanks problem).filter fun place =>
   if use.2 = -3 then place = (use.1, 3) else use.2 ≠ 3 ∧ note use ≤ note place
 
@@ -543,7 +547,7 @@ theorem late (zeros : ∀ column < size problem, ¬ (borrowed problem column = 1
 
 end Late
 
-/-- Nothing is borrowed from a 0. Each new rule comes up once, and with what can come before it, it costs no more than this. At most three new
+/-- Nothing is borrowed from a 0. Each new rule comes up once, and with what can come before it, it costs no more than this. At most `news` new
 rules come up. -/
 def Cheap (skill : List (Step Mark)) (most : Step Mark → Nat) (news : Nat) (problem : Problem) : Prop :=
   (∀ column < size problem, ¬ (borrowed problem column = 1 ∧ top problem column = 0)) ∧

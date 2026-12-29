@@ -525,18 +525,6 @@ theorem learning_from {known skill : List (Step Mark)} {count : Nat} {weights : 
   obtain ⟨move, moved, same⟩ := List.any_eq_true.mp uses
   exact more pair (List.mem_filter.mp there).1 way.1 (mem_ways here).1 step member ⟨move, moved, by simpa using same⟩
 
-/-- The learning cost is at most this for each new step, when no way of doing a question charges a new step more. -/
-theorem learning_le {known skill : List (Step Mark)} {count : Nat} {weights : Weights Question} (masters : Masters subject (steps known) (steps skill) count weights) {most : Nat}
-    (less : ∀ pair ∈ weights, ∀ way, Way (steps (known ++ skill)) (subject.start pair.1) way → ∀ step ∈ untaught known skill,
-      charge (steps (untaught known skill)) (.step step) (events (known ++ skill) (untaught known skill) (subject.start pair.1) way) ≤ most) :
-    learning subject (steps known) (steps skill) count weights ≤ (((untaught known skill).length * most : Nat) : Rat) := by
-  have := learning_most subject masters (most := most) fun pair member way here entry new => by
-    rw [fresh_steps] at new ⊢
-    obtain ⟨step, there, rfl⟩ := List.mem_map.mp new
-    rw [← steps_append] at here ⊢
-    exact less pair member way.1 (mem_ways here).1 step there
-  rwa [fresh_steps, show (steps (untaught known skill)).length = _ from List.length_map _] at this
-
 /-- The learning cost is at most the sum of these, when no way of doing a question charges a new step more. -/
 theorem learning_upto {known skill : List (Step Mark)} {count : Nat} {weights : Weights Question} (masters : Masters subject (steps known) (steps skill) count weights)
     (most : Step Mark → Nat)
@@ -554,6 +542,14 @@ theorem learning_upto {known skill : List (Step Mark)} {count : Nat} {weights : 
   have here := (List.mem_filter.mp here).1
   rw [← steps_append] at here ⊢
   exact less pair (List.mem_filter.mp there).1 way here step member
+
+/-- The learning cost is at most this for each new step, when no way of doing a question charges a new step more. -/
+theorem learning_le {known skill : List (Step Mark)} {count : Nat} {weights : Weights Question} (masters : Masters subject (steps known) (steps skill) count weights) {most : Nat}
+    (less : ∀ pair ∈ weights, ∀ way, Way (steps (known ++ skill)) (subject.start pair.1) way → ∀ step ∈ untaught known skill,
+      charge (steps (untaught known skill)) (.step step) (events (known ++ skill) (untaught known skill) (subject.start pair.1) way) ≤ most) :
+    learning subject (steps known) (steps skill) count weights ≤ (((untaught known skill).length * most : Nat) : Rat) := by
+  have := learning_upto subject masters (fun _ => most) fun pair member way here => less pair member way.1 (mem_ways here).1
+  rwa [List.map_const', List.sum_replicate_nat] at this
 
 theorem load_le {known skill : List (Step Mark)} {count : Nat} {weights : Weights Question} {most : Nat}
     (less : ∀ pair ∈ weights, ∀ way, Way (steps (known ++ skill)) (subject.start pair.1) way →

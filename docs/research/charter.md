@@ -10,7 +10,7 @@ When a skill is learned, the only other skills that the learner can rely on are 
 
 The DAG is the only account of the order in which skills are learned. Do not model a learning order separate from it.
 
-The two main axes for comparing DAGs are the total effort to master all skills and the maximum cognitive load, which is the most that the learner has to think about at any one moment. Other parameters, such as a DAG's maximum depth, are aesthetic. When one DAG wins on one main axis and loses on the other, report the tradeoff and do not pick a winner. Do not weight the axes into one number. Comparisons need not be decidable.
+The main axes for comparing DAGs are the total effort to master all skills, the maximum cognitive load, which is the most that the learner has to think about at any one moment, and the work of doing the tasks once all skills are mastered. Other parameters, such as a DAG's maximum depth, are aesthetic. When one DAG wins on one main axis and loses on another, report the tradeoff and do not pick a winner. Do not weight the axes into one number. Comparisons need not be decidable.
 
 A gap in the definitions matters when an author who relied on them would end up with a worse DAG. For example, a trick makes a bad DAG look good, a pointless edge counts as beneficial, a real improvement is rejected, or a comparison that the author needs cannot be expressed. Treat such cases as symptoms and group them by cause. A shared cause points to one definition to reconsider. A fix that handles only one case is a bad sign. Before working on any question, establish that answering it would help someone author a better DAG.
 

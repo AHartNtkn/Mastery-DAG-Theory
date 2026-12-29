@@ -367,7 +367,8 @@ theorem apart_total {theirs : SmallSkill → Weights Question} {count : Nat} (wo
   grind
 
 /-- Writing down sums is better learned as a skill of its own, whichever questions the other DAG uses. -/
-theorem apart_better (theirs : SmallSkill → Weights Question) (works : ∃ count, Works gradually theirs count) : Better apart gradually (sharing theirs) theirs := by
+theorem apart_better (theirs : SmallSkill → Weights Question) (works : ∃ count, Works gradually theirs count) (mix : Mix tasks) :
+    Better mix apart gradually (sharing theirs) theirs := by
   obtain ⟨count, works⟩ := works
   have total_ := apart_total works
   have ours := apart_works works
@@ -380,7 +381,32 @@ theorem apart_better (theirs : SmallSkill → Weights Question) (works : ∃ cou
   rw [load_same subject writing_masters (writing_masters.more subject count)] at writing_
   have last_ := last_costs.2
   rw [load_same subject last_masters (last_masters.more subject count)] at last_
-  refine ⟨20 + count, ours, works, by grind, ?_, .inl (by grind)⟩
+  refine better_of_same ours works (fun entry => ?_) (by grind) ?_ (.inl (by grind)) mix
+  · simp only [everything, List.mem_flatMap]
+    constructor
+    · rintro ⟨skill, _, member⟩
+      obtain ⟨rule, rfl⟩ : ∃ rule, entry = .step rule := by
+        cases skill <;> obtain ⟨rule, _, rfl⟩ := List.mem_map.mp member <;> exact ⟨rule, rfl⟩
+      have there := (apart_rules rule).mp ⟨skill, member⟩
+      simp only [inSteps, List.mem_append] at there
+      rcases there with ((there | there) | there) | there
+      · exact ⟨.timesTables, by simp [gradually, gradual], mem_steps.mpr there⟩
+      · exact ⟨.addingTheCarry, by simp [gradually, gradual], mem_steps.mpr there⟩
+      · exact ⟨.withoutCarrying, by simp [gradually, gradual], mem_steps.mpr there⟩
+      · exact ⟨.withCarrying, by simp [gradually, gradual], mem_steps.mpr there⟩
+    · rintro ⟨skill, _, member⟩
+      obtain ⟨rule, rfl⟩ : ∃ rule, entry = .step rule := by
+        cases skill <;> obtain ⟨rule, _, rfl⟩ := List.mem_map.mp member <;> exact ⟨rule, rfl⟩
+      have there : rule ∈ inSteps := by
+        have : rule ∈ timesTables ∨ rule ∈ addingTheCarry ∨ rule ∈ withoutCarrying ∨ rule ∈ withCarrying := by
+          cases skill
+          · exact .inl (mem_steps.mp member)
+          · exact .inr (.inl (mem_steps.mp member))
+          · exact .inr (.inr (.inl (mem_steps.mp member)))
+          · exact .inr (.inr (.inr (mem_steps.mp member)))
+        simpa only [inSteps, List.mem_append, or_assoc] using this
+      obtain ⟨skill, member⟩ := (apart_rules rule).mpr there
+      exact ⟨skill, by cases skill <;> simp [apart], member⟩
   show max (load subject [] (steps timesTables) _ _) (max (load subject [] (steps addingTheCarry) _ _) (max (load subject (known apart .withoutCarrying) (steps withoutCarrying) _ _)
       (max (load subject [] (steps writingSums) _ writeQuestions) (max (load subject (known apart .byOneDigit) (steps lastCarries) _ (each problems)) 0)))) ≤
     max (load subject [] (steps timesTables) _ _) (max (load subject [] (steps addingTheCarry) _ _) (max (load subject (known gradually .withoutCarrying) (steps withoutCarrying) _ _)

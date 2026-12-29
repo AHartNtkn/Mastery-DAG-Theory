@@ -1331,7 +1331,8 @@ theorem other_works : Works atOnceWith sameQuestions 20 where
 
 /-- Splitting the skill is better than learning the same rules at once, whichever questions the other DAG uses. The total is at most 7118
 against at least 7422, and the maximum load is at most 11 against at least 11. -/
-theorem split_better (theirs : Skill → Weights Question) (works : ∃ count, Works atOnceWith theirs count) : Better gradually atOnceWith questions theirs := by
+theorem split_better (theirs : Skill → Weights Question) (works : ∃ count, Works atOnceWith theirs count) (mix : Mix tasks) :
+    Better mix gradually atOnceWith questions theirs := by
   obtain ⟨count, works⟩ := works
   have ours := gradually_works.more count
   have works : Works atOnceWith theirs (20 + count) := Nat.add_comm count 20 ▸ works.more 20
@@ -1340,7 +1341,9 @@ theorem split_better (theirs : Skill → Weights Question) (works : ∃ count, W
   have total_ := gradually_total
   have load_ := gradually_load
   rw [same.1] at total_; rw [same.2] at load_
-  exact ⟨20 + count, ours, works, by grind, by omega, .inl (by grind)⟩
+  refine better_of_same ours works (fun entry => ?_) (by grind) (by omega) (.inl (by grind)) mix
+  show entry ∈ steps timesTables ++ (steps addingTheCarry ++ (steps withoutCarrying ++ (steps withCarrying ++ []))) ↔ entry ∈ steps timesTables ++ (steps rest ++ [])
+  simp only [rest, steps_append, List.mem_append, List.not_mem_nil, or_false, or_assoc]
 
 /-- Without the sums, learning costs at least 8880. -/
 theorem without_sums_least {theirs : Skill → Weights Question} {count : Nat} (works : Works atOnceWithout theirs count) : 8880 ≤ totalLearning atOnceWithout theirs count := by

@@ -4,7 +4,7 @@ import Effort
 
 A cue has to tell a rule from the other rules that the learner knows. “7 and 8 make 15” does that. “See 8, write 15 in the seventh place of
 a list” doesn't, when the other sums with 8 go into other places of the list. All of them come to mind with the 8, and only the place tells
-them apart. The place is then one more thing to know, so it costs as much as one more part of the cue would.
+them apart. The place is then one more thing to know. For each of the other sums with 8, it costs as much as one more part of the cue would.
 
 This is read off the rules, and it needs no questions. It forbids no layout: a place costs something only where nothing else tells two rules
 apart. -/
@@ -29,7 +29,8 @@ def Step.partOf (one other : Step Mark) : Bool :=
   one.shows.length < other.shows.length && one.shows.all fun mark => one.shows.count mark ≤ other.shows.count mark
 
 /-- They write the same mark, in the same place as seen from all the places of their cues, or they put the same mark in mind. So 7 + 8 and
-8 + 7 do the same. From which place an author counts the others makes no difference. -/
+8 + 7 do the same. From which place an author counts the others makes no difference. What
+is seen at each place isn't compared. -/
 def Step.agree (one other : Step Mark) : Bool := match one.does, other.does with
   | .hold sign, .hold sign' => sign = sign'
   | .write far sign, .write far' sign' =>
@@ -37,14 +38,15 @@ def Step.agree (one other : Step Mark) : Bool := match one.does, other.does with
     sign = sign' && (from_ one far).all (· ∈ from_ other far') && (from_ other far').all (· ∈ from_ one far)
   | _, _ => false
 
-/-- What has to be told apart when these rules are known together. A rule is told from each other rule that does something else and whose
+/-- What has to be told apart when these rules are known together. Limits are left out, so a rule that was replaced still counts. A rule is told from each other rule that does something else and whose
 cue shows the same marks. A rule whose cue shows only some of the marks of others is told from all of those at once (`none`). -/
 def clashes (all : List (Step Mark)) : List (Step Mark × Option (Step Mark)) :=
   let all := all.eraseDups
   all.flatMap fun rule => ((all.filter fun other => rule.alike other && !rule.agree other).map fun other => (rule, some other)) ++
     if all.any rule.partOf then [(rule, none)] else []
 
-/-- What this costs: as much more as one more part in the cue would. -/
+/-- What each clash costs: as much more as one more part in the cue would. A rule with nine rivals pays it nine times. If it paid only once,
+putting a part of the cue into places would pay off when several rules share the cue already. -/
 def clashCost (clash : Step Mark × Option (Step Mark)) : Nat := clash.1.sees.length + clash.1.recalls.length + 2
 
 /-- One more part in the cue costs that much, when nothing else is on the learner's mind. -/
@@ -122,10 +124,6 @@ theorem clashes_nodup (all : List (Step Mark)) : (clashes all).Nodup := by
 
 /-- What it costs to tell all these apart. -/
 def apartCost (all : List (Step Mark × Option (Step Mark))) : Nat := (all.map clashCost).sum
-
-omit [DecidableEq Mark] in
-theorem apartCost_append (one other : List (Step Mark × Option (Step Mark))) : apartCost (one ++ other) = apartCost one + apartCost other := by
-  simp [apartCost]
 
 /-- A list without repeats costs no more than one that has everything in it. -/
 theorem apartCost_le : ∀ {one other : List (Step Mark × Option (Step Mark))}, one.Nodup → (∀ clash ∈ one, clash ∈ other) → apartCost one ≤ apartCost other

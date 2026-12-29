@@ -130,7 +130,8 @@ theorem alone : ([Skill.recite, .read, .whole].map fun skill => learning subject
 theorem numbers : totalLearning table questions 3 = 40 ∧ maxLoad table questions 3 = 3 ∧ totalLearning direct theirs 3 = 30 ∧ maxLoad direct theirs 3 = 3 := by
   decide +kernel
 
-/-- So knowing the products is better than writing out the lists and reading them. -/
+/-- So knowing the products is better than writing out these lists and reading them. A list in which each entry goes by the one before it is
+another matter: 7, 49, 56 has nothing that clashes. Saying a table in order can cost less than knowing its products one by one. -/
 theorem facts_better : Better direct table theirs questions :=
   ⟨3, direct_works, table_works, by rw [numbers.1, numbers.2.2.1]; decide, by rw [numbers.2.1, numbers.2.2.2]; decide, .inl (by rw [numbers.1, numbers.2.2.1]; decide)⟩
 
@@ -143,7 +144,8 @@ def tickFrom (place : Int) : Step Mark := { sees := [((0, -place), some (.mark (
 theorem ticks_clash : (clashes [tick 1, tick 2, tick 3]).length = 6 ∧ (clashes [tickFrom 1, tickFrom 2, tickFrom 3]).length = 6 ∧
     clashes [tick 1, tickFrom 1] = [] := by decide +kernel
 
-/-! Hiding part of a cue in places doesn't pay, whatever the subject. -/
+/-! Hiding part of a cue in places doesn't pay, as long as the rules still go by the same marks. This is only about the numbers. It takes the
+cost of a rule from `clashCost_is`, with nothing else on the learner's mind. -/
 
 /-- Suppose that a cue has `parts + 1` parts, that `alike` rules share it, and that one of its parts, with `choices` possible marks, goes
 into places instead. Then each rule costs one part less to learn, and has fewer others to be told from at a higher price. But it has more

@@ -11,7 +11,7 @@ The effort is that of the whole question, not only of the new rule. If A answers
 that B teaches is practised. Another rule that does the same as one that the learner has is no help either.
 
 This says only that B, with its rules and questions as they are written, relies on A or gets easier with it. If a method is cut in two, and the second
-part is practised on questions that use the first, the first part helps. Whether that was a good place to cut, and whether A is worth learning at all,
+part is practised on questions that need the first, the first part helps a learner who has no other way to do it. Whether that was a good place to cut, and whether A is worth learning at all,
 are questions about whole DAGs. If B only teaches learners to stop using a rule of A, that can't be practised without A, so A helps. -/
 
 set_option autoImplicit false

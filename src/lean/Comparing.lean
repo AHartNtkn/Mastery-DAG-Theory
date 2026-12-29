@@ -84,7 +84,7 @@ def maxLoad (count : Nat) : Nat := highest (course.dag.vertices.map fun skill =>
 def everything : List (Entry Mark) := course.dag.vertices.flatMap course.part
 
 /-- With everything in the DAG mastered, the learner can still answer the questions of this skill, by this skill's method or by another. It
-fails when a later limit takes away what the skill was good for and nothing else does it. That isn't forbidden, and the tasks don't say so.
+fails when a limit takes away what the skill was good for and nothing else does it, or when another skill's rule gets in the way. That isn't forbidden, and the tasks don't say so.
 It needs no tasks, only the skill's own questions. -/
 def Kept (skill : Skill) : Prop := ∃ count, Answers subject (everything course) count (questions skill)
 

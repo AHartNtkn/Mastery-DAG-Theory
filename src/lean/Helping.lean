@@ -24,10 +24,8 @@ def finish : Work Mark → List (Move Mark) → Work Mark
   | work, [] => work
   | work, move :: later => finish (work.after move.act) later
 
-/-- How much the learner has to think about while doing a question in this way, when the `new` entries are new. This is the work itself, familiar
-steps included, and what the newness adds. -/
-def effort (all new : List (Entry Mark)) (work : Work Mark) (way : List (Move Mark)) : Nat :=
-  ((timeline all new [] work way).map (·.busy)).sum + (new.map fun entry => charge new entry (timeline all new [] work way)).sum
+/-- How much the learner has to think about while doing a question in this way, when the `new` entries are new, summed over the steps. -/
+def effort (all new : List (Entry Mark)) (work : Work Mark) (way : List (Move Mark)) : Nat := total new (timeline all [] work way)
 
 section Definition
 
@@ -61,6 +59,20 @@ theorem options_of_moves (all : List (Step Mark)) (work : Work Mark) : options a
   exact (List.map_id _).symm
 
 /-! Two learners who always have the same moves do the same. -/
+
+/-- What only concerns limits is the same for the same limits. -/
+theorem entries_limits : ∀ {one other : List (Entry Mark)}, limits one = limits other → ∀ keep : Entry Mark → Bool, (∀ rule, keep (.step rule) = false) →
+    one.filter keep = other.filter keep := by
+  have only : ∀ (keep : Entry Mark → Bool), (∀ rule, keep (.step rule) = false) → ∀ all : List (Entry Mark), all.filter keep = ((limits all).map Entry.limit).filter keep := by
+    intro keep none_ all
+    induction all with
+    | nil => rfl
+    | cons entry rest ih =>
+      cases entry with
+      | step rule => rw [List.filter_cons, none_, ih]; rfl
+      | limit this => rw [show limits (.limit this :: rest) = this :: limits rest from rfl, List.map_cons, List.filter_cons, List.filter_cons, ih]
+  intro one other alike keep none_
+  rw [only keep none_ one, only keep none_ other, alike]
 
 section Same
 
@@ -105,16 +117,21 @@ theorem comes_alike (entry : Entry Mark) : ∀ {way : List (Move Mark)} {work : 
   | move :: later, _, here, can => by
     unfold comes; rw [stops_alike same here, comes_alike entry (stays _ here _ can.1) can.2]
 
-theorem timeline_alike {new : List (Entry Mark)} : ∀ {way : List (Move Mark)} {seen : List (Entry Mark)} {work : Work Mark}, fine work → Way one work way →
-    timeline one new seen work way = timeline other new seen work way
-  | [], seen, work, here, _ => by
-    unfold timeline noticed; simp only [stops_alike same here]
-  | move :: later, seen, work, here, can => by
+theorem timeline_alike : ∀ {way : List (Move Mark)} {seen : List (Entry Mark)} {work : Work Mark}, fine work → Way one work way →
+    timeline one seen work way = timeline other seen work way := by
+  have noticed_ : ∀ {seen : List (Entry Mark)} {work : Work Mark}, fine work → noticed one seen work = noticed other seen work := by
+    intro seen work here
+    unfold noticed; simp only [stops_alike same here]
+    exact entries_limits limits_ _ fun _ => rfl
+  intro way
+  induction way with
+  | nil => intro seen work here _; rw [timeline, timeline, noticed_ here]
+  | cons move later ih =>
+    intro seen work here can
     have after_ := stays _ here _ can.1
-    have busy_ : busy one new work move = busy other new work move := by
-      unfold busy; rw [options_of_moves, options_of_moves, same _ here, choices_alike limits_ same after_, limits_]
-    have noticed_ : noticed one new seen work = noticed other new seen work := by unfold noticed; simp only [stops_alike same here]
-    unfold timeline; rw [busy_, noticed_, timeline_alike after_ can.2]
+    have busy_ : busy one work move = busy other work move := by
+      unfold busy; rw [options_of_moves, options_of_moves, same _ here, choices_alike limits_ same after_, choices_alike limits_ same here]
+    rw [timeline, timeline, busy_, noticed_ here, ih after_ can.2]
 
 end Same
 
@@ -257,16 +274,10 @@ variable (subject : Subject Mark Question)
 theorem not_helps_of {known first second : List (Entry Mark)} {weights : Weights Question} (none_ : ∀ pair ∈ weights, ∀ entry ∈ second, ¬ Eases subject known first second entry pair.1) :
     ¬ Helps subject known first second weights := fun ⟨_, entry, member, pair, there, eases⟩ => none_ pair there entry member eases
 
-/-- The effort, worked out from what can come up in this question. -/
-def effortWithin (final : Question → Page Mark) (all new : List (Entry Mark)) (question : Question) (way : List (Move Mark)) : Nat :=
-  let moments := timeline (few subject final all question) (few subject final new question) [] (subject.start question) way
-  (moments.map (·.busy)).sum + (new.map fun entry => charge (few subject final new question) entry moments).sum
-
 theorem effort_few {known skill new : List (Entry Mark)} {weights : Weights Question} {final : Question → Page Mark} (marks : Known subject (known ++ skill) weights final)
     {pair : Question × Rat} (member : pair ∈ weights) {way : List (Move Mark)} (can : Way (known ++ skill) (subject.start pair.1) way) :
-    effort (known ++ skill) new (subject.start pair.1) way = effortWithin subject final (known ++ skill) new pair.1 way := by
-  unfold effort effortWithin
-  rw [List.map_congr_left fun entry _ => charge_few_eq marks entry member can, timeline_few marks member can]
+    effort (known ++ skill) new (subject.start pair.1) way = effort (few subject final (known ++ skill) pair.1) new (subject.start pair.1) way := by
+  unfold effort; rw [timeline_few marks member can]
 
 /-- For one question, it is enough to look at what can come up in it. Nothing gets easier if there is a way without A for every way with it, with
 the same thing to practise and no more effort. -/
@@ -274,7 +285,8 @@ theorem not_eases_few {known first second : List (Entry Mark)} {count : Nat} {fi
     (with_ : Checked subject (known ++ first) second count final question) (without : Checked subject known second count final question)
     (none_ : ∀ entry ∈ few subject final second question, ∀ way ∈ waysWith subject (few subject final (known ++ first ++ second) question) entry count question,
       ∃ other ∈ waysWith subject (few subject final (known ++ second) question) entry count question,
-        effortWithin subject final (known ++ second) (fresh known second) question other.1 ≤ effortWithin subject final (known ++ first ++ second) (fresh (known ++ first) second) question way.1)
+        effort (few subject final (known ++ second) question) (fresh known second) (subject.start question) other.1 ≤
+          effort (few subject final (known ++ first ++ second) question) (fresh (known ++ first) second) (subject.start question) way.1)
     {entry : Entry Mark} (taught : entry ∈ second) : ¬ Eases subject known first second entry question := by
   have one : ∀ pair ∈ [(question, (1 : Rat))], pair.1 = question := by simp
   have marks : Known subject (known ++ first ++ second) [(question, 1)] final := .of subject fun pair there => (one pair there).symm ▸ with_

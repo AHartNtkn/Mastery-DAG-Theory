@@ -2,17 +2,16 @@ import Subtracting
 import FillingEffort
 import Comparing
 
-/-! Draft: learning column subtraction in steps is better than learning the same rules at once.
+/-! Draft: learning column subtraction in steps has a lower load than learning the same rules at once.
 
 The learner knows the differences up to 18 − 9 first. Then `gradually` teaches subtracting without borrowing, borrowing, and borrowing from
-a 0. `atOnce` teaches all of these together. `split_better` says that `gradually` is better, whichever questions the other DAG uses. The total
-is at most 1894 against at least 1963, and the maximum load is at most 6 against at least 11. The other DAG isn't allowed to split the skill in
-some other way, and the measure tends to favor smaller skills.
+a 0. `atOnce` teaches all of these together. `split_lighter` says that the maximum load of `gradually` is at most 6, against at
+least 11, whichever questions the other DAG uses. The work is the same, because the rules are. The learning cost is at most 867, against at least
+786. So nothing is proved about which one costs less. By calculation, they can cost the same, if the other DAG picks the cheapest questions.
 
 The first skill is practiced on single digits only, such as 7 − 3, and a second column first comes with borrowing. That is enough here, because
-no rule is new in the second column. Practice on longer numbers would cost more, and with enough of it the total could pass the 1963 that is
-proved for the other DAG. `dag-comparison.md` has
-calculated costs for a mix of longer questions.
+no rule is new in the second column. Practice on longer numbers would cost more. `dag-comparison.md` has calculated costs for a mix of longer
+questions.
 
 Every edge of `gradually` helps, because the learner can't do the questions of the later skill without the earlier one. In these DAGs the learner
 knows nothing else. `ColumnsDraft.lean` proves the same edges for a learner who also knows what comes before them in `DAG.md`.
@@ -126,60 +125,58 @@ theorem mem_new {step : Step Mark} (member : step ∈ inSteps) (other : ∀ valu
     exact other _ _ rfl
   exact mem_untaught.mpr ⟨(List.mem_append.mp ((rest_same step).mpr member)).resolve_left this, this⟩
 
-/-- A limit for what a rule costs: its own cue, and the new rules that are always used before it. -/
+/-- A limit for what a rule costs: a look at each part of its cue, and one for each place that is always filled before it. -/
 def below (step : Step Mark) : Nat := match step.sees with
-  | [(_, some (.mark (.digit _))), (_, some (.mark (.lent borrowed)))] => if borrowed = 0 then 7 else 12
-  | [(_, some (.mark (.left _))), (_, some (.mark (.digit _)))] => 10
-  | [(_, some (.mark (.left _))), (_, some (.mark (.lent _)))] => 13
-  | [(_, some (.mark .nine))] => 12
-  | _ => step.least
+  | [(_, some (.mark (.digit _))), (_, some (.mark (.lent borrowed)))] => if borrowed = 0 then 3 else 5
+  | [(_, some (.mark (.left _))), (_, some (.mark (.digit _)))] => 4
+  | [(_, some (.mark (.left _))), (_, some (.mark (.lent _)))] => 5
+  | [(_, some (.mark .nine))] => 5
+  | _ => step.parts
+
+/-- The notes above the columns are written in this order. -/
+def chain (count : Nat) : Site := if count % 2 = 0 then site (count / 2) (-1) else site (count / 2) (-2)
+
+theorem chain_lent (column : Nat) : chain (2 * column) = site column (-1) := by
+  unfold chain; rw [ite_eq_left (by omega), show 2 * column / 2 = column by omega]
+theorem chain_left (column : Nat) : chain (2 * column + 1) = site column (-2) := by
+  unfold chain; rw [ite_eq_right (by omega), show (2 * column + 1) / 2 = column by omega]
+
+theorem chain_before {problem : Problem} {now : Page Mark} (grounded : Grounded (page problem) (ruleAt problem) now) {first : Nat} :
+    ∀ (more : Nat), now.at (chain (first + more)) ≠ none → now.at (chain first) ≠ none
+  | 0, here => here
+  | more + 1, here => by
+    refine chain_before grounded more ?_
+    rw [← Nat.add_assoc] at here
+    generalize first + more = count at here ⊢
+    rcases Nat.mod_two_eq_zero_or_one count with even | odd
+    · rw [show count = 2 * (count / 2) by omega] at here ⊢
+      rw [chain_left] at here; rw [chain_lent]; exact left_before grounded here
+    · rw [show count + 1 = 2 * (count / 2 + 1) by omega, chain_lent] at here
+      rw [show count = 2 * (count / 2) + 1 by omega, chain_left]; exact lent_before grounded here
 
 section Least
 
-variable {problem : Problem}
-
-theorem waits_left {column : Nat} (few : column < size problem) : waits new (ruleAt problem (site column (-2))) = 3 := by
-  have member := all_enough (problem := problem) (site column (-2)) (blank_site.mpr (by simp [few]))
-  rw [waits, ite_eq_left (mem_new member ?_)]
-  · rw [rule_left]; split
-    · rfl
-    · split <;> rfl
-  · intro value bottom; rw [rule_left]; split
-    · simp [keep, difference, see_inj]
-    · split <;> simp [fromZero, oneLess, difference, see_inj]
-
-theorem waits_lent {column : Nat} (few : column ≤ size problem) : 2 ≤ waits new (ruleAt problem (site column (-1))) := by
-  have member := all_enough (problem := problem) (site column (-1)) (blank_site.mpr (by simp [few]))
-  rw [waits, ite_eq_left (mem_new member ?_)]
-  · cases column with
-    | zero => rw [rule_first]; decide
-    | succ column => rw [rule_lent]; split <;> simp [lendNine, lend, see, Step.parts]
-  · intro value bottom
-    cases column with
-    | zero => rw [rule_first]; simp [firstLent, difference, see_inj]
-    | succ column => rw [rule_lent]; split <;> simp [lendNine, lend, difference, see_inj]
-
-theorem waits_lend {column : Nat} (few : column < size problem) (zero : ¬ (borrowed problem column = 1 ∧ top problem column = 0)) :
-    waits new (ruleAt problem (site (column + 1) (-1))) = 3 := by
-  have member := all_enough (problem := problem) (site (column + 1) (-1)) (blank_site.mpr (.inl ⟨rfl, few⟩))
-  rw [rule_lent, ite_eq_right zero] at member ⊢
-  rw [waits, ite_eq_left (mem_new member (by simp [lend, difference, see_inj]))]; rfl
-
-variable {way : List (Move Mark)} (can : Way (steps (differences ++ rest)) ⟨page problem, []⟩ way)
+variable {problem : Problem} {way : List (Move Mark)} (can : Way (steps (differences ++ rest)) ⟨page problem, []⟩ way)
 include can
 
-/-- A rule waits for everything that has to be there before it. -/
-theorem least_with {use : Site} {list : List Site} (distinct : list.Nodup) (inside : ∀ place ∈ list, place ∈ blanks problem) (apart : use ∉ list)
-    (first : ∀ now, Grounded (page problem) (ruleAt problem) now → now.at use ≠ none → ∀ place ∈ list, now.at place ≠ none) (used : ∃ move ∈ way, move.site = use) :
-    (ruleAt problem use).least + (list.map fun place => waits new (ruleAt problem place)).sum ≤
-      charge (steps new) (.step (ruleAt problem use)) (events (differences ++ rest) new ⟨page problem, []⟩ way) :=
+/-- A rule waits for all the notes that have to be there before it. -/
+theorem least_with {use : Site} (count : Nat) (apart : ∀ place < count, use ≠ chain place)
+    (first : ∀ now, Grounded (page problem) (ruleAt problem) now → now.at use ≠ none → ∀ place < count, now.at (chain place) ≠ none) (used : ∃ move ∈ way, move.site = use) :
+    (ruleAt problem use).parts + count ≤ charge (.step (ruleAt problem use)) (events (differences ++ rest) ⟨page problem, []⟩ way) := by
   have rules : ∀ step ∈ differences ++ rest, Rule step := fun step member => inSteps_rule step ((rest_same step).mp member)
-  have done := fills rules fun _ due => (rest_same _).mpr (all_enough _ due)
-  charge_after done (written rules problem) distinct apart (fun now _ => first now) (fun _ member => ((done.listed _).mp (inside _ member)).1) can used
+  have done := fills (problem := problem) rules fun _ due => (rest_same _).mpr (all_enough _ due)
+  have := charge_after done (written rules problem) (before := (List.range count).map chain) ?_ ?_ ?_ ?_ can used
+  · rwa [List.length_map, List.length_range] at this
+  · refine List.pairwise_map.mpr (List.nodup_range.imp fun {one other} differ same => differ ?_)
+    unfold chain at same; split at same <;> split at same <;> simp [site] at same <;> omega
+  · intro member; obtain ⟨place, there, same⟩ := List.mem_map.mp member; exact apart place (List.mem_range.mp there) same.symm
+  · intro now _ grounded here place member; obtain ⟨place, there, rfl⟩ := List.mem_map.mp member; exact first now grounded here place (List.mem_range.mp there)
+  · intro place member; obtain ⟨place, _, rfl⟩ := List.mem_map.mp member
+    unfold chain; split <;> (rw [given_at, ite_eq_right]; omega)
 
 /-- However the learner does the question, a rule other than a difference costs at least this. -/
 theorem below_charge {step : Step Mark} (other : ∀ value bottom, step ≠ difference value bottom) (used : ∃ move ∈ way, move.step = step) :
-    below step ≤ charge (steps new) (.step step) (events (differences ++ rest) new ⟨page problem, []⟩ way) := by
+    below step ≤ charge (.step step) (events (differences ++ rest) ⟨page problem, []⟩ way) := by
   have rules : ∀ step ∈ differences ++ rest, Rule step := fun step member => inSteps_rule step ((rest_same step).mp member)
   have done := fills rules fun _ due => (rest_same _).mpr (all_enough (problem := problem) _ due)
   obtain ⟨move, member, same⟩ := used
@@ -189,106 +186,64 @@ theorem below_charge {step : Step Mark} (other : ∀ value bottom, step ≠ diff
   generalize move.site = place at *
   obtain ⟨x, y⟩ := place
   obtain ⟨column, rfl, here⟩ := mem_blanks.mp there
-  change below (ruleAt problem (site column y)) ≤ charge _ (.step (ruleAt problem (site column y))) _
+  change below (ruleAt problem (site column y)) ≤ charge (.step (ruleAt problem (site column y))) _
   change ∃ other ∈ way, other.site = site column y at used
-  -- what is always there when a ten was borrowed from the column
   have start : borrowed problem 0 = 0 := rfl
-  have apart : ∀ {one other : Nat} {row row' : Int}, site one row = site other row' ↔ one = other ∧ row = row' := by
-    intro one other row row'; simp only [site, Prod.mk.injEq]; omega
+  have noted : ∀ {now : Page Mark}, Grounded (page problem) (ruleAt problem) now → ∀ last, now.at (chain last) ≠ none → ∀ place < last + 1, now.at (chain place) ≠ none :=
+    fun grounded last here place less => chain_before grounded (last - place) (by rwa [Nat.add_sub_cancel' (by omega)])
+  have apart : ∀ place count, place < count → chain count ≠ chain place := by
+    intro place count less same; unfold chain at same; split at same <;> split at same <;> simp [site] at same <;> omega
   rcases here with ⟨rfl, few⟩ | ⟨rfl | rfl | rfl, few⟩
-  · cases column with
-    | zero =>
-      have := least_with can (list := []) (by simp) (by simp) (by simp) (by simp) used
-      rw [rule_first] at this ⊢; simpa [below, firstLent, see] using this
+  · have := least_with can (use := site column (-1)) (2 * column) (fun place less => chain_lent column ▸ apart _ _ less)
+      (fun now grounded here place less => noted grounded (2 * column) (by rwa [chain_lent]) place (by omega)) used
+    cases column with
+    | zero => rw [rule_first] at this ⊢; simpa [below, firstLent, see, Step.parts] using this
     | succ column =>
-      have few : column < size problem := by omega
-      have left := waits_left few
-      have lent := waits_lent (problem := problem) (Nat.le_of_lt few)
-      by_cases zero : borrowed problem column = 1 ∧ top problem column = 0
-      · cases column with
-        | zero => rw [start] at zero; omega
-        | succ earlier =>
-          have more := waits_left (problem := problem) (column := earlier) (by omega)
-          have more_ := waits_lent (problem := problem) (column := earlier) (by omega)
-          have := least_with can (list := [site (earlier + 1) (-2), site (earlier + 1) (-1), site earlier (-2), site earlier (-1)])
-            (by simp [apart]) (by simp [blank_site]; omega) (by simp [apart]; omega)
-            (fun now grounded here => by
-              have one := lent_before grounded here
-              have two := left_before grounded one
-              have three := lent_before grounded two
-              simp [one, two, three, left_before grounded three]) used
-          simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil] at this
-          rw [rule_lent, ite_eq_left zero] at this ⊢
-          have : lendNine.least = 2 := rfl
-          show 12 ≤ _
-          omega
-      · have := least_with can (list := [site column (-2), site column (-1)]) (by simp [apart]) (by simp [blank_site]; omega) (by simp [apart])
-          (fun now grounded here => by have one := lent_before grounded here; simp [one, left_before grounded one]) used
-        simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil] at this
-        rw [rule_lent, ite_eq_right zero] at this ⊢
-        have : (lend (top problem column - borrowed problem column) (bottom problem column)).least = 5 := by simp [lend, keep, take, oneLess, see, Step.least, Step.parts]
-        show 10 ≤ _
+      rw [rule_lent] at this ⊢
+      split at this <;> rename_i zero
+      · rw [ite_eq_left zero]
+        have : column ≠ 0 := by rintro rfl; omega
+        have : lendNine.parts = 1 := rfl
+        show 5 ≤ _
         omega
-  · by_cases none_ : borrowed problem column = 0
-    · have lent := waits_lent (problem := problem) (Nat.le_of_lt few)
-      have := least_with can (list := [site column (-1)]) (by simp) (by simp [blank_site]; omega) (by simp [apart])
-        (fun now grounded here => by simp [left_before grounded here]) used
-      simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil] at this
-      rw [rule_left, ite_eq_left none_] at this ⊢
-      have : (keep (top problem column)).least = 5 := by simp [lend, keep, take, oneLess, see, Step.least, Step.parts]
-      show 7 ≤ _
+      · rw [ite_eq_right zero]
+        have : (lend (top problem column - borrowed problem column) (bottom problem column)).parts = 2 := by simp [lend, see, Step.parts]
+        show 4 ≤ _
+        omega
+  · have := least_with can (use := site column (-2)) (2 * column + 1) (fun place less => chain_left column ▸ apart _ _ less)
+      (fun now grounded here place less => noted grounded (2 * column + 1) (by rwa [chain_left]) place (by omega)) used
+    rw [rule_left] at this ⊢
+    by_cases none_ : borrowed problem column = 0
+    · rw [ite_eq_left none_] at this ⊢
+      have : (keep (top problem column)).parts = 2 := by simp [keep, see, Step.parts]
+      show 3 ≤ _
       omega
-    · cases column with
-      | zero => exact absurd start none_
-      | succ earlier =>
-        have lent := waits_lent (problem := problem) (Nat.le_of_lt few)
-        have more := waits_left (problem := problem) (column := earlier) (by omega)
-        have more_ := waits_lent (problem := problem) (column := earlier) (by omega)
-        have := least_with can (list := [site (earlier + 1) (-1), site earlier (-2), site earlier (-1)]) (by simp [apart]) (by simp [blank_site]; omega) (by simp [apart])
-          (fun now grounded here => by
-            have one := left_before grounded here
-            have two := lent_before grounded one
-            simp [one, two, left_before grounded two]) used
-        simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil] at this
-        rw [rule_left, ite_eq_right none_] at this ⊢
-        by_cases top_ : top problem (earlier + 1) = 0
-        · rw [ite_eq_left top_] at this ⊢
-          have : fromZero.least = 5 := rfl
-          show 12 ≤ _
-          omega
-        · rw [ite_eq_right top_] at this ⊢
-          have : (oneLess (top problem (earlier + 1) - 1)).least = 5 := by simp [lend, keep, take, oneLess, see, Step.least, Step.parts]
-          show 12 ≤ _
-          omega
-  · have left := waits_left few
-    have lent := waits_lent (problem := problem) (Nat.le_of_lt few)
-    by_cases zero : borrowed problem column = 1 ∧ top problem column = 0
-    · cases column with
-      | zero => rw [start] at zero; omega
-      | succ earlier =>
-        have more := waits_left (problem := problem) (column := earlier) (by omega)
-        have more_ := waits_lent (problem := problem) (column := earlier) (by omega)
-        have := least_with can (list := [site (earlier + 1) (-2), site (earlier + 1) (-1), site earlier (-2), site earlier (-1)])
-          (by simp [apart]) (by simp [blank_site]; omega) (by simp [apart])
-          (fun now grounded here => by
-            have one := now_before grounded here
-            have two := left_before grounded one
-            have three := lent_before grounded two
-            simp [one, two, three, left_before grounded three]) used
-        simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil] at this
-        rw [rule_now, ite_eq_left zero] at this ⊢
-        have : takeNine.least = 2 := rfl
-        show 12 ≤ _
+    · have some_ : column ≠ 0 := by rintro rfl; exact none_ start
+      rw [ite_eq_right none_] at this ⊢
+      by_cases top_ : top problem column = 0
+      · rw [ite_eq_left top_] at this ⊢
+        have : fromZero.parts = 2 := rfl
+        show 5 ≤ _
         omega
-    · have next_ := waits_lend few zero
-      have := least_with can (list := [site (column + 1) (-1), site column (-2), site column (-1)]) (by simp [apart]) (by simp [blank_site]; omega) (by simp [apart])
-        (fun now grounded here => by
-          have one := now_before grounded here
-          simp [one, take_before grounded zero here, left_before grounded one]) used
-      simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil] at this
-      rw [rule_now, ite_eq_right zero] at this ⊢
-      have : (take (top problem column - borrowed problem column) (borrowed problem (column + 1))).least = 5 := by simp [lend, keep, take, oneLess, see, Step.least, Step.parts]
-      show 13 ≤ _
+      · rw [ite_eq_right top_] at this ⊢
+        have : (oneLess (top problem column - 1)).parts = 2 := by simp [oneLess, see, Step.parts]
+        show 5 ≤ _
+        omega
+  · have away : ∀ place, site column (-3) ≠ chain place := by intro place same; unfold chain at same; split at same <;> simp [site] at same
+    rw [rule_now]
+    by_cases zero : borrowed problem column = 1 ∧ top problem column = 0
+    · have := least_with can (use := site column (-3)) (2 * column + 2) (fun place _ => away place)
+        (fun now grounded here place less => noted grounded (2 * column + 1) (by rw [chain_left]; exact now_before grounded here) place (by omega)) used
+      rw [rule_now, ite_eq_left zero] at this; rw [ite_eq_left zero]
+      have : column ≠ 0 := by rintro rfl; omega
+      have : takeNine.parts = 1 := rfl
+      show 5 ≤ _
+      omega
+    · have := least_with can (use := site column (-3)) (2 * (column + 1) + 1) (fun place _ => away place)
+        (fun now grounded here place less => noted grounded (2 * (column + 1)) (by rw [chain_lent]; exact take_before grounded zero here) place (by omega)) used
+      rw [rule_now, ite_eq_right zero] at this; rw [ite_eq_right zero]
+      have : (take (top problem column - borrowed problem column) (borrowed problem (column + 1))).parts = 2 := by simp [take, see, Step.parts]
+      show 5 ≤ _
       omega
   · exact absurd rule_answer (other _ _)
 
@@ -297,9 +252,9 @@ end Least
 /-- Only column subtractions, of any size. -/
 def Subtracts (weights : Weights Question) : Prop := ∀ pair ∈ weights, ∃ problem, pair.1 = .subtract problem
 
-/-- Learning all the rules at once costs at least 1463 after the differences, whichever subtractions they are learned on. -/
+/-- Learning all the rules at once costs at least 586 after the differences, whichever subtractions they are learned on. -/
 theorem rest_least {count : Nat} {weights : Weights Question} (subtracts : Subtracts weights) (masters : Masters subject (steps differences) (steps rest) count weights) :
-    1463 ≤ learning subject (steps differences) (steps rest) count weights := by
+    586 ≤ learning subject (steps differences) (steps rest) count weights := by
   have := learning_from subject masters below fun pair member way can step fresh_ used => by
     obtain ⟨problem, same⟩ := subtracts pair member
     rw [same] at can ⊢
@@ -311,7 +266,7 @@ theorem rest_least {count : Nat} {weights : Weights Question} (subtracts : Subtr
       subst same
       simp [rest, withoutBorrowing, borrowing, borrowingFromZero, firstLent, keep, oneLess, fromZero, lend, lendNine, take, takeNine, difference, see_inj] at there
     exact this _ there _ _ rfl
-  rwa [show ((untaught differences rest).map below).sum = 1463 by decide +kernel] at this
+  rwa [show ((untaught differences rest).map below).sum = 586 by decide +kernel] at this
 
 /-! The load of learning everything at once. -/
 
@@ -477,9 +432,6 @@ end Suits
 
 /-! What a skill costs at the most, when nothing is borrowed from a 0 in its questions. -/
 
-/-- The notes above the columns are written in this order. -/
-def chain (count : Nat) : Site := if count % 2 = 0 then site (count / 2) (-1) else site (count / 2) (-2)
-
 /-- The last note that has to be there before a place is filled, or the place itself if it is a note. -/
 def note (place : Site) : Nat :=
   let column := (-1 - place.1).toNat
@@ -496,19 +448,6 @@ include grounded
 
 theorem answer_before {column : Nat} (here : now.at (site column 3) ≠ none) : now.at (site column (-3)) ≠ none :=
   cue_there grounded (by decide) here rule_answer column (-3) (0, 0) (by simp [site, shift]) (List.mem_cons_self ..)
-
-theorem chain_before {first : Nat} : ∀ (more : Nat), now.at (chain (first + more)) ≠ none → now.at (chain first) ≠ none
-  | 0, here => here
-  | more + 1, here => by
-    refine chain_before more ?_
-    rw [← Nat.add_assoc] at here
-    generalize first + more = count at here ⊢
-    unfold chain at here ⊢
-    by_cases even : count % 2 = 0
-    · rw [ite_eq_right (by omega), show (count + 1) / 2 = count / 2 by omega] at here
-      rw [ite_eq_left even]; exact left_before grounded here
-    · rw [ite_eq_left (by omega), show (count + 1) / 2 = count / 2 + 1 by omega] at here
-      rw [ite_eq_right even]; exact lent_before grounded here
 
 theorem late (zeros : ∀ column < size problem, ¬ (borrowed problem column = 1 ∧ top problem column = 0)) {use : Site} (due : use ∈ blanks problem) :
     ∀ place ∈ after problem use, now.at place ≠ none → now.at use ≠ none := by
@@ -553,7 +492,7 @@ rules come up. -/
 def Cheap (skill : List (Step Mark)) (most : Step Mark → Nat) (news : Nat) (problem : Problem) : Prop :=
   (∀ column < size problem, ¬ (borrowed problem column = 1 ∧ top problem column = 0)) ∧
   (∀ use ∈ blanks problem, ruleAt problem use ∈ skill → (∀ place ∈ blanks problem, ruleAt problem place = ruleAt problem use → place = use) ∧
-    (ruleAt problem use).least + (((blanks problem).filter fun place => place ≠ use ∧ place ∉ after problem use).map fun place => waits skill (ruleAt problem place)).sum ≤
+    (ruleAt problem use).parts + ((blanks problem).filter fun place => place ≠ use ∧ place ∉ after problem use).length ≤
       most (ruleAt problem use)) ∧
   ((blanks problem).map fun place => if ruleAt problem place ∈ skill then 1 else 0).sum ≤ news
 
@@ -576,7 +515,7 @@ theorem Suits.load_most {news : Nat} (few : ∀ problem ∈ problems, ((blanks p
   obtain ⟨problem, there, rfl⟩ := mem_each member
   have done := suits.completes problem there
   rw [fresh_]
-  refine peak_adds done (suits.written problem there) (by decide) (looks_two suits.sub) done.begin can ?_
+  refine peak_adds done (suits.written problem there) (by decide) (looks_two suits.sub) (fresh_ ▸ nodup_untaught _ _) done.begin can ?_
   exact Nat.le_trans (Nat.le_of_eq (done.left_all _)) (few problem there)
 
 theorem Suits.costs {most : Step Mark → Nat} {news : Nat} (cheap : ∀ problem ∈ problems, Cheap skill most news problem) :
@@ -587,8 +526,8 @@ theorem Suits.costs {most : Step Mark → Nat} {news : Nat} (cheap : ∀ problem
   obtain ⟨problem, there, rfl⟩ := mem_each member
   have done := suits.completes problem there
   have can := (mem_ways here).1
-  rw [fresh_] at new_ ⊢
-  show charge _ _ (events _ _ ⟨page problem, []⟩ _) ≤ _
+  rw [fresh_] at new_
+  show charge _ (events _ ⟨page problem, []⟩ _) ≤ _
   by_cases comes_ : ∃ move ∈ way.1, move.step = step
   · obtain ⟨move, moved, rfl⟩ := comes_
     obtain ⟨due, writes⟩ := fills_only done (suits.written problem there) done.begin can move moved
@@ -598,7 +537,7 @@ theorem Suits.costs {most : Step Mark → Nat} {news : Nat} (cheap : ∀ problem
     refine Nat.le_trans (charge_before done (suits.written problem there) single (after := after problem move.site)
       (fun now _ grounded => late grounded zeros due) done.begin grounded_start can) ?_
     refine Nat.le_trans (Nat.add_le_add_left (Nat.le_of_eq ?_) _) less
-    rw [Completes.left, List.filter_eq_self.mpr fun place member => by simpa using ((done.listed _).mp (List.mem_filter.mp member).1).1]
+    rw [Completes.left, List.filter_eq_self.mpr fun place member => by simpa using ((done.listed _).mp (List.mem_filter.mp member).1).1, Completes.ones]
   · rw [charge_none]
     · exact Nat.zero_le _
     · rw [events_any]; exact List.any_eq_false.mpr fun move moved same => comes_ ⟨move, moved, by simpa using same⟩
@@ -612,13 +551,13 @@ def single : Question → Page Mark
   | .fact value bottom => ((0, 6), digit (value - bottom)) :: subject.page (.fact value bottom)
   | .subtract problem => page problem
 
-/-- The learner gets this question right with the differences alone, no rule costs more than 5, and the load is at most 3. -/
+/-- The learner gets this question right with the differences alone, no rule costs more than 2, and the load is at most 3. -/
 def Simple (question : Question) : Prop :=
   Checked subject [] (steps differences) 20 single question ∧ ∀ way ∈ ways (few subject single ([] ++ steps differences) question) 20 (subject.start question),
-    (∀ entry ∈ few subject single (fresh [] (steps differences)) question, charge (few subject single (fresh [] (steps differences)) question) entry
-      (timeline (few subject single ([] ++ steps differences) question) (few subject single (fresh [] (steps differences)) question) [] (subject.start question) way.1) ≤ 5) ∧
+    (∀ entry ∈ few subject single (fresh [] (steps differences)) question, charge entry
+      (timeline (few subject single ([] ++ steps differences) question) [] (subject.start question) way.1) ≤ 2) ∧
     peak (few subject single (fresh [] (steps differences)) question)
-      (timeline (few subject single ([] ++ steps differences) question) (few subject single (fresh [] (steps differences)) question) [] (subject.start question) way.1) ≤ 3
+      (timeline (few subject single ([] ++ steps differences) question) [] (subject.start question) way.1) ≤ 3
 
 instance (question : Question) : Decidable (Simple question) := inferInstanceAs (Decidable (_ ∧ _))
 
@@ -626,15 +565,15 @@ theorem facts_simple : ∀ pair ∈ facts, Simple pair.1 := by decide +kernel
 theorem facts_masters : Masters subject [] (steps differences) 20 facts :=
   .of subject (by decide +kernel) (fun pair member => (facts_simple pair member).1) (by decide +kernel)
 
-theorem facts_costs : learning subject [] (steps differences) 20 facts ≤ 500 ∧ load subject [] (steps differences) 20 facts ≤ 3 := by
+theorem facts_costs : learning subject [] (steps differences) 20 facts ≤ 200 ∧ load subject [] (steps differences) 20 facts ≤ 3 := by
   have marks : Known subject ([] ++ steps differences) facts single := Known.of subject fun pair member => (facts_simple pair member).1
   have := learning_most subject facts_masters fun pair member => charge_few subject marks member fun way here entry new => ((facts_simple pair member).2 way here).1 entry new
-  rw [show (fresh [] (steps differences)).length * 5 = 500 by decide +kernel] at this
+  rw [show (fresh [] (steps differences)).length * 2 = 200 by decide +kernel] at this
   exact ⟨this, load_most subject marks fun pair member way here => ((facts_simple pair member).2 way here).2⟩
 
-theorem facts_least {count : Nat} {weights : Weights Question} (masters : Masters subject [] (steps differences) count weights) : 500 ≤ learning subject [] (steps differences) count weights := by
+theorem facts_least {count : Nat} {weights : Weights Question} (masters : Masters subject [] (steps differences) count weights) : 200 ≤ learning subject [] (steps differences) count weights := by
   have := learning_least subject masters
-  rwa [show ((fresh [] (steps differences)).map Entry.least).sum = 500 by decide +kernel] at this
+  rwa [show ((fresh [] (steps differences)).map Entry.parts).sum = 200 by decide +kernel] at this
 
 /-! Subtracting without borrowing, and then borrowing. -/
 
@@ -654,9 +593,9 @@ theorem easy_fresh : untaught differences withoutBorrowing = withoutBorrowing :=
 
 /-- What a rule costs at the most when it is learned after subtracting without borrowing. -/
 def borrowCost (step : Step Mark) : Nat := match step.sees with
-  | [(_, some (.mark (.digit _))), _] => 14
-  | [(_, some (.mark (.left _))), (_, some (.mark (.digit _)))] => 7
-  | _ => 16
+  | [(_, some (.mark (.digit _))), _] => 7
+  | [(_, some (.mark (.left _))), (_, some (.mark (.digit _)))] => 4
+  | _ => 9
 
 theorem borrows_cheap : ∀ problem ∈ borrows, Cheap borrowing borrowCost 3 problem := by decide +kernel
 theorem borrows_fresh : untaught (differences ++ withoutBorrowing) borrowing = borrowing := by decide +kernel
@@ -702,28 +641,35 @@ def earlier : List (Step Mark) := differences ++ (withoutBorrowing ++ borrowing)
 
 theorem earlier_same (step : Step Mark) : step ∈ earlier ++ borrowingFromZero ↔ step ∈ inSteps := by simp [earlier, inSteps, or_assoc]
 theorem earlier_fresh : untaught earlier borrowingFromZero = borrowingFromZero := by decide +kernel
-theorem zero_sums : ∀ problem ∈ problems, ((blanks problem).map fun place => adds borrowingFromZero (ruleAt problem place)).sum ≤ 19 := by decide +kernel
+theorem zero_sums : ∀ step ∈ borrowingFromZero, ∀ problem ∈ problems, (∃ place ∈ blanks problem, ruleAt problem place = step) →
+    ((blanks problem).map fun place => if ruleAt problem place = step then step.parts else 1).sum ≤ 14 := by decide +kernel
 theorem zero_news : ∀ problem ∈ problems, ((blanks problem).map fun place => if ruleAt problem place ∈ borrowingFromZero then 1 else 0).sum ≤ 3 := by decide +kernel
 
-theorem zero_costs : learning subject (steps earlier) (steps borrowingFromZero) 20 (each problems) ≤ 57 ∧ load subject (steps earlier) (steps borrowingFromZero) 20 (each problems) ≤ 5 := by
+theorem zero_costs : learning subject (steps earlier) (steps borrowingFromZero) 20 (each problems) ≤ 42 ∧ load subject (steps earlier) (steps borrowingFromZero) 20 (each problems) ≤ 5 := by
   have suits := all_suits earlier_same
   refine ⟨?_, suits.load_most earlier_fresh zero_news⟩
-  have := learning_le subject suits.masters (most := 19) fun pair member way can step new_ => by
+  have := learning_le subject suits.masters (most := 14) fun pair member way can step new_ => by
     obtain ⟨problem, there, rfl⟩ := mem_each member
     have done := suits.completes problem there
-    refine Nat.le_trans (charge_adds done (suits.written problem there) new_ done.begin can) ?_
-    rw [earlier_fresh]
-    exact Nat.le_trans (Nat.le_of_eq (done.left_all _)) (zero_sums problem there)
+    by_cases comes_ : ∃ move ∈ way, move.step = step
+    · obtain ⟨move, moved, same⟩ := comes_
+      obtain ⟨due, writes⟩ := fills_only done (suits.written problem there) done.begin can move moved
+      refine Nat.le_trans (charge_adds done (suits.written problem there) done.begin can) ?_
+      exact Nat.le_trans (Nat.le_of_eq (done.left_all _)) (zero_sums step (mem_untaught.mp new_).1 problem there ⟨_, due, writes.symm.trans same⟩)
+    · rw [charge_none]
+      · exact Nat.zero_le _
+      · change (events _ ⟨page problem, []⟩ _).any _ = false
+        rw [events_any]; exact List.any_eq_false.mpr fun move moved same => comes_ ⟨move, moved, by simpa using same⟩
   rwa [earlier_fresh] at this
 
-theorem easy_costs : learning subject (steps differences) (steps withoutBorrowing) 20 (each easy) ≤ 752 ∧ load subject (steps differences) (steps withoutBorrowing) 20 (each easy) ≤ 6 := by
+theorem easy_costs : learning subject (steps differences) (steps withoutBorrowing) 20 (each easy) ≤ 301 ∧ load subject (steps differences) (steps withoutBorrowing) 20 (each easy) ≤ 6 := by
   have := easy_suits.costs easy_fresh easy_cheap
-  rwa [show (withoutBorrowing.map below).sum = 752 by decide +kernel] at this
+  rwa [show (withoutBorrowing.map below).sum = 301 by decide +kernel] at this
 
-theorem borrows_costs : learning subject (steps (differences ++ withoutBorrowing)) (steps borrowing) 20 (each borrows) ≤ 585 ∧
+theorem borrows_costs : learning subject (steps (differences ++ withoutBorrowing)) (steps borrowing) 20 (each borrows) ≤ 324 ∧
     load subject (steps (differences ++ withoutBorrowing)) (steps borrowing) 20 (each borrows) ≤ 5 := by
   have := borrows_suits.costs borrows_fresh borrows_cheap
-  rwa [show (borrowing.map borrowCost).sum = 585 by decide +kernel] at this
+  rwa [show (borrowing.map borrowCost).sum = 324 by decide +kernel] at this
 
 /-! Comparing the DAGs. -/
 
@@ -833,7 +779,7 @@ theorem gradually_works : Works gradually questions 20 where
   anchored := by rintro ⟨⟩; show Anchors subject (known gradually .borrowingFromZero) (steps borrowingFromZero) 20 (each problems) _; rw [before_zero]; exact anchors earlier_same
 
 /-- What each skill costs at the most. -/
-def limit : Skill → Rat | .differences => 500 | .withoutBorrowing => 752 | .borrowing => 585 | .borrowingFromZero => 57
+def limit : Skill → Rat | .differences => 200 | .withoutBorrowing => 301 | .borrowing => 324 | .borrowingFromZero => 42
 
 theorem within (skill : Skill) : learning subject (known gradually skill) (gradually.part skill) 20 (questions skill) ≤ limit skill := by
   cases skill with
@@ -842,7 +788,7 @@ theorem within (skill : Skill) : learning subject (known gradually skill) (gradu
   | borrowing => rw [before_borrowing]; exact borrows_costs.1
   | borrowingFromZero => rw [before_zero]; exact zero_costs.1
 
-theorem gradually_total : totalLearning gradually questions 20 ≤ 1894 := by
+theorem gradually_total : totalLearning gradually questions 20 ≤ 867 := by
   refine Rat.le_trans (sum_le_sum _ limit _ fun skill _ => within skill) ?_
   rw [show gradually.dag.vertices = [.differences, .withoutBorrowing, .borrowing, .borrowingFromZero] from rfl]
   decide +kernel
@@ -867,16 +813,16 @@ theorem whole_questions {weights : Weights Question} (tasks_ : ∀ pair ∈ weig
   | fact value bottom => rw [question] at here; simp [subject] at here
   | subtract other => exact ⟨other, rfl⟩
 
-/-- Learning the same rules at once, on any questions, costs at least 1963 with a load of at least 11. -/
+/-- Learning the same rules at once, on any questions, costs at least 786 with a load of at least 11. -/
 theorem whole_least {theirs : Large → Weights Question} {count : Nat} (works : Works atOnce theirs count) :
-    1963 ≤ totalLearning atOnce theirs count ∧ 11 ≤ maxLoad atOnce theirs count := by
+    786 ≤ totalLearning atOnce theirs count ∧ 11 ≤ maxLoad atOnce theirs count := by
   have subtracts : Subtracts (theirs .subtracting) := whole_questions (works.anchored ()).2.1
   have masters := works.mastered .subtracting (by simp [atOnce])
   rw [before_all] at masters
   have more := rest_least subtracts masters
   have first := facts_least (works.mastered .differences (by simp [atOnce]))
   constructor
-  · show 1963 ≤ learning subject [] (steps differences) _ _ + (learning subject (known atOnce .subtracting) (steps rest) _ _ + 0)
+  · show 786 ≤ learning subject [] (steps differences) _ _ + (learning subject (known atOnce .subtracting) (steps rest) _ _ + 0)
     rw [before_all]; grind
   · refine le_highest (List.mem_map.mpr ⟨.subtracting, by simp [atOnce], rfl⟩) ?_
     rw [before_all]; exact rest_load subtracts masters
@@ -909,21 +855,11 @@ theorem other_works : Works atOnce sameQuestions 20 where
     · rw [before_all]; exact (all_suits rest_same).masters
   anchored := by rintro ⟨⟩; show Anchors subject (known atOnce .subtracting) (steps rest) 20 (each problems) _; rw [before_all]; exact anchors rest_same
 
-/-- Splitting the skill is better than learning the same rules at once, whichever questions the other DAG uses. The total is at most 1894
-against at least 1963, and the maximum load is at most 6 against at least 11. -/
-theorem split_better (theirs : Large → Weights Question) (works : ∃ count, Works atOnce theirs count) (mix : Mix tasks) :
-    Better mix gradually atOnce questions theirs := by
-  obtain ⟨count, works⟩ := works
-  have ours := gradually_works.more count
-  have works : Works atOnce theirs (20 + count) := Nat.add_comm count 20 ▸ works.more 20
-  have least := whole_least works
-  have same := gradually_works.same ours
-  have total_ := gradually_total
-  have load_ := gradually_load
-  rw [same.1] at total_; rw [same.2] at load_
-  refine better_of_same ours works (fun entry => ?_) (by grind) (by omega) (.inl (by grind)) mix
-  show entry ∈ steps differences ++ (steps withoutBorrowing ++ (steps borrowing ++ (steps borrowingFromZero ++ []))) ↔ entry ∈ steps differences ++ (steps rest ++ [])
-  simp only [rest, steps_append, List.mem_append, List.not_mem_nil, or_false, or_assoc]
+/-- Splitting the skill keeps the load lower than learning the same rules at once, whichever questions the other DAG uses: at most 6 against at
+least 11. The learning cost is at most 867, and that of the other DAG at least 786. -/
+theorem split_lighter {theirs : Large → Weights Question} {count : Nat} (works : Works atOnce theirs count) :
+    maxLoad gradually questions 20 < maxLoad atOnce theirs count ∧ totalLearning gradually questions 20 ≤ 867 ∧ 786 ≤ totalLearning atOnce theirs count :=
+  ⟨Nat.lt_of_le_of_lt gradually_load (Nat.lt_of_lt_of_le (by decide) (whole_least works).2), gradually_total, (whole_least works).1⟩
 
 /-! Every edge of `gradually` helps, because the learner can't do without the skill before. -/
 
@@ -958,7 +894,7 @@ theorem edge_borrowing : EdgeHelps gradually questions .borrowing .borrowingFrom
     (congrArg (steps differences ++ ·) (List.append_nil _)).trans steps_append.symm]
   exact borrowing_helps
 
-#print axioms split_better
+#print axioms split_lighter
 #print axioms other_works
 #print axioms edge_differences
 #print axioms edge_without

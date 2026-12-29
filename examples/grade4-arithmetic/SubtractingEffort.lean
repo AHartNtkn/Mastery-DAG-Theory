@@ -29,7 +29,7 @@ set_option Elab.async false
 
 namespace Ink.SubtractingEffort
 
-open Subtracting Decimal Mark Mastery
+open Subtracting Decimal Columns Columns.Mark Mastery
 
 /-- A single difference such as 13 − 8, or a column subtraction. -/
 inductive Question where

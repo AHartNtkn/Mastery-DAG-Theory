@@ -1,24 +1,26 @@
 import SubtractingEffort
+import MultiplyingEffort
 import Carrying
 
-/-! The three edges to column subtraction help in the full draft DAG too.
+/-! Six edges help in the full draft DAG: the three to column subtraction and the three to multiplying by one digit.
 
 Whether an edge helps depends only on what the learner knows before the later skill, and that is what the skills before it teach. So it is
-enough to write down those skills. `draft` has column subtraction and all six skills that come before it in `DAG.md`, with the same prerequisites. The
-rest of the draft can't change the result, unless a new skill comes before column subtraction.
+enough to write down those skills. `draft` has column subtraction, multiplying by one digit and all nine skills that come before either of
+them in `DAG.md`, with the same prerequisites. The rest of the draft can't change the result, unless a new skill comes before one of these.
 
-`SubtractingEffort.lean` proves the same edges for a learner who can't add. Here the learner also knows the digit places, the digit sums and
-column addition. The edges still help because each of those rules looks for a mark that only comes with a question about places or addition.
-For the digit sums that takes a note over each column that its digits are to be added. Without it, a learner who sees 8 over 3 in a
-subtraction can start to add them (`loose_adds`).
+`SubtractingEffort.lean` and `MultiplyingEffort.lean` prove the same edges for a learner who can't add. Here the learner also knows the digit
+places, the digit sums and column addition. The edges still help because each of those rules looks for a mark that only comes with a question
+about places or addition. For the digit sums that takes a note over each column that its digits are to be added. Without it, a learner who sees
+8 over 3 in a subtraction can start to add them (`loose_adds`).
+
+For the same reason, four other edges between these skills don't help.
 
 The digit places and the digit sums can be mastered on the questions given here. For column addition that was only checked by running all 38 questions,
-and it isn't proved. The three edges don't depend on it.
+and it isn't proved. The six edges don't depend on it.
 
-A borrowed ten and a carried ten are different marks here. If they looked the same, the learner would have to tell them apart in some other
-way.
+A borrowed ten and a carried ten are different marks. If they looked the same, the learner would have to tell them apart in some other way.
 
-Checking this takes a few minutes with the files that it imports. `build.sh` leaves it out. -/
+Checking this takes many minutes with the files that it imports. `build.sh` leaves it out. -/
 
 set_option autoImplicit false
 set_option maxRecDepth 100000
@@ -26,9 +28,9 @@ set_option Elab.async false
 
 namespace Ink.ColumnsDraft
 
-open Subtracting SubtractingEffort Mark Mastery
+open Columns Columns.Mark Mastery
 
-/-! The skills that come before, apart from the ones for subtraction. -/
+/-! The skills that come before, apart from the ones for subtraction and multiplication. -/
 
 /-- Point to the digit in the named place, up to the millions, by writing it below. A place to the left of the number has a 0. -/
 def places : List (Step Mark) := (List.range 7).flatMap fun place : Nat =>
@@ -37,22 +39,25 @@ def places : List (Step Mark) := (List.range 7).flatMap fun place : Nat =>
 
 /-- In a column with a note that it is to be added, 7 over 8 gives 15, and so on for every two digits. -/
 def sums : List (Step Mark) := (List.range 10).flatMap fun first => (List.range 10).map fun second =>
-  see [((0, 0), some (digit first)), ((0, 1), some (digit second)), ((0, -2), some adding)] (0, 2) (sum (first + second))
+  see [((0, 0), some (digit first)), ((0, 1), some (digit second)), ((0, -2), some adding)] (0, 2) (both (first + second))
 
-/-- The learner sees the plus sign and notes over each column that it is to be added. Then they work from the right, as in `ColumnAddition.lean`. -/
+/-- The learner sees the plus sign and notes over each column that it is to be added. Then they work from the right, as in `ColumnAddition.lean`.
+The last carried 1 is written in front only if the column before it was added. A multiplication can end with a carried 1 too.
+The rule for the last carry in `Multiplying.lean` isn't narrowed like that, so it can be used in an addition. That doesn't matter for the edges here. -/
 def columns : List (Step Mark) :=
-  [see [((0, 0), some plus)] (-1, -2) adding, see [((0, 0), some plus)] (-1, -1) (carry 0), see [((0, -1), some (carry 1)), ((0, 0), none)] (0, 3) (digit 1)] ++
+  [see [((0, 0), some plus)] (-1, -2) adding, see [((0, 0), some plus)] (-1, -1) (carry 0),
+    see [((0, -1), some (carry 1)), ((0, 0), none), ((1, -2), some adding)] (0, 3) (digit 1)] ++
   (List.range 10).map (fun value => see [((0, 0), some adding), ((-1, 2), some (digit value))] (-1, 0) adding) ++
   (List.range 19).flatMap fun value => (List.range 2).flatMap fun carried =>
-    [see [((0, 2), some (sum value)), ((0, -1), some (carry carried))] (0, 3) (digit ((value + carried) % 10)),
-      see [((0, 2), some (sum value)), ((0, -1), some (carry carried))] (-1, -1) (carry ((value + carried) / 10))]
+    [see [((0, 2), some (both value)), ((0, -1), some (carry carried))] (0, 3) (digit ((value + carried) % 10)),
+      see [((0, 2), some (both value)), ((0, -1), some (carry carried))] (-1, -1) (carry ((value + carried) / 10))]
 
 /-- What the learner knows in addition. -/
 def extra : List (Step Mark) := places ++ sums ++ columns
 
-/-- A mark that only comes with a question about places or addition. -/
+/-- A mark that only comes with a question about places or addition. A carry isn't one, because it comes with multiplications too. -/
 def Added : Mark → Prop
-  | plus | adding | sum _ | carry _ | asked _ => True
+  | plus | adding | both _ | asked _ => True
   | _ => False
 
 instance : DecidablePred Added := fun mark => by cases mark <;> simp only [Added] <;> infer_instance
@@ -63,33 +68,53 @@ theorem extra_looks : ∀ step ∈ extra, Looks Added step := by
   simp only [extra, places, sums, columns, List.mem_append, List.mem_flatMap, List.mem_map, List.mem_range, List.mem_cons, List.not_mem_nil, or_false] at member
   rcases member with (⟨place, _, rfl | ⟨_, _, rfl⟩⟩ | ⟨_, _, _, _, rfl⟩) | ((rfl | rfl | rfl) | ⟨_, _, rfl⟩) | ⟨_, _, _, _, rfl | rfl⟩ <;> simp [Looks, see, Added]
 
-/-- No rule for subtraction writes one. -/
-theorem rules_plain {step : Step Mark} (member : step ∈ inSteps) : Plain Added step := by
-  rcases inSteps_rule step member with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl | ⟨_, _, rfl⟩ | rfl | ⟨_, _, rfl⟩ | rfl | ⟨_, _, rfl⟩ <;>
-    rintro mark (⟨_, same⟩ | same) <;> simp [firstLent, keep, oneLess, fromZero, lend, lendNine, Subtracting.take, takeNine, difference, see] at same <;> simp [← same.2, Added]
+/-- The rule neither writes nor looks for such a mark. -/
+def Other (step : Step Mark) : Prop := (match step.does with | .write _ (.mark mark) => ¬ Added mark | _ => False) ∧
+  ∀ look ∈ step.sees, match look.2 with | some (.mark mark) => ¬ Added mark | _ => True
 
-/-- Nor do they look for one, so they are other rules. -/
-theorem extra_apart : ∀ step ∈ extra, step ∉ inSteps := by
-  intro step member there
+instance (step : Step Mark) : Decidable (Other step) := by
+  unfold Other
+  refine @instDecidableAnd _ _ (by split <;> infer_instance) (@List.decidableBAll _ _ (fun look => by split <;> infer_instance) _)
+
+theorem Other.plain {step : Step Mark} (other : Other step) : Plain Added step := by
+  rintro mark (⟨place, does⟩ | does) <;> have := other.1 <;> rw [does] at this
+  · exact this
+  · exact this.elim
+
+theorem Other.apart {step : Step Mark} (other : Other step) : step ∉ extra := fun member => by
   obtain ⟨look, seen, mark, same, added⟩ := extra_looks step member
-  rcases inSteps_rule step there with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl | ⟨_, _, rfl⟩ | rfl | ⟨_, _, rfl⟩ | rfl | ⟨_, _, rfl⟩ <;>
-    simp [firstLent, keep, oneLess, fromZero, lend, lendNine, Subtracting.take, takeNine, difference, see] at seen <;>
-    first | (rcases seen with rfl | rfl <;> simp at same <;> simp [← same, Added] at added) | (subst seen; simp at same; simp [← same, Added] at added)
+  have := other.2 look seen
+  rw [same] at this; exact this added
+
+/-- That holds for every rule for subtraction and for multiplication. -/
+theorem subtraction_other : ∀ step ∈ Subtracting.inSteps, Other step := by decide +kernel
+theorem multiplication_other : ∀ step ∈ Multiplying.inSteps, Other step := by decide +kernel
 
 /-- A column subtraction shows only digits and a minus sign. -/
-theorem page_clean (problem : Problem) : ∀ item ∈ page problem, ¬ Added item.2 := by
+theorem subtraction_clean (problem : Subtracting.Problem) : ∀ item ∈ Subtracting.page problem, ¬ Added item.2 := by
   intro item member
-  simp only [page, givenSites, List.mem_filterMap, List.mem_cons, List.mem_flatMap, List.mem_range, List.not_mem_nil, or_false, Option.map_eq_some_iff] at member
+  simp only [Subtracting.page, Subtracting.givenSites, List.mem_filterMap, List.mem_cons, List.mem_flatMap, List.mem_range, List.not_mem_nil, or_false, Option.map_eq_some_iff] at member
   obtain ⟨place, rfl | ⟨column, few, rfl | rfl⟩, mark, here, rfl⟩ := member
   · cases (show some minus = some mark from here); exact id
-  · cases (top_cell few).symm.trans here; exact id
-  · cases (bottom_cell few).symm.trans here; exact id
+  · cases (Subtracting.top_cell few).symm.trans here; exact id
+  · cases (Subtracting.bottom_cell few).symm.trans here; exact id
+
+/-- A multiplication shows only digits, a cross and a line. -/
+theorem multiplication_clean (problem : Multiplying.Problem) : ∀ item ∈ Multiplying.page problem, ¬ Added item.2 := by
+  intro item member
+  obtain ⟨place, _, here⟩ := List.mem_filterMap.mp member
+  obtain ⟨mark, here, rfl⟩ := Option.map_eq_some_iff.mp here
+  simp only [Multiplying.finished] at here
+  repeat' split at here
+  all_goals first | (cases here; exact id) | cases here
 
 /-! The questions. -/
 
 inductive Asked where
   /-- A subtraction, as in `SubtractingEffort.lean`. -/
   | subtraction (question : SubtractingEffort.Question)
+  /-- A multiplication by one digit, as in `MultiplyingEffort.lean`. -/
+  | multiplication (question : MultiplyingEffort.Question)
   /-- The digit in a place of a number. The digits are given units first. -/
   | place (digits : List Nat) (place : Nat)
   | digits (first second : Nat)
@@ -101,16 +126,18 @@ def number (digits : List Nat) : Nat := digits.foldr (fun digit rest => digit + 
 def subject : Subject Mark Asked where
   page
     | .subtraction question => SubtractingEffort.subject.page question
+    | .multiplication question => MultiplyingEffort.subject.page question
     | .place digits place => ((0, 0), asked place) :: digits.mapIdx fun column value => ((-1 - (column : Int), 0), digit value)
     | .digits first second => [((0, 0), digit first), ((0, 1), digit second), ((0, -2), adding)]
-    | .add columns => ((0, 0), plus) :: (columns.mapIdx fun column (first, second) => [(site column 0, digit first), (site column 1, digit second)]).flatten
+    | .add columns => ((0, 0), plus) :: (columns.mapIdx fun column (first, second) => [(Subtracting.site column 0, digit first), (Subtracting.site column 1, digit second)]).flatten
   right
     | .subtraction question, page => SubtractingEffort.subject.right question page
+    | .multiplication question, page => MultiplyingEffort.subject.right question page
     | .place digits place, page => page.at (0, 1) = some (digit (digits.getD place 0))
-    | .digits first second, page => page.at (0, 2) = some (sum (first + second))
+    | .digits first second, page => page.at (0, 2) = some (both (first + second))
     | .add columns, page =>
       let answer := number (columns.map (·.1)) + number (columns.map (·.2))
-      (List.range (columns.length + 1)).all fun column => page.at (site column 3) =
+      (List.range (columns.length + 1)).all fun column => page.at (Subtracting.site column 3) =
         if column < columns.length ∨ answer / 10 ^ column ≠ 0 then some (digit (answer / 10 ^ column % 10)) else none
 
 def placeQuestions : Weights Asked := (List.range 7).flatMap fun place =>
@@ -127,7 +154,7 @@ def addQuestions : Weights Asked := (List.range 19).flatMap fun value => [(.add 
 /-- The finished pages. -/
 def final : Asked → Page Mark
   | .place digits place => ((0, 1), digit (digits.getD place 0)) :: subject.page (.place digits place)
-  | .digits first second => ((0, 2), sum (first + second)) :: subject.page (.digits first second)
+  | .digits first second => ((0, 2), both (first + second)) :: subject.page (.digits first second)
   | question => subject.page question
 
 theorem places_masters : Masters subject [] (steps places) 1 placeQuestions := .of subject (final := final) (by decide +kernel) (by decide +kernel) (by decide +kernel)
@@ -143,23 +170,38 @@ inductive Skill where
   | withoutBorrowing
   | borrowing
   | columnSubtraction
+  | timesTables
+  | addingCarry
+  | withoutCarrying
+  | byOneDigit
 deriving DecidableEq
 
 /-- What comes before each skill in `DAG.md`, with everything that comes before that. -/
 def Skill.before : Skill → List Skill
   | .digitPlaces | .digitSums => []
   | .columnAddition => [.digitPlaces, .digitSums]
-  | .digitDifferences => [.digitSums]
+  | .digitDifferences | .addingCarry => [.digitSums]
   | .withoutBorrowing => [.digitPlaces, .digitSums, .columnAddition, .digitDifferences]
   | .borrowing => [.digitPlaces, .digitSums, .columnAddition, .digitDifferences, .withoutBorrowing]
   | .columnSubtraction => [.digitPlaces, .digitSums, .columnAddition, .digitDifferences, .withoutBorrowing, .borrowing]
+  | .timesTables => [.digitPlaces, .digitSums, .columnAddition]
+  | .withoutCarrying => [.digitPlaces, .digitSums, .columnAddition, .timesTables]
+  | .byOneDigit => [.digitPlaces, .digitSums, .columnAddition, .timesTables, .addingCarry, .withoutCarrying]
 
-def tasks : Unit → Asked → Prop := fun _ question => ∃ problem, question = .subtraction (.subtract problem)
+inductive Task where
+  | subtract
+  | multiply
 
-/-- The order of the list doesn't matter. The skills for subtraction are listed first to fit `needs_carries`. -/
+def tasks : Task → Asked → Prop
+  | .subtract, question => ∃ problem, question = .subtraction (.subtract problem)
+  | .multiply, question => ∃ problem, question = .multiplication (.multiply problem)
+
+/-- The order of the list doesn't matter. The skills for addition are listed last to fit `needs_carries`.
+The tasks play no part in whether an edge helps. -/
 def draft : Course (learner subject tasks) Skill where
   dag := {
-    vertices := [.digitDifferences, .withoutBorrowing, .borrowing, .columnSubtraction, .digitPlaces, .digitSums, .columnAddition]
+    vertices := [.digitDifferences, .withoutBorrowing, .borrowing, .columnSubtraction, .timesTables, .addingCarry, .withoutCarrying, .byOneDigit,
+      .digitPlaces, .digitSums, .columnAddition]
     nodup := by decide
     before := fun one other => one ∈ other.before
     ends := by intro one other _; cases one <;> cases other <;> simp
@@ -169,112 +211,163 @@ def draft : Course (learner subject tasks) Skill where
     | .digitPlaces => steps places
     | .digitSums => steps sums
     | .columnAddition => steps columns
-    | .digitDifferences => steps differences
+    | .digitDifferences => steps Subtracting.differences
     | .withoutBorrowing => steps Subtracting.withoutBorrowing
     | .borrowing => steps Subtracting.borrowing
-    | .columnSubtraction => steps borrowingFromZero
-  anchor _ := .columnSubtraction
-  taught _ := by simp
+    | .columnSubtraction => steps Subtracting.borrowingFromZero
+    | .timesTables => steps Multiplying.timesTables
+    | .addingCarry => steps Multiplying.addingTheCarry
+    | .withoutCarrying => steps Multiplying.withoutCarrying
+    | .byOneDigit => steps Multiplying.withCarrying
+  anchor
+    | .subtract => .columnSubtraction
+    | .multiply => .byOneDigit
+  taught := by rintro (_ | _) <;> simp
   writing := ()
 
 instance (first second : Skill) : Decidable (draft.dag.before first second) := inferInstanceAs (Decidable (first ∈ second.before))
 
-/-- For subtraction, the same questions as in `SubtractingEffort.lean`. -/
-def asked (weights : Weights SubtractingEffort.Question) : Weights Asked := weights.map fun pair => (.subtraction pair.1, pair.2)
+/-- For subtraction and multiplication, the same questions as in `SubtractingEffort.lean` and `MultiplyingEffort.lean`. -/
+def minus_ (weights : Weights SubtractingEffort.Question) : Weights Asked := weights.map fun pair => (.subtraction pair.1, pair.2)
+def times_ (weights : Weights MultiplyingEffort.Question) : Weights Asked := weights.map fun pair => (.multiplication pair.1, pair.2)
 
 def questions : Skill → Weights Asked
   | .digitPlaces => placeQuestions
   | .digitSums => sumQuestions
   | .columnAddition => addQuestions
-  | .digitDifferences => asked facts
-  | .withoutBorrowing => asked (each easy)
-  | .borrowing => asked (each borrows)
-  | .columnSubtraction => asked (each problems)
+  | .digitDifferences => minus_ SubtractingEffort.facts
+  | .withoutBorrowing => minus_ (SubtractingEffort.each SubtractingEffort.easy)
+  | .borrowing => minus_ (SubtractingEffort.each SubtractingEffort.borrows)
+  | .columnSubtraction => minus_ (SubtractingEffort.each SubtractingEffort.problems)
+  | .timesTables => times_ MultiplyingEffort.tableQuestions
+  | .addingCarry => times_ MultiplyingEffort.carryQuestions
+  | .withoutCarrying => times_ (MultiplyingEffort.each MultiplyingEffort.easy)
+  | .byOneDigit => times_ (MultiplyingEffort.each MultiplyingEffort.problems)
+
+theorem subtractions_clean {some_ : List Subtracting.Problem} : ∀ pair ∈ SubtractingEffort.each some_, ∀ item ∈ SubtractingEffort.subject.page pair.1, ¬ Added item.2 := by
+  intro pair member; obtain ⟨problem, _, rfl⟩ := List.mem_map.mp member; exact subtraction_clean problem
+
+theorem multiplications_clean {some_ : List Multiplying.Problem} : ∀ pair ∈ MultiplyingEffort.each some_, ∀ item ∈ MultiplyingEffort.subject.page pair.1, ¬ Added item.2 := by
+  intro pair member; obtain ⟨problem, _, rfl⟩ := List.mem_map.mp member; exact multiplication_clean problem
 
 /-- What can't be done without a skill for subtraction by a learner who can't add, can't be done without it by one who can. -/
-theorem needs_still {known first second : List (Step Mark)} {some_ : List Problem} (rules : ∀ step ∈ known ++ first ++ second, step ∈ inSteps)
-    (small : Needs SubtractingEffort.subject (steps known) (steps first) (steps second) (each some_)) :
-    Needs subject (steps known ++ steps extra) (steps first) (steps second) (asked (each some_)) := by
-  refine (needs_among SubtractingEffort.subject subject .subtraction (fun _ => rfl) fun _ => rfl).mpr ((needs_carries _ extra_looks ?_ ?_).mpr small)
-  · intro step member
-    exact rules_plain (rules step (by simpa only [← steps_append, mem_steps] using member))
-  · intro pair member
-    obtain ⟨problem, _, rfl⟩ := List.mem_map.mp member
-    exact page_clean problem
+theorem subtraction_still {known first second : List (Step Mark)} {some_ : List Subtracting.Problem} (rules : ∀ step ∈ known ++ first ++ second, step ∈ Subtracting.inSteps)
+    (small : Needs SubtractingEffort.subject (steps known) (steps first) (steps second) (SubtractingEffort.each some_)) :
+    Needs subject (steps known ++ steps extra) (steps first) (steps second) (minus_ (SubtractingEffort.each some_)) :=
+  (needs_among SubtractingEffort.subject subject .subtraction (fun _ => rfl) fun _ => rfl).mpr ((needs_carries _ extra_looks
+    (fun step member => (subtraction_other step (rules step (by simpa only [← steps_append, mem_steps] using member))).plain) subtractions_clean).mpr small)
+
+/-- The same holds for multiplication. -/
+theorem multiplication_still {known first second : List (Step Mark)} {some_ : List Multiplying.Problem} (rules : ∀ step ∈ known ++ first ++ second, step ∈ Multiplying.inSteps)
+    (small : Needs MultiplyingEffort.subject (steps known) (steps first) (steps second) (MultiplyingEffort.each some_)) :
+    Needs subject (steps known ++ steps extra) (steps first) (steps second) (times_ (MultiplyingEffort.each some_)) :=
+  (needs_among MultiplyingEffort.subject subject .multiplication (fun _ => rfl) fun _ => rfl).mpr ((needs_carries _ extra_looks
+    (fun step member => (multiplication_other step (rules step (by simpa only [← steps_append, mem_steps] using member))).plain) multiplications_clean).mpr small)
+
+/-! The edges. -/
 
 /-- The digit differences help with subtracting without borrowing. -/
 theorem edge_differences : EdgeHelps draft questions .digitDifferences .withoutBorrowing := by
   refine ⟨⟨by decide, by rintro ⟨middle, one, two⟩; cases middle <;> revert one two <;> decide⟩, .inl ?_⟩
-  have := needs_still (known := []) (fun step member => by simp only [List.nil_append, List.mem_append, inSteps] at member ⊢; simp [member]) needs_differences
+  have := subtraction_still (known := []) (fun step member => by simp only [List.nil_append, List.mem_append, Subtracting.inSteps] at member ⊢; grind) SubtractingEffort.needs_differences
   rwa [show knownWithout draft .digitDifferences .withoutBorrowing = steps [] ++ steps extra by
     simp [knownWithout, draft, Skill.before, extra, steps_append]; rfl]
 
 /-- Subtracting without borrowing helps with borrowing. -/
-theorem edge_without : EdgeHelps draft questions .withoutBorrowing .borrowing := by
+theorem edge_withoutBorrowing : EdgeHelps draft questions .withoutBorrowing .borrowing := by
   refine ⟨⟨by decide, by rintro ⟨middle, one, two⟩; cases middle <;> revert one two <;> decide⟩, .inl ?_⟩
-  have := needs_still (fun step member => by simp only [List.mem_append, inSteps] at member ⊢; simp [member]) needs_without
-  rwa [show knownWithout draft .withoutBorrowing .borrowing = steps differences ++ steps extra by
+  have := subtraction_still (fun step member => by simp only [List.mem_append, Subtracting.inSteps] at member ⊢; grind) SubtractingEffort.needs_without
+  rwa [show knownWithout draft .withoutBorrowing .borrowing = steps Subtracting.differences ++ steps extra by
     simp [knownWithout, draft, Skill.before, extra, steps_append]]
 
 /-- Borrowing helps with column subtraction. -/
 theorem edge_borrowing : EdgeHelps draft questions .borrowing .columnSubtraction := by
   refine ⟨⟨by decide, by rintro ⟨middle, one, two⟩; cases middle <;> revert one two <;> decide⟩, .inl ?_⟩
-  have := needs_still (fun step member => by simp only [List.mem_append, inSteps] at member ⊢; simp [member]) needs_borrowing
-  rwa [show knownWithout draft .borrowing .columnSubtraction = steps (differences ++ Subtracting.withoutBorrowing) ++ steps extra by
+  have := subtraction_still (fun step member => by simp only [List.mem_append, Subtracting.inSteps] at member ⊢; grind) SubtractingEffort.needs_borrowing
+  rwa [show knownWithout draft .borrowing .columnSubtraction = steps (Subtracting.differences ++ Subtracting.withoutBorrowing) ++ steps extra by
     simp [knownWithout, draft, Skill.before, extra, steps_append]]
 
-/-! With these rules, two other edges between the skills of `draft` don't help. -/
+/-- The times tables help with multiplying without carrying. -/
+theorem edge_tables : EdgeHelps draft questions .timesTables .withoutCarrying := by
+  refine ⟨⟨by decide, by rintro ⟨middle, one, two⟩; cases middle <;> revert one two <;> decide⟩, .inl ?_⟩
+  have := multiplication_still (known := []) (fun step member => by simp only [List.nil_append, List.mem_append, Multiplying.inSteps] at member ⊢; grind) MultiplyingEffort.tables_needed
+  rwa [show knownWithout draft .timesTables .withoutCarrying = steps [] ++ steps extra by
+    simp [knownWithout, draft, Skill.before, extra, steps_append]; rfl]
 
-/-- Column addition doesn't help with subtracting without borrowing, because none of its rules is ever used in a subtraction. That it is familiar to
-work in columns from the right doesn't count, because no rule says so by itself. -/
+/-- Adding a carry helps with multiplying by one digit. -/
+theorem edge_carry : EdgeHelps draft questions .addingCarry .byOneDigit := by
+  refine ⟨⟨by decide, by rintro ⟨middle, one, two⟩; cases middle <;> revert one two <;> decide⟩, .inl ?_⟩
+  have := multiplication_still (fun step member => by simp only [List.mem_append, Multiplying.inSteps] at member ⊢; grind) MultiplyingEffort.carry_needed
+  rwa [show knownWithout draft .addingCarry .byOneDigit = steps (Multiplying.timesTables ++ Multiplying.withoutCarrying) ++ steps extra by
+    simp [knownWithout, draft, Skill.before, extra, steps_append]]
+
+/-- Multiplying without carrying helps with multiplying by one digit. -/
+theorem edge_withoutCarrying : EdgeHelps draft questions .withoutCarrying .byOneDigit := by
+  refine ⟨⟨by decide, by rintro ⟨middle, one, two⟩; cases middle <;> revert one two <;> decide⟩, .inl ?_⟩
+  have := multiplication_still (fun step member => by simp only [List.mem_append, Multiplying.inSteps] at member ⊢; grind) MultiplyingEffort.without_needed
+  rwa [show knownWithout draft .withoutCarrying .byOneDigit = steps (Multiplying.timesTables ++ Multiplying.addingTheCarry) ++ steps extra by
+    simp [knownWithout, draft, Skill.before, extra, steps_append]]
+
+/-! With these rules, four other edges between the skills of `draft` don't help, because no rule for addition is ever used in a subtraction or a
+multiplication. -/
+
+/-- Rules for addition don't help with questions that show no mark for it. -/
+theorem addition_unused {known second first other : List (Step Mark)} {weights : Weights Asked} (inside : ∀ step ∈ other ++ first, step ∈ extra)
+    (rules : ∀ step ∈ known ++ second, Other step) (clean : ∀ pair ∈ weights, ∀ item ∈ subject.page pair.1, ¬ Added item.2) :
+    ¬ Helps subject (steps known ++ steps other) (steps first) (steps second) weights :=
+  no_help subject (fun step member => extra_looks step (inside step member)) (fun step member => (rules step (by rwa [← steps_append, mem_steps] at member)).plain) clean
+    fun step member there => (rules step (List.mem_append_right _ (mem_steps.mp there))).apart (inside step member)
+
+/-- Column addition doesn't help with subtracting without borrowing. That it is familiar to work in columns from the right doesn't count,
+because no rule says so by itself. -/
 theorem addition_no_help : ¬ EdgeHelps draft questions .columnAddition .withoutBorrowing := by
   rintro ⟨_, helps⟩
-  rw [show knownWithout draft .columnAddition .withoutBorrowing = steps differences ++ steps (places ++ sums) by
+  rw [show knownWithout draft .columnAddition .withoutBorrowing = steps Subtracting.differences ++ steps (places ++ sums) by
     simp [knownWithout, draft, Skill.before, steps_append]] at helps
-  refine no_help subject (strange := Added) extra_looks ?_ ?_ (fun step member there => extra_apart step member ?_) helps
-  · intro step member
-    refine rules_plain ?_
-    change _ ∈ steps differences ++ steps Subtracting.withoutBorrowing at member
-    rw [← steps_append, mem_steps] at member
-    simp only [inSteps, List.mem_append] at member ⊢; simp [member]
-  · intro pair member
-    simp only [questions, asked, each, List.mem_map] at member
-    obtain ⟨_, ⟨problem, _, rfl⟩, rfl⟩ := member
-    exact page_clean problem
-  · change _ ∈ steps Subtracting.withoutBorrowing at there
-    rw [mem_steps] at there; simp [inSteps, there]
+  refine addition_unused (fun _ => id) (fun step member => subtraction_other step ?_) (List.forall_mem_map.mpr subtractions_clean) helps
+  simp only [List.mem_append, Subtracting.inSteps] at member ⊢; grind
 
 /-- Digit sums don't help with digit differences, because the differences are recalled and not worked out from the sums. -/
 theorem sums_no_help : ¬ EdgeHelps draft questions .digitSums .digitDifferences := by
   rintro ⟨_, helps⟩
-  rw [show knownWithout draft .digitSums .digitDifferences = [] ++ steps [] by simp [knownWithout, draft, Skill.before]; rfl] at helps
-  have inside : ∀ step ∈ [] ++ sums, step ∈ extra := fun step member => by simp only [List.nil_append] at member; simp [extra, member]
-  refine no_help subject (strange := Added) (fun step member => extra_looks step (inside step member)) ?_ ?_ (fun step member there => extra_apart step (inside step member) ?_) helps
-  · intro step member
-    change _ ∈ [] ++ steps differences at member
-    rw [List.nil_append, mem_steps] at member
-    exact rules_plain (by simp [inSteps, member])
-  · intro pair member item there
-    simp only [questions, asked, facts, List.mem_map, List.mem_flatMap] at member
-    obtain ⟨_, ⟨_, _, _, _, rfl⟩, rfl⟩ := member
-    simp only [subject, SubtractingEffort.subject, List.mem_cons, List.not_mem_nil, or_false] at there
-    rcases there with rfl | rfl <;> exact id
-  · change _ ∈ steps differences at there
-    rw [mem_steps] at there; simp [inSteps, there]
+  rw [show knownWithout draft .digitSums .digitDifferences = steps [] ++ steps [] by simp [knownWithout, draft, Skill.before]; rfl] at helps
+  refine addition_unused (fun step member => ?_) (fun step member => subtraction_other step ?_) (by decide +kernel) helps
+  · simp only [List.nil_append] at member; simp [extra, member]
+  · simp only [List.nil_append] at member; simp [Subtracting.inSteps, member]
+
+/-- Column addition doesn't help with the times tables, because the products are recalled and not worked out from others. -/
+theorem addition_no_help_tables : ¬ EdgeHelps draft questions .columnAddition .timesTables := by
+  rintro ⟨_, helps⟩
+  rw [show knownWithout draft .columnAddition .timesTables = steps [] ++ steps (places ++ sums) by simp [knownWithout, draft, Skill.before, steps_append]; rfl] at helps
+  refine addition_unused (fun _ => id) (fun step member => multiplication_other step ?_) (by decide +kernel) helps
+  simp only [List.nil_append] at member; simp [Multiplying.inSteps, member]
+
+/-- Digit sums don't help with adding a carry, because 56 + 7 is recalled as one fact and not worked out from 6 + 7. -/
+theorem sums_no_help_carry : ¬ EdgeHelps draft questions .digitSums .addingCarry := by
+  rintro ⟨_, helps⟩
+  rw [show knownWithout draft .digitSums .addingCarry = steps [] ++ steps [] by simp [knownWithout, draft, Skill.before]; rfl] at helps
+  refine addition_unused (fun step member => ?_) (fun step member => multiplication_other step ?_) (by decide +kernel) helps
+  · simp only [List.nil_append] at member; simp [extra, member]
+  · simp only [List.nil_append] at member; simp [Multiplying.inSteps, member]
 
 /-- Digit sums that only look at the two digits, as in `ColumnAddition.lean`. -/
 def loose : List (Step Mark) := (List.range 10).flatMap fun first => (List.range 10).map fun second =>
-  see [((0, 0), some (digit first)), ((0, 1), some (digit second))] (0, 2) (sum (first + second))
+  see [((0, 0), some (digit first)), ((0, 1), some (digit second))] (0, 2) (both (first + second))
 
 /-- With those, a learner who sees 8 − 3 can write 11 under it. -/
-theorem loose_adds : ∃ move ∈ choices (steps (loose ++ inSteps)) (SubtractingEffort.subject.start (.subtract ⟨(8, 3), by decide⟩)),
-    move.act = ⟨[], .written (-1, 2) (sum 11)⟩ := by decide +kernel
+theorem loose_adds : ∃ move ∈ choices (steps (loose ++ Subtracting.inSteps)) (SubtractingEffort.subject.start (.subtract ⟨(8, 3), by decide⟩)),
+    move.act = ⟨[], .written (-1, 2) (both 11)⟩ := by decide +kernel
 
 #print axioms edge_differences
-#print axioms edge_without
+#print axioms edge_withoutBorrowing
 #print axioms edge_borrowing
-#print axioms loose_adds
+#print axioms edge_tables
+#print axioms edge_carry
+#print axioms edge_withoutCarrying
 #print axioms addition_no_help
 #print axioms sums_no_help
+#print axioms addition_no_help_tables
+#print axioms sums_no_help_carry
+#print axioms loose_adds
 
 end Ink.ColumnsDraft

@@ -8,11 +8,11 @@ The methods are Lean functions. They show that the tasks can be solved, and they
 
 ## DAGs
 
-[DAG.md](DAG.md) is a draft mastery DAG for all 22 tasks, for an author to revise. Three of its edges are proved to help, by a draft definition of effort.
+[DAG.md](DAG.md) is a draft mastery DAG for all 22 tasks, for an author to revise. Six of its edges are proved to help, by a draft definition of effort.
 
 [ColumnAddition.lean](ColumnAddition.lean), [Multiplying.lean](Multiplying.lean) and [Divisibility.lean](Divisibility.lean) give small mastery DAGs and prove that each covers its task. They do not say which DAG is better. [MultiplyingEffort.lean](MultiplyingEffort.lean) does that for multiplying by a digit from 2 to 9, by a [draft definition of effort](../../docs/research/results/dag-comparison.md#a-tentative-definition-of-effort). Learning it in smaller skills costs less than learning the same rules at once, and the maximum load is no higher. `build.sh` leaves this file out, because checking it takes several minutes.
 
-[Subtracting.lean](Subtracting.lean) gives the rules of column subtraction with borrowing, and proves that they lead to the right answer for numbers of any length. [SubtractingEffort.lean](SubtractingEffort.lean) proves that, by the same draft definition and once the differences up to 18 − 9 are known, learning them in steps is better than learning them at once: it costs less, and the maximum load is lower. [ColumnsDraft.lean](ColumnsDraft.lean) proves three edges of the draft DAG, with everything that comes before them there. `build.sh` leaves these two files out too.
+[Subtracting.lean](Subtracting.lean) gives the rules of column subtraction with borrowing, and proves that they lead to the right answer for numbers of any length. [SubtractingEffort.lean](SubtractingEffort.lean) proves that, by the same draft definition and once the differences up to 18 − 9 are known, learning them in steps is better than learning them at once: it costs less, and the maximum load is lower. [ColumnsDraft.lean](ColumnsDraft.lean) proves six edges of the draft DAG, with everything that comes before them there. `build.sh` leaves these two files out too.
 
 ## Worksheets
 

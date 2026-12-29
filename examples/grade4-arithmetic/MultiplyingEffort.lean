@@ -14,8 +14,8 @@ other way, and the measure tends to favor smaller skills.
 
 Which skills help which is proved for the questions given here. Multiplying with carrying needs both adding the carry and multiplying without
 carrying, which in turn needs the times tables. Adding the carry doesn't help with multiplying without carrying. In these DAGs the learner
-knows nothing but the skills for multiplying. A learner who can add in columns could work out some of what is missing, so the edges may help
-less in a larger DAG.
+knows nothing but the skills for multiplying. `ColumnsDraft.lean` proves the same edges for a learner who also knows what comes before them in
+`DAG.md`.
 
 In all of these DAGs the learner writes down a carry of 0 and adds it, also in multiplying without carrying. A learner who skipped it there
 would have to learn later when to look at the carry.
@@ -29,7 +29,7 @@ set_option Elab.async false
 
 namespace Ink.MultiplyingEffort
 
-open Multiplying Decimal Mark Mastery
+open Multiplying Decimal Columns Columns.Mark Mastery
 
 /-- A fact from the times tables, adding a carry to a product in its column, or multiplying a number by one digit. -/
 inductive Question where
@@ -959,10 +959,10 @@ theorem first_eight {problem : Problem} : ∀ {column : Nat}, carryInto problem 
 theorem last_nine {problem : Problem} (nine : problem.2.val = 9) : ∀ (left column : Nat), size problem - column = left → column < size problem → digitOf problem.1 column = 9 →
     carryInto problem column = 8 → ∃ last, column ≤ last ∧ last < size problem ∧ digitOf problem.1 last = 9 ∧ carryInto problem last = 8 ∧
       (last + 1 = size problem ∨ (last + 1 < size problem ∧ digitOf problem.1 (last + 1) ≠ 9))
-  | 0, column, left, few, _, _ => by omega
-  | left + 1, column, same, few, nine_, over => by
+  | 0, column, rest, few, _, _ => by omega
+  | rest + 1, column, same, few, nine_, over => by
     by_cases more : column + 1 < size problem ∧ digitOf problem.1 (column + 1) = 9
-    · have := last_nine nine left (column + 1) (by omega) more.1 more.2 (by rw [carryInto, nine_, over, nine])
+    · have := last_nine nine rest (column + 1) (by omega) more.1 more.2 (by rw [carryInto, nine_, over, nine])
       obtain ⟨last, less, found⟩ := this
       exact ⟨last, by omega, found⟩
     · refine ⟨column, Nat.le_refl _, few, nine_, over, ?_⟩

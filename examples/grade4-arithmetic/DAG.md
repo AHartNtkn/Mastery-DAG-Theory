@@ -60,20 +60,27 @@ Each row says that the first skill is mastered before the second is learned. A s
 
 An edge marked **draft** is a judgment about what plausibly helps a learner, with the reason given. It becomes **proved** when there is a proof that mastering the first skill helps with the second, with everything known that comes before the second here.
 
-Three edges are proved, by a [draft definition of effort](../../docs/research/results/dag-comparison.md#a-tentative-definition-of-effort): the ones from digit differences to column subtraction. Whether an edge helps depends only on what the learner knows before the later skill. So [ColumnsDraft.lean](ColumnsDraft.lean) writes down column subtraction and all six skills that come before it here, and nothing else in this DAG can change the result. The learner can't do the later skill without the earlier one, even though they can already add. This holds for the rules and questions written down there. In them:
+Six edges are proved, by a [draft definition of effort](../../docs/research/results/dag-comparison.md#a-tentative-definition-of-effort): the three from digit differences to column subtraction, and the three from times tables and adding a carry to multiplying by one digit. Whether an edge helps depends only on what the learner knows before the later skill. So [ColumnsDraft.lean](ColumnsDraft.lean) writes down column subtraction, multiplying by one digit and the nine skills that come before them here. Nothing else in this DAG can change the result. The learner can't do the later skill without the earlier one, even though they can already add, because the rules written for the later skill leave out what the earlier one teaches. The proofs show that, and not the reason given in the table. This holds for the rules and questions written down there. In them:
 
 - **Digit sums go by a note that the column is to be added.** The learner copies this note from the plus sign over each column. It stands for remembering that this is an addition. In [ColumnAddition.lean](ColumnAddition.lean) the digit sums look only at two digits, one above the other. A learner with that habit can start adding in the middle of a subtraction. They still get the right answer, but learning to subtract costs more: 35 instead of 32 on 8 − 3 without borrowing, and 36 instead of 31 on 20 − 1 with borrowing. The note has a price too: learning the digit sums costs 900 instead of 500, and column addition gets 11 more rules. These costs are calculated on a few questions, not proved.
+- **The last carried 1 is written in front only after a column that was added.** A multiplication such as 7 × 2 = 14 can end with a carried 1 too. The rule for the last carry in a multiplication hasn't been narrowed in the same way. A learner who has mastered it can write a stray 1 below the answer of an addition such as 5 + 5. That doesn't affect these edges, because none of the later skills has multiplying by one digit before it.
 - **A borrowed ten looks different from a carried ten.** If both are a small 1 over the column, the learner has to tell them apart in some other way.
 - **Subtracting without borrowing is practiced only on single digits.** The learner writes down four things for each column: what was borrowed from it, what is left of the top digit, what the bottom digit is taken from, and the answer.
-- **No earlier skill teaches another way to subtract.** 53 − 28 can also be done by asking what goes with 28 to make 53. If a skill before these taught that, an edge could help only by making the later skill cheaper or quicker, and that would need a new proof.
+- **The learner multiplies by a digit from 2 to 9.** They also write down and add a carry of 0. Multiplying without carrying is practiced on two-digit numbers, and multiplying by one digit on numbers from 10 to 109.
+- **No earlier skill teaches another way.** 53 − 28 can also be done by asking what goes with 28 to make 53, and 32 × 3 by adding 32 three times. If a skill before these taught that, an edge could help only by making the later skill cheaper or quicker, and that would need a new proof.
 
 That column addition can be mastered with these rules was only checked by running them on 38 questions. The proofs don't depend on it.
 
-With the same rules, two other edges are proved not to help: column addition → subtracting without borrowing, and digit sums → digit differences. The learner never uses a rule for addition in a subtraction. The reasons in the table are that working in columns is already familiar, and that a difference can be found from a sum. The rules say neither of these, so they can't show a benefit. Both edges stay here as judgments.
+With the same rules, four other edges are proved not to help:
 
-[SubtractingEffort.lean](SubtractingEffort.lean) also proves that a small DAG with only the four skills for subtraction is better than one that teaches their rules at once.
+- column addition → subtracting without borrowing
+- column addition → times tables
+- digit sums → digit differences
+- digit sums → adding a carry
 
-[MultiplyingEffort.lean](MultiplyingEffort.lean) proves three more edges: times tables → multiplying without carrying, and adding a carry and multiplying without carrying → multiplying by one digit. But it does so only in a small DAG with those skills, where the learner can't add. It covers multiplying by a digit from 2 to 9, and the learner also writes down and adds a carry of 0. Those edges stay marked as drafts until column addition is included. The same argument should work if every rule for addition looks for something that only an addition shows. The rule that writes the last carried 1 in front doesn't yet, because a multiplication can end with a carried 1 too. [Carrying.lean](../../src/lean/Carrying.lean) proves the argument in general.
+The learner never uses a rule for addition in the later skill. The reasons in the table are that working in columns is already familiar, and that a new fact can be worked out from a known one until it is recalled. The rules say neither of these, so they can't show a benefit. These edges stay here as judgments.
+
+[SubtractingEffort.lean](SubtractingEffort.lean) and [MultiplyingEffort.lean](MultiplyingEffort.lean) also prove that teaching each of the two procedures in these steps is better than teaching its rules at once. That is for a learner who has mastered the differences or the times tables first, and can't add yet. [Carrying.lean](../../src/lean/Carrying.lean) proves in general when an edge from a small DAG also helps in a larger one.
 
 | Learn first | Then | Why it could help | Status |
 | --- | --- | --- | --- |
@@ -93,9 +100,9 @@ With the same rules, two other edges are proved not to help: column addition →
 | subtracting without borrowing | borrowing | The learner already checks each digit and notes what was borrowed, so the only new thing is what to do when a digit is too small. | proved |
 | borrowing | column subtraction | The learner already knows when to borrow, so the only new thing is what to do with a 0. | proved |
 | digit sums | adding a carry | 56 + 7 starts with 6 + 7 = 13. | draft |
-| times tables | multiplying without carrying | With the products known, the only new things are the columns. | draft |
-| adding a carry | multiplying by one digit | In 27 × 8 the learner has to add 5 to 16. With such sums known, that is no longer new. | draft |
-| multiplying without carrying | multiplying by one digit | The columns are familiar, so the only new thing is what to do with sums of 10 or more. | draft |
+| times tables | multiplying without carrying | With the products known, the only new things are the columns. | proved |
+| adding a carry | multiplying by one digit | In 27 × 8 the learner has to add 5 to 16. With such sums known, that is no longer new. | proved |
+| multiplying without carrying | multiplying by one digit | The columns are familiar, so the only new thing is what to do with sums of 10 or more. | proved |
 | multiplying by one digit | long multiplication | Each line of a long multiplication is one of these. | draft |
 | multiplying by one digit | fitting a larger divisor | Trying a digit means multiplying the divisor by it. | draft |
 | multiplying by 10 and 100 | long multiplication | The line for the tens digit is a multiplication by one digit with a zero at the end. | draft |
@@ -166,4 +173,4 @@ With the same rules, two other edges are proved not to help: column addition →
 
 After a change, run `python3 check-dag.py` in this directory. It checks that the edges form a DAG, that no listed edge already follows from the others, and that each task is named beside exactly one skill. Then it redraws the diagram, which needs Graphviz's `dot`.
 
-It doesn't check the proofs. If a new skill comes before column subtraction, or one of the skills before it changes, the proved edges are drafts again until [ColumnsDraft.lean](ColumnsDraft.lean) is changed to match.
+It doesn't check the proofs. If a new skill comes before column subtraction or multiplying by one digit, or one of the skills before them changes, the proved edges are drafts again until [ColumnsDraft.lean](ColumnsDraft.lean) is changed to match.

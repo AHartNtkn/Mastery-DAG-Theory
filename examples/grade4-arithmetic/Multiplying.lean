@@ -1,4 +1,5 @@
 import Decimal
+import ColumnMarks
 import Paper
 
 /-! Multiplying a number of any length by one digit, from 2 to 9.
@@ -24,21 +25,7 @@ set_option linter.unusedSimpArgs false
 
 namespace Ink.Multiplying
 
-open Decimal
-
-inductive Mark where
-  | digit (value : Nat)
-  | cross
-  | line
-  /-- What each digit is multiplied by. -/
-  | times (multiplier : Nat)
-  | carry (value : Nat)
-  | product (value : Nat)
-  /-- A product with the carry added. -/
-  | sum (value : Nat)
-deriving DecidableEq
-
-open Mark
+open Decimal Columns Columns.Mark
 
 def multipliers : List Nat := [2, 3, 4, 5, 6, 7, 8, 9]
 
@@ -191,7 +178,7 @@ theorem mem_blanks {sums : Bool} {problem : Problem} {x y : Int} : (x, y) ∈ bl
   have each : ∀ (count : Nat) (row : Int), (x, y) ∈ (List.range count).map (site · row) ↔ x < 0 ∧ (-1 - x).toNat < count ∧ y = row := by
     intro count row
     simp only [List.mem_map, List.mem_range, site, Prod.mk.injEq]
-    exact ⟨fun ⟨column, few, left, row⟩ => ⟨by omega, by omega, row.symm⟩, fun ⟨left, few, row⟩ => ⟨(-1 - x).toNat, few, by omega, row.symm⟩⟩
+    exact ⟨fun ⟨column, few, side, row⟩ => ⟨by omega, by omega, row.symm⟩, fun ⟨side, few, row⟩ => ⟨(-1 - x).toNat, few, by omega, row.symm⟩⟩
   have last : (x, y) ∈ (if carryInto problem (size problem) ≠ 0 then [site (size problem) 5] else []) ↔
       x < 0 ∧ y = 5 ∧ (-1 - x).toNat = size problem ∧ carryInto problem (size problem) ≠ 0 := by
     split <;> simp [site, *]; omega
@@ -704,7 +691,7 @@ theorem row (sums : Bool) (problem : Problem) : ∃ digits, Row (finished sums p
 
 /-! The sheet: which glyphs there are, and where the question and the answer go. -/
 
-/-- The marks that are used, by the number of their glyph. -/
+/-- The marks that are used for multiplying, by the number of their glyph. -/
 def table : List Mark := (List.range 10).map digit ++ [cross, line] ++ (List.range 10).map times ++ (List.range 10).map carry ++
   (List.range 82).map product ++ (List.range 90).map sum
 
@@ -722,6 +709,7 @@ def glyphOf : Mark → Glyph limits
   | carry value => glyph (22 + value)
   | product value => glyph (32 + value)
   | sum value => glyph (114 + value)
+  | _ => glyph 10
 
 theorem mark_distinct : ∀ {first second}, mark first = mark second → first = second := by
   have back : ∀ glyph, glyphOf (mark glyph) = glyph := by decide +kernel

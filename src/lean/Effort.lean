@@ -10,7 +10,7 @@ A skill can contribute new rules, and it can limit rules that are already known:
 seen too. That is how an exception, or a quicker method, takes over.
 
 Everything rests on one count: how much the learner has to think about at a step. That is the act, the marks held in mind, the other
-options that are ruled out, and what comes from being new. Something new that is used at this step takes one look at each part of its cue,
+options that are ruled out, and what comes from being new. Something new that is used at this step takes one look for each square that its cue goes through,
 because the learner can't yet see the cue as one thing. Something new that is still needed later in the question takes one, because the
 learner can't yet count on it to come to mind. Something mastered takes nothing of its own.
 
@@ -84,7 +84,12 @@ def Entry.stopsSome (all : List (Entry Mark)) (work : Work Mark) : Entry Mark �
   | .limit this => (moves (rules all) work).any (this.stops work ·)
 
 /-- What the learner thinks about at a step when everything is mastered: the act, the marks held in mind, and the options that the move
-rules out, which are those that the learner can choose before it and not after it. What a limit stops is no option to begin with. -/
+rules out, which are those that the learner can choose before it and not after it.
+
+What a limit stops is no option to begin with. While the limit is new, noticing it costs effort. Once it is mastered, it costs nothing, like
+everything mastered: the learner sees at once that this is a case for something else, as they would with a longer cue. An exception that takes
+working out isn't a limit but steps, and each of them counts. An option that stays open doesn't count yet. It counts later, as a step if the
+learner takes it, or as ruled out if another move takes it away. -/
 def busy (all : List (Entry Mark)) (work : Work Mark) (move : Move Mark) : Nat :=
   1 + work.mind.length + ((options (rules all) work).filter fun act => act ≠ move.act ∧ (∃ other ∈ choices all work, other.act = act) ∧
     ∀ other ∈ choices all (work.after move.act), other.act ≠ act).length
@@ -106,8 +111,8 @@ def timeline (all : List (Entry Mark)) : List (Entry Mark) → Work Mark → Lis
   | seen, work, move :: later =>
       ⟨.step move.step :: noticed all seen work, busy all work move⟩ :: timeline all (noticed all seen work ++ seen) (work.after move.act) later
 
-/-- What the learner has to think about in addition at a step because this entry is new. If it is used now, they look at each part of its
-cue. If it is only needed later, they have to keep in mind that it is. -/
+/-- What the learner has to think about in addition at a step because this entry is new. If it is used now, they look at each square
+that its cue goes through. If it is only needed later, they have to keep in mind that it is. -/
 def newness (entry : Entry Mark) (item : Moment Mark) (later : List (Moment Mark)) : Nat :=
   if entry ∈ item.uses then entry.parts else if later.any (entry ∈ ·.uses) then 1 else 0
 
@@ -156,7 +161,8 @@ abbrev Weights (Question : Type) := List (Question × Rat)
 def weighted (weights : Weights Question) (value : Question → Rat) : Rat := (weights.map fun pair => pair.2 * value pair.1).sum / (weights.map (·.2)).sum
 
 /-- Every way of working on until there is nothing left to do, or until this many moves, and how likely it is. All the moves that the
-learner can choose from are equally likely. -/
+learner can choose from are equally likely, assuming that nothing they know tells them which is better. If a mark on the page shows which one
+is, going by it is something to learn, and a skill can teach it as a limit. -/
 def ways (all : List (Entry Mark)) : Nat → Work Mark → Weights (List (Move Mark))
   | 0, _ => [([], 1)]
   | count + 1, work => match choices all work with
@@ -493,35 +499,30 @@ theorem looks_canFit {start final : Page Mark} {work : Work Mark} (inside : Stay
   | (way, sign) :: rest, names, last, found => by
     unfold looks at found
     rw [List.all_cons, Bool.and_eq_true]
-    cases to : way.to work.page place with
-    | none => simp [to] at found
-    | some site =>
-      simp only [to] at found
-      split at found
-      · rename_i blank
-        refine ⟨?_, looks_canFit inside found⟩
-        cases known : way.far with
-        | none => rfl
-        | some far =>
-          rw [Path.to_far work.page known place] at to; cases to
-          cases here : start.at (shift place far) with
-          | none => simp [here]
-          | some mark => rw [inside.1 _ _ here] at blank; cases blank
-      · rename_i sign mark here
-        obtain ⟨names', read, found⟩ := Option.bind_eq_some_iff.mp found
-        refine ⟨?_, looks_canFit inside found⟩
-        cases sign with
-        | name _ => cases way.far <;> rfl
-        | mark this =>
-          simp only [Sign.read] at read
-          split at read
-          · rename_i same; subst same
-            have there := inside.2 _ _ here
-            cases known : way.far with
-            | none => exact List.any_eq_true.mpr ⟨_, there, by simp⟩
-            | some far => rw [Path.to_far work.page known place] at to; cases to; simpa using there
-          · cases read
-      · cases found
+    split at found
+    · rename_i blank
+      refine ⟨?_, looks_canFit inside found⟩
+      cases known : way.far with
+      | none => rfl
+      | some far =>
+        rw [Path.mark_far work.page known place] at blank
+        cases here : start.at (shift place far) with
+        | none => simp [here]
+        | some mark => rw [inside.1 _ _ here] at blank; cases blank
+    · rename_i sign mark here
+      obtain ⟨names', read, found⟩ := Option.bind_eq_some_iff.mp found
+      refine ⟨?_, looks_canFit inside found⟩
+      cases sign with
+      | name _ => cases way.far <;> rfl
+      | mark this =>
+        simp only [Sign.read] at read
+        split at read
+        · rename_i same; subst same
+          cases known : way.far with
+          | none => obtain ⟨site, there⟩ := Path.mark_at here; exact List.any_eq_true.mpr ⟨_, inside.2 _ _ there, by simp⟩
+          | some far => rw [Path.mark_far work.page known place] at here; simpa using inside.2 _ _ here
+        · cases read
+    · cases found
 
 omit [DecidableEq Mark] in
 theorem at_isSome {page : Page Mark} {place : Site} : (page.at place).isSome ↔ ∃ mark ∈ page, mark.1 = place := by
@@ -917,7 +918,7 @@ theorem Masters.of {known skill : List (Entry Mark)} {count : Nat} {weights : We
 
 /-! Limits for the learning cost. -/
 
-/-- Something new costs at least one look at each part of its cue. -/
+/-- Something new costs at least one look for each square that its cue goes through. -/
 theorem charge_least {entry : Entry Mark} : ∀ {items : List (Moment Mark)}, items.any (entry ∈ ·.uses) = true → entry.parts ≤ charge entry items
   | [], used => by cases used
   | item :: later, used => by

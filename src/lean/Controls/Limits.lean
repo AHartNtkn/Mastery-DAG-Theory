@@ -76,6 +76,40 @@ theorem order :
     let long : Entry Nat := .limit ⟨bare 2, near [((1, 0), none)]⟩
     numbers (steps quick ++ steps [bare 1, bare 2]) [short, long] false = numbers (steps quick ++ steps [bare 1, bare 2]) [long, short] false := by decide +kernel
 
+/-! A rule with twenty exceptions. Each word has the mark 1, and above it 200 if it is regular or a mark of its own if it isn't. -/
+
+def words : Subject Nat Nat where
+  page word := [((0, 0), 1), ((0, -1), 200 + word)]
+  right word page := page.at (0, 1) = some (if word = 0 then 50 else 100 + word)
+
+def regular : Step Nat := see [((0, 0), some 1)] (0, 1) 50
+/-- What to write for this word, and not to use the rule there. -/
+def exception (word : Nat) : List (Entry Nat) :=
+  [.step (see [((0, 0), some 1), ((0, -1), some (200 + word))] (0, 1) (100 + word)), .limit ⟨regular, near [((0, -1), some (.mark (200 + word)))]⟩]
+def exceptions : List (Entry Nat) := (List.range 20).flatMap fun each => exception (each + 1)
+/-- Whoever sees regular and irregular words as one kind each has no need for limits. -/
+def apart : List (Entry Nat) := steps [see [((0, 0), some 1), ((0, -1), some 200)] (0, 1) 50] ++ exceptions.filter (· matches .step _)
+
+def allWords : Weights Nat := (List.range 21).map (·, 1)
+
+/-- Each exception costs 5 to learn, with a load of 6. Once they are mastered, every word takes 1, the regular ones too. That is the same as with
+a rule that looks for regular words itself. Here that is possible, because all regular words show the same mark. Learned from the start, that way
+is cheaper. -/
+theorem exceptions_cost : Masters words (steps [regular]) exceptions 2 allWords ∧ learning words (steps [regular]) exceptions 2 allWords = 100 ∧
+    load words (steps [regular]) exceptions 2 allWords = 6 ∧ learning words [] (steps [regular] ++ exceptions) 2 allWords = 102 ∧
+    learning words [] apart 2 allWords = 63 ∧
+    ∀ pair ∈ allWords, Answers words apart 2 [pair] ∧ use words [] (steps [regular] ++ exceptions) 2 [pair] = 1 ∧ use words [] apart 2 [pair] = 1 :=
+  ⟨⟨by decide +kernel, by decide +kernel, by decide +kernel⟩, by decide +kernel⟩
+
+/-! Habits that don't get in each other's way. Each writes something of its own as soon as it sees its mark. -/
+
+def notes (mark count : Nat) : List (Step Nat) := (List.range count).map fun each => see [((0, 0), some mark)] (Int.ofNat each + 2, 5) (each + 500)
+
+/-- Each habit that fits adds a step, although it rules nothing out. A new rule also costs more to learn, because the learner may do these steps
+while it waits. The load stays the same. Fifty habits that don't fit change nothing. -/
+theorem habits : numbers (steps quick) next true = (4, 3, 3) ∧ numbers (steps quick ++ steps (notes 100 2)) next true = (23 / 4, 5, 3) ∧
+    numbers (steps quick ++ steps (notes 100 4)) next true = (15 / 2, 7, 3) ∧ numbers (steps quick ++ steps (notes 900 50)) next true = (4, 3, 3) := by decide +kernel
+
 /-! Stopping when the answer is there. A learner counts up from 0 to 10, writes 11 below, and then uses that. Or they know the answer for 0
 at once. Whoever keeps both still counts to the end, although the answer is there. -/
 
@@ -191,6 +225,8 @@ theorem forgotten (count : Nat) : ¬ Answers sums (steps [add] ++ (times ++ [nev
 /-- A slow way that was dropped for a quick one isn't lost in this sense. Its questions are answered the quick way. -/
 theorem replaced_kept : Answers subject (steps slow ++ (steps quick ++ drop slow)) 14 [(false, 1)] := by decide +kernel
 
+#print axioms exceptions_cost
+#print axioms habits
 #print axioms lie_first
 #print axioms only_dropping
 #print axioms forgotten

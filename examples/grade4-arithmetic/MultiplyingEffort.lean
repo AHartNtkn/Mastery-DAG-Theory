@@ -326,7 +326,7 @@ def waits (sums : Bool) (step : Step Mark) : Nat := match step.sees with
   | [(_, some (.mark (.times _))), (_, some (.mark .line))] => 1
   | _ => 0
 
-/-- A limit for what a rule costs: a look at each part of its cue, and one for each place that is always filled before it. -/
+/-- A limit for what a rule costs: its looks, and one for each place that is always filled before it. -/
 def below (sums : Bool) (step : Step Mark) : Nat := step.parts + waits sums step
 
 theorem ruleAt_mem {sums : Bool} {all : List (Step Mark)} (enough : Enough sums all) {problem : Problem} {place : Site} (member : place ∈ blanks sums problem) :
@@ -577,7 +577,7 @@ def easy : List Problem := problems.filter fun problem => decide (problem.1 < 10
 
 def each (problems : List Problem) : Weights Question := problems.map fun problem => (.multiply problem, 1)
 
-/-- What a rule of multiplying with carrying costs at the most: a look at each part of its cue, and one for each place that is filled before
+/-- What a rule of multiplying with carrying costs at the most: its looks, and one for each place that is filled before
 it. The numbers from 100 on have more places to fill. All their sums but the small ones are products, except for 1, which is a carry of 1 added
 to 0. -/
 def most (step : Step Mark) : Nat := step.parts + match step.sees with

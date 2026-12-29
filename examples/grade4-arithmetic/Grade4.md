@@ -8,7 +8,7 @@ The methods are Lean functions. They show that the tasks can be solved, and they
 
 ## DAGs
 
-[DAG.md](DAG.md) is a draft mastery DAG for all 22 tasks, for an author to revise. Seven of its edges are proved to help, by a draft test for an edge.
+[DAG.md](DAG.md) is a draft mastery DAG for all 22 tasks, for an author to revise. For seven of its edges, a draft test proves that the later skill relies on the earlier one.
 
 [ColumnAddition.lean](ColumnAddition.lean), [Multiplying.lean](Multiplying.lean) and [Divisibility.lean](Divisibility.lean) give small mastery DAGs and prove that each covers its task. They do not say which DAG is better. [MultiplyingEffort.lean](MultiplyingEffort.lean) does that for multiplying by a digit from 2 to 9, by a [draft definition of effort](../../docs/research/results/dag-comparison.md#a-tentative-definition-of-effort). Learning it in smaller skills costs less than learning the same rules at once, and the maximum load is no higher. [WritingSumsEffort.lean](WritingSumsEffort.lean) proves that one more small skill makes this better still: writing down the sum of a column. `build.sh` leaves these two files out, because checking them takes several minutes.
 

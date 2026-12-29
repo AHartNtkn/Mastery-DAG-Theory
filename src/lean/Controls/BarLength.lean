@@ -2,8 +2,8 @@ import Machine
 
 /-! The length of a bar can't be seen at a glance.
 
-A step that is taken on one bar can be taken on a bar of another length as well, and does the same there, unless the learner looks at as many
-squares as the shorter bar is long. So telling a bar of 15 from a bar of 16 takes at least 15 looks (`bar_alike`). -/
+A step that writes something on one bar writes the same on a bar of another length, unless the learner looks at as many
+squares as the shorter bar is long. This is for a page with nothing but the two ends of the bar. So telling a bar of 15 from a bar of 16 takes at least 15 looks (`bar_alike`). -/
 
 set_option autoImplicit false
 
@@ -78,70 +78,81 @@ theorem ends_alike (one other steps : Nat) : Alike one other steps (0, 0) (0, 0)
   ⟨⟨by omega, by omega, rfl, .inl ⟨rfl, by omega, by omega⟩⟩, by omega, by omega, rfl, .inr ⟨by omega, by omega, by omega⟩⟩
 
 omit [DecidableEq Mark] in
-/-- One more look from alike squares leads to alike squares. -/
-theorem goes_alike (alike : Alike one other steps here there) (short : steps < one) (short' : steps < other) (goes : Goes) {site : Site}
-    (found : goes.to (bar left right one) here = some site) :
-    ∃ site', goes.to (bar left right other) there = some site' ∧ Alike one other (steps + 1) site site' := by
+/-- One more look from alike squares leads to alike squares, or nowhere from either. -/
+theorem goes_alike (alike : Alike one other steps here there) (short : steps < one) (short' : steps < other) (goes : Goes) :
+    (goes.to (bar left right one) here = none ∧ goes.to (bar left right other) there = none) ∨
+      ∃ site site', goes.to (bar left right one) here = some site ∧ goes.to (bar left right other) there = some site' ∧ Alike one other (steps + 1) site site' := by
   have ends := ends_alike one other (steps + 1)
-  have lines : ∀ line farthest, pick line farthest here [(0, 0), ((one : Int), 0)] = some site →
-      ∃ site', pick line farthest there [(0, 0), ((other : Int), 0)] = some site' ∧ Alike one other (steps + 1) site site' := by
-    intro line farthest found
+  have lines : ∀ line farthest, (pick line farthest here [(0, 0), ((one : Int), 0)] = none ∧ pick line farthest there [(0, 0), ((other : Int), 0)] = none) ∨
+      ∃ site site', pick line farthest here [(0, 0), ((one : Int), 0)] = some site ∧ pick line farthest there [(0, 0), ((other : Int), 0)] = some site' ∧
+        Alike one other (steps + 1) site site' := by
+    intro line farthest
     obtain ⟨start, stop, order⟩ := along_alike alike short short' line
-    rw [pick_two] at found ⊢
+    rw [pick_two, pick_two]
     cases a : line.along here (0, 0) <;> cases c : line.along there (0, 0) <;> simp only [a, c, Option.isSome_none, Option.isSome_some] at start <;>
       (try simp at start) <;>
       cases b : line.along here ((one : Int), 0) <;> cases d : line.along there ((other : Int), 0) <;>
-      simp only [b, d, Option.isSome_none, Option.isSome_some] at stop <;> (try simp at stop) <;> simp only [a, b] at found
-    · cases found
-    · cases found; exact ⟨_, rfl, ends.2⟩
-    · cases found; exact ⟨_, rfl, ends.1⟩
+      simp only [b, d, Option.isSome_none, Option.isSome_some] at stop <;> (try simp at stop)
+    · exact .inl ⟨rfl, rfl⟩
+    · exact .inr ⟨_, _, rfl, rfl, ends.2⟩
+    · exact .inr ⟨_, _, rfl, rfl, ends.1⟩
     · have same := order _ _ _ _ a b c d
-      simp only [same] at found
-      split at found <;> rename_i way <;> cases found
-      · exact ⟨_, by simp only [way, ite_true], ends.1⟩
-      · exact ⟨_, by simp only [way]; rfl, ends.2⟩
+      simp only [same]
+      split
+      · exact .inr ⟨_, _, rfl, rfl, ends.1⟩
+      · exact .inr ⟨_, _, rfl, rfl, ends.2⟩
   cases goes with
   | beside across down =>
-    cases found
-    refine ⟨_, rfl, ?_⟩
+    refine .inr ⟨_, _, rfl, rfl, ?_⟩
     unfold Alike at alike ⊢
     cases across <;> cases down <;> simp only [Side.value] <;> omega
-  | next line => exact lines line false found
-  | last line => exact lines line true found
+  | next line => exact lines line false
+  | last line => exact lines line true
+
+omit [DecidableEq Mark] in
+theorem step_alike (alike : Alike one other steps here there) (short : steps < one) (short' : steps < other) (goes : Goes) :
+    Alike one other (steps + 1) ((goes.to (bar left right one) here).getD here) ((goes.to (bar left right other) there).getD there) := by
+  rcases goes_alike (left := left) (right := right) alike short short' goes with ⟨first, second⟩ | ⟨_, _, first, second, alike⟩
+  · rw [first, second]; exact alike.more (Nat.le_succ _)
+  · rw [first, second]; exact alike
 
 omit [DecidableEq Mark] in
 /-- The same way leads to alike squares, if both bars are longer than the way. -/
 theorem way_alike : ∀ {way : Path} {steps : Nat} {here there : Site}, Alike one other steps here there → steps + way.length < one → steps + way.length < other →
-    ∀ {site : Site}, way.to (bar left right one) here = some site → ∃ site', way.to (bar left right other) there = some site' ∧ Alike one other (steps + way.length) site site'
-  | [], _, _, there, alike, _, _, _, found => by cases found; exact ⟨there, rfl, alike⟩
-  | goes :: rest, steps, _, _, alike, short, short', site, found => by
+    Alike one other (steps + way.length) (way.to (bar left right one) here) (way.to (bar left right other) there)
+  | [], _, _, _, alike, _, _ => alike
+  | goes :: rest, steps, _, _, alike, short, short' => by
     simp only [List.length_cons] at short short' ⊢
-    obtain ⟨middle, first, found⟩ := Option.bind_eq_some_iff.mp found
-    obtain ⟨middle', first', alike⟩ := goes_alike alike (by omega) (by omega) goes first
-    obtain ⟨site', found', alike⟩ := way_alike alike (by omega) (by omega) found
-    exact ⟨site', Option.bind_eq_some_iff.mpr ⟨middle', first', found'⟩, by rwa [show steps + (rest.length + 1) = steps + 1 + rest.length by omega]⟩
+    have := way_alike (way := rest) (step_alike (left := left) (right := right) alike (by omega) (by omega) goes) (by omega) (by omega)
+    rwa [show steps + (rest.length + 1) = steps + 1 + rest.length by omega]
 
-theorem looks_alike {here there : Site} (alike : Alike one other 0 here there) : ∀ {sees : List (Path × Option (Sign Mark))} {names last : Names Mark},
-    (∀ look ∈ sees, look.1.length < one ∧ look.1.length < other) → looks (bar left right one) here sees names = some last →
-    looks (bar left right other) there sees names = some last
-  | [], _, _, _, found => found
-  | (way, sign) :: rest, names, last, short, found => by
+omit [DecidableEq Mark] in
+/-- And the learner sees the same there. -/
+theorem mark_alike : ∀ {way : Path} {steps : Nat} {here there : Site}, Alike one other steps here there → steps + way.length < one → steps + way.length < other →
+    way.mark (bar left right one) here = way.mark (bar left right other) there
+  | [], _, _, _, alike, short, short' => at_alike alike short short'
+  | [goes], steps, _, _, alike, short, short' => by
+    simp only [List.length_cons, List.length_nil] at short short'
+    rcases goes_alike (left := left) (right := right) alike (by omega) (by omega) goes with ⟨first, second⟩ | ⟨_, _, first, second, alike⟩
+    · simp only [Path.mark, first, second, Option.bind_none]
+    · simp only [Path.mark, first, second, Option.bind_some]; exact at_alike alike (by omega) (by omega)
+  | goes :: next :: rest, steps, _, _, alike, short, short' => by
+    simp only [List.length_cons] at short short'
+    exact mark_alike (way := next :: rest) (step_alike (left := left) (right := right) alike (by omega) (by omega) goes) (by simp only [List.length_cons]; omega) (by simp only [List.length_cons]; omega)
+
+theorem looks_alike {here there : Site} (alike : Alike one other 0 here there) : ∀ {sees : List (Path × Option (Sign Mark))} {names : Names Mark},
+    (∀ look ∈ sees, look.1.length < one ∧ look.1.length < other) → looks (bar left right one) here sees names = looks (bar left right other) there sees names
+  | [], _, _ => rfl
+  | (way, sign) :: rest, names, short => by
     have ⟨one_, two_⟩ := short _ List.mem_cons_self
     simp only at one_ two_
-    have ih := fun names => looks_alike alike (names := names) (last := last) fun look member => short look (List.mem_cons_of_mem _ member)
-    unfold looks at found ⊢
-    cases to : way.to (bar left right one) here with
-    | none => simp [to] at found
-    | some site =>
-      obtain ⟨site', to', alike'⟩ := way_alike alike (by omega) (by omega) to
-      have marks := at_alike (left := left) (right := right) alike' (by omega) (by omega)
-      simp only [to, to', ← marks] at found ⊢
-      split at found
-      · exact ih _ found
-      · obtain ⟨names', read, found⟩ := Option.bind_eq_some_iff.mp found
-        simp only [read, Option.bind_some]
-        exact ih _ found
-      · cases found
+    have ih := fun names => looks_alike alike (names := names) fun look member => short look (List.mem_cons_of_mem _ member)
+    unfold looks
+    rw [mark_alike (way := way) alike (by omega) (by omega)]
+    split
+    · exact ih _
+    · exact congrArg _ (funext ih)
+    · rfl
 
 theorem prefixes_length : ∀ way : Path, (prefixes way).map List.length = List.range (way.length + 1)
   | [] => rfl
@@ -188,7 +199,6 @@ theorem bar_alike (step : Step Mark) (short : step.cue < one) (short' : step.cue
   | write way sign =>
     rw [act] at does
     obtain ⟨mark', value, does⟩ := Option.bind_eq_some_iff.mp does
-    obtain ⟨site', to, does⟩ := Option.bind_eq_some_iff.mp does
     split at does
     case isFalse => cases does
     rename_i blank
@@ -205,18 +215,13 @@ theorem bar_alike (step : Step Mark) (short : step.cue < one) (short' : step.cue
       · exact ⟨_, .inl rfl, this.1⟩
       · exact ⟨_, .inr rfl, this.2⟩
     have few := way_short (ways := step.sees.map (·.1) ++ [way]) (way := way) (by simp)
-    obtain ⟨last, to', alike'⟩ := way_alike alike (by omega) (by omega) to
-    have marks := at_alike (left := left) (right := right) alike' (by omega) (by omega)
-    refine ⟨last, List.mem_flatMap.mpr ⟨there, start', List.mem_filterMap.mpr ⟨found, ?_, ?_⟩⟩⟩
+    have marks := at_alike (left := left) (right := right) (way_alike (left := left) (right := right) (way := way) alike (by omega) (by omega)) (by omega) (by omega)
+    refine ⟨way.to (bar left right other) there, List.mem_flatMap.mpr ⟨there, start', List.mem_filterMap.mpr ⟨found, ?_, ?_⟩⟩⟩
     · unfold Step.fits at fits ⊢
-      split at fits
-      · cases fits
-      · rename_i names seen
-        have := looks_alike alike (fun look member => by
-          have := way_short (ways := step.sees.map (·.1) ++ [way]) (way := look.1) (by simp only [List.mem_append, List.mem_map]; exact .inl ⟨look, member, rfl⟩)
-          omega) seen
-        simp only [this]; exact fits
-    · simp only [act, Doing.here, value, to', Option.bind_some, ← marks, blank, ite_true, Option.map_some, ← dropped]
+      rwa [← looks_alike alike fun look member => by
+        have := way_short (ways := step.sees.map (·.1) ++ [way]) (way := look.1) (by simp only [List.mem_append, List.mem_map]; exact .inl ⟨look, member, rfl⟩)
+        omega]
+    · simp only [act, Doing.here, value, Option.bind_some, ← marks, blank, ite_true, Option.map_some, ← dropped]
 
 end Bar
 

@@ -52,13 +52,11 @@ theorem looks_clean {page : Page Mark} (clean : ∀ item ∈ page, ¬ strange it
   | (way, sign) :: rest, names, after, fine, found => by
     unfold looks at found
     split at found
-    · cases found
-    split at found
     · obtain ⟨one, two⟩ := looks_clean clean fine found
       exact ⟨one, by simpa using two⟩
     · rename_i sign seen here
       obtain ⟨names', reads, found⟩ := Option.bind_eq_some_iff.mp found
-      have seen_ : ¬ strange seen := clean _ (Page.mem_of_at here)
+      have seen_ : ¬ strange seen := let ⟨_, there⟩ := Path.mark_at here; clean _ (Page.mem_of_at there)
       obtain ⟨one, two⟩ := looks_clean clean (read_clean fine seen_ reads) found
       refine ⟨one, List.forall_mem_cons.mpr ⟨fun mark same => ?_, two⟩⟩
       cases same
@@ -115,7 +113,6 @@ theorem clean_after {all : List (Step Mark)} (plain : ∀ step ∈ all, Plain st
   | write far sign =>
     rw [act] at does
     obtain ⟨mark, same, does⟩ := Option.bind_eq_some_iff.mp does
-    obtain ⟨site, _, does⟩ := Option.bind_eq_some_iff.mp does
     split at does
     · cases does
       exact ⟨List.forall_mem_cons.mpr ⟨value sign mark (.inl ⟨far, act⟩) same, clean.1⟩, fun mark there => clean.2 mark (List.mem_filter.mp there).1⟩

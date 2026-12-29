@@ -137,7 +137,7 @@ theorem take_parts (rest borrowed : Nat) : (take rest borrowed).parts = 3 := (se
 theorem takeNine_parts : takeNine.parts = 2 := (see_parts ..).trans (by decide)
 theorem difference_parts (value bottom : Nat) : (difference value bottom).parts = 7 := (see_parts ..).trans (by simp only [List.map]; decide)
 
-/-- A limit for what a rule costs: a look at each part of its cue, and one for each place that is always filled before it. -/
+/-- A limit for what a rule costs: its looks, and one for each place that is always filled before it. -/
 def below (step : Step Mark) : Nat := match step.sees with
   | [(_, some (.mark (.digit _))), (_, some (.mark (.lent borrowed)))] => if borrowed = 0 then 4 else 6
   | [(_, some (.mark (.left _))), (_, some (.mark (.digit _)))] => 7

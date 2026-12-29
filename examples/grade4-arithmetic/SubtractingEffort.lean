@@ -576,7 +576,7 @@ theorem Suits.load_most {news : Nat} (few : ∀ problem ∈ problems, ((blanks p
   obtain ⟨problem, there, rfl⟩ := mem_each member
   have done := suits.completes problem there
   rw [fresh_]
-  refine peak_adds done (suits.written problem there) (looks_two suits.sub) done.begin can ?_
+  refine peak_adds done (suits.written problem there) (by decide) (looks_two suits.sub) done.begin can ?_
   exact Nat.le_trans (Nat.le_of_eq (done.left_all _)) (few problem there)
 
 theorem Suits.costs {most : Step Mark → Nat} {news : Nat} (cheap : ∀ problem ∈ problems, Cheap skill most news problem) :

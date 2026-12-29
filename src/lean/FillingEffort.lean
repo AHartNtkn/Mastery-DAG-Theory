@@ -368,15 +368,15 @@ theorem new_left : ∀ {way : List (Move Mark)} {now : Page Mark}, Midway page n
     simp only [decide_eq_true_eq] at *
     split <;> simp_all <;> omega
 
-theorem peak_adds {most : Nat} (small : ∀ step ∈ all, step.parts ≤ 2) : ∀ {way : List (Move Mark)} {now : Page Mark}, Midway page now finished →
-    Way (steps all) ⟨now, []⟩ way → Completes.left places (fun site => if writer site ∈ new then 1 else 0) now ≤ most → peak (steps new) (events all new ⟨now, []⟩ way) ≤ most + 2
+theorem peak_adds {most parts : Nat} (some_ : 0 < parts) (small : ∀ step ∈ all, step.parts ≤ parts) : ∀ {way : List (Move Mark)} {now : Page Mark}, Midway page now finished →
+    Way (steps all) ⟨now, []⟩ way → Completes.left places (fun site => if writer site ∈ new then 1 else 0) now ≤ most → peak (steps new) (events all new ⟨now, []⟩ way) ≤ most + parts
   | [], _, _, _, _ => by rw [events_nil]; exact Nat.zero_le _
   | move :: later, now, midway, can, few => by
     obtain ⟨none_, member, blank, writes, there, mark, after_, go, _⟩ := next completes written midway (moves_of can.1)
     have way_ := can.2; rw [after_] at way_
     have drop := Completes.left_after completes.distinct (fun site => if writer site ∈ new then 1 else 0) (mark := mark) member blank
     rw [← writes] at drop
-    have rest := peak_adds (most := most) small go way_ (by omega)
+    have rest := peak_adds (most := most) some_ small go way_ (by omega)
     have still : ((later.map (·.step)).filter fun other => other ∈ new ∧ other ≠ move.step).eraseDups.length ≤ Completes.left places (fun site => if writer site ∈ new then 1 else 0) ((move.site, mark) :: now) := by
       refine Nat.le_trans (length_eraseDups_le _) (Nat.le_trans ?_ (new_left completes written go way_))
       rw [← List.countP_eq_length_filter, ← List.countP_eq_length_filter]

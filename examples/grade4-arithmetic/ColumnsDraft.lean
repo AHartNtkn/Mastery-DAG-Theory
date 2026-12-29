@@ -18,6 +18,8 @@ For the same reason, four other edges between these skills don't help.
 The digit places and the digit sums can be mastered on the questions given here. For column addition that was only checked by running all 38 questions,
 and it isn't proved. The six edges don't depend on it.
 
+A learner who always gets the additions practiced here right still does after learning to subtract and to multiply (`additions_still`).
+
 A borrowed ten and a carried ten are different marks. If they looked the same, the learner would have to tell them apart in some other way.
 
 Checking this takes many minutes with the files that it imports. `build.sh` leaves it out. -/
@@ -42,8 +44,7 @@ def sums : List (Step Mark) := (List.range 10).flatMap fun first => (List.range 
   see [((0, 0), some (digit first)), ((0, 1), some (digit second)), ((0, -2), some adding)] (0, 2) (both (first + second))
 
 /-- The learner sees the plus sign and notes over each column that it is to be added. Then they work from the right, as in `ColumnAddition.lean`.
-The last carried 1 is written in front only if the column before it was added. A multiplication can end with a carried 1 too.
-The rule for the last carry in `Multiplying.lean` isn't narrowed like that, so it can be used in an addition. That doesn't matter for the edges here. -/
+The last carried 1 is written in front only if the column before it was added. A multiplication can end with a carried 1 too. -/
 def columns : List (Step Mark) :=
   [see [((0, 0), some plus)] (-1, -2) adding, see [((0, 0), some plus)] (-1, -1) (carry 0),
     see [((0, -1), some (carry 1)), ((0, 0), none), ((1, -2), some adding)] (0, 3) (digit 1)] ++
@@ -264,6 +265,40 @@ theorem multiplication_still {known first second : List (Step Mark)} {some_ : Li
   (needs_among MultiplyingEffort.subject subject .multiplication (fun _ => rfl) fun _ => rfl).mpr ((needs_carries _ extra_looks
     (fun step member => (multiplication_other step (rules step (by simpa only [← steps_append, mem_steps] using member))).plain) multiplications_clean).mpr small)
 
+/-! Additions stay the same after learning to subtract and to multiply. -/
+
+/-- A mark that only comes with a subtraction or a multiplication. -/
+def Foreign : Mark → Prop
+  | digit _ | plus | carry _ | adding | both _ | asked _ => False
+  | _ => True
+
+instance : DecidablePred Foreign := fun mark => by cases mark <;> simp only [Foreign] <;> infer_instance
+
+/-- Every rule for subtraction and for multiplication looks for such a mark. -/
+theorem later_looks : ∀ step ∈ Subtracting.inSteps ++ Multiplying.inSteps, Looks Foreign step := by
+  have checked : ∀ step ∈ Subtracting.inSteps ++ Multiplying.inSteps, ∃ look ∈ step.sees, (match look.2 with | some (.mark mark) => decide (Foreign mark) | _ => false) = true := by
+    decide +kernel
+  intro step member
+  obtain ⟨look, seen, foreign⟩ := checked step member
+  split at foreign
+  · rename_i mark same; exact ⟨look, seen, mark, same, of_decide_eq_true foreign⟩
+  · cases foreign
+
+/-- So a learner who always gets these additions right still does after learning to subtract and to multiply, and one
+who doesn't, still doesn't. -/
+theorem additions_still (count : Nat) : Answers subject (steps extra ++ steps (Subtracting.inSteps ++ Multiplying.inSteps)) count addQuestions ↔
+    Answers subject (steps extra) count addQuestions := by
+  have plain : ∀ step ∈ extra, Plain Foreign step := by
+    have checked : ∀ step ∈ extra, (match step.does with | .write _ (.mark mark) => decide (¬ Foreign mark) | _ => false) = true := by decide +kernel
+    intro step member mark writes
+    have := checked step member
+    rcases writes with ⟨_, does⟩ | does <;> rw [does] at this
+    · exact of_decide_eq_true this
+    · cases this
+  have := answers_more subject (before := steps extra) (between := []) (after := []) later_looks (fun step member => plain step (by
+    simpa only [List.append_nil, mem_steps] using member)) (by decide +kernel : ∀ pair ∈ addQuestions, ∀ item ∈ subject.page pair.1, ¬ Foreign item.2) count
+  simpa only [List.append_nil] using this
+
 /-! The edges. -/
 
 /-- The digit differences help with subtracting without borrowing. -/
@@ -369,5 +404,6 @@ theorem loose_adds : ∃ move ∈ choices (steps (loose ++ Subtracting.inSteps))
 #print axioms addition_no_help_tables
 #print axioms sums_no_help_carry
 #print axioms loose_adds
+#print axioms additions_still
 
 end Ink.ColumnsDraft

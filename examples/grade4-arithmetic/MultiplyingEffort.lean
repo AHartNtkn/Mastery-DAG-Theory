@@ -5,11 +5,11 @@ import Comparing
 /-! Draft: splitting “multiplying by one digit” into smaller skills is better than teaching the same rules at once.
 
 `split_better` compares `gradual` with `whole` from `Multiplying.lean`. The author of the other DAG may pick any
-questions for its skills. `gradual` costs at most 6438 to learn, and the other DAG at least 7390. The maximum load is at most 11, against at
+questions for its skills. `gradual` costs at most 7118 to learn, and the other DAG at least 7422. The maximum load is at most 11, against at
 least 11. So the split is proved to lower the learning cost, and not to raise the load. The other DAG isn't allowed to split the skill in some
 other way, and the measure tends to favor smaller skills.
 
-`short`, which never forms the sums, costs at least 8848. Its load isn't settled here, and it is calculated to be lower than that of
+`short`, which never forms the sums, costs at least 8880. Its load isn't settled here, and it is calculated to be lower than that of
 `gradual`. So neither of those two is shown to be better.
 
 Which skills help which is proved for the questions given here. Multiplying with carrying needs both adding the carry and multiplying without
@@ -314,7 +314,7 @@ before. -/
 def below (sums : Bool) (step : Step Mark) : Nat := match step.sees with
   | [(_, some (.mark (.product _))), (_, some (.mark (.carry over)))] => if over = 0 then 11 else if sums then 20 else 17
   | [(_, some (.mark (.sum _)))] => 11
-  | [(_, some (.mark (.carry _))), (_, none)] => if sums then 16 else 13
+  | [(_, some (.mark (.carry _))), (_, none), _] => if sums then 20 else 17
   | [(_, some (.mark (.times _))), (_, some (.mark .line))] => 8
   | _ => step.least
 
@@ -457,9 +457,6 @@ theorem least_after {count : Nat} {row : Int} (tops : List (Nat × Int)) (earlie
         rw [rows_before] at member
         exact carry_before grounded (earlier_ _ rfl) place member
 
-omit enough facts in
-theorem size_pos : 0 < size problem := width_pos problem.1
-
 /-- However the learner does the question, a rule other than a fact costs at least this. -/
 theorem below_charge {step : Step Mark} (fresh_ : ∀ value multiplier, step ≠ fact value multiplier) {way : List (Move Mark)}
     (can : Way (steps all) ⟨page problem, []⟩ way) (used : ∃ move ∈ way, move.step = step) : below sums step ≤ charge (steps new) (.step step) (events all new ⟨page problem, []⟩ way) := by
@@ -538,7 +535,7 @@ theorem below_charge {step : Step Mark} (fresh_ : ∀ value multiplier, step ≠
     rw [rule_sum] at this ⊢
     simp [below, Multiplying.add, see, Step.least, Step.parts, rows, slow] at this ⊢
     split at this <;> simp_all
-  · obtain ⟨count, last⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt (size_pos (problem := problem)))
+  · obtain ⟨count, last⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt (size_pos problem))
     have := least_after enough facts (row := 5) (count := size problem) [(size problem, -1)] (some count)
       (by cases sums <;> simp [rows, site] <;> omega) (by simp [site, mem_blanks, back]; omega) (by simp; omega)
       (by cases sums <;> simp [rows, site] <;> omega) (fun now grounded here => ⟨by simpa using last_before grounded here, by
@@ -615,17 +612,17 @@ theorem skill_least {sums : Bool} {skill : List (Step Mark)} (enough : Enough su
   rw [← writes, same'] at this
   exact (mem_untaught.mp fresh_).2 this
 
-theorem whole_sum : ((untaught timesTables rest).map (below true)).sum = 6990 := by decide +kernel
-theorem short_sum : ((untaught timesTables allAtOnce).map (below false)).sum = 8448 := by decide +kernel
+theorem whole_sum : ((untaught timesTables rest).map (below true)).sum = 7022 := by decide +kernel
+theorem short_sum : ((untaught timesTables allAtOnce).map (below false)).sum = 8480 := by decide +kernel
 
-/-- Learning all the rules of multiplying at once costs at least 6990 after the times tables, whichever multiplications they are
+/-- Learning all the rules of multiplying at once costs at least 7022 after the times tables, whichever multiplications they are
 learned on. -/
-theorem rest_least {count : Nat} {weights : Weights Question} (multiplies : Multiplies weights) (masters : Masters subject (steps timesTables) (steps rest) count weights) : 6990 ≤ learning subject (steps timesTables) (steps rest) count weights := by
+theorem rest_least {count : Nat} {weights : Weights Question} (multiplies : Multiplies weights) (masters : Masters subject (steps timesTables) (steps rest) count weights) : 7022 ≤ learning subject (steps timesTables) (steps rest) count weights := by
   have := skill_least rest_enough multiplies masters
   rwa [whole_sum] at this
 
-/-- Without the sums it is at least 8448. -/
-theorem once_least {count : Nat} {weights : Weights Question} (multiplies : Multiplies weights) (masters : Masters subject (steps timesTables) (steps allAtOnce) count weights) : 8448 ≤ learning subject (steps timesTables) (steps allAtOnce) count weights := by
+/-- Without the sums it is at least 8480. -/
+theorem once_least {count : Nat} {weights : Weights Question} (multiplies : Multiplies weights) (masters : Masters subject (steps timesTables) (steps allAtOnce) count weights) : 8480 ≤ learning subject (steps timesTables) (steps allAtOnce) count weights := by
   have := skill_least atOnce_enough multiplies masters
   rwa [short_sum] at this
 
@@ -644,16 +641,16 @@ def each (problems : List Problem) : Weights Question := problems.map fun proble
 /-- What the rule for this place adds to the cost of another at the most, if everything but dividing up a small sum is new, and if only
 dividing up larger sums and writing the last carry is new. -/
 def most (problem : Problem) (place : Site) : Nat :=
-  if place.2 = -2 ∨ place.2 = 4 then 5 else if place.2 = -1 then 2 else if place.2 = 3 then 1 else if (-1 - place.1).toNat = size problem then 5 else 2
+  if place.2 = -2 ∨ place.2 = 4 then 5 else if place.2 = -1 then 2 else if place.2 = 3 then 1 else if (-1 - place.1).toNat = size problem then 9 else 2
 
 def mostLater (problem : Problem) (place : Site) : Nat :=
   let column := (-1 - place.1).toNat
   if place.2 = -1 ∧ column ≠ 0 then if columnSum problem (column - 1) ∈ small then 1 else 2
-  else if place.2 = 5 then if column = size problem then 5 else if columnSum problem column ∈ small then 1 else 2
+  else if place.2 = 5 then if column = size problem then 9 else if columnSum problem column ∈ small then 1 else 2
   else 1
 
 theorem easy_most : ∀ problem ∈ easy, ((blanks true problem).map (most problem)).sum ≤ 32 := by decide +kernel
-theorem later_most : ∀ problem ∈ problems, ((blanks true problem).map (mostLater problem)).sum ≤ 20 := by decide +kernel
+theorem later_most : ∀ problem ∈ problems, ((blanks true problem).map (mostLater problem)).sum ≤ 24 := by decide +kernel
 
 /-! Every rule comes up in these questions. -/
 
@@ -899,7 +896,8 @@ theorem later_adds {known : List (Step Mark)} (knows : ∀ step, step ∈ known 
   · refine Nat.le_trans adds_most ?_
     rw [rule_last]; simp only [mostLater, site, back]; simp [lastCarry, Step.parts, Step.least, see]
 
-theorem small_looks : ∀ step ∈ inSteps, step.parts ≤ 2 := by decide +kernel
+theorem small_looks : ∀ step ∈ inSteps, step.parts ≤ 3 := by decide +kernel
+theorem easy_looks : ∀ step ∈ timesTables ++ withoutCarrying, step.parts ≤ 2 := by decide +kernel
 
 theorem sum_le {Item : Type} {one other : Item → Nat} : ∀ {items : List Item}, (∀ item ∈ items, one item ≤ other item) → (items.map one).sum ≤ (items.map other).sum
   | [], _ => Nat.le_refl _
@@ -909,12 +907,12 @@ theorem sum_le {Item : Type} {one other : Item → Nat} : ∀ {items : List Item
     simp only [List.map_cons, List.sum_cons]; omega
 
 /-- The cost and the load of a skill whose rules add no more than this. -/
-theorem Suits.costs {known skill : List (Step Mark)} {problems : List Problem} (suits : Suits known skill problems) (sub : ∀ step ∈ known ++ skill, step ∈ inSteps)
-    {count : Nat} (masters : Masters subject (steps known) (steps skill) count (each problems))
+theorem Suits.costs {known skill : List (Step Mark)} {problems : List Problem} (suits : Suits known skill problems)
+    {parts : Nat} (some_ : 0 < parts) (small : ∀ step ∈ known ++ skill, step.parts ≤ parts) {count : Nat} (masters : Masters subject (steps known) (steps skill) count (each problems))
     (price : Problem → Site → Nat) {top news : Nat} (cheap : ∀ problem ∈ problems, ∀ place ∈ blanks true problem, adds (untaught known skill) (ruleAt true problem place) ≤ price problem place)
     (sums : ∀ problem ∈ problems, ((blanks true problem).map (price problem)).sum ≤ top)
     (few : ∀ problem ∈ problems, ((blanks true problem).map fun place => if 1 < price problem place then 1 else 0).sum ≤ news) :
-    learning subject (steps known) (steps skill) count (each problems) ≤ (((untaught known skill).length * top : Nat) : Rat) ∧ load subject (steps known) (steps skill) count (each problems) ≤ news + 2 := by
+    learning subject (steps known) (steps skill) count (each problems) ≤ (((untaught known skill).length * top : Nat) : Rat) ∧ load subject (steps known) (steps skill) count (each problems) ≤ news + parts := by
   constructor
   · refine learning_le subject masters fun pair member way can step new => ?_
     obtain ⟨problem, there, rfl⟩ := mem_each member
@@ -925,7 +923,7 @@ theorem Suits.costs {known skill : List (Step Mark)} {problems : List Problem} (
   · refine load_le subject fun pair member way can => ?_
     obtain ⟨problem, there, rfl⟩ := mem_each member
     have done := suits.completes problem there
-    refine peak_adds done (suits.written problem there) (fun step member => small_looks step (sub step member)) done.begin can ?_
+    refine peak_adds done (suits.written problem there) some_ small done.begin can ?_
     refine Nat.le_trans (Nat.le_of_eq (done.left_all _)) ?_
     refine Nat.le_trans (sum_le fun place due => ?_) (few problem there)
     split
@@ -1111,7 +1109,7 @@ theorem without_masters : Masters subject (steps timesTables) (steps withoutCarr
   without_suits.masters (fun _ member => few_blanks _ (easy_sub member)) without_comes
 
 theorem without_costs : learning subject (steps timesTables) (steps withoutCarrying) 20 (each easy) ≤ 1408 ∧ load subject (steps timesTables) (steps withoutCarrying) 20 (each easy) ≤ 11 := by
-  have := without_suits.costs without_sub without_masters most (fun _ _ => most_adds fun _ => id) easy_most easy_news
+  have := without_suits.costs (by decide) easy_looks without_masters most (fun _ _ => most_adds fun _ => id) easy_most easy_news
   rwa [show (untaught timesTables withoutCarrying).length = 44 by decide +kernel] at this
 
 /-- What comes before multiplying with carrying, in the order of the DAG. -/
@@ -1127,8 +1125,8 @@ theorem all_suits {known skill : List (Step Mark)} (same : ∀ step, step ∈ kn
 theorem all_masters {known skill : List (Step Mark)} (same : ∀ step, step ∈ known ++ skill ↔ step ∈ inSteps) : Masters subject (steps known) (steps skill) 20 (each problems) :=
   (all_suits same).masters few_blanks fun step member => all_come step ((same step).mp (List.mem_append_right _ member))
 
-theorem with_costs : learning subject (steps earlier) (steps withCarrying) 20 (each problems) ≤ 3400 ∧ load subject (steps earlier) (steps withCarrying) 20 (each problems) ≤ 7 := by
-  have := (all_suits later_mem).costs (fun step => (later_mem step).mp) (all_masters later_mem) mostLater (fun _ _ => later_adds earlier_mem) later_most later_news
+theorem with_costs : learning subject (steps earlier) (steps withCarrying) 20 (each problems) ≤ 4080 ∧ load subject (steps earlier) (steps withCarrying) 20 (each problems) ≤ 8 := by
+  have := (all_suits later_mem).costs (parts := 3) (by decide) (fun step member => small_looks step ((later_mem step).mp member)) (all_masters later_mem) mostLater (fun _ _ => later_adds earlier_mem) later_most later_news
   rwa [show (untaught earlier withCarrying).length = 170 by decide +kernel] at this
 
 /-! Which skills help which. -/
@@ -1240,7 +1238,7 @@ theorem adding_costs : learning subject [] (steps addingTheCarry) 20 carryQuesti
   rwa [show (fresh [] (steps addingTheCarry)).length * 5 = 1230 by decide +kernel] at this
 
 /-- What each skill costs at the most. -/
-def limit : SmallSkill → Rat | .timesTables => 400 | .addingTheCarry => 1230 | .withoutCarrying => 1408 | .withCarrying => 3400
+def limit : SmallSkill → Rat | .timesTables => 400 | .addingTheCarry => 1230 | .withoutCarrying => 1408 | .withCarrying => 4080
 
 theorem within (skill : SmallSkill) :
     learning subject (known gradually skill) (gradually.part skill) 20 (questions skill) ≤ limit skill := by
@@ -1250,7 +1248,7 @@ theorem within (skill : SmallSkill) :
   | withoutCarrying => rw [before_without]; exact without_costs.1
   | withCarrying => rw [before_with]; exact with_costs.1
 
-theorem gradually_total : totalLearning gradually questions 20 ≤ 6438 := by
+theorem gradually_total : totalLearning gradually questions 20 ≤ 7118 := by
   refine Rat.le_trans (sum_le_sum _ limit _ fun skill _ => within skill) ?_
   rw [show gradually.dag.vertices = [.timesTables, .addingTheCarry, .withoutCarrying, .withCarrying] from rfl]
   decide +kernel
@@ -1280,9 +1278,9 @@ theorem tables_least {count : Nat} {weights : Weights Question} (masters : Maste
   have := learning_least subject masters
   rwa [show ((fresh [] (steps timesTables)).map Entry.least).sum = 400 by decide +kernel] at this
 
-/-- Learning the same rules at once, on any questions, costs at least 7390 with a load of at least 11. -/
+/-- Learning the same rules at once, on any questions, costs at least 7422 with a load of at least 11. -/
 theorem whole_least {theirs : Skill → Weights Question} {count : Nat} (works : Works atOnceWith theirs count) :
-    7390 ≤ totalLearning atOnceWith theirs count ∧ 11 ≤ maxLoad atOnceWith theirs count := by
+    7422 ≤ totalLearning atOnceWith theirs count ∧ 11 ≤ maxLoad atOnceWith theirs count := by
   have before : known atOnceWith .multiplying = steps timesTables := List.append_nil _
   have multiplies : Multiplies (theirs .multiplying) := whole_questions (works.anchored ()).2.1
   have masters := works.mastered .multiplying (by simp [atOnceWith, whole, short])
@@ -1290,7 +1288,7 @@ theorem whole_least {theirs : Skill → Weights Question} {count : Nat} (works :
   have more := rest_least multiplies masters
   have tables := tables_least (works.mastered .timesTables (by simp [atOnceWith, whole, short]))
   constructor
-  · show 7390 ≤ learning subject [] (steps timesTables) _ _ + (learning subject (known atOnceWith .multiplying) (steps rest) _ _ + 0)
+  · show 7422 ≤ learning subject [] (steps timesTables) _ _ + (learning subject (known atOnceWith .multiplying) (steps rest) _ _ + 0)
     rw [before]; grind
   · refine le_highest (List.mem_map.mpr ⟨.multiplying, by simp [atOnceWith, whole, short], rfl⟩) ?_
     rw [before]; exact rest_load multiplies masters
@@ -1325,8 +1323,8 @@ theorem other_works : Works atOnceWith sameQuestions 20 where
     rw [show known atOnceWith .multiplying = steps timesTables from List.append_nil _]
     exact anchors fun step => by simp [rest, inSteps, or_assoc]
 
-/-- Splitting the skill is better than learning the same rules at once, whichever questions the other DAG uses. The total is at most 6438
-against at least 7390, and the maximum load is at most 11 against at least 11. -/
+/-- Splitting the skill is better than learning the same rules at once, whichever questions the other DAG uses. The total is at most 7118
+against at least 7422, and the maximum load is at most 11 against at least 11. -/
 theorem split_better (theirs : Skill → Weights Question) (works : ∃ count, Works atOnceWith theirs count) : Better gradually atOnceWith questions theirs := by
   obtain ⟨count, works⟩ := works
   have ours := gradually_works.more count
@@ -1338,15 +1336,15 @@ theorem split_better (theirs : Skill → Weights Question) (works : ∃ count, W
   rw [same.1] at total_; rw [same.2] at load_
   exact ⟨20 + count, ours, works, by grind, by omega, .inl (by grind)⟩
 
-/-- Without the sums, learning costs at least 8848. -/
-theorem without_sums_least {theirs : Skill → Weights Question} {count : Nat} (works : Works atOnceWithout theirs count) : 8848 ≤ totalLearning atOnceWithout theirs count := by
+/-- Without the sums, learning costs at least 8880. -/
+theorem without_sums_least {theirs : Skill → Weights Question} {count : Nat} (works : Works atOnceWithout theirs count) : 8880 ≤ totalLearning atOnceWithout theirs count := by
   have before : known atOnceWithout .multiplying = steps timesTables := List.append_nil _
   have multiplies : Multiplies (theirs .multiplying) := whole_questions (works.anchored ()).2.1
   have masters := works.mastered .multiplying (by simp [atOnceWithout, short])
   rw [before] at masters
   have more := once_least multiplies masters
   have tables := tables_least (works.mastered .timesTables (by simp [atOnceWithout, short]))
-  show 8848 ≤ learning subject [] (steps timesTables) _ _ + (learning subject (known atOnceWithout .multiplying) (steps allAtOnce) _ _ + 0)
+  show 8880 ≤ learning subject [] (steps timesTables) _ _ + (learning subject (known atOnceWithout .multiplying) (steps allAtOnce) _ _ + 0)
   rw [before]; grind
 
 /-! Every edge of `gradual` helps. -/

@@ -45,8 +45,9 @@ def noteNext (multiplier : Nat) : Step Mark := see [((0, -2), times multiplier),
 /-- Start with nothing to carry, and multiply every digit by the same number. -/
 def everyDigit : List (Step Mark) := firstCarry :: multipliers.flatMap fun multiplier => [note multiplier, noteNext multiplier]
 
-/-- After the last digit, write the carry in front. -/
-def lastCarry (value : Nat) : Step Mark := see [((0, -1), carry value), ((0, 2), none)] (0, 5) (digit value)
+/-- After the leftmost digit, write the carry in front. The line under that digit tells the learner that this is a multiplication, because additions
+are written without a line here. They can end with a carried 1 too. -/
+def lastCarry (value : Nat) : Step Mark := see [((0, -1), carry value), ((0, 2), none), ((1, 2), line)] (0, 5) (digit value)
 def lastCarries : List (Step Mark) := (List.range 8).map fun value => lastCarry (value + 1)
 
 /-- Every product with a carry that can be added to it. A carry is always smaller than the multiplier. -/
@@ -96,6 +97,7 @@ def atOnce : List (Step Mark) := timesTables ++ allAtOnce
 abbrev Problem := Nat × {multiplier : Nat // multiplier ∈ multipliers}
 
 def size (problem : Problem) : Nat := width problem.1
+theorem size_pos (problem : Problem) : 0 < size problem := width_pos problem.1
 
 def carryInto (problem : Problem) : Nat → Nat
   | 0 => 0
@@ -623,7 +625,10 @@ theorem fills {sums : Bool} {all : List (Step Mark)} (enough : Enough sums all) 
         cases here : now.at (-1 - (size problem : Int), 2) with
         | none => rfl
         | some mark => have := becomes _ _ here; rw [no_line (by omega)] at this; cases this
-      simpa [shift] using ⟨there, blank⟩
+      have under : now.at (-1 - (size problem : Int) + 1, 2) = some line :=
+        kept _ _ ((given_at sums _ _).trans ((ite_eq_left (.inr (.inr ⟨by have := size_pos problem; omega, by have := size_pos problem; omega, .inr rfl⟩))).trans
+          (at_line (by have := size_pos problem; omega) (by have := size_pos problem; omega))))
+      simpa [shift] using ⟨there, blank, under⟩
 
 /-! Reading the answer. -/
 

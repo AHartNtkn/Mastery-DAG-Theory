@@ -56,7 +56,7 @@ This is a draft, and it can change. It is written in Lean in [Effort.lean](../..
 What is proved:
 
 - [An edge judged in a small DAG helps in a larger one just as well](../../../src/lean/Carrying.lean) if each rule that the learner knows in addition looks for a mark that is neither in the later skill's questions nor written by the other rules (`helps_carries`). Extra limits aren't covered. That no skill comes between the two has to be checked again in the larger DAG. If some extra rule can come up, the edge has to be judged again.
-- [Six edges of the full Grade 4 draft help](../../../examples/grade4-arithmetic/ColumnsDraft.lean): the ones from digit differences to column subtraction and from times tables and adding a carry to multiplying by one digit, with the rules and questions written there. There, digit sums are used only in columns that are marked for adding, the last carried 1 is written in front only after such a column, and a borrowed ten looks different from a carried one. An edge into a skill depends only on the skills before it, so writing down those is enough, however large the DAG is.
+- [Six edges of the full Grade 4 draft help](../../../examples/grade4-arithmetic/ColumnsDraft.lean): the ones from digit differences to column subtraction and from times tables and adding a carry to multiplying by one digit, with the rules and questions written there. There, digit sums are used only in columns that are marked for adding, in an addition the last carried 1 is written in front only after such a column, and a borrowed ten looks different from a carried one. An edge into a skill depends only on the skills before it, so writing down those is enough, however large the DAG is.
 - [Familiar work doesn't count as help](../../../examples/grade4-arithmetic/ColumnsDraft.lean) if no rule is shared. With the same rules, column addition doesn't help with subtracting without borrowing (`addition_no_help`), although both go through the columns from the right.
 - With the same questions, one skill costs at least as much as its two parts, each with the other mastered (`split`). That compares costs, and no learner can learn both parts this way, because one has to come first.
 - Learning one part before the other can cost more than learning both at once: [12 and then 6, against 14](../../../src/lean/Controls/Splitting.lean). The first part has to leave out a short question that needs the second.
@@ -66,7 +66,7 @@ What is proved:
 - [Two sums learned one at a time, and then practised together](../../../src/lean/Controls/ComparingExamples.lean), are better than both learned at once, in the sense of `Better`. This is a very small example.
 - [The digit-sum test for 3 helps with testing a divisor](../../../examples/grade4-arithmetic/DivisibilityEffort.lean). It makes testing quicker to use, and not cheaper to learn: 7 instead of 8 on average for the divisor 3, because the learner sometimes adds up the digits and sometimes divides. A later skill can teach them not to divide by 3 any more. It costs 2, and then the work is 4. The false rule "a number that ends in 1 can be divided" doesn't help.
 - [Digit sums and then column addition cost less than adding in one go](../../../examples/grade4-arithmetic/AdditionEffort.lean): at most 2450 on the questions given there, against at least 3607 on any questions.
-- [Splitting multiplication by one digit is better than teaching the same rules at once](../../../examples/grade4-arithmetic/MultiplyingEffort.lean), in the sense of `Better`, after the times tables and whatever questions the other DAG uses. The split is into adding a carry, multiplying without carrying, and the rest. It costs at most 6438, against at least 7390, with a load of at most 11 against at least 11. Each edge of the split DAG helps.
+- [Splitting multiplication by one digit is better than teaching the same rules at once](../../../examples/grade4-arithmetic/MultiplyingEffort.lean), in the sense of `Better`, after the times tables and whatever questions the other DAG uses. The split is into adding a carry, multiplying without carrying, and the rest. It costs at most 7118, against at least 7422, with a load of at most 11 against at least 11. Each edge of the split DAG helps.
 - [Splitting column subtraction is better than teaching the same rules at once](../../../examples/grade4-arithmetic/SubtractingEffort.lean), in the same sense, after the differences up to 18 − 9. The split is into subtracting without borrowing, borrowing, and borrowing from a 0. It costs at most 1894, against at least 1963, with a load of at most 6 against at least 11. Subtracting without borrowing is practiced only on single digits there. The [table below](#calculated-costs) shows what happens with longer numbers. Each edge of the split DAG helps.
 - [*Je vais* can be learned after the rule for regular verbs](../../../examples/beginner-french/Skills.lean) or before it, and *je tue* stays right. Some skill also has to teach that *aller* isn't regular. Knowing the forms of *aller* isn't enough.
 
@@ -79,9 +79,9 @@ These are calculated by a program that follows the definitions, and not proved. 
 | Column addition, two-digit numbers: digit sums and then columns | 1587 | 7 |
 | The same rules as one skill | 2181 | 10 |
 | Adding both digits and the carry in one go | 7275 | 8 |
-| [Multiplying by one digit](../../../examples/grade4-arithmetic/Multiplying.lean), two-digit numbers: `gradual` | 4542 | 11 |
-| `whole` | 9693 | 12 |
-| `short` | 11443 | 10 |
+| [Multiplying by one digit](../../../examples/grade4-arithmetic/Multiplying.lean), two-digit numbers: `gradual` | 4591 | 11 |
+| `whole` | 9742 | 12 |
+| `short` | 11527 | 10 |
 | [Column subtraction](../../../examples/grade4-arithmetic/SubtractingEffort.lean), each rule practiced on short questions: in steps | 1810 | 5 |
 | The same rules at once, on short questions | 2148 | 11 |
 | 300 random two-digit questions, and ten of three digits with a 0 in the middle: in steps | 2144 | 8 |

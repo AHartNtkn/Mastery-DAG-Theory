@@ -148,7 +148,7 @@ theorem enough {values : List (Sigma Value)} {room : Nat} (fits : Fits (Kind := 
 
 /-- Each value has a stretch of the line to itself. -/
 theorem alone (tag : Tag) {room one other : Nat} {word : List Mark} (few : word.length ≤ room) (different : other ≠ one) {x : Int}
-    (after : ((one * (room + 1) : Nat) : Int) ≤ x) (before : x ≤ ((one + 1) * (room + 1) : Nat)) (gap : other < one → ((one * (room + 1) : Nat) : Int) < x) (y : Int) :
+    (_after : ((one * (room + 1) : Nat) : Int) ≤ x) (before : x ≤ ((one + 1) * (room + 1) : Nat)) (gap : other < one → ((one * (room + 1) : Nat) : Int) < x) (y : Int) :
     ((sheet tag).draw room other word).at (x, y) = none := by
   rw [at_draw]
   split

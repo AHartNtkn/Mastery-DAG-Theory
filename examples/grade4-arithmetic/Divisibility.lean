@@ -519,9 +519,9 @@ def sheet : Sheet Mark where
   value index := if index = 0 then { first := (-2, 0), grow := (-1, 0), step := (-1, 0) } else { first := (-1, 0), step := (-1, 0) }
   answer index := { first := (index, 2), step := (1, 0) }
 
-theorem front (room place : Nat) : (sheet.value 0).at room place = (-(room : Int) - 2 - place, 0) := by
+theorem divisorAt (room place : Nat) : (sheet.value 0).at room place = (-(room : Int) - 2 - place, 0) := by
   simp only [sheet, ite_true, Track.at, Place.site]; ext <;> simp; omega
-theorem number (room place : Nat) : (sheet.value 1).at room place = (-1 - (place : Int), 0) := by
+theorem numberAt (room place : Nat) : (sheet.value 1).at room place = (-1 - (place : Int), 0) := by
   simp only [sheet, Track.at, Place.site]; ext <;> simp; omega
 
 theorem drawn (problem : Problem) (site : Site) : (page problem).at site =
@@ -532,8 +532,8 @@ theorem drawn (problem : Problem) (site : Site) : (page problem).at site =
       simp only [Sheet.printed, sheet, Place.site, Option.map_some, Option.toList]; congr 3; simp; omega
     simp only [there, Page.at_cons, Page.at_nil, Prod.mk.injEq, eq_comm (b := x), eq_comm (b := y)]
   simp only [Sheet.page, List.zipIdx_cons, List.zipIdx_nil, List.flatMap_cons, List.flatMap_nil, List.append_nil, Page.at_append,
-    Sheet.at_draw (sheet := sheet) (index := 0) (right := -(problem.places : Int) - 2) (row := 0) (front _) rfl,
-    Sheet.at_draw (sheet := sheet) (index := 0 + 1) (right := -1) (row := 0) (number _) rfl]
+    Sheet.at_draw (sheet := sheet) (index := 0) (right := -(problem.places : Int) - 2) (row := 0) (divisorAt _) rfl,
+    Sheet.at_draw (sheet := sheet) (index := 0 + 1) (right := -1) (row := 0) (numberAt _) rfl]
   rw [page_at false]
   rw [sign]
   by_cases row : y = 0
@@ -573,12 +573,14 @@ def asks : Asks dividing content subject tasks where
     match one, other with
     | 0, 1 =>
       cases there
-      rw [Sheet.at_draw (sheet := sheet) (index := 0) (front room) rfl, Sheet.at_draw (sheet := sheet) (index := 1) (number room) rfl]
+      rw [Sheet.at_draw (sheet := sheet) (index := 0) (divisorAt room) rfl, Sheet.at_draw (sheet := sheet) (index := 1) (numberAt room) rfl]
       by_cases inside : x ≤ -(room : Int) - 2
       · right; split
         · exact List.getElem?_eq_none (by simp [style, padded]; omega)
         · rfl
       · left; rw [ite_eq_right (by omega)]
+    | _ + 1, 1 => omega
+    | _, 0 => omega
     | _, _ + 2 => cases there
   right _ numbers room fits last fine := by
     simp only [subject, decide_eq_true_eq] at fine

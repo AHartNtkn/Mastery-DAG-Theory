@@ -20,7 +20,7 @@ learner who also knows what comes before them in `DAG.md`.
 In all of these DAGs the learner writes down a carry of 0 and adds it, also in multiplying without carrying. A learner who skipped it there
 would have to learn later when to look at the carry.
 
-Checking this takes several minutes and gigabytes of memory. `build.sh` leaves this file out. -/
+Checking this takes several minutes and gigabytes of memory. Only `make everything` includes this file. -/
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -1359,12 +1359,5 @@ theorem edge_tables : EdgeHelps gradually questions .timesTables .withoutCarryin
   rw [show knownWithout gradually .timesTables .withoutCarrying = [] from rfl]
   exact tables_help
 
-#print axioms split_better
-#print axioms other_works
-#print axioms without_sums_least
-#print axioms edge_carry
-#print axioms edge_without
-#print axioms edge_tables
-#print axioms carry_no_help
 
 end Ink.MultiplyingEffort

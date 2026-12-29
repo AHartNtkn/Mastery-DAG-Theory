@@ -298,5 +298,4 @@ theorem ready_always {questions : List Question} (inside : ∀ this ∈ practise
   exact ⟨(survives []).mpr ready.1, fun missing here => (goesWell_more more (every missing).2 (every []).2).mpr (ready.2 missing ((survives missing).mp here))⟩
 
 end Facts
-#print axioms ready_always
 end Ink

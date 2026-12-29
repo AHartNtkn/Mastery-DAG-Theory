@@ -15,7 +15,7 @@ time, they have to stay ready for a new rule about the sum. In a question that s
 its last skill has to be mastered on whole multiplications. The measure favors small skills with short questions in general, so whether a split makes sense to a
 teacher has to be judged as well. `DAG.md` gives the reason for this one.
 
-Checking this takes a few minutes with the files that it imports. `build.sh` leaves it out. -/
+Checking this takes a few minutes with the files that it imports. Only `make everything` includes it. -/
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -366,11 +366,5 @@ theorem edge_products : EdgeHelps apart (sharing questions) .timesTables .withou
   rw [show knownWithout apart .timesTables .withoutCarrying = [] from rfl]
   exact tables_help
 
-#print axioms apart_total
-#print axioms apart_better
-#print axioms edge_writing
-#print axioms edge_adding
-#print axioms edge_easy
-#print axioms edge_products
 
 end Ink.MultiplyingEffort

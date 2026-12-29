@@ -51,7 +51,4 @@ theorem shared_page (valid : course.Valid) {one two : Tag} {first : Input one} {
   have right := (valid two).2 second
   exact ⟨last.page, answers, ((solves_iff lists).mp right).2 last (same ▸ reaches) over⟩
 
-#print axioms free_reader
-#print axioms idle_solves_only
-#print axioms shared_page
 end Ink.PaperReadout

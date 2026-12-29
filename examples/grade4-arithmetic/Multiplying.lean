@@ -1036,7 +1036,4 @@ theorem gradual_valid : gradual.Valid := by
   rintro ⟨⟩
   exact ⟨solves (by intro skill; cases skill <;> simp [program, gradual]), solves (by intro skill; cases skill <;> simp [Course.all, gradual])⟩
 
-#print axioms short_valid
-#print axioms whole_valid
-#print axioms gradual_valid
 end Ink.Multiplying

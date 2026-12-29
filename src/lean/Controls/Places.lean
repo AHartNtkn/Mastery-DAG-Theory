@@ -159,5 +159,4 @@ theorem facts_better (mix : Mix tasks) (practised : PractisedEnough direct their
   · rw [numbers.1, numbers.2.1, numbers.2.2.1, numbers.2.2.2, lists, knows]; decide
   · rw [numbers.1, numbers.2.2.1]; decide
 
-#print axioms facts_better
 end Ink.Places

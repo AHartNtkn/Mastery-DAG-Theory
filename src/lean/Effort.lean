@@ -35,8 +35,9 @@ def moves (all : List (Step Mark)) (work : Work Mark) : List (Move Mark) :=
 
 /-! A rule and its exceptions. -/
 
-/-- What the learner looks for on the page with this move, and where. -/
-def Move.wants (move : Move Mark) : List (Site × Option (Sign Mark)) := move.step.sees.map fun look => (shift move.place look.1, look.2)
+/-- What the page must have for this move, and where. The place that it fills is always blank. -/
+def Move.wants (move : Move Mark) : List (Site × Option (Sign Mark)) :=
+  (match move.act.done with | .written site _ => [(site, none)] | .held _ => []) ++ move.step.sees.map fun look => (shift move.place look.1, look.2)
 
 /-- A place that has what the second one looks for also has what the first one looks for: any mark, that very mark, or a blank. -/
 def allows : Option (Sign Mark) → Option (Sign Mark) → Bool
@@ -44,14 +45,14 @@ def allows : Option (Sign Mark) → Option (Sign Mark) → Bool
   | one, other => one = other
 
 /-- Wherever the exception fits, the rule fits too. This goes by the cues as they are placed on this page. If the rule looks for the same
-mark in two places, so must the exception. -/
+mark in two places, so must the exception. A rule that recalls whichever mark is in mind has no exceptions here. -/
 def Move.fitsWherever (rule exception : Move Mark) : Bool :=
   rule.wants.all (fun look => exception.wants.any (·.1 = look.1) && exception.wants.all fun other => other.1 ≠ look.1 || allows look.2 other.2) &&
     (rule.wants.all fun look => rule.wants.all fun again => match look.2, again.2 with
       | some (.name one), some (.name other) => one ≠ other ||
           exception.wants.all fun first => exception.wants.all fun second => first.1 ≠ look.1 || second.1 ≠ again.1 || first.2 = second.2
       | _, _ => true) &&
-    rule.step.recalls.all (fun held => held ∈ exception.step.recalls && match held.1 with | .mark _ => true | .name _ => false)
+    rule.step.recalls.all (fun held => exception.step.recalls.any (·.1 = held.1) && match held.1 with | .mark _ => true | .name _ => false)
 
 /-- This move fills the same place as the other one and is for fewer situations. -/
 def Move.closer (one other : Move Mark) : Bool :=
@@ -118,7 +119,7 @@ def highest : List Nat → Nat
   | [] => 0
   | value :: values => max value (highest values)
 
-/-- Halfway between the easiest and the hardest way. So knowing the same trick twice changes nothing. -/
+/-- Halfway between the easiest and the hardest way. So an exact copy of a trick that is already known changes nothing. -/
 def halfway (values : List Nat) : Rat := ((lowest values + highest values : Nat) : Rat) / 2
 
 /-- Whatever the learner chooses, the work is over within this many steps and leaves a right answer. -/
@@ -159,17 +160,22 @@ def stepCost (all new : List (Step Mark)) (count : Nat) (weights : Weights Quest
 def cost (all new : List (Step Mark)) (count : Nat) (weights : Weights Question) (steps : List (Step Mark)) : Rat :=
   (steps.map (stepCost subject all new count weights)).sum
 
-/-- Rules that the learner already knows are not learned again. -/
-def fresh (known skill : List (Step Mark)) : List (Step Mark) := skill.filter (· ∉ known)
+/-- Rules that the learner already knows are not learned again, and listing a rule twice makes no difference. -/
+def fresh (known skill : List (Step Mark)) : List (Step Mark) := (skill.filter (· ∉ known)).eraseDups
 
-/-- The skill can be mastered on its distribution. The learner always answers every question in it, within this many steps, and every new
-rule can come up in some question. -/
+omit [DecidableEq Mark] in
+theorem mem_fresh [DecidableEq Mark] {known skill : List (Step Mark)} {step : Step Mark} : step ∈ fresh known skill ↔ step ∈ skill ∧ step ∉ known := by
+  simp [fresh]
+
+/-- The skill can be mastered on its distribution. The learner always answers every question in it, within this many steps, and every
+rule of the skill can come up in some question, whether it is new or not. -/
 structure Masters (known skill : List (Step Mark)) (count : Nat) (weights : Weights Question) : Prop where
   fair : ∀ pair ∈ weights, 0 < pair.2
   ends : ∀ pair ∈ weights, EndsRight (known ++ skill) (subject.right pair.1) count (subject.start pair.1)
-  used : ∀ step ∈ fresh known skill, ∃ pair ∈ weights, waysWith subject (known ++ skill) step count pair.1 ≠ []
+  used : ∀ step ∈ skill, ∃ pair ∈ weights, waysWith subject (known ++ skill) step count pair.1 ≠ []
 
-/-- What it costs to learn the skill with these rules known. -/
+/-- What it costs to learn the skill with these rules known. This and the load mean something only when the skill can be mastered on these
+questions within this many steps. -/
 def learning (known skill : List (Step Mark)) (count : Nat) (weights : Weights Question) : Rat :=
   cost subject (known ++ skill) (fresh known skill) count weights (fresh known skill)
 
@@ -191,7 +197,7 @@ def totalLearning (count : Nat) (course : Course Mark Question) : Rat := (course
 def maxLoad (count : Nat) (course : Course Mark Question) : Nat := highest (course.map fun skill => load subject skill.1 skill.2.1 count skill.2.2)
 
 /-- Every step that can come up in this question has also come up in a question that this skill was mastered on, and those were all whole
-tasks. So the learner has put the parts together. -/
+tasks. So the learner has put the parts together. This doesn't say that the question gets a right answer, which a DAG has to show as well. -/
 def Anchors (known skill : List (Step Mark)) (count : Nat) (weights : Weights Question) (task : Question → Prop) (question : Question) : Prop :=
   Masters subject known skill count weights ∧ (∀ pair ∈ weights, task pair.1) ∧
     ∀ way, Way (known ++ skill) (subject.start question) way → ∀ move ∈ way,
@@ -301,7 +307,10 @@ theorem fitsWherever_trans {one two three : Move Mark} (first : one.fitsWherever
   simp only [Move.fitsWherever, Bool.and_eq_true, List.all_eq_true, List.any_eq_true, Bool.or_eq_true, decide_eq_true_eq] at *
   obtain ⟨⟨parts, names⟩, mind⟩ := first
   obtain ⟨⟨parts', names'⟩, mind'⟩ := second
-  refine ⟨⟨fun look member => ?_, fun look member again there => ?_⟩, fun held member => ⟨(mind' held (mind held member).1).1, (mind held member).2⟩⟩
+  refine ⟨⟨fun look member => ?_, fun look member again there => ?_⟩, fun held member => by
+    obtain ⟨⟨other, there, same⟩, fine⟩ := mind held member
+    obtain ⟨⟨last, here, again⟩, _⟩ := mind' other there
+    exact ⟨⟨last, here, again.trans same⟩, fine⟩⟩
   · obtain ⟨⟨middle, here, same⟩, fine⟩ := parts look member
     obtain ⟨⟨last, here', same'⟩, fine'⟩ := parts' middle here
     refine ⟨⟨last, here', same'.trans same⟩, fun other mem => ?_⟩
@@ -807,7 +816,7 @@ theorem load_within : load subject known skill count weights = highest (weights.
 
 theorem Masters.within (fair : ∀ pair ∈ weights, 0 < pair.2)
     (ends : ∀ pair ∈ weights, EndsRight (few subject final (known ++ skill) pair.1) (subject.right pair.1) count (subject.start pair.1))
-    (used : ∀ step ∈ fresh known skill, ∃ pair ∈ weights, waysWith subject (few subject final (known ++ skill) pair.1) step count pair.1 ≠ []) :
+    (used : ∀ step ∈ skill, ∃ pair ∈ weights, waysWith subject (few subject final (known ++ skill) pair.1) step count pair.1 ≠ []) :
     Masters subject known skill count weights :=
   ⟨fair, fun pair member => (ends_within (marks pair member).1 _ _ (stays_start subject (marks pair member).2)).mpr (ends pair member),
     fun step member => have ⟨pair, there, here⟩ := used step member; ⟨pair, there, by rw [waysWith_few marks there]; exact here⟩⟩
@@ -819,7 +828,7 @@ structure Checked (known skill : List (Step Mark)) (count : Nat) (final : Questi
   closed : Closed (known ++ skill) (subject.page question) (final question)
   start : ∀ mark ∈ subject.page question, mark ∈ final question
   ends : EndsRight (few subject final (known ++ skill) question) (subject.right question) count (subject.start question)
-  uses : ∀ step ∈ few subject final (fresh known skill) question, waysWith subject (few subject final (known ++ skill) question) step count question ≠ []
+  uses : ∀ step ∈ few subject final skill question, waysWith subject (few subject final (known ++ skill) question) step count question ≠ []
 
 instance (known skill : List (Step Mark)) (count : Nat) (final : Question → Page Mark) (question : Question) : Decidable (Checked subject known skill count final question) :=
   decidable_of_iff (_ ∧ _ ∧ _ ∧ _) ⟨fun ⟨one, two, three, four⟩ => ⟨one, two, three, four⟩, fun ⟨one, two, three, four⟩ => ⟨one, two, three, four⟩⟩
@@ -830,7 +839,7 @@ theorem Known.of {known skill : List (Step Mark)} {count : Nat} {weights : Weigh
 
 theorem Masters.of {known skill : List (Step Mark)} {count : Nat} {weights : Weights Question} {final : Question → Page Mark} (fair : ∀ pair ∈ weights, 0 < pair.2)
     (each : ∀ pair ∈ weights, Checked subject known skill count final pair.1)
-    (covers : ∀ step ∈ fresh known skill, ∃ pair ∈ weights, step ∈ few subject final (fresh known skill) pair.1) : Masters subject known skill count weights :=
+    (covers : ∀ step ∈ skill, ∃ pair ∈ weights, step ∈ few subject final skill pair.1) : Masters subject known skill count weights :=
   .within (Known.of subject each) fair (fun pair member => (each pair member).ends) fun step member =>
     have ⟨pair, there, here⟩ := covers step member; ⟨pair, there, (each pair there).uses step here⟩
 
@@ -927,7 +936,7 @@ theorem learning_least {known skill : List (Step Mark)} {count : Nat} {weights :
     ((((fresh known skill).map Step.least).sum : Nat) : Rat) ≤ learning subject known skill count weights := by
   rw [sum_cast]
   refine sum_le_sum _ _ _ fun step member => ?_
-  obtain ⟨pair, there, uses⟩ := masters.used step member
+  obtain ⟨pair, there, uses⟩ := masters.used step (mem_fresh.mp member).1
   have fair : ∀ pair ∈ weights.filter fun pair => waysWith subject (known ++ skill) step count pair.1 ≠ [], 0 < pair.2 := fun pair member =>
     masters.fair pair (List.mem_filter.mp member).1
   rw [← weighted_const fair (List.ne_nil_of_mem (List.mem_filter.mpr ⟨there, by simpa using uses⟩)) (step.least : Rat)]
@@ -939,7 +948,7 @@ theorem learning_most {known skill : List (Step Mark)} {count : Nat} {weights : 
     learning subject known skill count weights ≤ (((fresh known skill).length * most : Nat) : Rat) := by
   have each : learning subject known skill count weights ≤ ((fresh known skill).map fun _ => (most : Rat)).sum := by
     refine sum_le_sum _ _ _ fun step member_ => ?_
-    obtain ⟨pair, there, uses⟩ := masters.used step member_
+    obtain ⟨pair, there, uses⟩ := masters.used step (mem_fresh.mp member_).1
     have fair : ∀ pair ∈ weights.filter fun pair => waysWith subject (known ++ skill) step count pair.1 ≠ [], 0 < pair.2 := fun pair member =>
       masters.fair pair (List.mem_filter.mp member).1
     rw [← weighted_const fair (List.ne_nil_of_mem (List.mem_filter.mpr ⟨there, by simpa using uses⟩)) (most : Rat)]
@@ -992,7 +1001,7 @@ theorem learning_is {known skill : List (Step Mark)} {count : Nat} {weights : We
     learning subject known skill count weights = ((fresh known skill).map value).sum := by
   rw [learning_within marks]
   refine congrArg List.sum (List.map_congr_left fun step member => ?_)
-  obtain ⟨used, there, uses⟩ := masters.used step member
+  obtain ⟨used, there, uses⟩ := masters.used step (mem_fresh.mp member).1
   rw [waysWith_few marks there] at uses
   have fair : ∀ pair ∈ weights.filter fun pair => waysWith subject (few subject final (known ++ skill) pair.1) step count pair.1 ≠ [], 0 < pair.2 := fun pair member =>
     masters.fair pair (List.mem_filter.mp member).1

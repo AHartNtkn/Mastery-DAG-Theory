@@ -40,30 +40,30 @@ A gain found under one reading may not be a gain under another.
 
 This is a draft, and it can change. It is written in Lean in [Effort.lean](../../../src/lean/Effort.lean).
 
-- **Questions of a skill.** The author gives each skill its own questions, with weights. The choice is free and visible. A skill is mastered on its questions when the learner always gets them right, whatever they choose, and every new rule comes up in some question. A DAG has no questions of its own. [Tasks](#when-a-dag-covers-its-tasks) only say what it has to cover.
-- **Learning cost.** For each new rule, this is the work that its newness adds to a question that uses it. The learner looks at each part of the cue in turn, with what they have looked at so far, the marks held in mind and the options ruled out in their head. Until its last use in the question, the rule itself is kept in mind through every moment of the other steps. If there are several ways to do a question, the cost is halfway between the easiest and the hardest. It is averaged over the skill's questions that use the rule, and a skill adds up its new rules. How often something is practised is not modeled.
+- **Questions of a skill.** The author gives each skill its own questions, with weights. The choice is free and visible. A skill is mastered on its questions when the learner always gets them right, whatever they choose, and every rule of the skill can come up in some question. A DAG has no questions of its own. [Tasks](#when-a-dag-covers-its-tasks) only say what it has to cover.
+- **Learning cost.** For each new rule, this is the work that its newness adds to a question that uses it. The learner looks at each part of the cue in turn, with what they have looked at so far, the marks held in mind and the options ruled out in their head. Until its last use in the question, the rule itself is kept in mind through every moment of the other steps. If there are several ways to do a question that use the rule, the cost is halfway between the easiest and the hardest of them. It is averaged over the skill's questions that use the rule, and a skill adds up its new rules. How often something is practised is not modeled.
 - **Work of using a skill.** This is the work of a question once everything is mastered. It is separate, because the cost of learning isn't the cost of using.
 - **Load.** At a moment, this is the act, the marks held in mind, the options ruled out, the parts of a new cue looked at so far, and the other new rules that are still to be used in the question.
 - **Comparing DAGs.** The two numbers are the sum of the learning costs and the highest load in any skill.
 - **Helpful edge from A to B.** This is judged on B's questions, with B's other prerequisites mastered. B can be mastered with A, and either B can't be mastered without it (`Needs`), or B costs less to learn with it (`Cheaper`), or B takes less work to use with it (`Quicker`). How large the benefit is matters too: an edge that is needed for one question in ten thousand still counts.
 - **A rule and its exception.** When two rules would write different marks in the same place, one of them wins if the other fits wherever it fits, and not the other way round. So *aller* wins over "ends in -er". If neither is more particular, the learner may use either. This never leaves the learner without something to do. If every question is always answered without this, it still is with it. The first is `choices_nil`, and the second is `ends_of_over`.
-- **Putting parts together.** A task needs a skill that was mastered on whole tasks which use every rule that the task needs (`Anchors`). Filling in single steps on nearly finished pages is not enough.
+- **Putting parts together.** Besides getting a right answer, a task needs a skill that was mastered on whole tasks which use every rule that the task needs (`Anchors`). Filling in single steps on nearly finished pages is not enough.
 
 What is proved:
 
-- With the same questions, one skill costs at least as much as its two parts, each learned with the other mastered (`split`). When no question uses both parts, the costs are equal (`split_same`).
+- With the same questions, one skill costs at least as much as its two parts, each with the other mastered (`split`). That compares costs, and no learner can learn both parts this way, because one has to come first. When no question uses both parts, the costs are equal (`split_same`).
 - Learning one part before the other can cost more than learning both at once: [12 and then 6, against 14](../../../src/lean/Controls/Splitting.lean). The first part has to leave out a short question that needs the second.
 - [The digit-sum test for 3 helps with testing a divisor](../../../examples/grade4-arithmetic/DivisibilityEffort.lean). It makes testing quicker to use, and not cheaper to learn. The false rule "a number that ends in 1 can be divided" doesn't help.
 - [Digit sums and then column addition cost less than adding in one go](../../../examples/grade4-arithmetic/AdditionEffort.lean): at most 2450 on the questions given there, against at least 3607 on any questions.
-- [*Je vais* can be learned after the rule for regular verbs](../../../examples/beginner-french/Skills.lean), and the rule stays right.
+- [*Je vais* can be learned after the rule for regular verbs](../../../examples/beginner-french/Skills.lean) or before it, and *je tue* stays right.
 
 What is calculated by a program that follows these definitions, and not proved:
 
 | Comparison | Learning cost | Maximum load |
 | --- | --- | --- |
 | Column addition, two-digit numbers: digit sums and then columns | 1574 | 7 |
-| The same rules as one skill | 2203 | 10 |
-| Adding both digits and the carry in one go | about 7000 | 8 |
+| The same rules as one skill | 2251 | 10 |
+| Adding both digits and the carry in one go | 7222 | 8 |
 | [Multiplying by one digit](../../../examples/grade4-arithmetic/Multiplying.lean), two-digit numbers: `gradual` | 4515 | 11 |
 | `whole` | 9501 | 12 |
 | `short` | 11183 | 10 |
@@ -74,6 +74,9 @@ Known limits:
 
 - **Putting mastered parts together is free.** The lowest cost comes from learning each rule alone, on a page where everything else is filled in: 887 for column addition. A last skill on whole additions then costs nothing, since it has no new rules. Whether real learners need work for that, and what it should cost, is open.
 - **The author can make an edge look necessary** by giving B an odd question that needs A. The question and its weight are visible, and so is how small the benefit is.
+- **Being quicker to use doesn't count in the comparison of DAGs.** An edge can help only in this way, and then leaving A out gives a lower total. The author has to weigh the work of using the skills separately.
+- **Changing the cue of a trick that is already known** can lower the cost of later skills a little, because it leaves less to rule out. An exact copy changes nothing.
+- **An invented mark can stand for progress.** Recognizing eight letters at once has a load of 9. Doing it letter by letter, with a made-up mark after each, has a load of 3 and costs more to learn. The learner's work in giving the marks a meaning isn't counted.
 - **An average can hide what is rare.** If long questions have little weight, a slow method that B relies on hardly shows in B's learning cost.
 - **A way in between doesn't count.** With several ways to do a question, only the easiest and the hardest matter. An average over all of them would change when the learner learns a copy of a trick that they already know.
 - **Mixing up similar rules costs nothing** unless they compete for the same place.

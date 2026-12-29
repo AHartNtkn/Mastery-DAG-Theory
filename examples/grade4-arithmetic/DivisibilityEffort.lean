@@ -152,7 +152,7 @@ theorem without : ∀ pair ∈ questions, withoutFine pair.1 := by
     | 8, _ => exact without_9_8
     | left + 9, small => exact absurd small (by simp)
 
-theorem without_masters : Masters subject division test 12 questions := .of subject (by decide +kernel) (fun pair member => (without pair member).1) (by rw [without_fresh]; decide +kernel)
+theorem without_masters : Masters subject division test 12 questions := .of subject (by decide +kernel) (fun pair member => (without pair member).1) (by decide +kernel)
 
 theorem without_learning : learning subject division test 12 questions = 528 := by
   rw [learning_is subject (Known.of subject fun pair member => (without pair member).1) without_masters (fun _ => 12) fun pair member => (without pair member).2.1, without_fresh]
@@ -287,7 +287,7 @@ theorem withTrick : ∀ pair ∈ questions, withTrickFine pair.1 := by
     | 8, _ => exact withTrick_9_8
     | left + 9, small => exact absurd small (by simp)
 
-theorem withTrick_masters : Masters subject (division ++ trick) test 12 questions := .of subject (by decide +kernel) (fun pair member => (withTrick pair member).1) (by rw [withTrick_fresh]; decide +kernel)
+theorem withTrick_masters : Masters subject (division ++ trick) test 12 questions := .of subject (by decide +kernel) (fun pair member => (withTrick pair member).1) (by decide +kernel)
 
 theorem withTrick_learning : learning subject (division ++ trick) test 12 questions = 528 := by
   rw [learning_is subject (Known.of subject fun pair member => (withTrick pair member).1) withTrick_masters (fun _ => 12) fun pair member => (withTrick pair member).2.1, withTrick_fresh]

@@ -81,17 +81,21 @@ def byHeart (verb : Verb) : List (Step Mark) :=
 
 def forms (verb : Verb) : Weights Question := learned.map fun person => ((person, verb), 1)
 
-/-- The rule can be mastered on a regular verb, whether “aller” is already known or not. -/
+/-- The rule can be mastered on a regular verb. -/
 theorem rule_masters : Masters subject subjects rule 14 (forms tuer) := ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
 
 /-- “Aller” can be mastered after the regular rule, although the rule fits it too. -/
 theorem exception_masters : Masters subject (subjects ++ rule) (byHeart .aller) 14 (forms .aller) :=
   ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
 
-/-- Knowing “aller” doesn't spoil the regular verbs. -/
+/-- The other order works too. -/
+theorem exception_first : Masters subject subjects (byHeart .aller) 14 (forms .aller) := ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
+theorem rule_after : Masters subject (subjects ++ byHeart .aller) rule 14 (forms tuer) := ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
+
+/-- Learning “aller” after the rule doesn't spoil “je tue”. -/
 theorem rule_stays : ∀ pair ∈ forms tuer, EndsRight (subjects ++ rule ++ byHeart .aller) (subject.right pair.1) 14 (subject.start pair.1) := by decide +kernel
 
-/-- With the regular rule alone, the learner writes “je alle”. -/
+/-- With the regular rule alone, the learner doesn't get “je vais” right. -/
 theorem rule_alone (count : Nat) : ¬ Masters subject subjects rule count (forms .aller) :=
   not_masters subject ((.je, .aller), 1) (List.mem_map.mpr ⟨.je, by decide, rfl⟩) (List.replicate 14 0) (by decide +kernel) (by decide +kernel) count
 

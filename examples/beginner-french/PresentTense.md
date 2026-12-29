@@ -21,9 +21,9 @@ Copying is one step for all letters, so the rule works for verbs that the learne
 The learner notes what kind of verb it is over the ending. "Ends in -er: regular" and "aller" both want to fill that place. The rule fits wherever *aller* does, and not the other way round, so the note says *aller*. For the subject *je*, it is [proved](Skills.lean) that
 
 - the regular rule can be mastered on *tuer*;
-- *aller* can be mastered after it;
-- regular verbs still come out right with both mastered;
-- with the regular rule alone, *aller* can't be mastered, because the learner writes *je alle*.
+- *aller* can be mastered after it, or before it;
+- *je tue* still comes out right with both mastered;
+- with the regular rule alone, *aller* can't be mastered. The learner writes *je alle*.
 
 | Order | Learning cost | Maximum load |
 | --- | --- | --- |

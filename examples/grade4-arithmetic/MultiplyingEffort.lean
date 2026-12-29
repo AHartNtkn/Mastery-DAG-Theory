@@ -4,7 +4,7 @@ import Comparing
 
 /-! Draft: splitting “multiplying by one digit” into smaller skills, against teaching the same rules at once.
 
-This compares `gradual` with `whole` from `Multiplying.lean`. They teach the same rules, so what they teach costs the same, 3245, and the work is
+This compares `gradual` with `whole` from `Multiplying.lean`. They teach the same rules, so what they teach costs the same, 2885, and the work is
 the same. `split_no_heavier` says that the load of what the skills teach isn't higher in `gradual` either, whichever questions the author of the other DAG
 picks. Neither number counts what practice has to correct later. `dag-comparison.md` has more about that.
 
@@ -947,7 +947,7 @@ theorem gradually_works : Works gradually questions 20 where
   anchored := by rintro ⟨⟩; show Anchors subject (known gradually .withCarrying) (steps withCarrying) 20 (each problems) _; rw [before_with]; exact anchors later_mem
 
 /-- `gradual` and `whole` teach the same rules, so these cost the same. Without the sums there are more rules, and each has more to look at. -/
-theorem costs : totalLearning gradually = 3245 ∧ totalLearning atOnceWith = 3245 ∧ totalLearning atOnceWithout = 3950 := by decide +kernel
+theorem costs : totalLearning gradually = 2885 ∧ totalLearning atOnceWith = 2885 ∧ totalLearning atOnceWithout = 3950 := by decide +kernel
 
 theorem gradually_load : loadOfTaught gradually questions 20 ≤ 14 := by
   refine highest_le_of fun value member => ?_

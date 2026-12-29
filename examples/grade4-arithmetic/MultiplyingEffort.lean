@@ -14,8 +14,8 @@ other way, and the measure tends to favor smaller skills.
 
 Which skills help which is proved for the questions given here. Multiplying with carrying needs both adding the carry and multiplying without
 carrying, which in turn needs the times tables. Adding the carry doesn't help with multiplying without carrying. In these DAGs the learner
-knows nothing but the skills for multiplying. `ColumnsDraft.lean` proves the same edges for a learner who also knows what comes before them in
-`DAG.md`.
+knows nothing but the skills for multiplying. `WritingSumsEffort.lean` splits off one more skill, and `ColumnsDraft.lean` proves the edges of that version for a
+learner who also knows what comes before them in `DAG.md`.
 
 In all of these DAGs the learner writes down a carry of 0 and adds it, also in multiplying without carrying. A learner who skipped it there
 would have to learn later when to look at the carry.

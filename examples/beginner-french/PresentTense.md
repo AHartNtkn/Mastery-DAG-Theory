@@ -55,12 +55,10 @@ These numbers come from [a program](effort.py) that follows the Lean definitions
 | *être*, *aller*, regular verbs | 543 + 546 + 319 = 1408 | 15 |
 | *être*, regular singular, regular plural, *aller* | 543 + 140 + 106 + 723 = 1512 | 16 |
 | *être*, regular plural, regular singular, *aller* | 543 + 233 + 45 + 723 = 1544 | 16 |
-| *être* singular, regular singular, regular plural, *être* plural, *aller* singular, *aller* plural | 1381 | 15 |
-| the same, with *aller* singular second | 1314 | 15 |
+| *être* singular, regular singular, regular plural, *être* plural, *aller* singular, *aller* plural | 1220 | 14 |
+| the same, with *aller* singular second | 1153 | 13 |
 
 The sixth row is the order of the Oak course.
-
-[Telling the rules apart](../../docs/research/results/dag-comparison.md#a-tentative-definition-of-effort) comes on top. It costs 705 in every row, because all the rows teach the same rules. Most of it comes from the forms of *être* and *aller*, where all letters of a form go by the verb and the subject, and only their places differ. If each letter also went by the one before it, it would cost 159, and learning the forms would cost more.
 
 - **Dividing the verbs by singular and plural helps, and for the regular verbs singular first is better.** The course does both.
 - **The measure prefers *aller* before the regular verbs.** The course does the opposite. Nearly all of the difference comes from [recognizing *aller* twice](#the-exception), so this says little about real learners.

@@ -352,7 +352,8 @@ theorem apart_total {theirs : SmallSkill → Weights Question} {count : Nat} (wo
   have works : Works gradually theirs (20 + count) := Nat.add_comm count 20 ▸ works.more 20
   have masters := works.mastered .withCarrying (by simp [gradually, gradual])
   rw [before_with] at masters
-  have least := later_least (whole_questions (works.anchored ()).2.1) masters
+  have multiplies : Multiplies (theirs .withCarrying) := whole_questions (works.anchored ()).2.1
+  have least := later_least multiplies masters
   have writing_ := writing_costs.1
   rw [learning_same subject writing_masters (writing_masters.more subject count)] at writing_
   have last_ := last_costs.1
@@ -373,7 +374,8 @@ theorem apart_better (theirs : SmallSkill → Weights Question) (works : ∃ cou
   have works : Works gradually theirs (20 + count) := Nat.add_comm count 20 ▸ works.more 20
   have masters := works.mastered .withCarrying (by simp [gradually, gradual])
   rw [before_with] at masters
-  have heavy := later_load (whole_questions (works.anchored ()).2.1) masters
+  have multiplies : Multiplies (theirs .withCarrying) := whole_questions (works.anchored ()).2.1
+  have heavy := later_load multiplies masters
   have writing_ := writing_costs.2
   rw [load_same subject writing_masters (writing_masters.more subject count)] at writing_
   have last_ := last_costs.2

@@ -55,6 +55,8 @@ def subject : Subject Mark Question where
       (List.range (size problem + 1)).all fun column => page.at (site column 5) =
         if column < size problem ∨ answer / 10 ^ column ≠ 0 then some (digit (answer / 10 ^ column % 10)) else none
 
+instance : subject.Reads := ⟨fun question _ _ alike => by cases question <;> simp only [subject, alike.seen]⟩
+
 theorem carry_is (problem : Problem) (count : Nat) : carryInto problem count = problem.1 % 10 ^ count * problem.2.val / 10 ^ count := by
   have small : value (answerDigits problem count) < 10 ^ count := by
     have := value_lt (digits := answerDigits problem count) (by intro digit member; obtain ⟨_, _, rfl⟩ := List.mem_map.mp member; exact Nat.mod_lt _ (by decide))
@@ -957,29 +959,11 @@ def single : Question → Page Mark
 def tableQuestions : Weights Question := multipliers.flatMap fun multiplier => (List.range 10).map fun value => (.fact value multiplier, 1)
 def carryQuestions : Weights Question := (carried.filter fun pair => !(pair.2 = 0 && pair.1 ∈ small)).map fun pair => (.add pair.1 pair.2, 1)
 
-/-- The learner gets this question right with this skill alone, no rule costs more than 2, and the load is at most 3. -/
-def Simple (skill : List (Step Mark)) (question : Question) : Prop :=
-  Checked subject [] (steps skill) 20 single question ∧ ∀ way ∈ ways (few subject single ([] ++ steps skill) question) 20 (subject.start question),
-    (∀ entry ∈ few subject single (fresh [] (steps skill)) question, charge entry
-      (timeline (few subject single ([] ++ steps skill) question) [] (subject.start question) way.1) ≤ 2) ∧
-    peak (few subject single (fresh [] (steps skill)) question)
-      (timeline (few subject single ([] ++ steps skill) question) [] (subject.start question) way.1) ≤ 3
+theorem tables_numbers : Masters subject [] (steps timesTables) 20 tableQuestions ∧ learning subject [] (steps timesTables) 20 tableQuestions = 160 ∧
+    load subject [] (steps timesTables) 20 tableQuestions = 3 ∧ use subject [] (steps timesTables) 20 tableQuestions = 1 := numbers_few (final := single) (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
-instance (skill : List (Step Mark)) (question : Question) : Decidable (Simple skill question) := inferInstanceAs (Decidable (_ ∧ _))
-
-theorem tables_simple : ∀ pair ∈ tableQuestions, Simple timesTables pair.1 := by decide +kernel
-theorem adding_simple : ∀ pair ∈ carryQuestions, Simple addingTheCarry pair.1 := by decide +kernel
-
-theorem tables_masters : Masters subject [] (steps timesTables) 20 tableQuestions :=
-  .of subject (by decide +kernel) (fun pair member => (tables_simple pair member).1) (by decide +kernel)
-theorem adding_masters : Masters subject [] (steps addingTheCarry) 20 carryQuestions :=
-  .of subject (by decide +kernel) (fun pair member => (adding_simple pair member).1) (by decide +kernel)
-
-theorem simple_costs {skill : List (Step Mark)} {weights : Weights Question} (simple : ∀ pair ∈ weights, Simple skill pair.1) (masters : Masters subject [] (steps skill) 20 weights) :
-    learning subject [] (steps skill) 20 weights ≤ (((fresh [] (steps skill)).length * 2 : Nat) : Rat) ∧ load subject [] (steps skill) 20 weights ≤ 3 := by
-  have marks : Known subject ([] ++ steps skill) weights single := Known.of subject fun pair member => (simple pair member).1
-  exact ⟨learning_most subject masters fun pair member => charge_few subject marks member fun way here entry new => ((simple pair member).2 way here).1 entry new,
-    load_most subject marks fun pair member way here => ((simple pair member).2 way here).2⟩
+theorem adding_numbers : Masters subject [] (steps addingTheCarry) 20 carryQuestions ∧ learning subject [] (steps addingTheCarry) 20 carryQuestions = 492 ∧
+    load subject [] (steps addingTheCarry) 20 carryQuestions = 3 ∧ use subject [] (steps addingTheCarry) 20 carryQuestions = 1 := numbers_few (final := single) (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 /-! The other two skills of `gradual`. -/
 
@@ -1110,19 +1094,11 @@ theorem gradually_works : Works gradually questions 20 where
     exact ⟨solves (by intro skill; cases skill <;> simp [Course.program, gradually, gradual]), solves (by intro skill; cases skill <;> simp [Course.all, gradually, gradual])⟩
   mastered := by
     rintro (_ | _ | _ | _) _
-    · exact tables_masters
-    · exact adding_masters
+    · exact tables_numbers.1
+    · exact adding_numbers.1
     · rw [before_without]; exact without_masters
     · rw [before_with]; exact all_masters later_mem
   anchored := by rintro ⟨⟩; show Anchors subject (known gradually .withCarrying) (steps withCarrying) 20 (each problems) _; rw [before_with]; exact anchors later_mem
-
-theorem tables_costs : learning subject [] (steps timesTables) 20 tableQuestions ≤ 160 ∧ load subject [] (steps timesTables) 20 tableQuestions ≤ 3 := by
-  have := simple_costs tables_simple tables_masters
-  rwa [show (fresh [] (steps timesTables)).length * 2 = 160 by decide +kernel] at this
-
-theorem adding_costs : learning subject [] (steps addingTheCarry) 20 carryQuestions ≤ 492 ∧ load subject [] (steps addingTheCarry) 20 carryQuestions ≤ 3 := by
-  have := simple_costs adding_simple adding_masters
-  rwa [show (fresh [] (steps addingTheCarry)).length * 2 = 492 by decide +kernel] at this
 
 /-- What each skill costs at the most. -/
 def limit : SmallSkill → Rat | .timesTables => 160 | .addingTheCarry => 492 | .withoutCarrying => 572 | .withCarrying => 2280
@@ -1130,8 +1106,12 @@ def limit : SmallSkill → Rat | .timesTables => 160 | .addingTheCarry => 492 | 
 theorem within (skill : SmallSkill) :
     learning subject (known gradually skill) (gradually.part skill) 20 (questions skill) ≤ limit skill := by
   cases skill with
-  | timesTables => rw [show known gradually .timesTables = [] from rfl]; exact tables_costs.1
-  | addingTheCarry => rw [show known gradually .addingTheCarry = [] from rfl]; exact adding_costs.1
+  | timesTables =>
+    show learning subject [] (steps timesTables) 20 tableQuestions ≤ 160
+    rw [tables_numbers.2.1]; exact Rat.le_refl
+  | addingTheCarry =>
+    show learning subject [] (steps addingTheCarry) 20 carryQuestions ≤ 492
+    rw [adding_numbers.2.1]; exact Rat.le_refl
   | withoutCarrying => rw [before_without]; exact without_costs.1
   | withCarrying => rw [before_with]; exact with_costs.1
 
@@ -1144,8 +1124,8 @@ theorem gradually_load : maxLoad gradually questions 20 ≤ 11 := by
   refine highest_le_of fun value member => ?_
   obtain ⟨skill, _, rfl⟩ := List.mem_map.mp member
   cases skill with
-  | timesTables => exact Nat.le_trans tables_costs.2 (by decide)
-  | addingTheCarry => exact Nat.le_trans adding_costs.2 (by decide)
+  | timesTables => exact Nat.le_trans (Nat.le_of_eq tables_numbers.2.2.1) (by decide)
+  | addingTheCarry => exact Nat.le_trans (Nat.le_of_eq adding_numbers.2.2.1) (by decide)
   | withoutCarrying => rw [before_without]; exact without_costs.2
   | withCarrying => rw [before_with]; exact Nat.le_trans with_costs.2 (by decide)
 
@@ -1203,7 +1183,7 @@ theorem other_works : Works atOnceWith sameQuestions 20 where
     exact ⟨solves (by intro skill; cases skill <;> simp [Course.program, atOnceWith, whole, short]), solves (by intro skill; cases skill <;> simp [Course.all, atOnceWith, whole, short])⟩
   mastered := by
     rintro (_ | _) _
-    · exact tables_masters
+    · exact tables_numbers.1
     · rw [show known atOnceWith .multiplying = steps timesTables from List.append_nil _]; exact all_masters fun step => by simp [whole, inSteps, or_assoc, atOnceWith]
   anchored := by
     rintro ⟨⟩

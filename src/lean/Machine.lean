@@ -207,7 +207,7 @@ theorem sum_perm {Item : Type} (value : Item → Rat) {one other : List Item} (s
   | swap => simp only [List.map_cons, List.sum_cons]; grind
   | trans _ _ first second => exact first.trans second
 
-theorem nodup_eraseDups {Item : Type} [DecidableEq Item] : ∀ list : List Item, list.eraseDups.Nodup
+theorem nodup_eraseDups {Item : Type} [BEq Item] [LawfulBEq Item] : ∀ list : List Item, list.eraseDups.Nodup
   | [] => by simp
   | first :: rest => by
     rw [List.eraseDups_cons, List.nodup_cons]

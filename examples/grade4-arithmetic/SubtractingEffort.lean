@@ -45,6 +45,8 @@ def subject : Subject Mark Question where
     | .subtract problem, page => (List.range (size problem)).all fun column =>
         page.at (site column 3) = some (digit (digitOf (problem.val.1 - problem.val.2) column))
 
+instance : subject.Reads := ⟨fun question _ _ alike => by cases question <;> simp only [subject, alike.seen]⟩
+
 theorem finished_right {problem : Problem} {page : Page Mark} (ends : page.at = finished problem) : subject.right (.subtract problem) page = true := by
   simp only [subject, List.all_eq_true, List.mem_range, decide_eq_true_eq, ends]
   exact fun column few => answer_right problem few
@@ -551,25 +553,8 @@ def single : Question → Page Mark
   | .fact value bottom => ((0, 6), digit (value - bottom)) :: subject.page (.fact value bottom)
   | .subtract problem => page problem
 
-/-- The learner gets this question right with the differences alone, no rule costs more than 2, and the load is at most 3. -/
-def Simple (question : Question) : Prop :=
-  Checked subject [] (steps differences) 20 single question ∧ ∀ way ∈ ways (few subject single ([] ++ steps differences) question) 20 (subject.start question),
-    (∀ entry ∈ few subject single (fresh [] (steps differences)) question, charge entry
-      (timeline (few subject single ([] ++ steps differences) question) [] (subject.start question) way.1) ≤ 2) ∧
-    peak (few subject single (fresh [] (steps differences)) question)
-      (timeline (few subject single ([] ++ steps differences) question) [] (subject.start question) way.1) ≤ 3
-
-instance (question : Question) : Decidable (Simple question) := inferInstanceAs (Decidable (_ ∧ _))
-
-theorem facts_simple : ∀ pair ∈ facts, Simple pair.1 := by decide +kernel
-theorem facts_masters : Masters subject [] (steps differences) 20 facts :=
-  .of subject (by decide +kernel) (fun pair member => (facts_simple pair member).1) (by decide +kernel)
-
-theorem facts_costs : learning subject [] (steps differences) 20 facts ≤ 200 ∧ load subject [] (steps differences) 20 facts ≤ 3 := by
-  have marks : Known subject ([] ++ steps differences) facts single := Known.of subject fun pair member => (facts_simple pair member).1
-  have := learning_most subject facts_masters fun pair member => charge_few subject marks member fun way here entry new => ((facts_simple pair member).2 way here).1 entry new
-  rw [show (fresh [] (steps differences)).length * 2 = 200 by decide +kernel] at this
-  exact ⟨this, load_most subject marks fun pair member way here => ((facts_simple pair member).2 way here).2⟩
+theorem facts_numbers : Masters subject [] (steps differences) 20 facts ∧ learning subject [] (steps differences) 20 facts = 200 ∧
+    load subject [] (steps differences) 20 facts = 3 ∧ use subject [] (steps differences) 20 facts = 1 := numbers_few (final := single) (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 theorem facts_least {count : Nat} {weights : Weights Question} (masters : Masters subject [] (steps differences) count weights) : 200 ≤ learning subject [] (steps differences) count weights := by
   have := learning_least subject masters
@@ -772,7 +757,7 @@ theorem gradually_works : Works gradually questions 20 where
     exact ⟨solves (by intro skill; cases skill <;> simp [Course.program, gradually, Skill.place]), solves (by intro skill; cases skill <;> simp [Course.all, gradually])⟩
   mastered := by
     rintro (_ | _ | _ | _) _
-    · exact facts_masters
+    · exact facts_numbers.1
     · rw [before_without]; exact easy_suits.masters
     · rw [before_borrowing]; exact borrows_suits.masters
     · rw [before_zero]; exact (all_suits earlier_same).masters
@@ -783,7 +768,9 @@ def limit : Skill → Rat | .differences => 200 | .withoutBorrowing => 301 | .bo
 
 theorem within (skill : Skill) : learning subject (known gradually skill) (gradually.part skill) 20 (questions skill) ≤ limit skill := by
   cases skill with
-  | differences => exact facts_costs.1
+  | differences =>
+    show learning subject [] (steps differences) 20 facts ≤ 200
+    rw [facts_numbers.2.1]; exact Rat.le_refl
   | withoutBorrowing => rw [before_without]; exact easy_costs.1
   | borrowing => rw [before_borrowing]; exact borrows_costs.1
   | borrowingFromZero => rw [before_zero]; exact zero_costs.1
@@ -797,7 +784,7 @@ theorem gradually_load : maxLoad gradually questions 20 ≤ 6 := by
   refine highest_le_of fun value member => ?_
   obtain ⟨skill, _, rfl⟩ := List.mem_map.mp member
   cases skill with
-  | differences => exact Nat.le_trans facts_costs.2 (by decide)
+  | differences => exact Nat.le_trans (Nat.le_of_eq facts_numbers.2.2.1) (by decide)
   | withoutBorrowing => rw [before_without]; exact easy_costs.2
   | borrowing => rw [before_borrowing]; exact Nat.le_trans borrows_costs.2 (by decide)
   | borrowingFromZero => rw [before_zero]; exact Nat.le_trans zero_costs.2 (by decide)
@@ -851,7 +838,7 @@ theorem other_works : Works atOnce sameQuestions 20 where
     exact ⟨solves (by intro skill; cases skill <;> simp [Course.program, atOnce]), solves (by intro skill; cases skill <;> simp [Course.all, atOnce])⟩
   mastered := by
     rintro (_ | _) _
-    · exact facts_masters
+    · exact facts_numbers.1
     · rw [before_all]; exact (all_suits rest_same).masters
   anchored := by rintro ⟨⟩; show Anchors subject (known atOnce .subtracting) (steps rest) 20 (each problems) _; rw [before_all]; exact anchors rest_same
 

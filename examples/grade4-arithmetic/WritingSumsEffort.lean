@@ -73,14 +73,8 @@ def sharing (theirs : SmallSkill → Weights Question) : Finer → Weights Quest
 
 /-! Writing sums. -/
 
-theorem writing_simple : ∀ pair ∈ writeQuestions, Simple writingSums pair.1 := by decide +kernel
-
-theorem writing_masters : Masters subject [] (steps writingSums) 20 writeQuestions :=
-  .of subject (by decide +kernel) (fun pair member => (writing_simple pair member).1) (by decide +kernel)
-
-theorem writing_costs : learning subject [] (steps writingSums) 20 writeQuestions ≤ 324 ∧ load subject [] (steps writingSums) 20 writeQuestions ≤ 3 := by
-  have := simple_costs writing_simple writing_masters
-  rwa [show (fresh [] (steps writingSums)).length * 2 = 324 by decide +kernel] at this
+theorem writing_numbers : Masters subject [] (steps writingSums) 20 writeQuestions ∧ learning subject [] (steps writingSums) 20 writeQuestions = 324 ∧
+    load subject [] (steps writingSums) 20 writeQuestions = 3 ∧ use subject [] (steps writingSums) 20 writeQuestions = 2 := numbers_few (final := single) (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 /-! Multiplying by one digit, once sums can be written down. -/
 
@@ -230,7 +224,7 @@ theorem apart_works {theirs : SmallSkill → Weights Question} {count : Nat} (wo
     · exact works.mastered .timesTables (by simp [gradually, gradual])
     · exact works.mastered .addingTheCarry (by simp [gradually, gradual])
     · exact works.mastered .withoutCarrying (by simp [gradually, gradual])
-    · exact writing_masters.more subject count
+    · exact writing_numbers.1.more subject count
     · rw [apart_with]; exact last_masters.more subject count
   anchored := by
     rintro ⟨⟩
@@ -250,8 +244,8 @@ theorem apart_total {theirs : SmallSkill → Weights Question} {count : Nat} (wo
   rw [before_with] at masters
   have multiplies : Multiplies (theirs .withCarrying) := whole_questions (works.anchored ()).2.1
   have least := later_least multiplies masters
-  have writing_ := writing_costs.1
-  rw [learning_same subject writing_masters (writing_masters.more subject count)] at writing_
+  have writing_ : learning subject [] (steps writingSums) 20 writeQuestions ≤ 324 := by rw [writing_numbers.2.1]; exact Rat.le_refl
+  rw [learning_same subject writing_numbers.1 (writing_numbers.1.more subject count)] at writing_
   have last_ := last_costs.1
   rw [learning_same subject last_masters (last_masters.more subject count)] at last_
   show learning subject [] (steps timesTables) _ _ + (learning subject [] (steps addingTheCarry) _ _ + (learning subject (known apart .withoutCarrying) (steps withoutCarrying) _ _ +
@@ -275,8 +269,8 @@ theorem apart_better (theirs : SmallSkill → Weights Question) (works : ∃ cou
   rw [before_with] at masters
   have multiplies : Multiplies (theirs .withCarrying) := whole_questions (works.anchored ()).2.1
   have heavy := later_load multiplies masters
-  have writing_ := writing_costs.2
-  rw [load_same subject writing_masters (writing_masters.more subject count)] at writing_
+  have writing_ := Nat.le_of_eq writing_numbers.2.2.1
+  rw [load_same subject writing_numbers.1 (writing_numbers.1.more subject count)] at writing_
   have last_ := last_costs.2
   rw [load_same subject last_masters (last_masters.more subject count)] at last_
   refine better_of_same ours works (fun entry => ?_) (by grind) ?_ (.inl (by grind)) mix practised

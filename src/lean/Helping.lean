@@ -283,23 +283,21 @@ theorem effort_few {known skill new : List (Entry Mark)} {weights : Weights Ques
 
 /-- For one question, it is enough to look at what can come up in it. Nothing gets easier if there is a way without A for every way with it, with
 the same thing to practise and no more effort. -/
-theorem not_eases_few {known first second : List (Entry Mark)} {count : Nat} {final : Question → Page Mark} {question : Question}
-    (with_ : Checked subject (known ++ first) second count final question) (without : Checked subject known second count final question)
-    (none_ : ∀ entry ∈ few subject final second question, ∀ way ∈ waysWith subject (few subject final (known ++ first ++ second) question) entry count question,
-      ∃ other ∈ waysWith subject (few subject final (known ++ second) question) entry count question,
-        effort (few subject final (known ++ second) question) (fresh known second) (subject.start question) other.1 ≤
-          effort (few subject final (known ++ first ++ second) question) (fresh (known ++ first) second) (subject.start question) way.1)
-    {entry : Entry Mark} (taught : entry ∈ second) : ¬ Eases subject known first second entry question := by
-  have one : ∀ pair ∈ [(question, (1 : Rat))], pair.1 = question := by simp
-  have marks : Known subject (known ++ first ++ second) [(question, 1)] final := .of subject fun pair there => (one pair there).symm ▸ with_
-  have marks' : Known subject (known ++ second) [(question, 1)] final := .of subject fun pair there => (one pair there).symm ▸ without
-  have here := List.mem_singleton_self (question, (1 : Rat))
-  have inside := stays_start subject with_.start
-  have ends := (ends_within with_.closed _ _ inside).mpr with_.ends
-  have ends' := (ends_within without.closed _ _ (stays_start subject without.start)).mpr without.ends
+theorem not_eases_few {known first second : List (Entry Mark)} {count : Nat} {weights : Weights Question} {final : Question → Page Mark}
+    (marks : Known subject (known ++ first ++ second) weights final) (marks' : Known subject (known ++ second) weights final)
+    (ends : Answers subject (known ++ first ++ second) count weights) (ends' : Answers subject (known ++ second) count weights) {pair : Question × Rat} (here : pair ∈ weights)
+    (none_ : ∀ entry ∈ few subject final second pair.1, ∀ way ∈ waysWith subject (few subject final (known ++ first ++ second) pair.1) entry count pair.1,
+      ∃ other ∈ waysWith subject (few subject final (known ++ second) pair.1) entry count pair.1,
+        effort (few subject final (known ++ second) pair.1) (fresh known second) (subject.start pair.1) other.1 ≤
+          effort (few subject final (known ++ first ++ second) pair.1) (fresh (known ++ first) second) (subject.start pair.1) way.1)
+    {entry : Entry Mark} (taught : entry ∈ second) : ¬ Eases subject known first second entry pair.1 := by
+  have closed := (marks pair here).1
+  have inside := stays_start subject (marks pair here).2
+  have ends := ends pair here
+  have ends' := ends' pair here
   rintro ⟨way, does, less⟩
   obtain ⟨item, there, rfl⟩ := List.mem_map.mp (mem_ways_of ends does.can does.over)
-  obtain ⟨other, there', least⟩ := none_ entry (List.mem_filter.mpr ⟨taught, canCome_of_comes with_.closed inside does.can does.up⟩) item (by
+  obtain ⟨other, there', least⟩ := none_ entry (List.mem_filter.mpr ⟨taught, canCome_of_comes closed inside does.can does.up⟩) item (by
     rw [← waysWith_few marks here]; exact List.mem_filter.mpr ⟨there, does.up⟩)
   have does' := practises_of_ways subject ends' (by rw [← waysWith_few marks' here] at there'; exact there')
   have := less _ does'

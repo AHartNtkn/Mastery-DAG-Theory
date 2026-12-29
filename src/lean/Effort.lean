@@ -981,12 +981,12 @@ theorem steps_of_way {all : List (Entry Mark)} : ∀ {way : List (Move Mark)} {w
 
 /-- The same limit for one question, checked with only what can come up. -/
 theorem charge_few {known skill : List (Entry Mark)} {count : Nat} {weights : Weights Question} {final : Question → Page Mark}
-    (marks : Known subject (known ++ skill) weights final) {pair : Question × Rat} (member : pair ∈ weights) {most : Nat}
+    (marks : Known subject (known ++ skill) weights final) {pair : Question × Rat} (member : pair ∈ weights) {most : Entry Mark → Nat}
     (less : ∀ way ∈ ways (few subject final (known ++ skill) pair.1) count (subject.start pair.1), ∀ entry ∈ few subject final (fresh known skill) pair.1,
       charge entry
-        (timeline (few subject final (known ++ skill) pair.1) [] (subject.start pair.1) way.1) ≤ most) :
+        (timeline (few subject final (known ++ skill) pair.1) [] (subject.start pair.1) way.1) ≤ most entry) :
     ∀ way ∈ ways (known ++ skill) count (subject.start pair.1), ∀ entry ∈ fresh known skill,
-      charge entry (timeline (known ++ skill) [] (subject.start pair.1) way.1) ≤ most := by
+      charge entry (timeline (known ++ skill) [] (subject.start pair.1) way.1) ≤ most entry := by
   intro way here entry new
   have inside := stays_start subject (marks pair member).2
   by_cases can : entry.canCome (subject.page pair.1) (final pair.1) = true

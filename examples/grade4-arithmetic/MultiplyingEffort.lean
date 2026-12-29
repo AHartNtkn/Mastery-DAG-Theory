@@ -474,7 +474,7 @@ theorem below_charge {step : Step Mark} (fresh_ : ∀ value multiplier, step ≠
     rw [rule_sum] at this ⊢
     refine widen ?_ this
     change (if carryInto problem count = 0 then 3 else if _ then 7 else 6) ≤ 3 + if carryInto problem count = 0 then 0 else _
-    cases sums <;> split <;> simp [before, column]
+    split <;> simp [before, MultiplyingEffort.column]
   · obtain ⟨count, last⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt (size_pos problem))
     have := least_with enough (list := site (size problem) (-1) :: before sums count)
       (by cases sums <;> simp [before, column, site] <;> omega) (by cases sums <;> simp [before, column, site])

@@ -73,14 +73,29 @@ def sharing (theirs : SmallSkill → Weights Question) : Finer → Weights Quest
 
 /-! Writing sums. -/
 
-theorem writing_simple : ∀ pair ∈ writeQuestions, Simple writingSums pair.1 := by decide +kernel
+/-- The learner gets this question right with this skill alone, each rule costs at most one more than what there is to look at for it, and the
+load is at most 8. The one more is for waiting, because every sum takes two rules. -/
+def Short (question : Question) : Prop :=
+  Checked subject [] (steps writingSums) 20 single question ∧ ∀ way ∈ ways (few subject single ([] ++ steps writingSums) question) 20 (subject.start question),
+    (∀ entry ∈ few subject single (fresh [] (steps writingSums)) question, charge entry
+      (timeline (few subject single ([] ++ steps writingSums) question) [] (subject.start question) way.1) ≤ entry.parts + 1) ∧
+    peak (few subject single (fresh [] (steps writingSums)) question)
+      (timeline (few subject single ([] ++ steps writingSums) question) [] (subject.start question) way.1) ≤ 8
+
+instance (question : Question) : Decidable (Short question) := inferInstanceAs (Decidable (_ ∧ _))
+
+theorem writing_short : ∀ pair ∈ writeQuestions, Short pair.1 := by decide +kernel
 
 theorem writing_masters : Masters subject [] (steps writingSums) 20 writeQuestions :=
-  .of subject (by decide +kernel) (fun pair member => (writing_simple pair member).1) (by decide +kernel)
+  .of subject (by decide +kernel) (fun pair member => (writing_short pair member).1) (by decide +kernel)
 
-theorem writing_costs : learning subject [] (steps writingSums) 20 writeQuestions ≤ 324 ∧ load subject [] (steps writingSums) 20 writeQuestions ≤ 3 := by
-  have := simple_costs writing_simple writing_masters
-  rwa [show (fresh [] (steps writingSums)).length * 2 = 324 by decide +kernel] at this
+theorem writing_costs : learning subject [] (steps writingSums) 20 writeQuestions ≤ 810 ∧ load subject [] (steps writingSums) 20 writeQuestions ≤ 8 := by
+  have marks : Known subject ([] ++ steps writingSums) writeQuestions single := Known.of subject fun pair member => (writing_short pair member).1
+  refine ⟨?_, load_most subject marks fun pair member way here => ((writing_short pair member).2 way here).2⟩
+  have := learning_upto subject (known := []) writing_masters (fun step => step.parts + 1) fun pair member way here step new =>
+    charge_few subject marks member (most := fun entry => entry.parts + 1) (fun way here entry new => ((writing_short pair member).2 way here).1 entry new) way here (.step step)
+      (show _ ∈ fresh (steps []) (steps writingSums) by rw [fresh_steps]; exact mem_steps.mpr new)
+  rwa [show ((untaught [] writingSums).map fun step => step.parts + 1).sum = 810 by decide +kernel] at this
 
 /-! Multiplying by one digit, once sums can be written down. -/
 
@@ -111,17 +126,22 @@ theorem only_last {problem : Problem} {place : Site} (due : place ∈ blanks tru
 
 theorem last_news : ∀ problem ∈ problems, ((blanks true problem).map fun place => if ruleAt true problem place ∈ lastCarries then 1 else 0).sum ≤ 1 := by decide +kernel
 
-theorem last_price : ∀ problem ∈ problems, ∀ place ∈ blanks true problem, ruleAt true problem place ∈ lastCarries → price problem (ruleAt true problem place) ≤ 14 :=
+theorem last_most (value : Nat) : most (lastCarry value) = 19 := by
+  have : (lastCarry value).parts = 8 := (see_parts ..).trans (by simp only [List.map]; decide)
+  show (lastCarry value).parts + 11 = 19
+  rw [this]
+
+theorem last_price : ∀ problem ∈ problems, ∀ place ∈ blanks true problem, ruleAt true problem place ∈ lastCarries → price problem (ruleAt true problem place) ≤ 19 :=
   fun problem there place due last => later_price problem there place due (List.mem_append_left _ last) |> fun less => by
     obtain rfl := only_last due last
-    rw [rule_last] at less ⊢; exact less
+    rw [rule_last] at less ⊢; exact Nat.le_trans less (Nat.le_of_eq (last_most _))
 
 theorem last_masters : Masters subject (steps soFar) (steps lastCarries) 20 (each problems) := all_masters soFar_mem
 
-theorem last_costs : learning subject (steps soFar) (steps lastCarries) 20 (each problems) ≤ 112 ∧ load subject (steps soFar) (steps lastCarries) 20 (each problems) ≤ 4 := by
-  have := (all_suits soFar_mem).costs (parts := 3) (by decide) (fun step member => small_looks step ((soFar_mem step).mp member)) last_masters (top := fun _ => 14)
+theorem last_costs : learning subject (steps soFar) (steps lastCarries) 20 (each problems) ≤ 152 ∧ load subject (steps soFar) (steps lastCarries) 20 (each problems) ≤ 9 := by
+  have := (all_suits soFar_mem).costs (parts := 8) (by decide) (fun step member => small_looks step ((soFar_mem step).mp (List.mem_append_right _ member))) last_masters (top := fun _ => 19)
     last_price last_news
-  rwa [show ((untaught soFar lastCarries).map fun _ => 14).sum = 112 by decide +kernel] at this
+  rwa [show ((untaught soFar lastCarries).map fun _ => 19).sum = 152 by decide +kernel] at this
 
 /-! At least this much has to be learned when writing sums is not a skill of its own. -/
 
@@ -133,22 +153,21 @@ theorem later_facts : ∀ step ∈ withCarrying, ∀ value multiplier, step ≠ 
   simp only [withCarrying, lastCarries, List.mem_append, List.mem_map, List.mem_flatMap, Multiplying.split, List.mem_cons, List.not_mem_nil, or_false] at member
   rcases member with ⟨_, _, same⟩ | ⟨_, _, same | same⟩ <;> simp [lastCarry, fact, see_inj] at same
 
-theorem later_sum : ((untaught earlier withCarrying).map (below true)).sum = 1306 := by decide +kernel
+theorem later_sum : ((untaught earlier withCarrying).map (below true)).sum = 1832 := by decide +kernel
 
 theorem later_least {count : Nat} {weights : Weights Question} (multiplies : Multiplies weights) (masters : Masters subject (steps earlier) (steps withCarrying) count weights) :
-    1306 ≤ learning subject (steps earlier) (steps withCarrying) count weights := by
+    1832 ≤ learning subject (steps earlier) (steps withCarrying) count weights := by
   have := learning_from subject masters (below true) fun pair member way can step fresh_ used => by
     obtain ⟨problem, same⟩ := multiplies pair member
     rw [same] at can ⊢
     exact below_charge later_enough_ (later_facts step (mem_untaught.mp fresh_).1) can used
   rwa [later_sum] at this
 
-theorem sums_new : ∀ value ∈ otherSums, ∀ step ∈ Multiplying.split value, step ∈ untaught earlier withCarrying := by decide +kernel
 theorem lasts_new : ∀ value < 8, lastCarry (value + 1) ∈ untaught earlier withCarrying := by decide +kernel
 
-/-- A question that ends with a carry needs at least three new rules. -/
+/-- In a question that ends with a carry, writing the carry in front has eight squares to look at. -/
 theorem later_load {count : Nat} {weights : Weights Question} (multiplies : Multiplies weights) (masters : Masters subject (steps earlier) (steps withCarrying) count weights) :
-    4 ≤ load subject (steps earlier) (steps withCarrying) count weights := by
+    9 ≤ load subject (steps earlier) (steps withCarrying) count weights := by
   obtain ⟨pair, there, uses⟩ := masters.used (.step (lastCarry 1)) (mem_steps.mpr (mem_untaught.mp (lasts_new 0 (by decide))).1)
   refine load_least subject pair there fun way here => ?_
   rw [fresh_steps, ← steps_append]
@@ -170,25 +189,11 @@ theorem later_load {count : Nat} {weights : Weights Question} (multiplies : Mult
   rw [at_] at due rule
   rw [rule_last] at rule
   have one : carryInto problem (size problem) = 1 := by simpa [lastCarry, see_inj, eq_comm] using rule
-  obtain ⟨column, last⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt (size_pos problem))
-  have few : column < size problem := by omega
-  have ten : 10 ≤ columnSum problem column := by rw [last, carryInto] at one; rw [columnSum]; omega
-  have sum_ : columnSum problem column ∈ otherSums := List.mem_filter.mpr ⟨List.mem_eraseDups.mpr (List.mem_map.mpr
-    ⟨_, carried_mem _ problem.2.property _ (digit_lt problem.1 column) _ (carry_lt problem column), rfl⟩), by simp [small]; omega⟩
-  let used_ : List (Step Mark) := lastCarry 1 :: Multiplying.split (columnSum problem column)
-  have fresh_ : ∀ step ∈ used_, step ∈ untaught earlier withCarrying := fun step member =>
-    (List.mem_cons.mp member).elim (fun same => same ▸ lasts_new 0 (by decide)) (sums_new _ sum_ _)
-  refine peak_least (some_ := used_) (by simp [used_, Multiplying.split, lastCarry, see_inj]) fresh_ (fun step member => ?_) (fun step member => ?_) (by simp [used_])
-  · obtain ⟨_, _, _, rfl, _⟩ := done.seeing _ (List.mem_append_right _ (mem_untaught.mp member).1)
-    simp [see, Step.parts]
-  · obtain ⟨place, due, rfl⟩ : ∃ place ∈ blanks true problem, ruleAt true problem place = step := by
-      simp only [used_, Multiplying.split, List.mem_cons, List.not_mem_nil, or_false] at member
-      rcases member with rfl | rfl | rfl
-      · exact ⟨_, due, by rw [rule_last, one]⟩
-      · exact ⟨site column 5, inside few (by simp), rule_answer few⟩
-      · exact ⟨site (column + 1) (-1), by rw [site, mem_blanks, back]; exact ⟨by omega, .inl ⟨rfl, few⟩⟩, by rw [rule_carry]; rfl⟩
-    obtain ⟨move, moved, _, same⟩ := filled done writes due done.begin ((done.listed place).mp due).1 (full_of_ways ends here)
-    exact ⟨move, moved, same⟩
+  have parts_ : (lastCarry 1).parts = 8 := by decide +kernel
+  have := peak_waits done writes (use := site (size problem) 5) (others := []) (new := untaught earlier withCarrying) due (by rw [rule_last, one]; exact lasts_new 0 (by decide))
+    List.nodup_nil (fun _ member => by cases member) done.begin grounded_start (full_of_ways ends here) (blank_start (by decide))
+  rw [rule_last, one, parts_] at this
+  exact this
 
 /-! Comparing the DAGs. -/
 
@@ -241,8 +246,8 @@ theorem apart_works {theirs : SmallSkill → Weights Question} {count : Nat} (wo
     obtain ⟨pair, there, uses⟩ := all page task way can entry member up
     exact ⟨pair, there, by unfold waysWith at uses ⊢; rwa [ways_more count (masters.ends pair there)]⟩
 
-/-- With the same questions for the skills that the two DAGs share, the total is lower by at least 870. The new skill costs at most 324 and what is left
-of multiplying by one digit at most 112, against at least 1306 for both at once. -/
+/-- With the same questions for the skills that the two DAGs share, the total is lower by at least 870. The new skill costs at most 810 and what is left
+of multiplying by one digit at most 152, against at least 1832 for both at once. -/
 theorem apart_total {theirs : SmallSkill → Weights Question} {count : Nat} (works : Works gradually theirs count) :
     totalLearning apart (sharing theirs) (20 + count) + 870 ≤ totalLearning gradually theirs (20 + count) := by
   have works : Works gradually theirs (20 + count) := Nat.add_comm count 20 ▸ works.more 20

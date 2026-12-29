@@ -123,14 +123,14 @@ theorem read_masters : Masters subject (known table .read) (table.part .read) 3 
 theorem direct_works : Works direct theirs 3 := ⟨direct_covers, fun _ _ => direct_masters, anchors direct_masters direct_all⟩
 theorem table_works : Works table questions 3 := ⟨table_covers, fun | .recite, _ => recite_masters | .read, _ => read_masters | .whole, _ => whole_masters, anchors whole_masters whole_used⟩
 
-theorem numbers : totalLearning table questions 3 = 22 ∧ maxLoad table questions 3 = 3 ∧ totalLearning direct theirs 3 = 30 ∧ maxLoad direct theirs 3 = 3 := by
+theorem numbers : totalLearning table questions 3 = 10 ∧ maxLoad table questions 3 = 3 ∧ totalLearning direct theirs 3 = 12 ∧ maxLoad direct theirs 3 = 3 := by
   decide +kernel
 
 /-- But each product then takes more work: 3 with the lists, and 1 for a learner who knows it. -/
 theorem work : ∀ question ∈ asks, weighted (ways (everything table) 3 (subject.start question)) (fun way =>
-      ((((timeline (everything table) [] [] (subject.start question) way).map (·.busy)).sum : Nat) : Rat)) = 3 ∧
+      ((((timeline (everything table) [] (subject.start question) way).map (·.busy)).sum : Nat) : Rat)) = 3 ∧
     weighted (ways (everything direct) 3 (subject.start question)) (fun way =>
-      ((((timeline (everything direct) [] [] (subject.start question) way).map (·.busy)).sum : Nat) : Rat)) = 1 ∧
+      ((((timeline (everything direct) [] (subject.start question) way).map (·.busy)).sum : Nat) : Rat)) = 1 ∧
     EndsRight (everything table) (subject.right question) 3 (subject.start question) ∧ EndsRight (everything direct) (subject.right question) 3 (subject.start question) := by
   decide +kernel
 

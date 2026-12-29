@@ -32,15 +32,15 @@ def sums : List (Entry Mark) := steps trick
 def written (question : Problem) : Page Mark := page question ++ (if question.1.val = 3 then [false, true] else [false]).flatMap fun bySum =>
   (blanks bySum question).filterMap fun place => (finished bySum question place).map (place, ·)
 
-/-- What there is to check for a question when this is known already. The learner gets it right, each new rule costs 12 to learn whichever
+/-- What there is to check for a question when this is known already. The learner gets it right, each new rule costs 9 to learn whichever
 way they take, and this is the average work once testing is mastered. -/
 def Fine (known : List (Entry Mark)) (work : Rat) (question : Problem) : Prop :=
   Checked subject known testing 12 written question ∧
     (∀ entry ∈ few subject written (fresh known testing) question, ∀ way ∈ waysWith subject (few subject written (known ++ testing) question) entry 12 question,
-      charge (few subject written (fresh known testing) question) entry
-        (timeline (few subject written (known ++ testing) question) (few subject written (fresh known testing) question) [] (subject.start question) way.1) = 12) ∧
+      charge entry
+        (timeline (few subject written (known ++ testing) question) [] (subject.start question) way.1) = 9) ∧
     weighted (ways (few subject written (known ++ testing) question) 12 (subject.start question)) (fun way =>
-      ((((timeline (few subject written (known ++ testing) question) [] [] (subject.start question) way).map (·.busy)).sum : Nat) : Rat)) = work
+      ((((timeline (few subject written (known ++ testing) question) [] (subject.start question) way).map (·.busy)).sum : Nat) : Rat)) = work
 
 instance (known : List (Entry Mark)) (work : Rat) (question : Problem) : Decidable (Fine known work question) := inferInstanceAs (Decidable (_ ∧ _ ∧ _))
 
@@ -163,8 +163,8 @@ theorem without : ∀ pair ∈ questions, Fine long 8 pair.1 := by
 
 theorem without_masters : Masters subject long testing 12 questions := .of subject (by decide +kernel) (fun pair member => (without pair member).1) (by decide +kernel)
 
-theorem without_learning : learning subject long testing 12 questions = 528 := by
-  rw [learning_is subject (Known.of subject fun pair member => (without pair member).1) without_masters (fun _ => 12) fun pair member => (without pair member).2.1, without_fresh]
+theorem without_learning : learning subject long testing 12 questions = 396 := by
+  rw [learning_is subject (Known.of subject fun pair member => (without pair member).1) without_masters (fun _ => 9) fun pair member => (without pair member).2.1, without_fresh]
   decide +kernel
 
 theorem without_use : use subject long testing 12 questions = weighted questions fun _ => 8 :=
@@ -290,8 +290,8 @@ theorem withTrick : ∀ pair ∈ questions, Fine (long ++ sums) (if pair.1.1.val
 
 theorem withTrick_masters : Masters subject (long ++ sums) testing 12 questions := .of subject (by decide +kernel) (fun pair member => (withTrick pair member).1) (by decide +kernel)
 
-theorem withTrick_learning : learning subject (long ++ sums) testing 12 questions = 528 := by
-  rw [learning_is subject (Known.of subject fun pair member => (withTrick pair member).1) withTrick_masters (fun _ => 12) fun pair member => (withTrick pair member).2.1, withTrick_fresh]
+theorem withTrick_learning : learning subject (long ++ sums) testing 12 questions = 396 := by
+  rw [learning_is subject (Known.of subject fun pair member => (withTrick pair member).1) withTrick_masters (fun _ => 9) fun pair member => (withTrick pair member).2.1, withTrick_fresh]
   decide +kernel
 
 theorem withTrick_use : use subject (long ++ sums) testing 12 questions = weighted questions fun question => if question.1.val = 3 then 7 else 8 :=
@@ -311,23 +311,23 @@ def threes : Weights Problem := (List.range 3).map fun left => (ask ⟨3, by dec
 def dontDivide : List (Entry Mark) := [.limit ⟨begin_ 3, []⟩]
 def everything : List (Entry Mark) := long ++ sums ++ testing
 
-/-- This costs 2 to learn, and then every question about 3 takes 4, because there is nothing left to rule out. -/
+/-- This costs 1 to learn, and then every question about 3 takes 4, because there is nothing left to rule out. -/
 def Dropped (question : Problem) : Prop :=
   Checked subject everything dontDivide 12 written question ∧
     (∀ entry ∈ few subject written (fresh everything dontDivide) question, ∀ way ∈ waysWith subject (few subject written (everything ++ dontDivide) question) entry 12 question,
-      charge (few subject written (fresh everything dontDivide) question) entry
-        (timeline (few subject written (everything ++ dontDivide) question) (few subject written (fresh everything dontDivide) question) [] (subject.start question) way.1) = 2) ∧
+      charge entry
+        (timeline (few subject written (everything ++ dontDivide) question) [] (subject.start question) way.1) = 1) ∧
     weighted (ways (few subject written (everything ++ dontDivide) question) 12 (subject.start question)) (fun way =>
-      ((((timeline (few subject written (everything ++ dontDivide) question) [] [] (subject.start question) way).map (·.busy)).sum : Nat) : Rat)) = 4
+      ((((timeline (few subject written (everything ++ dontDivide) question) [] (subject.start question) way).map (·.busy)).sum : Nat) : Rat)) = 4
 
 instance (question : Problem) : Decidable (Dropped question) := inferInstanceAs (Decidable (_ ∧ _ ∧ _))
 
 theorem dropped : ∀ pair ∈ threes, Dropped pair.1 := by decide +kernel
 theorem dropped_masters : Masters subject everything dontDivide 12 threes := .of subject (by decide +kernel) (fun pair member => (dropped pair member).1) (by decide +kernel)
 
-theorem dropped_costs : learning subject everything dontDivide 12 threes = 2 ∧ use subject everything dontDivide 12 threes = 4 := by
+theorem dropped_costs : learning subject everything dontDivide 12 threes = 1 ∧ use subject everything dontDivide 12 threes = 4 := by
   refine ⟨?_, ?_⟩
-  · rw [learning_is subject (Known.of subject fun pair member => (dropped pair member).1) dropped_masters (fun _ => 2) fun pair member => (dropped pair member).2.1]
+  · rw [learning_is subject (Known.of subject fun pair member => (dropped pair member).1) dropped_masters (fun _ => 1) fun pair member => (dropped pair member).2.1]
     decide +kernel
   · rw [use_is subject (Known.of subject fun pair member => (dropped pair member).1) (fun _ => 4) fun pair member => (dropped pair member).2.2]
     decide +kernel

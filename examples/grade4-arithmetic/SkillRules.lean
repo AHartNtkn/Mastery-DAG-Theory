@@ -1,10 +1,13 @@
 import Phases
 import Programs
 
-/-! The skills of the Grade 4 DAG, which of them come before which, and the rules that each one teaches.
+/-! The skills of the Grade 4 DAG, which of them come before which, and the rules that each one consists of.
 
-A rule that belongs to a phase is taught with the skill of that phase. There is one exception. A rule that goes on to a phase of a later skill is taught with the later skill.
-Whoever has only learned to divide knows nothing about lowest terms, so "go on with the lowest terms" isn't taught with dividing. -/
+Each skill is written in full (`rulesOf`). Column addition includes all digit sums, and long division includes the subtractions. If a skill before it teaches some of that, it isn't new any more, but it is
+still a part of the skill.
+
+Most rules belong to a phase, and to the skill of that phase (`ownRules`). There is one exception. A rule that goes on to a phase of a later skill belongs to the later skill.
+Whoever has only learned to divide knows nothing about lowest terms, so "go on with the lowest terms" isn't a part of dividing. -/
 
 set_option autoImplicit false
 set_option maxRecDepth 100000
@@ -68,7 +71,7 @@ def plainRules : Skill → List (Step Mark)
   | .lookingOver => goingOver
   | _ => []
 
-/-- Work can also have a line of text that goes on while something else is done. This is the skill that teaches how to keep the place in the text during the phases of another. Most phases never come up in such work. -/
+/-- Work can also have a line of text that goes on while something else is done. This is the skill that has the rules for keeping the place in the text during the phases of another. Most phases never come up in such work. -/
 def withText : Skill → Option Skill
   | .longDivision | .textLine => some .textLine
   | .factors => some .factors
@@ -79,25 +82,57 @@ def withText : Skill → Option Skill
 /-- The skill that has a phase with this name. -/
 def skillOf (name : Nat) : Option Skill := allSkills.find? fun skill => (phasesOf skill).any (·.1 == name)
 
-/-- The skill that teaches a rule for the phases of this skill: a later one, if the rule goes on to that. -/
+/-- The skill that a rule for the phases of this skill belongs to: a later one, if the rule goes on to that. -/
 def teacher (skill : Skill) (step : Step Mark) : Skill := match (leads step).bind skillOf with
   | some next => if skill ∈ earlier next then next else skill
   | none => skill
 
-def rulesOf (skill : Skill) : List (Step Mark) := plainRules skill ++ allSkills.flatMap fun other => (phasesOf other).flatMap fun (name, what) =>
+/-- The rules of a skill that aren't a part of any skill before it. -/
+def ownRules (skill : Skill) : List (Step Mark) := plainRules skill ++ allSkills.flatMap fun other => (phasesOf other).flatMap fun (name, what) =>
   (numberRules name what).filter (teacher other · = skill) ++ match withText other with
     | none => []
     | some keeper => (textRules name what).filter (teacher keeper · = skill)
 
-/-- What has to be mastered along with a skill for its phases to work. -/
+/-- The skills that a calculation uses. -/
 def kindSkills : Kind → List Skill
   | .adds => [.digitSums, .columnAddition]
   | .takes => [.digitDifferences, .withoutBorrowing, .borrowing, .columnSubtraction]
   | .times => [.timesTables, .oneDigit]
 
+/-- The skills that a phase uses. -/
 def requires (what : Phase) : List Skill :=
   (if what.next.any (·.1 == 1) then [.comparing] else []) ++ match what.op with
     | none => []
     | some (kind, _, _) => .lookingOver :: kindSkills kind
+
+/-- The skills that each skill goes through, besides those that their phases use for calculating and comparing. Writing in a line of text goes through a division because keeping the place
+meanwhile is a part of it. -/
+def uses : Skill → List Skill
+  | .digitSums | .digitDifferences | .timesTables | .comparing | .placeValue | .lookingOver | .longDivision | .fractionToDecimal => []
+  | .columnAddition => [.digitSums]
+  | .withoutBorrowing => [.digitDifferences]
+  | .borrowing => [.digitDifferences, .withoutBorrowing]
+  | .columnSubtraction => [.digitDifferences, .withoutBorrowing, .borrowing]
+  | .oneDigit => [.timesTables]
+  | .rounding | .longMultiplication => [.lookingOver]
+  | .gcd => [.longDivision, .lookingOver]
+  | .lcm => [.gcd, .longDivision, .longMultiplication, .lookingOver]
+  | .textLine | .primes | .improperToMixed => [.longDivision]
+  | .factors => [.longDivision, .textLine]
+  | .nextOperation => [.textLine]
+  | .expressions => [.textLine, .nextOperation, .longMultiplication, .longDivision]
+  | .commonBottoms | .mixedToImproper => [.longMultiplication]
+  | .lowestTerms => [.gcd, .longDivision]
+  | .comparingFractions => [.commonBottoms, .longMultiplication, .comparing]
+  | .addingFractions | .subtractingFractions => [.commonBottoms, .longMultiplication, .lowestTerms, .gcd, .longDivision]
+  | .scaling => [.longMultiplication, .lowestTerms, .gcd, .longDivision]
+  | .decimalToFraction => [.lowestTerms, .gcd, .longDivision]
+  | .comparingDecimals => [.comparing]
+
+/-- A skill and all the skills that are a part of it. -/
+def whole (skill : Skill) : List Skill := (skill :: uses skill ++ (work (skill :: uses skill)).flatMap fun entry => requires entry.2).eraseDups
+
+/-- All the rules of a skill, with those of its parts. -/
+def rulesOf (skill : Skill) : List (Step Mark) := (whole skill).flatMap ownRules
 
 end Ink.Ledger

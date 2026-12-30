@@ -24,6 +24,13 @@ abbrev no := 5
 
 abbrev comma := 6
 abbrev colon := 7
+abbrev plus := 8
+abbrev minus := 9
+abbrev times := 10
+abbrev over := 11
+abbrev open_ := 12
+abbrev close := 13
+abbrev equals := 14
 
 abbrev answer := 41
 abbrev lcmDivide := 45
@@ -43,11 +50,16 @@ abbrev mixedAnswer := 144
 abbrev improperAnswer := 146
 abbrev factorBack := 172
 abbrev partnerBack := 179
+abbrev exFirst := 200
+abbrev exSecond := 202
+abbrev exResult := 245
+abbrev exDivided := 246
+abbrev exCopy := 260
 
-def afterMultiplying : List (Nat × Nat) := [(0, answer), (2, commonSecond), (3, commonBottom), (4, commonDone), (5, scaleTop), (6, mixedAnswer)]
-def afterDividing : List (Nat × Nat) := [(0, gcdLoop), (1, lcmMultiply), (2, lowestBottom), (3, lowestDone), (4, improperAnswer), (5, primeBack), (6, divmodAnswer), (7, factorBack), (8, partnerBack)]
+def afterMultiplying : List (Nat × Nat) := [(0, answer), (2, commonSecond), (3, commonBottom), (4, commonDone), (5, scaleTop), (6, mixedAnswer), (7, exResult)]
+def afterDividing : List (Nat × Nat) := [(0, gcdLoop), (1, lcmMultiply), (2, lowestBottom), (3, lowestDone), (4, improperAnswer), (5, primeBack), (6, divmodAnswer), (7, factorBack), (8, partnerBack), (9, exDivided)]
 /-- Where to go on after writing a number in the text. -/
-def afterWriting : List (Nat × Nat) := [(0, 176), (1, 183)]
+def afterWriting : List (Nat × Nat) := [(0, 176), (1, 183), (2, 253), (3, 254), (4, 255), (5, 256), (6, 257), (7, 258), (8, exCopy)]
 def afterGcd : List (Nat × Nat) := [(0, answer), (1, lcmDivide), (2, lowestTop)]
 
 /-- One answer goes in row 3. -/
@@ -180,8 +192,66 @@ def factorTask : List (Nat × Phase) := [
   (183, { op := some (.takes, .reg 1, .fixed 1), next := keep [.result, .fixed 0], goes := .on 178 }),
   (184, {})]
 
+/-- An expression is worked out from left to right, one operation at a time, and each time the learner writes the whole expression again behind an equals sign: 2+3×(6-4)=2+3×2=2+6=8.
+
+They look for the first operation that has a number on both sides, but skip a plus or minus with × or ÷ after it. They write down what they pass. When they get to the operation, they write its result instead, without brackets around it, and copy
+the rest. When only a number is left, it is the answer.
+
+While they look for it, the frame has the number that they are reading, the number before the operation, whether there is a bracket that isn't written yet, and which operation it is. -/
+def expressionTask : List (Nat × Phase) :=
+  (List.range 10).map (fun value => (210 + value, { op := some (.adds, .tenfold 0, .fixed value), next := keep [.result, .reg 1], reads := true, goes := .on exFirst })) ++
+  (List.range 10).map (fun value => (220 + value, { op := some (.adds, .tenfold 0, .fixed value), next := keep [.result, .reg 1, .reg 2, .reg 3], reads := true, goes := .on exSecond })) ++
+  (List.range 10).map (fun value => (270 + value, { puts := some (.letter (.digit value)), reads := true, goes := .on exCopy })) ++
+  (List.range 6).map (fun kind => (280 + kind, { puts := some (.letter (.sign (plus + kind))), reads := true, goes := .on exCopy })) ++ [
+  (199, { next := keep [.fixed 0, .fixed 0], goes := .on exFirst }),
+  (exFirst, { next := keep [.reg 0, .reg 1], goes := .read (digits 210 ++ [(.sign plus, 231), (.sign minus, 232), (.sign times, 233), (.sign over, 234), (.sign open_, 235), (.sign equals, 201)]) }),
+  (201, { writes := [(3, .reg 0)] }),
+  (231, { next := keep [.fixed 0, .reg 0, .reg 1, .fixed 1], reads := true, goes := .on exSecond }),
+  (232, { next := keep [.fixed 0, .reg 0, .reg 1, .fixed 2], reads := true, goes := .on exSecond }),
+  (233, { next := keep [.fixed 0, .reg 0, .reg 1, .fixed 3], reads := true, goes := .on exSecond }),
+  (234, { next := keep [.fixed 0, .reg 0, .reg 1, .fixed 4], reads := true, goes := .on exSecond }),
+  (235, { goes := .back 1 [(0, 236), (1, 237)] }),
+  (236, { next := keep [.fixed 0, .fixed 1], reads := true, goes := .on exFirst }),
+  (237, { puts := some (.letter (.sign open_)), next := keep [.fixed 0, .fixed 1], reads := true, goes := .on exFirst }),
+  /- After the second number. -/
+  (exSecond, { next := keep [.reg 0, .reg 1, .reg 2, .reg 3], goes := .read (digits 220 ++ [(.sign open_, 203), (.sign times, 204), (.sign over, 204), (.sign plus, 205), (.sign minus, 205), (.sign close, 205), (.sign equals, 205)]) }),
+  /- A bracket comes instead of a number. Write what was passed, and go on inside the bracket. -/
+  (203, { next := keep [.reg 0, .reg 1, .reg 2, .reg 3], goes := .back 2 [(0, 206), (1, 207)] }),
+  (206, { op := some (.adds, .reg 3, .fixed 3), next := keep [.power 1, .reg 1, .fixed 1, .result, .fixed 0], goes := .on wrRaise }),
+  (207, { op := some (.adds, .reg 3, .fixed 3), puts := some (.letter (.sign open_)), next := keep [.power 1, .reg 1, .fixed 1, .result, .fixed 0], goes := .on wrRaise }),
+  (255, { puts := some (.letter (.sign plus)), next := keep [.fixed 0, .fixed 1], reads := true, goes := .on exFirst }),
+  (256, { puts := some (.letter (.sign minus)), next := keep [.fixed 0, .fixed 1], reads := true, goes := .on exFirst }),
+  (257, { puts := some (.letter (.sign times)), next := keep [.fixed 0, .fixed 1], reads := true, goes := .on exFirst }),
+  (258, { puts := some (.letter (.sign over)), next := keep [.fixed 0, .fixed 1], reads := true, goes := .on exFirst }),
+  /- × or ÷ comes next. After a plus or minus, write what was passed, and go on with the second number as the first. -/
+  (204, { next := keep [.reg 0, .reg 1, .reg 2, .reg 3], goes := .back 3 [(1, 208), (2, 208), (3, 205), (4, 205)] }),
+  (208, { next := keep [.reg 0, .reg 1, .reg 2, .reg 3], goes := .back 2 [(0, 238), (1, 239)] }),
+  (238, { op := some (.adds, .reg 3, .fixed 1), next := keep [.power 1, .reg 1, .fixed 1, .result, .reg 0], goes := .on wrRaise }),
+  (239, { op := some (.adds, .reg 3, .fixed 1), puts := some (.letter (.sign open_)), next := keep [.power 1, .reg 1, .fixed 1, .result, .reg 0], goes := .on wrRaise }),
+  (253, { puts := some (.letter (.sign plus)), next := keep [.reg 1, .fixed 0], goes := .on exFirst }),
+  (254, { puts := some (.letter (.sign minus)), next := keep [.reg 1, .fixed 0], goes := .on exFirst }),
+  /- This is the operation to do now. -/
+  (205, { next := keep [.reg 0, .reg 1, .reg 2, .reg 3], goes := .back 3 [(1, 241), (2, 242), (3, 243), (4, 244)] }),
+  (241, { op := some (.adds, .reg 1, .reg 0), next := keep [.result, .reg 2], goes := .on exResult }),
+  (242, { op := some (.takes, .reg 1, .reg 0), next := keep [.result, .reg 2], goes := .on exResult }),
+  (243, { next := keep [.reg 0, .fixed 0, .reg 1, .fixed 0, .fixed 7, .reg 2], goes := .on mulCheck }),
+  (244, { next := keep [.reg 1, .reg 0, .fixed 0, .reg 0, .fixed 9, .reg 2], goes := .on divUp }),
+  (exDivided, { next := keep [.reg 4, .reg 3], goes := .on exResult }),
+  /- The result, and whether there is a bracket before it. If it also has one behind it, leave out both. -/
+  (exResult, { next := keep [.reg 0, .reg 1], goes := .read [(.sign close, 247), (.sign plus, 248), (.sign minus, 248), (.sign times, 248), (.sign over, 248), (.sign equals, 248)] }),
+  (247, { next := keep [.reg 0, .reg 1], goes := .back 1 [(0, 250), (1, 251)] }),
+  (248, { next := keep [.reg 0, .reg 1], goes := .back 1 [(0, 250), (1, 252)] }),
+  (250, { next := keep [.power 1, .reg 0, .fixed 1, .fixed 8, .fixed 0], goes := .on wrRaise }),
+  (251, { next := keep [.power 1, .reg 0, .fixed 1, .fixed 8, .fixed 0], reads := true, goes := .on wrRaise }),
+  (252, { puts := some (.letter (.sign open_)), next := keep [.power 1, .reg 0, .fixed 1, .fixed 8, .fixed 0], goes := .on wrRaise }),
+  /- Copy the rest. After the equals sign, begin again with what is written behind it. -/
+  (exCopy, { goes := .read (digits 270 ++ (List.range 6).map (fun kind => (.sign (plus + kind), 280 + kind)) ++ [(.sign equals, 259)]) }),
+  (259, { puts := some (.letter (.sign equals)), next := keep [.fixed 0, .fixed 0], reads := true, goes := .on exFirst })]
+where
+  digits (first : Nat) : List (Letter × Nat) := (List.range 10).map fun value => (.digit value, first + value)
+
 def phases : List (Nat × Phase) := multiplying afterMultiplying ++ dividingSteps afterDividing ++ gcdSteps afterGcd ++ answering ++ multiplyTask ++ divmodTask ++ gcdTask ++ lcmTask ++ comparingSteps ++ compareTask ++ primeTask ++
-  roundTask ++ worthTask ++ commonSteps ++ lowestSteps ++ fractionTasks ++ reduceTask ++ scaleTask ++ mixedTask ++ improperTask ++ toFractionTask ++ toDecimalTask ++ compareDecimalTask ++ writingSteps afterWriting ++ factorTask
+  roundTask ++ worthTask ++ commonSteps ++ lowestSteps ++ fractionTasks ++ reduceTask ++ scaleTask ++ mixedTask ++ improperTask ++ toFractionTask ++ toDecimalTask ++ compareDecimalTask ++ writingSteps afterWriting ++ factorTask ++ expressionTask
 
 theorem named : Named phases := by unfold Named; decide +kernel
 
@@ -190,6 +260,8 @@ theorem known_dividing : ∀ entry ∈ dividingSteps afterDividing, entry ∈ ph
 theorem known_gcd : ∀ entry ∈ gcdSteps afterGcd, entry ∈ phases := fun _ member => by simp only [phases, List.mem_append, member, true_or, or_true]
 
 theorem known_writing : ∀ entry ∈ writingSteps afterWriting, entry ∈ phases := fun _ member => by simp only [phases, List.mem_append, member, true_or, or_true]
+
+theorem known_expression : ∀ entry ∈ expressionTask, entry ∈ phases := fun _ member => by simp only [phases, List.mem_append, member, or_true]
 
 /-- The phase with this name. -/
 theorem phase_of {name : Nat} {what : Phase} (is_ : phases.lookup name = some what) : (name, what) ∈ phases := mem_of_lookup is_

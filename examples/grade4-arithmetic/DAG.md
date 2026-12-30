@@ -2,7 +2,7 @@
 
 This is a working draft of a mastery DAG for the 22 tasks in [Tasks.lean](Tasks.lean), for an author to revise. Every skill and every edge can be changed. [Diagram](dag.svg)
 
-It is meant to cover all 22 tasks. That is judged by reading through the skills. Rules in Lean are written for every task except listing factors and evaluating expressions. For a learner who knows all of these rules, it is proved that every problem of those 20 tasks comes out right ([Everything.lean](Everything.lean)). The rules aren't yet divided among the skills of this DAG. A learner is assumed to be able to count and to read and write numbers.
+It is meant to cover all 22 tasks. That is judged by reading through the skills. Rules in Lean are written for all of them. For a learner who knows all of these rules, it is proved that every problem of every task comes out right ([Everything.lean](Everything.lean)). The rules aren't yet divided among the skills of this DAG. A learner is assumed to be able to count and to read and write numbers.
 
 ## Skills
 

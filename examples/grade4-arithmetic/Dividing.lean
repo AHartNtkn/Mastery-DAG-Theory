@@ -529,6 +529,671 @@ theorem brought {turn : Nat} (made : Made problem turn) (new : 0 < stage problem
       · exact digits (-1) (by omega) (by omega)
       · exact counted
 
+
+omit going_ in
+theorem writes {turn : Nat} {x y : Int} {mark : Mark} (made : Made problem turn) (low : -3 ≤ y) (high : y ≤ 3) (is_ : frame problem turn x y = some mark)
+    (ready : ∀ other, frameNeeds problem turn x y other → now other ≠ none) (front_ : turn = 0 → y = 1 → x ≠ -problem.places - 1) :
+    finished problem (spot problem turn x y) = some mark ∧ ∀ other, needs problem (spot problem turn x y) other → now other ≠ none :=
+  ⟨(finished_spot problem made low high).trans is_, fun other need => (needs_spot problem low high need).elim (ready other) fun ⟨one, two, three, _⟩ => absurd three (front_ one two)⟩
+
+omit going_ in
+theorem top_inv {turn value : Nat} {x : Int} (here : frame problem turn x 0 = some (digit value)) : -problem.places - 2 < x ∧ x < 0 ∧ value = digitOf (now_ problem turn) (-1 - x).toNat := by
+  have inside : -problem.places - 2 < x ∧ x < 0 := by
+    simp only [frame] at here
+    repeat' split at here
+    all_goals first | (exact ⟨by omega, by omega⟩) | cases here | skip
+    simp only [Subtracting.finished, Subtracting.cell, Subtracting.size, taking] at here
+    repeat' split at here
+    all_goals first | (constructor <;> omega) | cases here
+  refine ⟨inside.1, inside.2, ?_⟩
+  have := (top_at (turn := turn) inside.1 inside.2).symm.trans here
+  cases this; rfl
+
+omit going_ in
+theorem bottom_inv {turn value : Nat} {x : Int} (here : frame problem turn x 1 = some (digit value)) : -problem.places - 2 < x ∧ x < 0 ∧ value = digitOf problem.divisor (-1 - x).toNat := by
+  have inside : -problem.places - 2 < x ∧ x < 0 := by
+    simp only [frame] at here
+    repeat' split at here
+    all_goals first | (exact ⟨by omega, by omega⟩) | cases here | skip
+    simp only [Subtracting.finished, Subtracting.cell, Subtracting.size, taking] at here
+    repeat' split at here
+    all_goals first | (constructor <;> omega) | cases here
+  refine ⟨inside.1, inside.2, ?_⟩
+  have := (bottom_at (turn := turn) inside.1 inside.2).symm.trans here
+  cases this; rfl
+
+omit going_ in
+theorem compare_step (first second place : Nat) : compare (first / 10 ^ place) (second / 10 ^ place) =
+    (compare (first / 10 ^ (place + 1)) (second / 10 ^ (place + 1))).then (compare (digitOf first place) (digitOf second place)) := by
+  rw [Nat.pow_succ, ← Nat.div_div_eq_div_mul, ← Nat.div_div_eq_div_mul]
+  unfold digitOf
+  generalize first / 10 ^ place = one, second / 10 ^ place = two
+  rcases Nat.lt_trichotomy (one / 10) (two / 10) with less | same | more
+  · rw [Nat.compare_eq_lt.mpr less, Nat.compare_eq_lt.mpr (by omega)]; rfl
+  · rw [Nat.compare_eq_eq.mpr same]
+    change compare one two = compare (one % 10) (two % 10)
+    simp only [Nat.compare_eq_ite_lt]; repeat' split
+    all_goals first | rfl | omega
+  · rw [Nat.compare_eq_gt.mpr more, Nat.compare_eq_gt.mpr (by omega)]; rfl
+
+/-- Once a note to go on is there, the first of them is. -/
+theorem first_going {turn : Nat} {x : Int} {mark : Mark} (is_ : mark = going ∨ mark = finishing) (here : now (spot problem turn x 3) = some mark) : now (spot problem turn (-1) 3) ≠ none := by
+  obtain ⟨made, at_⟩ := at_spot going_ (by omega) (by omega) here
+  have inside : x < 0 ∧ ¬ Takes_ problem turn := by
+    rcases is_ with rfl | rfl
+    · have := of_going at_; exact ⟨this.2.2.1, this.2.2.2.1⟩
+    · have := of_finishing at_; exact ⟨this.2.2.1, this.2.2.2.1⟩
+  by_cases same : x = -1
+  · subst same; simp [here]
+  · exact need_there going_ (by simp [here]) (shown_spot (by omega) (by omega)) (.inl ⟨turn, x, 3, rfl, by omega, by omega, made, .inr (.inr (.inr (.inr (.inl ⟨rfl, by omega, inside.2, rfl⟩))))⟩)
+
 end Going
+
+/-! Each rule writes what belongs. -/
+
+section Fits
+
+variable {problem : Problem}
+
+/-- Every rule that is new in long division, on the way to the finished page. -/
+abbrev Right (sees : List (Site × Option Mark)) (target : Site) (mark : Mark) : Prop := Belongs (shown problem) (finished problem) (needs problem) sees target mark
+
+theorem compareFirst_right {top bottom : Nat} : Right (problem := problem) [((0, 0), some front), ((1, -1), some (digit top)), ((1, 0), some (digit bottom))] (1, 1) (noted (compare top bottom)) := by
+  intro now going_ place seen empty
+  simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, shift_zero] at seen
+  obtain ⟨here, one, two⟩ := seen
+  obtain ⟨turn, x, y, rfl, low, high, made, at_⟩ := inner_at going_ here trivial
+  obtain ⟨rfl, rfl⟩ := of_front at_
+  simp only [shift_spot] at one two empty ⊢
+  have top_ := top_inv (at_spot going_ (by omega) (by omega) one).2
+  have bottom_ := bottom_inv (at_spot going_ (by omega) (by omega) two).2
+  refine writes made (by omega) (by omega) ((noted_at (by omega) (by omega)).trans ?_) ?_ (by omega)
+  · have place : (-1 - (-(problem.places : Int) - 2 + 1)).toNat = problem.places := by omega
+    rw [top_.2.2, bottom_.2.2, place, compare_step _ _ problem.places, Nat.div_eq_of_lt (now_lt problem turn),
+      Nat.div_eq_of_lt (Nat.lt_of_lt_of_le (divisor_lt problem) (Nat.pow_le_pow_right (by decide) (Nat.le_succ _)))]
+    rfl
+  · rintro other (need | ⟨_, _, _, x', y', rfl, left_, right_, row⟩ | need | need | need | need)
+    · omega
+    · obtain rfl : x' = -(problem.places : Int) - 2 + 1 := by omega
+      rcases row with rfl | rfl
+      · exact fun none_ => by cases one.symm.trans none_
+      · exact fun none_ => by cases two.symm.trans none_
+    all_goals omega
+
+theorem compareNext_right {which : Ordering} {top bottom : Nat} :
+    Right (problem := problem) [((0, 0), some (noted which)), ((1, -2), some (digit top)), ((1, -1), some (digit bottom))] (1, 0) (noted (which.then (compare top bottom))) := by
+  intro now going_ place seen empty
+  simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, shift_zero] at seen
+  obtain ⟨here, one, two⟩ := seen
+  obtain ⟨turn, x, y, rfl, low, high, made, at_⟩ := inner_at going_ here trivial
+  obtain ⟨rfl, _, _, rfl⟩ := of_noted at_
+  simp only [shift_spot] at one two empty ⊢
+  have top_ := top_inv (at_spot going_ (by omega) (by omega) one).2
+  have bottom_ := bottom_inv (at_spot going_ (by omega) (by omega) two).2
+  refine writes made (by omega) (by omega) ((noted_at (by omega) (by omega)).trans ?_) ?_ (by omega)
+  · have place : (-1 - x).toNat = (-1 - (x + 1)).toNat + 1 := by omega
+    rw [top_.2.2, bottom_.2.2, place, compare_step]
+  · rintro other (need | ⟨_, _, _, x', y', rfl, left_, right_, row⟩ | need | need | need | need)
+    · omega
+    · by_cases same : x' = x + 1
+      · subst same
+        rcases row with rfl | rfl
+        · exact fun none_ => by cases one.symm.trans none_
+        · exact fun none_ => by cases two.symm.trans none_
+      · exact noted_digits going_ here left_ (by omega) row
+    all_goals omega
+
+/-- Marks of the next attempt, after the divisor was taken away. -/
+theorem writes_takes {now : Site → Option Mark} {turn : Nat} {x y : Int} {mark : Mark} (made : Made problem turn) (takes : Takes_ problem turn) (row : y = 7 ∧ x ≠ 0 ∨ y = 8)
+    (is_ : frame problem (turn + 1) x (y - 7) = some mark) (ready : x = 0 → y = 8 → 0 < stage problem (turn + 1) → ∀ other, Brought problem (stage problem (turn + 1)) other → now other ≠ none) :
+    finished problem (spot problem turn x y) = some mark ∧ ∀ other, needs problem (spot problem turn x y) other → now other ≠ none := by
+  rw [spot_takes problem takes]
+  refine writes (by simpa only [Made, (next_takes problem takes).1] using made) (by omega) (by omega) is_ ?_ (by omega)
+  rintro other (need | need | ⟨zero, row', _, some_, need⟩ | ⟨_, _, before, same, not_, _⟩ | need | need)
+  · omega
+  · omega
+  · exact ready zero (by omega) some_ _ need
+  · cases same; exact absurd takes not_
+  · omega
+  · omega
+
+/-- Marks of the next attempt, after a digit was brought down. -/
+theorem writes_brings {now : Site → Option Mark} {turn : Nat} {x y : Int} {mark : Mark} (takes : ¬ Takes_ problem turn) (more : stage problem turn + 1 < problem.places) (row : y = 7 ∨ y = 8)
+    (is_ : frame problem (turn + 1) (x - 1) (y - 7) = some mark) (off : ¬ (x = 1 ∧ y = 7)) (ready : x < 0 → y = 7 → now (spot problem turn (-1) 3) ≠ none) :
+    finished problem (spot problem turn x y) = some mark ∧ ∀ other, needs problem (spot problem turn x y) other → now other ≠ none := by
+  rw [spot_brings problem takes]
+  refine writes (by simpa only [Made, (next_brings problem takes).1] using more) (by omega) (by omega) is_ ?_ (by omega)
+  rintro other (need | need | ⟨_, _, some_, _⟩ | ⟨_, _, before, same, _, rfl⟩ | need | need)
+  · omega
+  · omega
+  · rw [(next_brings problem takes).2] at some_; omega
+  · cases same; exact ready (by omega) (by omega)
+  · omega
+  · omega
+
+theorem itFits_right {value : Nat} {which : Ordering} (fits : which ≠ .lt) : Right (problem := problem) [((0, 0), some (count value)), ((-1, 1), some (noted which))] (0, -1) (minus) := by
+  intro now going_ place seen empty
+  simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, shift_zero] at seen
+  obtain ⟨here, one⟩ := seen
+  obtain ⟨turn, x, y, rfl, low, high, made, at_⟩ := inner_at going_ here trivial
+  obtain ⟨rfl, rfl, _⟩ := of_count at_
+  simp only [shift_spot] at one empty ⊢
+  obtain ⟨_, _, _, is_⟩ := of_noted (at_spot going_ (by omega) (by omega) one).2
+  have takes : Takes_ problem turn := by
+    refine Nat.le_of_not_lt fun less => fits (is_.trans ?_)
+    simpa [Nat.compare_eq_lt] using less
+  refine writes made (by omega) (by omega) (minus_at takes) ?_ (by omega)
+  rintro other (⟨_, _, x', y', rfl, left_, right_, row⟩ | need | need | need | need | need)
+  · exact noted_digits going_ one left_ (by omega) row
+  all_goals omega
+
+theorem difference_right {from_ value : Nat} : Right (problem := problem) [((0, 0), some (now from_)), ((0, 6), some (digit value))] (0, 10) (digit value) := by
+  intro now going_ place seen empty
+  simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, shift_zero] at seen
+  obtain ⟨here, one⟩ := seen
+  obtain ⟨turn, x, y, rfl, low, high, made, at_⟩ := inner_at going_ here trivial
+  obtain ⟨rfl, left_, right_, takes⟩ := of_now at_
+  simp only [shift_spot] at one empty ⊢
+  have is_ := (answer_at takes left_ right_).symm.trans (by simpa using (at_spot going_ (by omega) (by omega) one).2)
+  refine writes_takes made takes (.inl ⟨by omega, by omega⟩) ((top_at (by omega) (by omega)).trans ?_) (by omega)
+  rw [now_takes problem takes]; simpa using is_
+
+theorem sameDivisor_right {from_ value : Nat} : Right (problem := problem) [((0, 0), some (now from_)), ((0, 4), some (digit value))] (0, 11) (digit value) := by
+  intro now going_ place seen empty
+  simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, shift_zero] at seen
+  obtain ⟨here, one⟩ := seen
+  obtain ⟨turn, x, y, rfl, low, high, made, at_⟩ := inner_at going_ here trivial
+  obtain ⟨rfl, left_, right_, takes⟩ := of_now at_
+  simp only [shift_spot] at one empty ⊢
+  obtain ⟨_, _, is_⟩ := bottom_inv (at_spot going_ (by omega) (by omega) one).2
+  refine writes_takes made takes (.inr (by omega)) ((bottom_at (by omega) (by omega)).trans ?_) (by omega)
+  rw [is_, Int.add_zero]
+
+theorem front_inv {turn : Nat} {x y : Int} (here : frame problem turn x y = some front) : x = -problem.places - 2 := (of_front here).1
+
+theorem sameFront_right : Right (problem := problem) [((0, 0), some (lent 0)), ((0, 2), some front)] (0, 9) (front) := by
+  intro now going_ place seen empty
+  simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, shift_zero] at seen
+  obtain ⟨here, one⟩ := seen
+  obtain ⟨turn, x, y, rfl, low, high, made, at_⟩ := inner_at going_ here trivial
+  obtain ⟨rfl, _, _, takes⟩ := of_lent at_
+  simp only [shift_spot] at one empty ⊢
+  obtain ⟨is_, _⟩ := of_front (at_spot going_ (by omega) (by omega) one).2
+  refine writes_takes made takes (.inr (by omega)) ?_ (by omega)
+  rw [is_]; exact front_at
+
+theorem oneMore_right {value : Nat} : Right (problem := problem) [((0, 0), some (count value)), ((0, -1), some minus)] (0, 7) (count (value + 1)) := by
+  intro now going_ place seen empty
+  simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, shift_zero] at seen
+  obtain ⟨here, one⟩ := seen
+  obtain ⟨turn, x, y, rfl, low, high, made, at_⟩ := inner_at going_ here trivial
+  obtain ⟨rfl, rfl, rfl⟩ := of_count at_
+  simp only [shift_spot] at one empty ⊢
+  obtain ⟨_, _, takes⟩ := of_minus (at_spot going_ (by omega) (by omega) one).2
+  refine writes_takes made takes (.inr (by omega)) (count_at.trans (by rw [(next_takes problem takes).2])) fun _ _ some_ other need => ?_
+  rw [(next_takes problem takes).1] at some_ need
+  exact brought going_ made some_ (by simp [here]) (fun x left_ right_ => minus_digits going_ one left_ right_ (.inl rfl)) need
+
+theorem sweepGoing_right {value : Nat} : Right (problem := problem) [((0, 0), some going), ((-1, -3), some (digit value))] (-1, 0) (going) := by
+  intro now going_ place seen empty
+  simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, shift_zero] at seen
+  obtain ⟨here, one⟩ := seen
+  obtain ⟨turn, x, y, rfl, low, high, made, at_⟩ := inner_at going_ here trivial
+  obtain ⟨rfl, _, _, takes, last⟩ := of_going at_
+  simp only [shift_spot] at one empty ⊢
+  obtain ⟨_, _, _⟩ := top_inv (at_spot going_ (by omega) (by omega) one).2
+  refine writes made (by omega) (by omega) ((note_at takes (by omega) (by omega)).trans (by simp [last])) ?_ (by omega)
+  rintro other (need | need | need | need | ⟨_, _, _, rfl⟩ | need)
+  · omega
+  · omega
+  · omega
+  · omega
+  · exact first_going going_ (by simp) here
+  · exact absurd need.1 takes
+
+theorem sweepFinishing_right {value : Nat} : Right (problem := problem) [((0, 0), some finishing), ((-1, -3), some (digit value))] (-1, 0) (finishing) := by
+  intro now going_ place seen empty
+  simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, shift_zero] at seen
+  obtain ⟨here, one⟩ := seen
+  obtain ⟨turn, x, y, rfl, low, high, made, at_⟩ := inner_at going_ here trivial
+  obtain ⟨rfl, _, _, takes, last⟩ := of_finishing at_
+  simp only [shift_spot] at one empty ⊢
+  obtain ⟨_, _, _⟩ := top_inv (at_spot going_ (by omega) (by omega) one).2
+  refine writes made (by omega) (by omega) ((note_at takes (by omega) (by omega)).trans (by simp [last])) ?_ (by omega)
+  rintro other (need | need | need | need | ⟨_, _, _, rfl⟩ | need)
+  · omega
+  · omega
+  · omega
+  · omega
+  · exact first_going going_ (by simp) here
+  · exact absurd need.1 takes
+
+theorem more_left {turn : Nat} (made : Made problem turn) (last : stage problem turn + 1 ≠ problem.places) : stage problem turn + 1 < problem.places := by
+  simp only [Made] at made; omega
+
+theorem next_lt (stage : Nat) : next problem stage < 10 := digit_lt _ _
+
+theorem keepRest_right {value more : Nat} : Right (problem := problem) [((0, 0), some going), ((0, -3), some (digit value)), ((-1, -3), some (digit more))] (0, 4) (digit value) := by
+  intro now going_ place seen empty
+  simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, shift_zero] at seen
+  obtain ⟨here, one, two⟩ := seen
+  obtain ⟨turn, x, y, rfl, low, high, made, at_⟩ := inner_at going_ here trivial
+  obtain ⟨rfl, _, _, takes, last⟩ := of_going at_
+  simp only [shift_spot] at one two empty ⊢
+  obtain ⟨_, _, is_⟩ := top_inv (at_spot going_ (by omega) (by omega) one).2
+  obtain ⟨_, _, _⟩ := top_inv (at_spot going_ (by omega) (by omega) two).2
+  refine writes_brings takes (more_left made last) (.inl (by omega)) ((top_at (by omega) (by omega)).trans ?_) (by omega) fun _ _ => first_going going_ (.inl rfl) here
+  have place : (-1 - (x + 0 - 1)).toNat = (-1 - (x + 0)).toNat + 1 := by omega
+  rw [now_brings problem takes, is_, place, digitOf, digitOf, Nat.pow_succ, Nat.mul_comm _ 10, ← Nat.div_div_eq_div_mul]
+  have := next_lt (problem := problem) (stage problem (turn + 1))
+  rw [show (10 * now_ problem turn + next problem (stage problem (turn + 1))) / 10 = now_ problem turn by omega]
+
+theorem moveDivisor_right {value : Nat} : Right (problem := problem) [((0, 0), some going), ((0, -2), some (digit value))] (1, 5) (digit value) := by
+  intro now going_ place seen empty
+  simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, shift_zero] at seen
+  obtain ⟨here, one⟩ := seen
+  obtain ⟨turn, x, y, rfl, low, high, made, at_⟩ := inner_at going_ here trivial
+  obtain ⟨rfl, _, _, takes, last⟩ := of_going at_
+  simp only [shift_spot] at one empty ⊢
+  obtain ⟨_, _, is_⟩ := bottom_inv (at_spot going_ (by omega) (by omega) one).2
+  refine writes_brings takes (more_left made last) (.inr (by omega)) ((bottom_at (by omega) (by omega)).trans ?_) (by omega) (by omega)
+  rw [is_]; congr 3; omega
+
+theorem moveFront_right : Right (problem := problem) [((0, 0), some going), ((-1, -2), some front)] (0, 5) (front) := by
+  intro now going_ place seen empty
+  simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, shift_zero] at seen
+  obtain ⟨here, one⟩ := seen
+  obtain ⟨turn, x, y, rfl, low, high, made, at_⟩ := inner_at going_ here trivial
+  obtain ⟨rfl, _, _, takes, last⟩ := of_going at_
+  simp only [shift_spot] at one empty ⊢
+  obtain ⟨is_, _⟩ := of_front (at_spot going_ (by omega) (by omega) one).2
+  refine writes_brings takes (more_left made last) (.inr (by omega)) ?_ (by omega) (by omega)
+  rw [show x + 0 - 1 = -problem.places - 2 by omega]; exact front_at
+
+/-- What a rule that looks along a row or a column is allowed to do. -/
+theorem along_fits {page : Page Mark} (question : page.at = shown problem) {sees : List (Path × Option Mark)} {target : Path} {mark first : Mark} (rooted : ([], some first) ∈ sees)
+    (right : ∀ now : Page Mark, Going problem now.at → ∀ place, (∀ look ∈ sees, look.1.mark now place = look.2) → now.at (target.to now place) = none →
+      finished problem (target.to now place) = some mark ∧ ∀ other, needs problem (target.to now place) other → now.at other ≠ none) :
+    (along sees target mark).Fits page (finished problem) (needs problem) := by
+  intro now going_ act can
+  obtain ⟨place, seen, empty, rfl⟩ := (along_acts rooted).mp can
+  rw [question] at going_
+  have := right now going_ place seen empty
+  exact ⟨_, _, rfl, empty, this⟩
+
+theorem line_at {site : Site} (here : finished problem site = some line) : site.2 = -1 ∧ 0 ≤ site.1 ∧ site.1 < problem.places := by
+  obtain ⟨x, y⟩ := site
+  by_cases high : y < 2
+  · rw [finished_head problem high] at here
+    unfold head at here
+    repeat' split at here
+    all_goals first | (exact ⟨by assumption, by omega, by omega⟩) | cases here
+  · obtain ⟨turn, x, y, same, low, high⟩ := spot_of problem (site := (x, y)) (by simpa using high)
+    rw [same] at here
+    have made := made_of problem low high (x := x) (fun none_ => by rw [none_] at here; cases here)
+    rw [finished_spot problem made low high] at here
+    simp only [frame] at here
+    repeat' split at here
+    all_goals first | cases here | exact (sub_only here).elim
+
+theorem rest_at {site : Site} (here : finished problem site = some Mark.rest) : site = ((problem.places : Int), -1) := by
+  obtain ⟨x, y⟩ := site
+  by_cases high : y < 2
+  · rw [finished_head problem high] at here
+    unfold head at here
+    repeat' split at here
+    all_goals first | (ext <;> simp only <;> omega) | cases here
+  · obtain ⟨turn, x, y, same, low, high⟩ := spot_of problem (site := (x, y)) (by simpa using high)
+    rw [same] at here
+    have made := made_of problem low high (x := x) (fun none_ => by rw [none_] at here; cases here)
+    rw [finished_spot problem made low high] at here
+    simp only [frame] at here
+    repeat' split at here
+    all_goals first | cases here | exact (sub_only here).elim
+
+/-- Looking up to a line over the dividend. -/
+theorem up_line {now : Page Mark} (going_ : Going problem now.at) {x y : Int} (seen : up.mark now (x, y) = some line) :
+    (Goes.last .up).to now (x, y) = some (x, -1) ∧ 0 ≤ x ∧ x < problem.places := by
+  obtain ⟨site, found, here⟩ := Option.bind_eq_some_iff.mp seen
+  obtain ⟨top, _, rfl, _⟩ := up_last.mp found
+  obtain ⟨rfl, one, two⟩ := line_at (going_.right _ _ here)
+  exact ⟨found, one, two⟩
+
+theorem up_rest {now : Page Mark} (going_ : Going problem now.at) {x y : Int} (seen : up.mark now (x, y) = some Mark.rest) : x = problem.places := by
+  obtain ⟨site, found, here⟩ := Option.bind_eq_some_iff.mp seen
+  obtain ⟨top, _, rfl, _⟩ := up_last.mp found
+  have := rest_at (going_.right _ _ here)
+  simp only [Prod.mk.injEq] at this; exact this.1
+
+/-- Everything that the rules for bringing down a digit see at first: a count, and that the divisor doesn't fit. -/
+theorem no_fit {now : Page Mark} (going_ : Going problem now.at) {place : Site} {value : Nat} (here : Path.mark now place [] = some (count value)) (note : noteAt.mark now place = some (noted .lt)) :
+    ∃ turn, place = spot problem turn 0 1 ∧ Made problem turn ∧ ¬ Takes_ problem turn ∧ value = taken problem turn ∧ now.at (spot problem turn 0 1) ≠ none ∧ now.at (spot problem turn (-1) 2) = some (noted .lt) := by
+  obtain ⟨turn, x, y, rfl, low, high, made, at_⟩ := inner_at going_ here trivial
+  obtain ⟨rfl, rfl, is_⟩ := of_count at_
+  have note : now.at (spot problem turn (-1) 2) = some (noted .lt) := (congrArg now.at (shift_spot problem (turn := turn) (x := 0) (y := 1) (-1, 1))).symm.trans note
+  refine ⟨turn, rfl, made, fun takes => ?_, is_, fun none_ => ?_, note⟩
+  · obtain ⟨_, _, _, less⟩ := of_noted (at_spot going_ (by omega) (by omega) note).2
+    have := Nat.compare_eq_lt.mp less.symm
+    simp only [Takes_] at takes; simp at this; omega
+  · cases none_.symm.trans here
+
+variable {page : Page Mark} (question : page.at = shown problem)
+include question
+
+theorem quotientDigit_fits (value : Nat) : (quotientDigit value).Fits page (finished problem) (needs problem) := by
+  refine along_fits question (first := count value) (by simp) ?_
+  intro now going_ place seen empty
+  simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at seen
+  obtain ⟨here, note, top⟩ := seen
+  obtain ⟨turn, rfl, made, takes, rfl, there, note⟩ := no_fit going_ here note
+  obtain ⟨found, _, few⟩ := up_line going_ (x := stage problem turn) (y := 6 + 7 * turn) (by
+    rw [← top]; simp only [Path.mark, Goes.to, Option.getD_some, spot, Side.value]; congr 3 <;> omega)
+  have at_ : (upLeft ++ [above]).to now (spot problem turn 0 1) = ((stage problem turn : Int), -2) := by
+    simp only [List.cons_append, List.nil_append, Path.to]
+    rw [show ((Goes.beside Side.back Side.level).to now (spot problem turn 0 1)).getD (spot problem turn 0 1) = ((stage problem turn : Int), 6 + 7 * (turn : Int)) by
+      simp only [Goes.to, Option.getD_some, spot, Side.value, Prod.mk.injEq]; omega, found]
+    rfl
+  rw [at_]
+  refine ⟨?_, fun other need => ?_⟩
+  · rw [finished_head problem (by omega)]
+    simp only [head]; rw [ite_eq_left ⟨by omega, few⟩, (stops problem takes).1]; simp
+  · rcases needs_head problem (by omega) need with ⟨_, some_, _, need⟩ | ⟨bad, _⟩
+    · exact brought going_ made (by omega) there (fun x one two => noted_digits going_ note one (by omega) (.inl rfl)) (by simpa using need)
+    · omega
+
+theorem bringDown_fits (value new : Nat) : (bringDown value new).Fits page (finished problem) (needs problem) := by
+  refine along_fits question (first := count value) (by simp) ?_
+  intro now going_ place seen empty
+  simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at seen
+  obtain ⟨here, note, top, digit_⟩ := seen
+  obtain ⟨turn, rfl, made, takes, rfl, there, note⟩ := no_fit going_ here note
+  obtain ⟨found, _, few⟩ := up_line going_ top
+  rw [Path.to_far now (path := walk 6 (0, 6)) (far := (0, 6)) (walk_far rfl), shift_spot]
+  refine writes_brings takes (by omega) (.inl (by omega)) ((top_at (by omega) (by omega)).trans ?_) (by omega) (by omega)
+  have digit_ : now.at ((stage problem (turn + 1) : Int), 0) = some (digit new) := by
+    rw [← digit_, (next_brings problem takes).1]
+    simp only [List.cons_append, List.nil_append, Path.mark]
+    rw [show (Goes.last .up).to now (spot problem turn 0 1) = _ from found]
+    simp [Goes.to, Side.value]
+  have is_ := going_.right _ _ digit_
+  rw [finished_head problem (by omega)] at is_
+  simp only [head] at is_
+  rw [ite_eq_left (by rw [(next_brings problem takes).1]; omega)] at is_
+  simp at is_
+  rw [now_brings problem takes, ← is_]
+  have := next_lt (problem := problem) (stage problem (turn + 1))
+  simp [digitOf]; omega
+
+theorem countAgain_fits (value : Nat) : (countAgain value).Fits page (finished problem) (needs problem) := by
+  refine along_fits question (first := count value) (by simp) ?_
+  intro now going_ place seen empty
+  simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at seen
+  obtain ⟨here, note, top⟩ := seen
+  obtain ⟨turn, rfl, made, takes, rfl, there, note⟩ := no_fit going_ here note
+  obtain ⟨found, _, few⟩ := up_line going_ top
+  rw [Path.to_far now (path := walk 7 (1, 7)) (far := (1, 7)) (walk_far rfl), shift_spot]
+  exact writes_brings takes (by omega) (.inr (by omega)) (count_at.trans (by rw [(next_brings problem takes).2])) (by omega) (by omega)
+
+theorem goOn_fits (value : Nat) : (goOn value).Fits page (finished problem) (needs problem) := by
+  refine along_fits question (first := count value) (by simp) ?_
+  intro now going_ place seen empty
+  simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at seen
+  obtain ⟨here, note, top⟩ := seen
+  obtain ⟨turn, rfl, made, takes, rfl, there, note⟩ := no_fit going_ here note
+  obtain ⟨found, _, few⟩ := up_line going_ top
+  rw [Path.to_far now (path := walk 2 (-1, 2)) (far := (-1, 2)) (walk_far rfl), shift_spot]
+  refine writes made (by omega) (by omega) ((note_at takes (by omega) (by omega)).trans (by rw [ite_eq_right (by omega)])) ?_ (by omega)
+  rintro other (need | need | need | need | need | need)
+  all_goals first | omega | exact absurd need.1 takes
+
+theorem finish_fits (value : Nat) : (finish value).Fits page (finished problem) (needs problem) := by
+  refine along_fits question (first := count value) (by simp) ?_
+  intro now going_ place seen empty
+  simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at seen
+  obtain ⟨here, note, top⟩ := seen
+  obtain ⟨turn, rfl, made, takes, rfl, there, note⟩ := no_fit going_ here note
+  have last := up_rest going_ top
+  rw [Path.to_far now (path := walk 2 (-1, 2)) (far := (-1, 2)) (walk_far rfl), shift_spot]
+  refine writes made (by omega) (by omega) ((note_at takes (by omega) (by omega)).trans (by rw [ite_eq_left (by omega)])) ?_ (by omega)
+  rintro other (need | need | need | need | need | need)
+  all_goals first | omega | exact absurd need.1 takes
+
+theorem writeRest_fits (value : Nat) : (writeRest value).Fits page (finished problem) (needs problem) := by
+  refine along_fits question (first := finishing) (by simp) ?_
+  intro now going_ place seen empty
+  simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at seen
+  obtain ⟨here, digit_, top⟩ := seen
+  obtain ⟨turn, x, y, rfl, low, high, made, at_⟩ := inner_at going_ here trivial
+  obtain ⟨rfl, left_, right_, takes, last⟩ := of_finishing at_
+  rw [Path.mark_far now (path := walk 3 (0, -3)) (far := (0, -3)) (walk_far rfl), shift_spot] at digit_
+  obtain ⟨_, _, is_⟩ := top_inv (at_spot going_ (by omega) (by omega) digit_).2
+  have where_ : spot problem turn x 3 = ((problem.places : Int) + x, 8 + 7 * (turn : Int)) := by simp only [spot, Prod.mk.injEq]; omega
+  rw [where_] at top ⊢
+  cases found : (Goes.last .up).to now ((problem.places : Int) + x, 8 + 7 * (turn : Int)) with
+  | none =>
+    simp only [List.cons_append, List.nil_append, Path.mark, found, Option.getD_none] at top
+    have := line_at (going_.right _ _ (by simpa [below, Goes.to] using top))
+    simp [Side.value] at this; omega
+  | some site =>
+    obtain ⟨high, _, rfl, there, _⟩ := up_last.mp found
+    simp only [List.cons_append, List.nil_append, Path.mark, Path.to, found, Option.getD_some] at top ⊢
+    have := line_at (going_.right _ _ (by simpa [below, Goes.to] using top))
+    simp only [Side.value, Goes.to, Option.getD_some] at this ⊢
+    obtain rfl : high = -2 := by omega
+    refine ⟨?_, fun other need => ?_⟩
+    · rw [finished_head problem (by omega)]
+      simp only [head]; rw [ite_eq_left (by omega), ite_eq_left (by omega), is_, (stops problem takes).2, last, rest_all]
+      congr 3; omega
+    · rcases needs_head problem (by omega) need with ⟨bad, _⟩ | ⟨_, _, _, rfl⟩
+      · omega
+      · simpa using there
+
+omit question in
+theorem note_inv {x y : Int} {mark : Mark} (here : finished problem (x, y) = some mark) (is_ : mark = starting ∨ mark = closing) :
+    y = 1 ∧ (mark = starting ∧ -problem.places < x ∧ x ≤ 0 ∨ mark = closing ∧ x = -problem.places) := by
+  have := places_pos problem
+  by_cases high : y < 2
+  · rw [finished_head problem high] at here
+    unfold head at here
+    repeat' split at here
+    all_goals first | (exfalso; cases here; simp at is_; done) | cases here
+    · exact ⟨by omega, .inl ⟨rfl, by omega, by omega⟩⟩
+    · exact ⟨by omega, .inl ⟨rfl, by omega, by omega⟩⟩
+    · exact ⟨by omega, .inr ⟨rfl, by omega⟩⟩
+  · exfalso
+    obtain ⟨turn, x, y, same, low, high⟩ := spot_of problem (site := (x, y)) (by simpa using high)
+    rw [same] at here
+    have made := made_of problem low high (x := x) (fun none_ => by rw [none_] at here; cases here)
+    rw [finished_spot problem made low high] at here
+    simp only [frame] at here
+    repeat' split at here
+    all_goals first | cases here | skip
+    all_goals first | (simp at is_; done) | (rcases is_ with rfl | rfl <;> exact (sub_only here).elim)
+
+omit question in
+theorem spot_zero (x y : Int) : (x, y) = spot problem 0 (x - 1) (y - 5) := by
+  have : stage problem 0 = 0 := rfl
+  simp only [spot, this, Prod.mk.injEq]; omega
+
+omit question in
+theorem made_zero : Made problem 0 := places_pos problem
+
+omit question in
+theorem now_zero : now_ problem 0 = next problem 0 := by
+  have := now_split problem 0
+  have one : stage problem 0 = 0 := rfl
+  have two : taken problem 0 = 0 := rfl
+  rw [one, two] at this; simpa [whole, rest] using this
+
+omit question in
+/-- The marks of the first attempt that are written from the notes. -/
+theorem writes_first {now : Site → Option Mark} {x y : Int} {mark : Mark} (row : y = 5 ∧ x ≠ 1 ∨ y = 6) (is_ : frame problem 0 (x - 1) (y - 5) = some mark)
+    (closed : y = 6 → x = -problem.places → now (-(problem.places : Int), 1) ≠ none) :
+    finished problem (x, y) = some mark ∧ ∀ other, needs problem (x, y) other → now other ≠ none := by
+  rw [spot_zero (problem := problem) x y]
+  refine ⟨(finished_spot problem made_zero (by omega) (by omega)).trans is_, fun other need => ?_⟩
+  rcases needs_spot problem (by omega) (by omega) need with (need | need | ⟨_, _, _, bad, _⟩ | ⟨_, _, _, bad, _⟩ | need | need) | ⟨_, _, _, rfl⟩
+  · omega
+  · omega
+  · exact absurd bad (Nat.lt_irrefl 0)
+  · cases bad
+  · omega
+  · omega
+  · exact closed (by omega) (by omega)
+
+omit question in
+theorem dividend_at {x : Int} {value : Nat} (low : x ≤ 0) (here : finished problem (x, 0) = some (digit value)) : x = 0 ∧ value = next problem 0 := by
+  rw [finished_head problem (by omega)] at here
+  unfold head at here
+  split at here
+  · obtain rfl : x = 0 := by omega
+    simp at here; exact ⟨rfl, here.symm⟩
+  · simp at here
+
+theorem begin_fits : begin_.Fits page (finished problem) (needs problem) := by
+  refine along_fits question (first := Mark.rest) (by simp) ?_
+  intro now going_ place seen empty
+  simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at seen
+  obtain ⟨here, left_⟩ := seen
+  obtain rfl := rest_at (going_.right _ _ here)
+  obtain ⟨site, found, line_⟩ := Option.bind_eq_some_iff.mp left_
+  obtain ⟨x, y⟩ := site
+  obtain ⟨rfl, _, _⟩ := line_at (going_.right _ _ line_)
+  obtain ⟨far, at_, most⟩ := last_far found
+  have pos := places_pos problem
+  have first : now.at ((0 : Int), (-1 : Int)) ≠ none := by
+    rw [going_.kept _ line (by unfold shown; rw [ite_eq_left (by omega), finished_head problem (by omega)]; simp [head, pos])]; simp
+  have := most _ first problem.places (by simp [Line.along]; omega)
+  simp only [Line.along] at at_; split at at_ <;> simp at at_
+  obtain rfl : x = 0 := by simp only at *; omega
+  have to_ : Path.to now ((problem.places : Int), -1) [.last .left, below, below] = (0, 1) := by
+    rw [Path.to, found]; rfl
+  rw [to_]
+  refine ⟨?_, fun other need => ?_⟩
+  · rw [finished_head problem (by omega)]; simp [head, pos]
+  · have := needs_head problem (by omega) need; omega
+
+omit question
+
+theorem firstDigit_right {value : Nat} : Right (problem := problem) [((0, 0), some starting), ((0, -1), some (digit value))] (0, 4) (digit value) := by
+  intro now going_ place seen empty
+  simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, shift_zero] at seen
+  obtain ⟨x, y⟩ := place
+  obtain ⟨here, one⟩ := seen
+  obtain ⟨rfl, ⟨_, left_, right_⟩ | ⟨bad, _⟩⟩ := note_inv (going_.right _ _ here) (.inl rfl)
+  rotate_left
+  · cases bad
+  simp only [shift, Int.add_zero] at one empty ⊢
+  obtain ⟨rfl, rfl⟩ := dividend_at right_ (going_.right _ _ one)
+  refine writes_first (.inl (by omega)) ((top_at (by omega) (by omega)).trans ?_) (by omega)
+  have := next_lt (problem := problem) 0
+  simp [now_zero, digitOf]; omega
+
+theorem firstCount_right {value : Nat} : Right (problem := problem) [((0, 0), some starting), ((0, -1), some (digit value))] (1, 5) (count 0) := by
+  intro now going_ place seen empty
+  simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, shift_zero] at seen
+  obtain ⟨x, y⟩ := place
+  obtain ⟨here, one⟩ := seen
+  obtain ⟨rfl, ⟨_, left_, right_⟩ | ⟨bad, _⟩⟩ := note_inv (going_.right _ _ here) (.inl rfl)
+  rotate_left
+  · cases bad
+  simp only [shift, Int.add_zero] at one empty ⊢
+  obtain ⟨rfl, rfl⟩ := dividend_at right_ (going_.right _ _ one)
+  exact writes_first (.inr (by omega)) count_at (by omega)
+
+theorem small_digit {value place : Nat} (small : value < 10) (pos : 0 < place) : digitOf value place = 0 := by
+  obtain ⟨before, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt pos)
+  have : value < 10 ^ (before + 1) := Nat.lt_of_lt_of_le small (by have := Nat.pow_le_pow_right (show 0 < 10 by decide) (show 1 ≤ before + 1 by omega); simpa using this)
+  rw [digitOf, Nat.div_eq_of_lt this]
+
+theorem noDigit_right : Right (problem := problem) [((0, 0), some starting), ((0, -1), none)] (0, 4) (digit 0) := by
+  intro now going_ place seen empty
+  simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, shift_zero] at seen
+  obtain ⟨x, y⟩ := place
+  obtain ⟨here, one⟩ := seen
+  obtain ⟨rfl, ⟨_, left_, right_⟩ | ⟨bad, _⟩⟩ := note_inv (going_.right _ _ here) (.inl rfl)
+  rotate_left
+  · cases bad
+  simp only [shift, Int.add_zero] at one empty ⊢
+  have pos := places_pos problem
+  have : x ≠ 0 := by
+    rintro rfl
+    cases one.symm.trans (going_.kept ((0 : Int), 0) (digit (next problem 0)) (by unfold shown; rw [ite_eq_left (by omega), finished_head problem (by omega)]; simp [head, pos]))
+  refine writes_first (.inl (by omega)) ((top_at (by omega) (by omega)).trans ?_) (by omega)
+  rw [now_zero, small_digit (next_lt 0) (by omega)]
+
+theorem startNext_right {value : Nat} : Right (problem := problem) [((0, 0), some starting), ((-1, 5), some (digit value))] (-1, 0) (starting) := by
+  intro now going_ place seen empty
+  simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, shift_zero] at seen
+  obtain ⟨x, y⟩ := place
+  obtain ⟨here, one⟩ := seen
+  obtain ⟨rfl, ⟨_, left_, right_⟩ | ⟨bad, _⟩⟩ := note_inv (going_.right _ _ here) (.inl rfl)
+  rotate_left
+  · cases bad
+  simp only [shift, Int.add_zero] at one empty ⊢
+  have one_ := going_.right _ _ one
+  rw [spot_zero (problem := problem), finished_spot problem made_zero (by omega) (by omega)] at one_
+  obtain ⟨far, _, _⟩ := bottom_inv one_
+  have : x + -1 ≠ -problem.places := fun same => by
+    rw [same] at one empty
+    exact need_there going_ (site := (-(problem.places : Int), 6)) (by rw [show ((6 : Int)) = 1 + 5 from rfl, one]; simp)
+      (by unfold shown; exact ite_eq_right (by simp only; omega)) (.inr (.inr (.inr ⟨rfl, rfl⟩))) empty
+  refine ⟨?_, fun other need => ?_⟩
+  · rw [finished_head problem (by omega)]
+    simp only [head]; rw [ite_eq_right (by omega), ite_eq_right (by omega)]; exact ite_eq_left ⟨trivial, by omega, by omega⟩
+  · have := needs_head problem (by omega) need; omega
+
+theorem startLast_right : Right (problem := problem) [((0, 0), some starting), ((-1, 5), none)] (-1, 0) (closing) := by
+  intro now going_ place seen empty
+  simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, shift_zero] at seen
+  obtain ⟨x, y⟩ := place
+  obtain ⟨here, one⟩ := seen
+  obtain ⟨rfl, ⟨_, left_, right_⟩ | ⟨bad, _⟩⟩ := note_inv (going_.right _ _ here) (.inl rfl)
+  rotate_left
+  · cases bad
+  simp only [shift, Int.add_zero] at one empty ⊢
+  have : ¬ -problem.places < x + -1 := fun inside => by
+    have at_ : finished problem (x + -1, 1 + 5) = some (digit (digitOf problem.divisor (-1 - (x + -1 - 1)).toNat)) := by
+      rw [spot_zero (problem := problem) (x + -1) (1 + 5), finished_spot problem made_zero (by omega) (by omega)]
+      exact bottom_at (x := x + -1 - 1) (by omega) (by omega)
+    cases one.symm.trans (going_.kept _ _ ((ite_eq_left (.inr (.inr ⟨rfl, inside, by simp only; omega⟩))).trans at_))
+  refine ⟨?_, fun other need => ?_⟩
+  · rw [finished_head problem (by omega)]
+    simp only [head]; rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]; exact ite_eq_left ⟨trivial, by omega⟩
+  · have := needs_head problem (by omega) need; omega
+
+theorem closeTop_right : Right (problem := problem) [((0, 0), some closing)] (0, 4) (digit 0) := by
+  intro now going_ place seen empty
+  simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq, shift_zero] at seen
+  obtain ⟨x, y⟩ := place
+  obtain ⟨rfl, ⟨bad, _⟩ | ⟨_, rfl⟩⟩ := note_inv (going_.right _ _ seen) (.inr rfl)
+  · cases bad
+  simp only [shift, Int.add_zero] at seen empty ⊢
+  have pos := places_pos problem
+  refine writes_first (.inl (by omega)) ((top_at (by omega) (by omega)).trans ?_) (by omega)
+  rw [now_zero, small_digit (next_lt 0) (by omega)]
+
+theorem closeBottom_right : Right (problem := problem) [((0, 0), some closing)] (0, 5) (digit 0) := by
+  intro now going_ place seen empty
+  simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq, shift_zero] at seen
+  obtain ⟨x, y⟩ := place
+  obtain ⟨rfl, ⟨bad, _⟩ | ⟨_, rfl⟩⟩ := note_inv (going_.right _ _ seen) (.inr rfl)
+  · cases bad
+  simp only [shift, Int.add_zero] at seen empty ⊢
+  have pos := places_pos problem
+  refine writes_first (.inr (by omega)) ((bottom_at (by omega) (by omega)).trans ?_) fun _ _ => by simp [seen]
+  rw [show (-1 - (-(problem.places : Int) - 1)).toNat = problem.places by omega, digitOf, Nat.div_eq_of_lt (divisor_lt problem)]
+
+theorem closeFront_right : Right (problem := problem) [((0, 0), some closing)] (-1, 5) (front) := by
+  intro now going_ place seen empty
+  simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq, shift_zero] at seen
+  obtain ⟨x, y⟩ := place
+  obtain ⟨rfl, ⟨bad, _⟩ | ⟨_, rfl⟩⟩ := note_inv (going_.right _ _ seen) (.inr rfl)
+  · cases bad
+  simp only [shift] at seen empty ⊢
+  refine writes_first (.inr (by omega)) ?_ (by omega)
+  rw [show -(problem.places : Int) + -1 - 1 = -problem.places - 2 by omega]; exact front_at
+
+end Fits
 
 end Ink.Dividing

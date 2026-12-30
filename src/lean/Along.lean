@@ -96,12 +96,20 @@ theorem pick_last {line : Line} {here : Site} : ∀ {sites : List Site} {site : 
           fun other member far'' there => by have := most other member far'' there; omega⟩⟩
 
 omit [DecidableEq Mark] in
+theorem listed {now : Page Mark} {site : Site} : site ∈ now.map (·.1) ↔ now.at site ≠ none := by
+  simp only [List.mem_map, Page.at, ne_eq, Option.map_eq_none_iff, List.find?_eq_none, decide_eq_true_eq, Classical.not_forall, Decidable.not_not, exists_prop]
+
+omit [DecidableEq Mark] in
+/-- No mark in this direction is further away than the last one. -/
+theorem last_far {now : Page Mark} {line : Line} {here site : Site} (found : (Goes.last line).to now here = some site) :
+    ∃ far, line.along here site = some far ∧ ∀ other, now.at other ≠ none → ∀ far', line.along here other = some far' → far' ≤ far :=
+  let ⟨_, far, at_, most⟩ := pick_last found
+  ⟨far, at_, fun other there => most other (listed.mpr there)⟩
+
+omit [DecidableEq Mark] in
 /-- The last mark up from here, if there is one. -/
 theorem up_last {now : Page Mark} {x y : Int} {site : Site} : (Goes.last .up).to now (x, y) = some site ↔
     ∃ top < y, site = (x, top) ∧ now.at (x, top) ≠ none ∧ ∀ other < top, now.at (x, other) = none := by
-  have listed : ∀ {site}, site ∈ now.map (·.1) ↔ now.at site ≠ none := by
-    intro site
-    simp only [List.mem_map, Page.at, ne_eq, Option.map_eq_none_iff, List.find?_eq_none, decide_eq_true_eq, Classical.not_forall, Decidable.not_not, exists_prop]
   have at_ : ∀ {x' y' : Int} {far : Nat}, Line.along .up (x, y) (x', y') = some far ↔ x' = x ∧ y' = y - far ∧ 0 < far := by
     intro x' y' far; simp only [Line.along]; split <;> simp <;> omega
   constructor

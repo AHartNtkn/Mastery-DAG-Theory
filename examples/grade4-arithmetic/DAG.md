@@ -2,7 +2,7 @@
 
 This is a working draft of a mastery DAG for the 22 tasks in [Tasks.lean](Tasks.lean), for an author to revise. Every skill and every edge can be changed. [Diagram](dag.svg)
 
-It covers all 22 tasks, and that is proved ([Covering.lean](Covering.lean)). Every skill is written as rules in Lean, in full ([SkillRules.lean](SkillRules.lean)): column addition includes all digit sums, and long division includes the subtractions. What comes before a skill doesn't change what the skill is, only how much of it is still new. So each skill with a task is enough for it by itself (`skill_enough`). A learner who also knows the skills before it gets every problem of the task right too, and so does one who knows all 32 skills (`grade4_valid`). The proof doesn't say that this is a good DAG. A learner is assumed to be able to count and to read and write numbers.
+It covers all 22 tasks, and that is proved ([Covering.lean](Covering.lean)). Every skill is written as rules in Lean, in full ([SkillRules.lean](SkillRules.lean)): column addition includes all digit sums, and long division includes the subtractions. What comes before a skill doesn't change what the skill is, only how much of it is still new. So each skill with a task is enough for it by itself (`skill_enough`). For the other ten, nothing proves that their parts are complete. A learner who also knows the skills before it gets every problem of the task right too, and so does one who knows all 32 skills (`grade4_valid`). The proof doesn't say that this is a good DAG. A learner is assumed to be able to count and to read and write numbers.
 
 ## Skills
 
@@ -47,7 +47,7 @@ A skill with a task named beside it is enough for that task. The descriptions sa
 
 Each row says that the first skill is mastered before the second is learned. A skill also comes after everything that comes before its own prerequisites, and those edges are not listed.
 
-For 34 of the 42 edges, the first skill is a part of the second. Then there is less to learn in the second skill once the first is mastered. The other eight are judgments about what plausibly helps a learner, and nothing here proves them (`no_part` in [Covering.lean](Covering.lean)). They are marked with *, and [looked at below](#edges-without-a-shared-part).
+For 34 of the 42 edges, the first skill is a part of the second. Then less of the second skill is new once the first is mastered ([`edges_better`](../../src/lean/Splitting.lean)). The table says what the second skill uses it for. The other eight are judgments about what plausibly helps a learner, and nothing here proves them (`no_part` in [Covering.lean](Covering.lean)). They are marked with *, and [looked at below](#edges-without-a-shared-part).
 
 | Learn first | Then | Why |
 | --- | --- | --- |
@@ -96,21 +96,21 @@ For 34 of the 42 edges, the first skill is a part of the second. Then there is l
 
 ### Edges without a shared part
 
-In these eight edges, nothing that the first skill adds is a part of the second. So the second skill has as much left to learn with the edge as without it. That can mean that a skill is missing, that the same thing is written in two ways, or that the edge should go.
+In these eight edges, nothing that the first skill adds is a part of the second. So mastering that doesn't leave less to learn in the second skill. That can mean that a skill is missing, that the same thing is written in two ways, or that the edge should go.
 
 - **A skill is missing.** Digit sums would help with digit differences if the learner had a way to find 15 − 8 from 7 + 8. Column addition would help with the times tables if they had a way to find 6 × 7 from 5 × 7. Neither way is a skill here.
 - **The same thing is written in two ways.** Listing factors and recognizing primes both divide by 2, 3, 4 and so on, and stop at the same point. But each has its own notes for that, so the learner of one learns nothing for the other. A skill for this search could come before both. In the same way, place value and rounding both find a place in a number and fill the places after it with zeros, each with its own rules.
 - **Nothing here says what the edge is for.** Subtracting has notes of its own over the columns, so knowing the notes for adding doesn't help. Place value teaches what a digit is worth in a whole number. The three decimal skills only place or remove a point, write a zero, or write 10 or 100. They never ask what a digit is worth.
 
-If the two edges from column addition were dropped, long division and long multiplication would need edges from it, because both add.
+Some of these edges also carry what comes before the first skill. If the two from column addition were dropped, long division and long multiplication would need edges from it, because both add. Without the edge from listing factors, recognizing primes would need one from long division.
 
-In the other direction, a skill counts as a part even if only some of it is used. Rounding and long division only ever add 1, or a carried 1, so they use few of the 100 digit sums. A learner who only wanted to round would have less to learn than column addition.
+In the other direction, a skill counts as a part even if only some of it is used. Rounding and long division only ever add 1 to a number, so they use few of the 100 digit sums. A learner who only wanted to round wouldn't need all of column addition. Order of operations writes numbers in a line of text, so keeping the place there during a division is a part of it too, although it never divides.
 
 ## How the rules fit together
 
 Most tasks take several calculations, and the rules also say how to write these one below the other. A note over each calculation says what to do next, and the numbers are copied to the next one. [Phases.lean](Phases.lean) lists what to do after each note, skill by skill. Most of the rules are about copying numbers, and each note has its own. So every skill that calculates teaches how to copy its two numbers under each other and write the sign.
 
-- **A skill is used as it is.** Dividing is written once and is a part of twelve other skills. What a later skill adds is where to go on afterwards: "when this division is done, go on with lowest terms" is new in lowest terms, and isn't a part of dividing.
+- **A skill is used as it is.** Dividing is written once and is a part of thirteen other skills. What a later skill adds is where to go on afterwards: "when this division is done, go on with lowest terms" is new in lowest terms, and isn't a part of dividing.
 - **Expressions and lists of factors go in a line of text** beside the calculations, because they can have any length. A learner who only ever divides has no such line. So keeping the place in it during a division is new in *writing in a line of text*, which therefore includes dividing. Keeping it during a multiplication is new in *evaluating expressions*.
 - **Small choices decide whether skills get in each other's way.** The digit sums go by a note over each column that it is to be added. If they looked only at two digits, one above the other, a learner could start adding in the middle of a subtraction (`loose_adds` in [Together.lean](Together.lean)). A borrowed ten also looks different from a carried ten.
 

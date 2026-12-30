@@ -30,7 +30,10 @@ def dag : MasteryDAG Skill where
 /-- The parts of a skill come before it. -/
 theorem whole_before : ∀ skill ∈ allSkills, ∀ part ∈ whole skill, part = skill ∨ part ∈ earlier skill := by decide +kernel
 
-/-- These are the edges from a skill that isn't a part of the next one. What it adds to the skills before it doesn't occur in the next one. Every other skill right before another one is a part of it. -/
+/-- The parts of a part of a skill are parts of that skill too. -/
+theorem parts_whole : ∀ skill ∈ allSkills, ∀ part ∈ whole skill, ∀ other ∈ parts part, other ∈ whole skill := by decide +kernel
+
+/-- These are the edges from a skill that isn't a part of the next one. Every other skill right before another one is a part of it. -/
 theorem no_part : (allSkills.flatMap fun skill => ((direct skill).filter (· ∉ whole skill)).map fun first => (first, skill)) =
     [(.digitSums, .digitDifferences), (.columnAddition, .withoutBorrowing), (.columnAddition, .timesTables), (.placeValue, .rounding), (.factors, .primes), (.placeValue, .fractionToDecimal),
       (.placeValue, .decimalToFraction), (.placeValue, .comparingDecimals)] := by decide +kernel
@@ -39,9 +42,6 @@ theorem no_part : (allSkills.flatMap fun skill => ((direct skill).filter (· ∉
 theorem goes_on_known : ∀ skill ∈ allSkills, ∀ step ∈ ownRules skill, ((leads step).all fun name => (skill :: earlier skill).any fun other => (phasesOf other).any (·.1 == name)) = true := by decide +kernel
 
 /-! The rules that the work of a skill uses are in that skill. -/
-
-theorem required (skill : Skill) : ∀ part ∈ skill :: uses skill, ∀ entry ∈ phasesOf part, ∀ other ∈ requires entry.2, other ∈ whole skill := fun part here entry member _ needs =>
-  List.mem_eraseDups.mpr (List.mem_append_right _ (List.mem_flatMap.mpr ⟨entry, List.mem_flatMap.mpr ⟨part, here, member⟩, needs⟩))
 
 theorem owner : ∀ skill ∈ allSkills, ∀ entry ∈ phasesOf skill, skillOf entry.1 = some skill := by decide +kernel
 
@@ -65,21 +65,22 @@ theorem in_phase {skill other : Skill} {name : Nat} {what : Phase} {step : Step 
   List.mem_append_right _ (List.mem_flatMap.mpr ⟨other, every _, List.mem_flatMap.mpr ⟨_, known, member⟩⟩)
 
 /-- A skill contains all the rules that the work of its parts uses. -/
-theorem uses_taught {skill : Skill} {used : List Skill} (parts : ∀ part ∈ used, part ∈ skill :: uses skill) {text : Prop}
+theorem uses_taught {skill : Skill} {used : List Skill} (within : ∀ part ∈ used, part ∈ whole skill) {text : Prop}
     (keeps : text → ∀ part ∈ used, ∃ keeper ∈ used, withText part = some keeper) {step : Step Mark} (uses_ : Uses (work used) text step) : step ∈ rulesOf skill := by
-  have within : ∀ {part}, part ∈ used → part ∈ whole skill := fun here => List.mem_eraseDups.mpr (List.mem_append_left _ (parts _ here))
   have in_whole : ∀ {part}, part ∈ whole skill → step ∈ ownRules part → step ∈ rulesOf skill := fun here member => List.mem_flatMap.mpr ⟨_, here, member⟩
   have needed : ∀ {name : Nat} {what : Phase}, (name, what) ∈ work used → ∀ other ∈ requires what, other ∈ whole skill := fun member other needs => by
     obtain ⟨part, here, member⟩ := List.mem_flatMap.mp member
-    exact required skill part (parts _ here) _ member other needs
+    by_cases same : other = part
+    · exact same ▸ within _ here
+    · exact parts_whole skill (every _) part (within _ here) other (List.mem_filter.mpr ⟨List.mem_append_right _ (List.mem_flatMap.mpr ⟨_, member, needs⟩), decide_eq_true same⟩)
   cases uses_ with
   | phase member there next =>
     obtain ⟨part, here, member⟩ := List.mem_flatMap.mp member
-    exact in_whole (within (teacher_used here next)) (in_phase member (List.mem_append_left _ (List.mem_filter.mpr ⟨there, decide_eq_true rfl⟩)))
+    exact in_whole (within _ (teacher_used here next)) (in_phase member (List.mem_append_left _ (List.mem_filter.mpr ⟨there, decide_eq_true rfl⟩)))
   | text some_ member there next =>
     obtain ⟨part, here, member⟩ := List.mem_flatMap.mp member
     obtain ⟨keeper, here', keeps⟩ := keeps some_ part here
-    refine in_whole (within (teacher_used here' next)) (in_phase member (List.mem_append_right _ ?_))
+    refine in_whole (within _ (teacher_used here' next)) (in_phase member (List.mem_append_right _ ?_))
     rw [keeps]
     exact List.mem_filter.mpr ⟨there, decide_eq_true rfl⟩
   | compares member two there =>
@@ -186,14 +187,14 @@ theorem work_named {used : List Skill} (once : used.Nodup) : Named (work used) :
   exact Option.some.inj this
 
 /-- It is enough to go through the phases of some of these skills. -/
-theorem Covered.of {tag : Suite.Tag} (used : List Skill) (once : used.Nodup) (parts : ∀ part ∈ used, part ∈ anchor tag :: uses (anchor tag))
+theorem Covered.of {tag : Suite.Tag} (used : List Skill) (once : used.Nodup) (within : ∀ part ∈ used, part ∈ whole (anchor tag))
     (text : (∀ input, ((notations tag).question input).at (8, 0) = none) ∨ ∀ skill ∈ used, ∃ keeper ∈ used, withText skill = some keeper)
     (comes : [Distinct (work used)] → ∀ input, ∃ output, (Suite.tasks tag).accepts input output ∧ ComesTo (work used) (notations tag) input output) : Covered tag := fun input =>
   let ⟨output, fine, comes⟩ := @comes ⟨work_named once⟩ input
   ⟨output, fine, fun _ _ has same => comes.settles (work_named dag.nodup) (fun _ member =>
       let ⟨skill, _, member⟩ := List.mem_flatMap.mp member
       List.mem_flatMap.mpr ⟨skill, every _, member⟩)
-    (fun step uses => (same step).mpr ⟨_, has, uses_taught parts (fun some_ => text.resolve_left fun none_ => some_ (none_ input)) uses⟩)
+    (fun step uses => (same step).mpr ⟨_, has, uses_taught within (fun some_ => text.resolve_left fun none_ => some_ (none_ input)) uses⟩)
     fun step member => let ⟨_, _, member⟩ := (same step).mp member; taught_rules member⟩
 
 /-- There is no text on such a page. -/

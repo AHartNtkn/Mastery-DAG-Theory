@@ -245,7 +245,8 @@ def share(prog):
             terms = [i.args[k] for _, i, _ in places]
             if all(isinstance(t, int) and t == terms[0] for t in terms):
                 fixed[Var(str(k))] = terms[0]
-            elif any(not isinstance(t, Var) or t in shown or any(t in names(j) for j in r.body if j is not i)
+            elif any(not isinstance(t, Var) or t in shown or any(t in names(j) for j in r.body if j is not i) \
+                    or t in names(i.args[:k] + i.args[k + 1:])
                      for t, (r, i, shown) in zip(terms, places)):
                 keep.append(k)
         head, name = [Var(str(k)) for k in keep], n

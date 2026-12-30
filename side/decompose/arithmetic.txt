@@ -138,9 +138,12 @@ right(N, Z, i, m), i != 0 ==> right(N, Z, i-1, m-1).
 right(N, Z, 0, m) ==> Z[m-1] = '_'.
 left(N, Z, i, m) ==> same(N[i], Z[m]).
 left(N, Z, i, m), N[i] != '_' ==> left(N, Z, i+1, m+1).
-fromdecimal(Z, P, Q) ==> end(Z, N, D, 0, 0), reduce(N, D, P, Q).
+fromdecimal(Z, P, Q) ==> end(Z, M, D, 0, 0), strip(M, N, M), reduce(N, D, P, Q).
 end(Z, N, D, m, k), Z[m-1] != '_' ==> D[k] = 0, end(Z, N, D, m-1, k+1).
-end(Z, N, D, m, k), Z[m-1] = '_' ==> D[k] = 1, D[k+1] = '_', left(Z, N, m, 0).
+end(Z, N, D, m, k), Z[m-1] = '_' ==> D[k] = 1, D[k+1] = '_', lift(Z, N, m, 0).
+lift(Z, N, m, i) ==> same(Z[m], N[i]).
+lift(Z, N, m, i), Z[m+1] != '_' ==> lift(Z, N, m+1, i+1).
+lift(Z, N, m, i), Z[m+1] = '_' ==> top(N, i).
 
 ask add(X, Y -> Z)
 ask subtract(X, Y -> Z)

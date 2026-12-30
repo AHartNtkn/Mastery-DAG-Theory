@@ -1,6 +1,6 @@
 # The pieces of arithmetic
 
-Written by run.py. 202 pieces, 415 arrows, 20 levels.
+Written by run.py. 206 pieces, 426 arrows, 20 levels.
 
 1. `filled(a, b), to find b`
 2. `same(a, b), to find b`
@@ -73,134 +73,138 @@ Written by run.py. 202 pieces, 415 arrows, 20 levels.
 69. `round(N, P, Z), P[i] = 1, i != 0 ==> half(b, U[i])` after 11
 70. `right(N, Z, i, m) ==> filled(N[i], Z[m])` after 1
 71. `left(N, Z, i, m) ==> same(N[i], Z[m])` after 2
-72. `group30(v0, v1, v2, v6, v7, v8, v9) ==> same(v6[v9], v0[0])` after 2
-73. `lead(R, Z, i), R[i] != 0 ==> tail(R, Z, i)` after 52
-74. `tail(R, Z, i), i != 0 ==> tail(R, Z, i-1)` after 52
-75. `copy(A, B, i), A[i] != '_' ==> copy(A, B, i+1)` after 53
-76. `level(X, Y, r, i, e), X[i+1] != '_' ==> level(X, Y, r, i+1, e)` after 40, 59, 60, 61
-77. `decide(X, Y, r, i, e, s), s = '=', i != e ==> decide(X, Y, r, i-1, e, s~22)` after 17, 18, 19, 62, 63, 64
-78. `up(V, N, i), V[i] != '_' ==> up(V, N, i+1)` after 65
-79. `round(N, P, Z), P[i] = 1, i != 0 ==> zeros(H, i)` after 39
-80. `round(N, P, Z), P[i] = 1, i != 0 ==> zeros(U, i)` after 39
-81. `right(N, Z, i, m), i != 0 ==> right(N, Z, i-1, m-1)` after 30, 70
-82. `left(N, Z, i, m), N[i] != '_' ==> left(N, Z, i+1, m+1)` after 71
-83. `group5(v0, v2, v3, v4, v5, v6) ==> column(v2, v3, v0, v4)` after 46
-84. `group4(v0, v1, v2, v3, v4, v5, v6) ==> fill(v0, v1, v2)` after 45
-85. `group4(v0, v1, v2, v3, v4, v5, v6) ==> fill(v3, v4, v2)` after 45
-86. `strip(R, Z, K), top(K, i) ==> lead(R, Z, i)` after 73
-87. `lead(R, Z, i), R[i] = 0, i != 0 ==> lead(R, Z, i-1)` after 13, 73, 74
-88. `total(X, Y, S, Z, j), Y[j+1] = '_' ==> copy(S, Z, 0)` after 75
-89. `level(X, Y, r, i, e), Y[i+1] != '_' ==> level(X, Y, r, i+1, e)` after 76
-90. `next(X, Y, S, R, V, 0) ==> copy(V, R, 0)` after 75
-91. `shift(V, N), V[0] != 0 ==> up(V, N, 0)` after 78
-92. `shift(V, N), V[1] != '_' ==> up(V, N, 0)` after 78
-93. `judge(N, Y, q, V, r), r = '<' ==> copy(N, V, 0)` after 75
-94. `judge(N, Y, q, V, r), r != '<' ==> level(M, Y, r~40, 0, 0)` after 76
-95. `euclid(R, Y, G), R[0] = 0, R[1] = '_' ==> copy(Y, G, 0)` after 75
-96. `round(N, P, Z), P[i] = 1, i != 0 ==> copy(N, H, i)` after 75
-97. `value(T, V), whole(T, 0, j, A), T[j+1] = '_' ==> copy(A, V, 0)` after 75
-98. `todecimal(N, P, Z), P[k] = 1 ==> left(N, Z, k+1, 1)` after 82
-99. `todecimal(N, P, Z), P[k] = 1 ==> right(N, Z, k, 0)` after 81
-100. `end(Z, N, D, m, k), Z[m-1] = '_' ==> left(Z, N, m, 0)` after 82
-101. `group30(v0, v1, v2, v6, v7, v8, v9) ==> level(v0, v1, v4, 0, 0)` after 76
-102. `group21(v0, v1, v4) ==> level(v2, v1, v5, 0, 0)` after 76
-103. `group13(v0, v1, v7) ==> level(v5, v1, v6, 0, 0)` after 76
-104. `over(X, Y, K), used(K, i), X[i+1] = '_', Y[i+1] = '_', K[i+1] = 0 ==> top(K, i)` after 12, 86
-105. `along(X, Y, j, C, W, i, m), X[i] = '_' ==> top(W, m)` after 12, 14, 86, 87
-106. `compare(X, Y, r) ==> level(X, Y, r, 0, 0)` after 77, 89
-107. `comparedecimals(X, Y, r) ==> level(X, Y, r, 0, -2)` after 77, 89
-108. `divide(X, Y, Q, R) ==> strip(v2_, Q, v2_)` after 12, 14, 86, 87
-109. `start(X, Y, S, R, i), X[i+1] = '_' ==> top(S, i)` after 12, 14, 86, 87
-110. `next(X, Y, S, R, V, i), i != 0 ==> shift(V, N)` after 91
-111. `worth(N, P, Z), P[i] = 1 ==> top(W, i)` after 12, 14, 86, 87
-112. `comparefractions(A, B, C, D, r) ==> level(E, F, r, 0, 0)` after 77, 89
-113. `end(Z, N, D, m, k), Z[m-1] != '_' ==> end(Z, N, D, m-1, k+1)` after 31, 43, 100
-114. `group14(v0, v1, v2) ==> strip(v0, v1, v0)` after 12, 14, 86, 87
-115. `group4(v0, v1, v2, v3, v4, v5, v6) ==> strip(v5, v6, v2)` after 12, 86
-116. `add(X, Y, Z) ==> group4(Y, v1_, v2_, X, v4_, v5_, Z)` after 84, 85, 115
-117. `subtract(X, Y, Z) ==> group4(X, v1_, v2_, Y, v4_, v5_, Z)` after 14, 84, 85, 87, 115
-118. `over(X, Y, K), used(K, i), X[i+1] != '_' ==> used(K, i+1)` after 45, 46, 74, 104
-119. `used(K, i), K[i+1] = 1 ==> used(K, i+1)` after 45, 46, 74, 104
-120. `total(X, Y, S, Z, j), Y[j+1] != '_' ==> group14(W~45, R, j+1)` after 35, 39, 114
-121. `along(X, Y, j, C, W, i, m), X[i] != '_' ==> along(X, Y, j, C, W, i+1, m+1)` after 54, 55, 56, 57, 58, 105
-122. `judge(N, Y, q, V, r), r != '<' ==> group4(Y, Q~35, K~35, N, R~35, P~35, M)` after 14, 84, 85, 87, 115
-123. `worth(N, P, Z), P[i] = 1 ==> group14(W, Z, i)` after 35, 39, 114
-124. `subtractfractions(A, B, C, D, P, Q) ==> group4(F, Q~37, K~37, E, R~37, P~37, N)` after 14, 84, 85, 87, 115
-125. `fromdecimal(Z, P, Q) ==> end(Z, N, D, 0, 0)` after 113
-126. `group26(v1, v4, v5) ==> group14(v0, v1, 0)` after 35, 114
-127. `group11(v0, v3, v6) ==> group4(v0, v1, v2, v3, v4, v5, v6)` after 84, 85, 115
-128. `group5(v0, v2, v3, v4, v5, v6) ==> over(v5, v6, v0)` after 45, 46, 104
-129. `group5(v0, v2, v3, v4, v5, v6) ==> used(v0, 0)` after 45, 46, 104
-130. `add(X, Y, Z) ==> group5(v2_, v4_, v1_, v5_, X, Y)` after 38, 48, 50, 83, 128, 129
-131. `over(X, Y, K), used(K, i), Y[i+1] != '_' ==> used(K, i+1)` after 118, 119
-132. `total(X, Y, S, Z, j), Y[j+1] != '_' ==> along(X, Y, j+1, C~45, W~45, 0, j+1)` after 121
-133. `judge(N, Y, q, V, r), r != '<' ==> group5(K~35, P~35, Q~35, R~35, N, Y)` after 14, 38, 47, 49, 51, 83, 87, 118, 119, 128, 129
-134. `group26(v1, v4, v5) ==> along(v4, v5, 0, v3, v0, 0, 0)` after 121
-135. `group11(v0, v3, v6) ==> group5(v2, v1, v4, v5, v0, v3)` after 38, 48, 50, 83, 128, 129
-136. `subtract(X, Y, Z) ==> group5(v2_, v5_, v4_, v1_, X, Y)` after 14, 38, 47, 49, 51, 83, 87, 128, 129, 131
-137. `multiply(X, Y, Z), Y[1] = '_' ==> group26(Z, X, Y)` after 32, 126, 134
-138. `multiply(X, Y, Z), Y[1] != '_' ==> group26(S, X, Y)` after 32, 126, 134
-139. `total(X, Y, S, Z, j), Y[j+1] != '_' ==> group11(S, R, V)` after 14, 127, 131, 135
-140. `judge(N, Y, q, V, r), r != '<' ==> judge(M, Y, p, V, r~40)` after 22, 66, 93, 94, 122, 133
-141. `found(N, D, Q, R, F, c), c = '>' ==> group11(D, I, E)` after 127, 135
-142. `round(N, P, Z), P[i] = 1, i != 0 ==> group11(H, U, Z)` after 14, 87, 127, 131, 135
-143. `whole(T, i, j, A), T[j+1] = '+', term(T, j+2, k, B) ==> add(A, B, C)` after 14, 116, 130, 131
-144. `subtractfractions(A, B, C, D, P, Q) ==> group5(K~37, P~37, Q~37, R~37, E, F)` after 14, 38, 47, 49, 51, 83, 87, 128, 129, 131
-145. `toimproper(W, A, B, N) ==> group11(v0_, A, N)` after 14, 127, 131, 135
-146. `group29(v3, v8, v13) ==> add(v3, v0, v6)` after 116, 130
-147. `total(X, Y, S, Z, j), Y[j+1] != '_' ==> total(X, Y, V, Z, j+1)` after 16, 88, 120, 132, 139
-148. `whole(T, i, j, A), T[j+1] = '-', term(T, j+2, k, B) ==> subtract(A, B, C)` after 117, 136
-149. `group30(v0, v1, v2, v6, v7, v8, v9) ==> judge(v0, v1, v2, v3, v4)` after 140
-150. `multiply(X, Y, Z), Y[1] != '_' ==> total(X, Y, S, Z, 0)` after 147
-151. `term(T, i, j, A), T[i-1] = '_' ==> whole(T, i, j, A)` after 97, 143, 148
-152. `whole(T, i, j, A), T[j+1] = '+', term(T, j+2, k, B) ==> whole(T, i, k, C)` after 97, 143, 148
-153. `whole(T, i, j, A), T[j+1] = '-', term(T, j+2, k, B) ==> whole(T, i, k, C)` after 97, 143, 148
-154. `group30(v0, v1, v2, v6, v7, v8, v9) ==> next(v6, v1, v7, v8, v3, v9)` after 72, 90, 101, 110, 149
-155. `next(X, Y, S, R, V, i), i != 0 ==> group30(N, Y, S[i-1], X, S, R, i-1)` after 154
-156. `lcm(X, Y, L) ==> multiply(Q, Y, L)` after 137, 138, 150
-157. `product(T, i, j, A), T[j+1] = '*', single(T, j+2, k, B) ==> multiply(A, B, C)` after 137, 138, 150
-158. `comparefractions(A, B, C, D, r) ==> multiply(A, D, E)` after 137, 138, 150
-159. `comparefractions(A, B, C, D, r) ==> multiply(C, B, F)` after 137, 138, 150
-160. `subtractfractions(A, B, C, D, P, Q) ==> multiply(A, D, E)` after 137, 138, 150
-161. `scale(A, B, K, P, Q) ==> multiply(A, K, N)` after 137, 138, 150
-162. `toimproper(W, A, B, N) ==> multiply(W, B, v0_)` after 137, 138, 150
-163. `group28(v5, v6, v9, v13, v14, v15, v16) ==> multiply(v13, v14, v0)` after 137, 138, 150
-164. `group28(v5, v6, v9, v13, v14, v15, v16) ==> multiply(v15, v13, v16)` after 137, 138, 150
-165. `start(X, Y, S, R, i), X[i+1] = '_' ==> group30(N, Y, S[i], X, S, R, i)` after 155
-166. `addfractions(A, B, C, D, P, Q) ==> toimproper(A, F, D, N)` after 145, 162
-167. `start(X, Y, S, R, i), X[i+1] != '_' ==> start(X, Y, S, R, i+1)` after 20, 109, 165
-168. `divide(X, Y, Q, R) ==> start(X, Y, v2_, R, 0)` after 167
-169. `gcd(X, Y, G) ==> divide(X, Y, v6_, v0_)` after 21, 77, 89, 108, 131, 168
-170. `lcm(X, Y, L) ==> divide(X, G, Q, R)` after 21, 77, 89, 108, 131, 168
-171. `product(T, i, j, A), T[j+1] = '/', single(T, j+2, k, B) ==> divide(A, B, C, R)` after 108, 131, 168
-172. `reduce(A, B, P, Q) ==> divide(B, v1_, Q, v3_)` after 21, 77, 89, 92, 108, 131, 168
-173. `reduce(A, B, P, Q) ==> divide(A, v1_, P, v8_)` after 21, 77, 89, 92, 108, 131, 168
-174. `tomixed(N, B, W, A) ==> divide(N, B, W, A)` after 21, 77, 89, 92, 108, 131, 168
-175. `group21(v0, v1, v4) ==> divide(v0, v1, v2, v3)` after 21, 108, 168
-176. `group13(v0, v1, v7) ==> divide(v0, v1, v5, v3)` after 21, 108, 168
-177. `gcd(X, Y, G) ==> euclid(v0_, Y, G)` after 95, 169
-178. `product(T, i, j, A), T[j+1] = s, s != '*', s != '/' ==> term(T, i, j, A)` after 151, 152, 153, 157, 171
-179. `group21(v0, v1, v4) ==> found(v0, v1, v2, v3, v4, v5)` after 23, 24, 25, 42, 102, 141, 175
-180. `group13(v0, v1, v7) ==> verdict(v0, v1, v3, v7, v6)` after 27, 28, 44, 103, 146, 176
-181. `euclid(R, Y, G), R[0] != 0 ==> gcd(Y, R, G)` after 177
-182. `euclid(R, Y, G), R[1] != '_' ==> gcd(Y, R, G)` after 177
-183. `found(N, D, Q, R, F, c), c = '>' ==> group21(N, E, F)` after 179
-184. `product(T, i, j, A), T[j+1] = '*', single(T, j+2, k, B) ==> product(T, i, k, C)` after 178
-185. `product(T, i, j, A), T[j+1] = '/', single(T, j+2, k, B) ==> product(T, i, k, C)` after 178
-186. `whole(T, i, j, A), T[i-1] = '(', T[j+1] = ')' ==> single(T, i-1, j+1, A)` after 178
-187. `group29(v3, v8, v13) ==> group13(v8, v6, v13)` after 180
-188. `lcm(X, Y, L) ==> gcd(X, Y, G)` after 181, 182
-189. `factors(N, F) ==> group21(N, D, F)` after 183
-190. `verdict(N, D, R, a, c), c != '<', R[0] != 0 ==> group29(D, N, a)` after 187
-191. `single(T, i, j, A), T[i-1] = s, s != '*', s != '/' ==> product(T, i, j, A)` after 89, 184, 185, 186
-192. `term(T, i, j, A), T[i-1] = '(' ==> whole(T, i, j, A)` after 21, 184, 185, 186
-193. `reduce(A, B, P, Q) ==> gcd(A, B, v1_)` after 92, 181, 182
-194. `num(T, i, N) ==> single(T, i, i, N)` after 77, 191, 192
-195. `scale(A, B, K, P, Q) ==> reduce(N, B, P, Q)` after 172, 173, 193
-196. `fromdecimal(Z, P, Q) ==> reduce(N, D, P, Q)` after 172, 173, 193
-197. `group28(v5, v6, v9, v13, v14, v15, v16) ==> reduce(v6, v0, v9, v5)` after 172, 173, 193
-198. `group25(v0, v7) ==> group13(v0, v1, v7)` after 190
-199. `prime(N, a), N[0] != 1 ==> group25(N, a)` after 33, 34, 198
-200. `prime(N, a), N[1] != '_' ==> group25(N, a)` after 33, 34, 198
-201. `addfractions(A, B, C, D, P, Q) ==> group28(Q, N, P, B, D, C, F)` after 163, 164, 197
-202. `subtractfractions(A, B, C, D, P, Q) ==> group28(Q, N, P, B, D, C, F)` after 163, 164, 197
+72. `lift(Z, N, m, i) ==> same(Z[m], N[i])` after 2
+73. `group30(v0, v1, v2, v6, v7, v8, v9) ==> same(v6[v9], v0[0])` after 2
+74. `lead(R, Z, i), R[i] != 0 ==> tail(R, Z, i)` after 52
+75. `tail(R, Z, i), i != 0 ==> tail(R, Z, i-1)` after 52
+76. `copy(A, B, i), A[i] != '_' ==> copy(A, B, i+1)` after 53
+77. `level(X, Y, r, i, e), X[i+1] != '_' ==> level(X, Y, r, i+1, e)` after 40, 59, 60, 61
+78. `decide(X, Y, r, i, e, s), s = '=', i != e ==> decide(X, Y, r, i-1, e, s~22)` after 17, 18, 19, 62, 63, 64
+79. `up(V, N, i), V[i] != '_' ==> up(V, N, i+1)` after 65
+80. `round(N, P, Z), P[i] = 1, i != 0 ==> zeros(H, i)` after 39
+81. `round(N, P, Z), P[i] = 1, i != 0 ==> zeros(U, i)` after 39
+82. `right(N, Z, i, m), i != 0 ==> right(N, Z, i-1, m-1)` after 30, 70
+83. `left(N, Z, i, m), N[i] != '_' ==> left(N, Z, i+1, m+1)` after 71
+84. `group5(v0, v2, v3, v4, v5, v6) ==> column(v2, v3, v0, v4)` after 46
+85. `group4(v0, v1, v2, v3, v4, v5, v6) ==> fill(v0, v1, v2)` after 45
+86. `group4(v0, v1, v2, v3, v4, v5, v6) ==> fill(v3, v4, v2)` after 45
+87. `strip(R, Z, K), top(K, i) ==> lead(R, Z, i)` after 74
+88. `lead(R, Z, i), R[i] = 0, i != 0 ==> lead(R, Z, i-1)` after 13, 74, 75
+89. `total(X, Y, S, Z, j), Y[j+1] = '_' ==> copy(S, Z, 0)` after 76
+90. `level(X, Y, r, i, e), Y[i+1] != '_' ==> level(X, Y, r, i+1, e)` after 77
+91. `next(X, Y, S, R, V, 0) ==> copy(V, R, 0)` after 76
+92. `shift(V, N), V[0] != 0 ==> up(V, N, 0)` after 79
+93. `shift(V, N), V[1] != '_' ==> up(V, N, 0)` after 79
+94. `judge(N, Y, q, V, r), r = '<' ==> copy(N, V, 0)` after 76
+95. `judge(N, Y, q, V, r), r != '<' ==> level(M, Y, r~40, 0, 0)` after 77
+96. `euclid(R, Y, G), R[0] = 0, R[1] = '_' ==> copy(Y, G, 0)` after 76
+97. `round(N, P, Z), P[i] = 1, i != 0 ==> copy(N, H, i)` after 76
+98. `value(T, V), whole(T, 0, j, A), T[j+1] = '_' ==> copy(A, V, 0)` after 76
+99. `todecimal(N, P, Z), P[k] = 1 ==> left(N, Z, k+1, 1)` after 83
+100. `todecimal(N, P, Z), P[k] = 1 ==> right(N, Z, k, 0)` after 82
+101. `group30(v0, v1, v2, v6, v7, v8, v9) ==> level(v0, v1, v4, 0, 0)` after 77
+102. `group21(v0, v1, v4) ==> level(v2, v1, v5, 0, 0)` after 77
+103. `group13(v0, v1, v7) ==> level(v5, v1, v6, 0, 0)` after 77
+104. `over(X, Y, K), used(K, i), X[i+1] = '_', Y[i+1] = '_', K[i+1] = 0 ==> top(K, i)` after 12, 87
+105. `along(X, Y, j, C, W, i, m), X[i] = '_' ==> top(W, m)` after 12, 14, 87, 88
+106. `compare(X, Y, r) ==> level(X, Y, r, 0, 0)` after 78, 90
+107. `comparedecimals(X, Y, r) ==> level(X, Y, r, 0, -2)` after 78, 90
+108. `divide(X, Y, Q, R) ==> strip(v2_, Q, v2_)` after 12, 14, 87, 88
+109. `start(X, Y, S, R, i), X[i+1] = '_' ==> top(S, i)` after 12, 14, 87, 88
+110. `next(X, Y, S, R, V, i), i != 0 ==> shift(V, N)` after 92
+111. `worth(N, P, Z), P[i] = 1 ==> top(W, i)` after 12, 14, 87, 88
+112. `comparefractions(A, B, C, D, r) ==> level(E, F, r, 0, 0)` after 78, 90
+113. `fromdecimal(Z, P, Q) ==> strip(M, N, M)` after 12, 14, 87, 88
+114. `lift(Z, N, m, i), Z[m+1] = '_' ==> top(N, i)` after 12, 14, 87, 88
+115. `group14(v0, v1, v2) ==> strip(v0, v1, v0)` after 12, 14, 87, 88
+116. `group4(v0, v1, v2, v3, v4, v5, v6) ==> strip(v5, v6, v2)` after 12, 87
+117. `add(X, Y, Z) ==> group4(Y, v1_, v2_, X, v4_, v5_, Z)` after 85, 86, 116
+118. `subtract(X, Y, Z) ==> group4(X, v1_, v2_, Y, v4_, v5_, Z)` after 14, 85, 86, 88, 116
+119. `over(X, Y, K), used(K, i), X[i+1] != '_' ==> used(K, i+1)` after 45, 46, 75, 104
+120. `used(K, i), K[i+1] = 1 ==> used(K, i+1)` after 45, 46, 75, 104
+121. `total(X, Y, S, Z, j), Y[j+1] != '_' ==> group14(W~45, R, j+1)` after 35, 39, 115
+122. `along(X, Y, j, C, W, i, m), X[i] != '_' ==> along(X, Y, j, C, W, i+1, m+1)` after 54, 55, 56, 57, 58, 105
+123. `judge(N, Y, q, V, r), r != '<' ==> group4(Y, Q~35, K~35, N, R~35, P~35, M)` after 14, 85, 86, 88, 116
+124. `worth(N, P, Z), P[i] = 1 ==> group14(W, Z, i)` after 35, 39, 115
+125. `subtractfractions(A, B, C, D, P, Q) ==> group4(F, Q~37, K~37, E, R~37, P~37, N)` after 14, 85, 86, 88, 116
+126. `lift(Z, N, m, i), Z[m+1] != '_' ==> lift(Z, N, m+1, i+1)` after 72, 114
+127. `group26(v1, v4, v5) ==> group14(v0, v1, 0)` after 35, 115
+128. `group11(v0, v3, v6) ==> group4(v0, v1, v2, v3, v4, v5, v6)` after 85, 86, 116
+129. `group5(v0, v2, v3, v4, v5, v6) ==> over(v5, v6, v0)` after 45, 46, 104
+130. `group5(v0, v2, v3, v4, v5, v6) ==> used(v0, 0)` after 45, 46, 104
+131. `add(X, Y, Z) ==> group5(v2_, v4_, v1_, v5_, X, Y)` after 38, 48, 50, 84, 129, 130
+132. `over(X, Y, K), used(K, i), Y[i+1] != '_' ==> used(K, i+1)` after 119, 120
+133. `total(X, Y, S, Z, j), Y[j+1] != '_' ==> along(X, Y, j+1, C~45, W~45, 0, j+1)` after 122
+134. `judge(N, Y, q, V, r), r != '<' ==> group5(K~35, P~35, Q~35, R~35, N, Y)` after 14, 38, 47, 49, 51, 84, 88, 119, 120, 129, 130
+135. `end(Z, N, D, m, k), Z[m-1] = '_' ==> lift(Z, N, m, 0)` after 126
+136. `group26(v1, v4, v5) ==> along(v4, v5, 0, v3, v0, 0, 0)` after 122
+137. `group11(v0, v3, v6) ==> group5(v2, v1, v4, v5, v0, v3)` after 38, 48, 50, 84, 129, 130
+138. `subtract(X, Y, Z) ==> group5(v2_, v5_, v4_, v1_, X, Y)` after 14, 38, 47, 49, 51, 84, 88, 129, 130, 132
+139. `multiply(X, Y, Z), Y[1] = '_' ==> group26(Z, X, Y)` after 32, 127, 136
+140. `multiply(X, Y, Z), Y[1] != '_' ==> group26(S, X, Y)` after 32, 127, 136
+141. `total(X, Y, S, Z, j), Y[j+1] != '_' ==> group11(S, R, V)` after 14, 128, 132, 137
+142. `judge(N, Y, q, V, r), r != '<' ==> judge(M, Y, p, V, r~40)` after 22, 66, 94, 95, 123, 134
+143. `found(N, D, Q, R, F, c), c = '>' ==> group11(D, I, E)` after 128, 137
+144. `round(N, P, Z), P[i] = 1, i != 0 ==> group11(H, U, Z)` after 14, 88, 128, 132, 137
+145. `whole(T, i, j, A), T[j+1] = '+', term(T, j+2, k, B) ==> add(A, B, C)` after 14, 117, 131, 132
+146. `subtractfractions(A, B, C, D, P, Q) ==> group5(K~37, P~37, Q~37, R~37, E, F)` after 14, 38, 47, 49, 51, 84, 88, 129, 130, 132
+147. `toimproper(W, A, B, N) ==> group11(v0_, A, N)` after 14, 128, 132, 137
+148. `end(Z, N, D, m, k), Z[m-1] != '_' ==> end(Z, N, D, m-1, k+1)` after 31, 43, 135
+149. `group29(v3, v8, v13) ==> add(v3, v0, v6)` after 117, 131
+150. `total(X, Y, S, Z, j), Y[j+1] != '_' ==> total(X, Y, V, Z, j+1)` after 16, 89, 121, 133, 141
+151. `whole(T, i, j, A), T[j+1] = '-', term(T, j+2, k, B) ==> subtract(A, B, C)` after 118, 138
+152. `fromdecimal(Z, P, Q) ==> end(Z, M, D, 0, 0)` after 148
+153. `group30(v0, v1, v2, v6, v7, v8, v9) ==> judge(v0, v1, v2, v3, v4)` after 142
+154. `multiply(X, Y, Z), Y[1] != '_' ==> total(X, Y, S, Z, 0)` after 150
+155. `term(T, i, j, A), T[i-1] = '_' ==> whole(T, i, j, A)` after 98, 145, 151
+156. `whole(T, i, j, A), T[j+1] = '+', term(T, j+2, k, B) ==> whole(T, i, k, C)` after 98, 145, 151
+157. `whole(T, i, j, A), T[j+1] = '-', term(T, j+2, k, B) ==> whole(T, i, k, C)` after 98, 145, 151
+158. `group30(v0, v1, v2, v6, v7, v8, v9) ==> next(v6, v1, v7, v8, v3, v9)` after 73, 91, 101, 110, 153
+159. `next(X, Y, S, R, V, i), i != 0 ==> group30(N, Y, S[i-1], X, S, R, i-1)` after 158
+160. `lcm(X, Y, L) ==> multiply(Q, Y, L)` after 139, 140, 154
+161. `product(T, i, j, A), T[j+1] = '*', single(T, j+2, k, B) ==> multiply(A, B, C)` after 139, 140, 154
+162. `comparefractions(A, B, C, D, r) ==> multiply(A, D, E)` after 139, 140, 154
+163. `comparefractions(A, B, C, D, r) ==> multiply(C, B, F)` after 139, 140, 154
+164. `subtractfractions(A, B, C, D, P, Q) ==> multiply(A, D, E)` after 139, 140, 154
+165. `scale(A, B, K, P, Q) ==> multiply(A, K, N)` after 139, 140, 154
+166. `toimproper(W, A, B, N) ==> multiply(W, B, v0_)` after 139, 140, 154
+167. `group28(v5, v6, v9, v13, v14, v15, v16) ==> multiply(v13, v14, v0)` after 139, 140, 154
+168. `group28(v5, v6, v9, v13, v14, v15, v16) ==> multiply(v15, v13, v16)` after 139, 140, 154
+169. `start(X, Y, S, R, i), X[i+1] = '_' ==> group30(N, Y, S[i], X, S, R, i)` after 159
+170. `addfractions(A, B, C, D, P, Q) ==> toimproper(A, F, D, N)` after 147, 166
+171. `start(X, Y, S, R, i), X[i+1] != '_' ==> start(X, Y, S, R, i+1)` after 20, 109, 169
+172. `divide(X, Y, Q, R) ==> start(X, Y, v2_, R, 0)` after 171
+173. `gcd(X, Y, G) ==> divide(X, Y, v6_, v0_)` after 21, 78, 90, 108, 132, 172
+174. `lcm(X, Y, L) ==> divide(X, G, Q, R)` after 21, 78, 90, 108, 132, 172
+175. `product(T, i, j, A), T[j+1] = '/', single(T, j+2, k, B) ==> divide(A, B, C, R)` after 108, 132, 172
+176. `reduce(A, B, P, Q) ==> divide(B, v1_, Q, v3_)` after 21, 78, 90, 93, 108, 132, 172
+177. `reduce(A, B, P, Q) ==> divide(A, v1_, P, v8_)` after 21, 78, 90, 93, 108, 132, 172
+178. `tomixed(N, B, W, A) ==> divide(N, B, W, A)` after 21, 78, 90, 93, 108, 132, 172
+179. `group21(v0, v1, v4) ==> divide(v0, v1, v2, v3)` after 21, 108, 172
+180. `group13(v0, v1, v7) ==> divide(v0, v1, v5, v3)` after 21, 108, 172
+181. `gcd(X, Y, G) ==> euclid(v0_, Y, G)` after 96, 173
+182. `product(T, i, j, A), T[j+1] = s, s != '*', s != '/' ==> term(T, i, j, A)` after 155, 156, 157, 161, 175
+183. `group21(v0, v1, v4) ==> found(v0, v1, v2, v3, v4, v5)` after 23, 24, 25, 42, 102, 143, 179
+184. `group13(v0, v1, v7) ==> verdict(v0, v1, v3, v7, v6)` after 27, 28, 44, 103, 149, 180
+185. `euclid(R, Y, G), R[0] != 0 ==> gcd(Y, R, G)` after 181
+186. `euclid(R, Y, G), R[1] != '_' ==> gcd(Y, R, G)` after 181
+187. `found(N, D, Q, R, F, c), c = '>' ==> group21(N, E, F)` after 183
+188. `product(T, i, j, A), T[j+1] = '*', single(T, j+2, k, B) ==> product(T, i, k, C)` after 182
+189. `product(T, i, j, A), T[j+1] = '/', single(T, j+2, k, B) ==> product(T, i, k, C)` after 182
+190. `whole(T, i, j, A), T[i-1] = '(', T[j+1] = ')' ==> single(T, i-1, j+1, A)` after 182
+191. `group29(v3, v8, v13) ==> group13(v8, v6, v13)` after 184
+192. `lcm(X, Y, L) ==> gcd(X, Y, G)` after 185, 186
+193. `factors(N, F) ==> group21(N, D, F)` after 187
+194. `verdict(N, D, R, a, c), c != '<', R[0] != 0 ==> group29(D, N, a)` after 191
+195. `single(T, i, j, A), T[i-1] = s, s != '*', s != '/' ==> product(T, i, j, A)` after 90, 188, 189, 190
+196. `term(T, i, j, A), T[i-1] = '(' ==> whole(T, i, j, A)` after 21, 188, 189, 190
+197. `reduce(A, B, P, Q) ==> gcd(A, B, v1_)` after 93, 185, 186
+198. `num(T, i, N) ==> single(T, i, i, N)` after 78, 195, 196
+199. `scale(A, B, K, P, Q) ==> reduce(N, B, P, Q)` after 176, 177, 197
+200. `fromdecimal(Z, P, Q) ==> reduce(N, D, P, Q)` after 176, 177, 197
+201. `group28(v5, v6, v9, v13, v14, v15, v16) ==> reduce(v6, v0, v9, v5)` after 176, 177, 197
+202. `group25(v0, v7) ==> group13(v0, v1, v7)` after 194
+203. `prime(N, a), N[0] != 1 ==> group25(N, a)` after 33, 34, 202
+204. `prime(N, a), N[1] != '_' ==> group25(N, a)` after 33, 34, 202
+205. `addfractions(A, B, C, D, P, Q) ==> group28(Q, N, P, B, D, C, F)` after 167, 168, 201
+206. `subtractfractions(A, B, C, D, P, Q) ==> group28(Q, N, P, B, D, C, F)` after 167, 168, 201

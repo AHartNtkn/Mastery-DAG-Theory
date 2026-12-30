@@ -1,0 +1,68 @@
+# Other methods for the questions in arithmetic.txt. The rules of a method take the
+# place of all rules there with the same mark in the cue. What is no longer used goes.
+
+method times1: add the number again and again
+times1(X, Y, j, R) ==> S[0] = 0, S[1] = '_', again(X, Y[j], S, j, R).
+again(X, y, S, j, R), y = 0 ==> zeros(R, j), left(S, R, 0, j).
+again(X, y, S, j, R), y != 0 ==> add(S, X, V), more(p, 1, y), again(X, p, V, j, R).
+
+method takeaway: multiply the divisor by 9, 8, 7 ... until it fits
+takeaway(N, Y, q, V) ==> G[0] = 9, guess(N, Y, q, V, G).
+guess(N, Y, q, V, G) ==> times1(Y, G, 0, M), compare(N, M, r), fits(N, Y, q, V, G, M, r).
+fits(N, Y, q, V, G, M, r), r != '<' ==> same(G[0], q), subtract(N, M, V).
+fits(N, Y, q, V, G, M, r), r = '<' ==> more(H[0], 1, G[0]), guess(N, Y, q, V, H).
+
+method gcd: take the smaller from the larger until they are equal
+gcd(X, Y, G), X[0] = 0, X[1] = '_' ==> copy(Y, G, 0).
+gcd(X, Y, G), X[0] != 0 ==> nearer(X, Y, G).
+gcd(X, Y, G), X[1] != '_' ==> nearer(X, Y, G).
+nearer(X, Y, G) ==> compare(X, Y, r), closer(X, Y, G, r).
+closer(X, Y, G, r), r = '=' ==> copy(X, G, 0).
+closer(X, Y, G, r), r = '>' ==> subtract(X, Y, Z), nearer(Z, Y, G).
+closer(X, Y, G, r), r = '<' ==> subtract(Y, X, Z), nearer(X, Z, G).
+
+method gcd: try every number from the second one down
+gcd(X, Y, G) ==> common(X, Y, Y, G).
+common(X, Y, D, G) ==> divide(X, D, Q, R), divide(Y, D, P, S), both(X, Y, D, G, R, S).
+both(X, Y, D, G, R, S), R[0] = 0, R[1] = '_', S[0] = 0, S[1] = '_' ==> copy(D, G, 0).
+both(X, Y, D, G, R, S), R[0] != 0 ==> lower(X, Y, D, G).
+both(X, Y, D, G, R, S), R[1] != '_' ==> lower(X, Y, D, G).
+both(X, Y, D, G, R, S), S[0] != 0 ==> lower(X, Y, D, G).
+both(X, Y, D, G, R, S), S[1] != '_' ==> lower(X, Y, D, G).
+lower(X, Y, D, G) ==> I[0] = 1, I[1] = '_', subtract(D, I, E), common(X, Y, E, G).
+
+method lcm: go through the multiples of the first until the second divides one
+lcm(X, Y, L) ==> multiples(X, Y, X, L).
+multiples(X, Y, M, L) ==> divide(M, Y, Q, R), hit(X, Y, M, L, R).
+hit(X, Y, M, L, R), R[0] = 0, R[1] = '_' ==> copy(M, L, 0).
+hit(X, Y, M, L, R), R[0] != 0 ==> further(X, Y, M, L).
+hit(X, Y, M, L, R), R[1] != '_' ==> further(X, Y, M, L).
+further(X, Y, M, L) ==> add(M, X, N), multiples(X, Y, N, L).
+
+method addfractions subtractfractions: use the least common multiple of the bottoms
+addfractions(A, B, C, D, P, Q) ==> lcm(B, D, H), divide(H, B, E, R), multiply(A, E, F),
+  divide(H, D, I, S), multiply(C, I, J), add(F, J, N), reduce(N, H, P, Q).
+subtractfractions(A, B, C, D, P, Q) ==> lcm(B, D, H), divide(H, B, E, R), multiply(A, E, F),
+  divide(H, D, I, S), multiply(C, I, J), subtract(F, J, N), reduce(N, H, P, Q).
+
+method comparefractions: use the least common multiple of the bottoms
+comparefractions(A, B, C, D, r) ==> lcm(B, D, H), divide(H, B, E, R), multiply(A, E, F),
+  divide(H, D, I, S), multiply(C, I, J), compare(F, J, r).
+
+method factors: try every number up to the end
+factors(N, F) ==> D[0] = 1, D[1] = '_', search(N, D, F).
+search(N, D, F) ==> divide(N, D, Q, R), found(N, D, Q, R, F).
+found(N, D, Q, R, F), R[0] = 0, R[1] = '_' ==> entry(F, D).
+found(N, D, Q, R, F), Q[0] != 1 ==> on(N, D, F).
+found(N, D, Q, R, F), Q[1] != '_' ==> on(N, D, F).
+found(N, D, Q, R, F), Q[0] = 1, Q[1] = '_', R[0] != 0 ==> on(N, D, F).
+found(N, D, Q, R, F), Q[0] = 1, Q[1] = '_', R[1] != '_' ==> on(N, D, F).
+on(N, D, F) ==> I[0] = 1, I[1] = '_', add(D, I, E), search(N, E, F).
+
+method try: try every number up to the end
+try(N, D, a) ==> divide(N, D, Q, R), verdict(N, D, Q, R, a).
+verdict(N, D, Q, R, a), R[0] != 0 ==> onward(N, D, a).
+verdict(N, D, Q, R, a), R[1] != '_' ==> onward(N, D, a).
+verdict(N, D, Q, R, a), R[0] = 0, R[1] = '_', Q[0] = 1, Q[1] = '_' ==> a = 'yes'.
+verdict(N, D, Q, R, a), R[0] = 0, R[1] = '_', Q[0] != 1 ==> a = 'no'.
+verdict(N, D, Q, R, a), R[0] = 0, R[1] = '_', Q[1] != '_' ==> a = 'no'.

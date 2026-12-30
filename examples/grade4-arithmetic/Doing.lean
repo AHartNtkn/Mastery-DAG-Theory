@@ -20,27 +20,27 @@ def keep (sources : List Source) : List (Nat × Source) := sources.zipIdx.map fu
 def held (numbers : List Nat) (index : Nat) : Option Nat := numbers[index]?
 
 /-- What it takes to find it. -/
-def Source.There (filled : Nat → Prop) : Source → Prop
-  | .form row => filled row
+def Source.There (filled : List Nat) : Source → Prop
+  | .form row => row ∈ filled
   | .reg index | .tenfold index | .tenth index | .ones index => index < 7
   | .fixed value => value < 10
   | _ => True
 
 /-- The number can be found in a frame with these numbers and this result, when these rows at the top are filled. -/
-structure Finds (places : Nat) (filled : Nat → Prop) (form : Nat → Option Nat) (numbers : List Nat) (result : Option Nat) (source : Source) (number : Nat) : Prop where
+structure Finds (places : Nat) (filled : List Nat) (form : Nat → Option Nat) (numbers : List Nat) (result : Option Nat) (source : Source) (number : Nat) : Prop where
   is_ : source.value (held numbers) result form = some number
   there : source.There filled
   small : number < 10 ^ places
 
-theorem Finds.finds {places : Nat} {filled : Nat → Prop} {form : Nat → Option Nat} {numbers : List Nat} {result : Option Nat} {source : Source} {number : Nat}
+theorem Finds.finds {places : Nat} {filled : List Nat} {form : Nat → Option Nat} {numbers : List Nat} {result : Option Nat} {source : Source} {number : Nat}
     (finds : Finds places filled form numbers result source number) {run : Run} {turn : Nat} (places_ : run.places = places) (regs : run.regs turn = held numbers)
-    (result_ : (run.calculation turn).map (·.result) = result) (form_ : run.form = form) (ready : ∀ row, filled row → run.given row ∨ run.when row < turn) :
+    (result_ : (run.calculation turn).map (·.result) = result) (form_ : run.form = form) (ready : ∀ row ∈ filled, run.given row ∨ run.when row < turn) :
     run.Finds turn source number := by
   refine ⟨by rw [Run.value, regs, result_, form_]; exact finds.is_, ?_, places_ ▸ finds.small⟩
   have := finds.there
   cases source <;> first | exact this | exact ready _ this
 
-theorem Finds.any {places : Nat} {filled : Nat → Prop} {form : Nat → Option Nat} {numbers : List Nat} {result result' : Option Nat} {source : Source} {number : Nat}
+theorem Finds.any {places : Nat} {filled : List Nat} {form : Nat → Option Nat} {numbers : List Nat} {result result' : Option Nat} {source : Source} {number : Nat}
     (finds : Finds places filled form numbers result source number) (no : source ≠ .result) : Finds places filled form numbers result' source number := by
   refine ⟨?_, finds.there, finds.small⟩
   have := finds.is_
@@ -72,10 +72,12 @@ inductive Works (finds : Source → Nat → Prop) : Option (Kind × Source × So
   | add {one other : Source} {first second : Nat} : one ≠ .result → other ≠ .result → finds one first → finds other second → Works finds (some (.adds, one, other)) (some (first + second))
   | take {one other : Source} {first second : Nat} : one ≠ .result → other ≠ .result → finds one first → finds other second → second ≤ first →
       Works finds (some (.takes, one, other)) (some (first - second))
+  | times {one other : Source} {first second : Nat} : one ≠ .result → other ≠ .result → finds one first → finds other second → second < 10 →
+      Works finds (some (.times, one, other)) (some (first * second))
 
 /-- With these numbers in the frame of this phase and these rows filled, the work ends with this form. -/
-def Does (phases : List (Nat × Phase)) (places name : Nat) (numbers : List Nat) (filled : Nat → Prop) (form verdict : Nat → Option Nat) : Prop :=
-  ∃ run : Run, run.places = places ∧ run.name 0 = name ∧ run.regs 0 = held numbers ∧ run.given = filled ∧ run.form = form ∧ run.verdict = verdict ∧ run.Follows phases
+def Does (phases : List (Nat × Phase)) (places name : Nat) (numbers : List Nat) (filled : List Nat) (form verdict : Nat → Option Nat) : Prop :=
+  ∃ run : Run, run.places = places ∧ run.name 0 = name ∧ run.regs 0 = held numbers ∧ run.given = (· ∈ filled) ∧ run.form = form ∧ run.verdict = verdict ∧ run.Follows phases
 
 /-- Every phase has its own name. -/
 def Named (phases : List (Nat × Phase)) : Prop := (phases.map (·.1)).Nodup
@@ -92,7 +94,7 @@ theorem Named.only : ∀ {phases : List (Nat × Phase)}, Named phases → ∀ {n
 
 section Doing
 
-variable {phases : List (Nat × Phase)} {places name : Nat} {what : Phase} {numbers : List Nat} {result : Option Nat} {filled : Nat → Prop} {form verdict : Nat → Option Nat}
+variable {phases : List (Nat × Phase)} {places name : Nat} {what : Phase} {numbers : List Nat} {result : Option Nat} {filled : List Nat} {form verdict : Nat → Option Nat}
 
 /-- The calculation on the page, for these numbers. -/
 theorem Works.calculation (some_ : 0 < places) {finds : Source → Nat → Prop} (small : ∀ source number, finds source number → number < 10 ^ places) {op : Option (Kind × Source × Source)}
@@ -102,6 +104,8 @@ theorem Works.calculation (some_ : 0 < places) {finds : Source → Nat → Prop}
   | nothing => exact ⟨none, rfl, trivial⟩
   | @add one other first second no no' finds finds' =>
     exact ⟨some (.add ⟨first, second, places, width_le some_ (small _ _ finds), width_le some_ (small _ _ finds')⟩), rfl, rfl, rfl, no, no', finds, finds', fits _ rfl⟩
+  | @times one other first second no no' finds finds' few =>
+    exact ⟨some (.scale ⟨first, second, places, few, some_, small _ _ finds, fits _ rfl⟩), rfl, rfl, rfl, no, no', finds, finds', fits _ rfl⟩
   | @take one other first second no no' finds finds' less =>
     exact ⟨some (.take ⟨first, second, less, places, width_le some_ (small _ _ finds)⟩), rfl, rfl, rfl, no, no', finds, finds', fits _ rfl⟩
 
@@ -110,13 +114,13 @@ theorem Does.stop (named : Named phases) (known : (name, what) ∈ phases) (some
     (small : ∀ row number, form row = some number → number < 10 ^ places)
     (works : Works (Finds places filled form numbers none) what.op result) (fits : ∀ number, result = some number → number < 10 ^ places)
     (goes : what.goes = .stop) (next : what.next = [])
-    (writes : ∀ row source, (row, source) ∈ what.writes → 0 < row ∧ row < 16 ∧ ¬ filled row ∧ ∃ number, form row = some number ∧ Finds places filled form numbers result source number)
+    (writes : ∀ row source, (row, source) ∈ what.writes → 0 < row ∧ row < 16 ∧ row ∉ filled ∧ ∃ number, form row = some number ∧ Finds places filled form numbers result source number)
     (says : ∀ row value, (row, value) ∈ what.says → 0 < row ∧ row < 16 ∧ form row = none ∧ verdict row = some value)
-    (written : ∀ row, form row ≠ none → 0 < row ∧ row < 16 ∧ (filled row ∨ ∃ source, (row, source) ∈ what.writes))
+    (written : ∀ row, form row ≠ none → 0 < row ∧ row < 16 ∧ (row ∈ filled ∨ ∃ source, (row, source) ∈ what.writes))
     (said : ∀ row value, verdict row = some value → 0 < row ∧ row < 16 ∧ form row = none ∧ (row, value) ∈ what.says) :
     Does phases places name numbers filled form verdict := by
   obtain ⟨calculation, is_, op⟩ := works.calculation some_ (fun _ _ finds => finds.small) fits
-  refine ⟨⟨places, 0, fun _ => name, fun _ => what, fun _ => held numbers, fun _ => calculation, form, verdict, filled, fun _ => 0⟩, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
+  refine ⟨⟨places, 0, fun _ => name, fun _ => what, fun _ => held numbers, fun _ => calculation, form, verdict, (· ∈ filled), fun _ => 0⟩, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
   constructor
   case some_ => exact some_
   case known => exact fun _ _ => known
@@ -147,7 +151,7 @@ theorem Does.stop (named : Named phases) (known : (name, what) ∈ phases) (some
     ⟨some_, few, none_, Nat.le_refl _, member⟩
 
 /-- The work of this run, after one more frame at the beginning. -/
-def after (name : Nat) (what : Phase) (numbers : List Nat) (calculation : Option Calculation) (filled : Nat → Prop) (written : List Nat) (rest : Run) : Run where
+def after (name : Nat) (what : Phase) (numbers : List Nat) (calculation : Option Calculation) (filled : List Nat) (written : List Nat) (rest : Run) : Run where
   places := rest.places
   last := rest.last + 1
   name | 0 => name | turn + 1 => rest.name turn
@@ -156,11 +160,11 @@ def after (name : Nat) (what : Phase) (numbers : List Nat) (calculation : Option
   calculation | 0 => calculation | turn + 1 => rest.calculation turn
   form := rest.form
   verdict := rest.verdict
-  given := filled
+  given := (· ∈ filled)
   when row := if row ∈ written then 0 else rest.when row + 1
 
 /-- One phase, and then the rest of the work, with these numbers in the next frame. -/
-theorem Does.step {name' : Nat} {sources : List Source} {numbers' : List Nat} (rest : Does phases places name' numbers' (fun row => filled row ∨ row ∈ what.writes.map (·.1)) form verdict)
+theorem Does.step {name' : Nat} {sources : List Source} {numbers' : List Nat} (rest : Does phases places name' numbers' (filled ++ what.writes.map (·.1)) form verdict)
     (named : Named phases) (known : (name, what) ∈ phases) (held_ : ∀ number ∈ numbers, number < 10 ^ places)
     (works : Works (Finds places filled form numbers none) what.op result) (fits : ∀ number, result = some number → number < 10 ^ places)
     (next : what.next = keep sources) (few : sources.length ≤ 7) (found : Each (Finds places filled form numbers result) sources numbers')
@@ -169,9 +173,10 @@ theorem Does.step {name' : Nat} {sources : List Source} {numbers' : List Nat} (r
       | .on next => name' = next
       | .compared next => ∃ one other, numbers[0]? = some one ∧ numbers[1]? = some other ∧ name' = next (compare one other)
       | .back index table => index < 7 ∧ (table.map (·.1)).Nodup ∧ ∃ number, numbers[index]? = some number ∧ (number % 10, name') ∈ table)
-    (writes : ∀ row source, (row, source) ∈ what.writes → 0 < row ∧ row < 16 ∧ ¬ filled row ∧ ∃ number, form row = some number ∧ Finds places filled form numbers result source number)
+    (writes : ∀ row source, (row, source) ∈ what.writes → 0 < row ∧ row < 16 ∧ row ∉ filled ∧ ∃ number, form row = some number ∧ Finds places filled form numbers result source number)
     (says : what.says = []) : Does phases places name numbers filled form verdict := by
   obtain ⟨run, rfl, rfl, regs, given_, rfl, rfl, follows⟩ := rest
+  have given_ : run.given = fun row => row ∈ filled ∨ row ∈ what.writes.map (·.1) := by rw [given_]; funext row; exact propext List.mem_append
   obtain ⟨calculation, is_, op⟩ := works.calculation follows.some_ (fun _ _ finds => finds.small) fits
   have before : ∀ {turn source number}, run.Finds turn source number → (after name what numbers calculation filled (what.writes.map (·.1)) run).Finds (turn + 1) source number := by
     intro turn source number ⟨is_, there, small⟩
@@ -302,7 +307,7 @@ theorem Does.go {name' : Nat} {sources : List Source} {numbers' : List Nat} (res
       | .compared next => ∃ one other, numbers[0]? = some one ∧ numbers[1]? = some other ∧ name' = next (compare one other)
       | .back index table => index < 7 ∧ (table.map (·.1)).Nodup ∧ ∃ number, numbers[index]? = some number ∧ (number % 10, name') ∈ table)
     (writes : what.writes = []) (says : what.says = []) : Does phases places name numbers filled form verdict :=
-  .step (by simpa only [writes, List.map_nil, List.not_mem_nil, or_false] using rest) named known held_ works fits next few found goes (by rw [writes]; nofun) says
+  .step (by rw [writes, List.map_nil, List.append_nil]; exact rest) named known held_ works fits next few found goes (by rw [writes]; nofun) says
 
 end Doing
 
@@ -388,14 +393,15 @@ theorem sheet_shown {run : Run} {inputs : List Nat} (given_ : ∀ row, run.given
 structure Ended (places : Nat) (form verdict : Nat → Option Nat) (last : Page Mark) : Prop where
   number : ∀ row value, form row = some value → last.Shows (inRow digit (fun column => (-1 - (column : Int), (row : Int))) places value)
   said : ∀ row value, verdict row = some value → last.at (-1, (row : Int)) = some (Mark.verdict value)
+  after : ∀ row value, verdict row = some value → last.at (-2, (row : Int)) = none
 
 /-- Whatever the learner does first, the work comes to an end, and the page shows what it should. -/
 theorem Does.ends {phases : List (Nat × Phase)} {places name : Nat} {inputs : List Nat} {form verdict : Nat → Option Nat}
-    (does : Does phases places name [] (fun row => atTop inputs row ≠ none) form verdict) (same : ∀ row number, atTop inputs row = some number → form row = some number) :
+    {filled : List Nat} (does : Does phases places name [] filled form verdict) (every : ∀ row, row ∈ filled ↔ atTop inputs row ≠ none) (same : ∀ row number, atTop inputs row = some number → form row = some number) :
     ∃ run : Run, run.Follows phases ∧ (sheet places name inputs).at = run.shown ∧ Settles (rules phases) (sheet places name inputs) run.final run.needs ∧ ∀ last : Page Mark, last.at = run.final → Ended places form verdict last := by
   obtain ⟨run, rfl, rfl, regs, given_, rfl, rfl, follows⟩ := does
-  have question := sheet_shown (fun row => by rw [given_]) same
-  refine ⟨run, follows, question, run.settles follows (fun index => by rw [regs]; rfl) question, fun last ends => ⟨fun row value is_ => ?_, fun row value is_ => ?_⟩⟩
+  have question := sheet_shown (fun row => by rw [given_]; exact every row) same
+  refine ⟨run, follows, question, run.settles follows (fun index => by rw [regs]; rfl) question, fun last ends => ⟨fun row value is_ => ?_, fun row value is_ => ?_, fun row value is_ => ?_⟩⟩
   · obtain ⟨some_, few, _⟩ := follows.written row (by simp [is_])
     refine shows_row.mpr fun column few' => ?_
     rw [ends]
@@ -408,6 +414,11 @@ theorem Does.ends {phases : List (Nat × Phase)} {places name : Nat} {inputs : L
     have := follows.some_
     rw [ends, Run.final_top (by omega) few, Run.top, ite_eq_right (by omega), ite_eq_left (by omega), none_, is_]
     simp
+  · obtain ⟨some_, few, none_, _⟩ := follows.said row value is_
+    rw [ends]
+    by_cases wide : run.Wide (-2)
+    · rw [Run.final_top wide few, Run.top, ite_eq_right (by omega), none_]; simp
+    · unfold Run.final; exact ite_eq_left (.inl wide)
 
 /-! Tasks. -/
 
@@ -442,38 +453,85 @@ theorem _root_.Ink.Layout.shows_all {Input Output : Type} {layout : Layout Input
   · rintro shows square ⟨⟨word, index⟩, member, inside⟩
     exact shows index word (List.mem_zipIdx_iff_getElem?.mp member) square inside
 
-/-- The numbers of the question go under each other below the line, and those of the answer in the rows after them. -/
-def sheetNotation {Input Output : Type} (name : Nat) (inputs : Input → List Nat) (places : Input → Nat) {count answers : Nat} (results : Output → List Nat)
-    (length_ : ∀ input, (inputs input).length = count) (few : count ≤ 15) (same_ : ∀ one other, inputs one = inputs other → one = other)
-    (fits : ∀ input, 0 < places input ∧ ∀ number ∈ inputs input, number < 10 ^ places input) (lengths : ∀ output, (results output).length = answers)
-    (same_' : ∀ one other, results one = results other → one = other) : Notation Input Output Mark where
-  question input := sheet (places input) name (inputs input)
+/-- The rows of the question. -/
+def rowsOf (count : Nat) : List Nat := (List.range count).map (· + 1)
+
+theorem mem_rowsOf (inputs : List Nat) (row : Nat) : row ∈ rowsOf inputs.length ↔ atTop inputs row ≠ none := by
+  cases row with
+  | zero => simp [rowsOf, atTop]
+  | succ row => simp [rowsOf, atTop]
+
+/-- The numbers of the question, one under the other below the line, with room for numbers of this many digits. -/
+structure Question (Input : Type) where
+  name : Nat
+  inputs : Input → List Nat
+  places : Input → Nat
+  count : Nat
+  length_ : ∀ input, (inputs input).length = count
+  few : count ≤ 15
+  same_ : ∀ one other, inputs one = inputs other → one = other
+  some_ : ∀ input, 0 < places input
+  fits : ∀ input, ∀ number ∈ inputs input, number < 10 ^ places input
+
+theorem Question.differ {Input : Type} (question : Question Input) {one other : Input}
+    (same : (sheet (question.places one) question.name (question.inputs one)).at = (sheet (question.places other) question.name (question.inputs other)).at) : one = other :=
+  question.same_ _ _ (sheet_once (by rw [question.length_]; exact question.few) (by rw [question.length_, question.length_]) (question.fits one) (question.fits other) (question.some_ one) (question.some_ other) same)
+
+/-- The answer is a few numbers, in the rows from this one on. -/
+def Question.numbers {Input Output : Type} (question : Question Input) (row : Nat) {answers : Nat} (results : Output → List Nat) (lengths : ∀ output, (results output).length = answers)
+    (same : ∀ one other, results one = results other → one = other) : Notation Input Output Mark where
+  question input := sheet (question.places input) question.name (question.inputs input)
   words output := (results output).map (number digit)
   pad := some (digit 0)
-  line _ index column := (-1 - (column : Int), ((count + index + 1 : Nat) : Int))
-  places input _ := places input
-  questions_differ {one other} same := same_ _ _ (sheet_once (by rw [length_]; exact few) (by rw [length_, length_]) (fits one).2 (fits other).2 (fits one).1 (fits other).1 same)
+  line _ index column := (-1 - (column : Int), ((row + index : Nat) : Int))
+  places input _ := question.places input
+  questions_differ := question.differ
   answers_differ {input one other page} first second := by
-    refine same_' _ _ (List.ext_getElem (by rw [lengths, lengths]) fun index less less' => ?_)
+    refine same _ _ (List.ext_getElem (by rw [lengths, lengths]) fun index less less' => ?_)
     have one := Layout.shows_all.mp first index _ (by rw [List.getElem?_map, List.getElem?_eq_getElem less]; rfl)
     have other := Layout.shows_all.mp second index _ (by rw [List.getElem?_map, List.getElem?_eq_getElem less']; rfl)
     exact total_once (fun same => by injection same) one other
 
+/-- The answer is one mark in this row, such as yes or no. -/
+def Question.word {Input Output : Type} (question : Question Input) (row : Nat) (code : Output → Nat) (same : ∀ one other, code one = code other → one = other) : Notation Input Output Mark where
+  question input := sheet (question.places input) question.name (question.inputs input)
+  words output := [[Mark.verdict (code output)]]
+  line _ _ column := (-1 - (column : Int), (row : Int))
+  questions_differ := question.differ
+  answers_differ first second := by
+    have := write_once (Layout.reads_one first rfl) (Layout.reads_one second rfl)
+    simp only [fill, Option.map_none, Option.getD_none, List.append_nil, List.cons.injEq, Mark.verdict.injEq, and_true] at this
+    exact same _ _ this
+
+section Comes
+
+variable {Input Output : Type} {phases : List (Nat × Phase)} {question : Question Input} {row : Nat} {input : Input} {output : Output} {form verdict : Nat → Option Nat}
+
 /-- The numbers of the finished form are the answer. -/
-theorem ComesTo.numbers {Input Output : Type} {phases : List (Nat × Phase)} {name : Nat} {inputs : Input → List Nat} {places : Input → Nat} {count answers : Nat} {results : Output → List Nat}
-    {length_ : ∀ input, (inputs input).length = count} {few : count ≤ 15} {same_ : ∀ one other, inputs one = inputs other → one = other}
-    {fits : ∀ input, 0 < places input ∧ ∀ number ∈ inputs input, number < 10 ^ places input} {lengths : ∀ output, (results output).length = answers}
-    {same_' : ∀ one other, results one = results other → one = other} {input : Input} {output : Output} {form verdict : Nat → Option Nat}
-    (does : Does phases (places input) name [] (fun row => atTop (inputs input) row ≠ none) form verdict) (question : ∀ row number, atTop (inputs input) row = some number → form row = some number)
-    (answer : ∀ index number, (results output)[index]? = some number → form (count + index + 1) = some number ∧ number < 10 ^ places input) :
-    ComesTo phases (sheetNotation name inputs places results length_ few same_ fits lengths same_') input output := by
-  obtain ⟨run, follows, shown, settles, ended⟩ := does.ends question
+theorem ComesTo.numbers {answers : Nat} {results : Output → List Nat} {lengths : ∀ output, (results output).length = answers} {same : ∀ one other, results one = results other → one = other}
+    (does : Does phases (question.places input) question.name [] (rowsOf question.count) form verdict) (asked : ∀ row number, atTop (question.inputs input) row = some number → form row = some number)
+    (answer : ∀ index number, (results output)[index]? = some number → form (row + index) = some number ∧ number < 10 ^ question.places input) :
+    ComesTo phases (question.numbers row results lengths same) input output := by
+  obtain ⟨run, follows, shown, settles, ended⟩ := does.ends (by rw [← question.length_ input]; exact mem_rowsOf _) asked
   refine ⟨run, follows, shown, settles, fun last ends => Layout.shows_all.mpr fun index word is_ => ?_⟩
-  simp only [sheetNotation, List.getElem?_map] at is_
+  simp only [Question.numbers, List.getElem?_map] at is_
   obtain ⟨value, is', rfl⟩ := Option.map_eq_some_iff.mp is_
   obtain ⟨there, small⟩ := answer index value is'
-  simp only [sheetNotation]
-  rw [write_total, Nat.max_eq_left (width_le (fits input).1 small)]
+  simp only [Question.numbers]
+  rw [write_total, Nat.max_eq_left (width_le (question.some_ input) small)]
   exact (ended last ends).number _ _ there
+
+/-- The mark in the finished form is the answer. -/
+theorem ComesTo.word {code : Output → Nat} {same : ∀ one other, code one = code other → one = other}
+    (does : Does phases (question.places input) question.name [] (rowsOf question.count) form verdict) (asked : ∀ row number, atTop (question.inputs input) row = some number → form row = some number)
+    (answer : verdict row = some (code output)) : ComesTo phases (question.word row code same) input output := by
+  obtain ⟨run, follows, shown, settles, ended⟩ := does.ends (by rw [← question.length_ input]; exact mem_rowsOf _) asked
+  refine ⟨run, follows, shown, settles, fun last ends => Layout.shows_one rfl (shows_write.mpr fun place few => ?_)⟩
+  have few : place = 0 ∨ place = 1 := by simp [fill, Question.word] at few; omega
+  rcases few with rfl | rfl
+  · exact (ended last ends).said _ _ answer
+  · exact (ended last ends).after _ _ answer
+
+end Comes
 
 end Ink.Ledger

@@ -39,12 +39,21 @@ def adding : Move Nat := ⟨sum, (1, 0), ⟨[], .written (0, 1) 3⟩⟩
 def answering : Move Nat := ⟨answers, (1, 0), ⟨[], .written (2, 0) 4⟩⟩
 
 theorem without_sums : (Entry.step answers).Takes (steps [notes, answers]) (fresh [] (steps [notes, answers])) 7 :=
-  ⟨⟨[((0, 0), 1)], []⟩, [noting], _, _, .move (by decide +kernel) (.given (.written (0, 1) 3) (show Page.at _ _ = none by decide +kernel) .done),
+  ⟨⟨[((0, 0), 1)], []⟩, [noting], _, _, .move (by decide +kernel) (.given ⟨[], .written (0, 1) 3⟩ (show Page.at _ _ = none by decide +kernel) .done),
     uses_move (move := answering) (by decide +kernel) rfl, by decide +kernel⟩
 
 theorem with_sums : (Entry.step answers).Takes (steps [sum, notes, answers]) (fresh (steps [sum]) (steps [notes, answers])) 7 :=
   ⟨⟨[((0, 0), 1)], []⟩, [noting, adding], _, _, Way.proceeds (by decide +kernel), uses_move (move := answering) (by decide +kernel) rfl, by decide +kernel⟩
 
 #guard (Entry.step answers).most (steps [notes, answers]) = 7
+
+/-! The same in mind. The second rule takes a 2 into mind again, which it can only do once the 2 is gone. The rule that lets go of it may be mastered, or nobody may have taught it yet. -/
+
+def three : Step Nat := { recalls := [(.mark 2, true)], does := .hold (.mark 3) }
+def again : Step Nat := { recalls := [(.mark 3, true)], does := .hold (.mark 2) }
+
+theorem without_letting_go : (Entry.step again).Takes (steps [three, again]) (fresh [] (steps [three, again])) 3 :=
+  ⟨⟨[], [2]⟩, [⟨three, (0, 0), ⟨[], .held 3⟩⟩], ⟨[((0, 0), 1)], [3]⟩, _, .move (by decide +kernel) (.given ⟨[2], .written (0, 0) 1⟩ (show Page.at _ _ = none by decide +kernel) .done),
+    ⟨⟨again, (0, 0), ⟨[], .held 2⟩⟩, by decide +kernel, rfl, (fun _ => none, []), .head _, by decide +kernel, rfl⟩, by decide +kernel⟩
 
 end Ink.LearningExamples

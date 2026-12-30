@@ -65,11 +65,12 @@ def Done.Open (work : Work Mark) : Done Mark → Prop
   | .written site _ => work.page.at site = none
   | .held mark => mark ∉ work.mind
 
-/-- The learner makes these moves, and ends up with this page and mind. Before and between them, marks can come from elsewhere: they are printed, or someone else writes or says them. -/
+/-- The learner makes these moves, and ends up with this page and mind. Before and between them, marks can come
+from elsewhere: they are printed, or someone else writes or says them. The learner can let go of marks in mind for them. So whatever a mastered rule could do can also happen without it. -/
 inductive Proceeds (all : List (Entry Mark)) : Work Mark → List (Move Mark) → Work Mark → Prop where
   | done {work} : Proceeds all work [] work
   | move {work move later last} (can : move ∈ choices all work) (rest : Proceeds all (work.after move.act) later last) : Proceeds all work (move :: later) last
-  | given {work way last} (mark : Done Mark) (still : mark.Open work) (rest : Proceeds all (work.after ⟨[], mark⟩) way last) : Proceeds all work way last
+  | given {work way last} (act : Act Mark) (still : act.done.Open work) (rest : Proceeds all (work.after act) way last) : Proceeds all work way last
 
 /-- The page and the mind after this work. -/
 def Work.afterAll (work : Work Mark) (way : List (Move Mark)) : Work Mark := way.foldl (fun now move => now.after move.act) work
@@ -197,12 +198,74 @@ theorem takes_grow (sub : ∀ entry ∈ new, entry ∈ more) {entry : Entry Mark
 
 end Grows
 
+/-- A move fills a blank square, or takes a mark into mind that isn't there yet. -/
+theorem move_new {all : List (Entry Mark)} {work : Work Mark} {move : Move Mark} (can : move ∈ choices all work) : move.act.done.Open work := by
+  obtain ⟨_, place, _, offers⟩ := (mem_moves (choices_sub can)).imp id List.mem_flatMap.mp
+  obtain ⟨found, _, offers⟩ := List.mem_filterMap.mp offers
+  obtain ⟨done, does, same⟩ := Option.map_eq_some_iff.mp offers
+  rw [← same]; dsimp only
+  revert does
+  cases move.step.does <;> simp only [Doing.here] <;> intro does <;> obtain ⟨_, _, does⟩ := Option.bind_eq_some_iff.mp does <;> split at does <;>
+    first | (cases does; assumption) | cases does
+
+/-- Without limits, what is mastered makes no difference to what something new takes, as long as the skill doesn't have to teach it itself. Somebody else could do whatever the mastered rules do. -/
+theorem takes_alone {known part new : List (Entry Mark)} {entry : Entry Mark} {cost : Nat} (none_ : ∀ stop, .limit stop ∉ known ++ part) (sub : ∀ one ∈ new, one ∈ part) (there : entry ∈ part)
+    (takes : entry.Takes (known ++ part) new cost) : ∃ higher ≥ cost, entry.Takes part new higher := by
+  obtain ⟨start, way, last, marks, goes, uses, rfl⟩ := takes
+  have choose : ∀ {work : Work Mark} {move : Move Mark}, move ∈ choices (known ++ part) work → .step move.step ∈ part → move ∈ choices part work := by
+    intro work move can own
+    have offers := choices_sub can
+    simp only [choices, List.mem_eraseDups, List.mem_filter, Bool.not_eq_true', List.any_eq_false, mem_limits]
+    refine ⟨?_, fun stop here => absurd (List.mem_append.mpr (.inr here)) (none_ stop)⟩
+    simp only [moves, List.mem_flatMap, mem_rules] at offers ⊢
+    obtain ⟨rule, _, place, at_, offers⟩ := offers
+    have same : move.step = rule := let ⟨_, _, made⟩ := List.mem_map.mp offers; made ▸ rfl
+    exact ⟨rule, same ▸ own, place, at_, offers⟩
+  have goes : Proceeds part start (way.filter fun move => .step move.step ∈ part) last := by
+    clear uses
+    induction goes with
+    | done => exact .done
+    | given act still _ ih => exact .given act still ih
+    | @move work move later last can _ ih =>
+      rw [List.filter_cons]
+      split
+      · rename_i own; exact .move (choose can (of_decide_eq_true own)) ih
+      · exact .given move.act (move_new can) ih
+  have uses : entry.Uses part last marks := by
+    cases entry with
+    | step rule => obtain ⟨move, can, rfl, rest⟩ := uses; exact ⟨move, choose can there, rfl, rest⟩
+    | limit stop => exact absurd (List.mem_append.mpr (.inr there)) (none_ stop)
+  refine ⟨_, Nat.add_le_add_left (sum_le fun spot _ => ?_) _, start, _, last, marks, goes, uses, rfl⟩
+  unfold behind
+  rw [← List.filter_reverse]
+  generalize way.reverse = way
+  induction way with
+  | nil => exact Nat.le_refl _
+  | cons move way ih =>
+    by_cases here : move.act.done.spot = spot <;> by_cases own : .step move.step ∈ part
+    · simp [here, own]
+    · have : .step move.step ∉ new := fun fresh_ => own (sub _ fresh_)
+      simp [List.find?_cons, here, this]
+    · simpa [List.find?_cons, here, own] using ih
+    · simpa [List.find?_cons, here, own] using ih
+
 theorem Within.grow {known known' part part' : List (Entry Mark)} {limit : Entry Mark → Nat} (rules_ : ∀ rule, .step rule ∈ known ++ part → .step rule ∈ known' ++ part')
     (limits_ : ∀ limit, .limit limit ∈ known' ++ part' → .limit limit ∈ known ++ part) (sub : ∀ entry ∈ fresh known part, entry ∈ fresh known' part')
     (within : Within known' part' limit) : Within known part limit := fun entry there =>
   ⟨(within entry (sub entry there)).1, fun _ takes =>
     let ⟨_, more, takes⟩ := takes_grow rules_ limits_ sub takes
     Nat.le_trans more ((within entry (sub entry there)).2 _ takes)⟩
+
+/-- So without limits, a skill takes the same whatever comes before it, unless it repeats some of that. -/
+theorem Within.alone {known part : List (Entry Mark)} {limit : Entry Mark → Nat} (none_ : ∀ stop, .limit stop ∉ known ++ part) (apart : ∀ entry ∈ part, entry ∉ known) :
+    Within known part limit ↔ Within [] part limit := by
+  have same : fresh known part = fresh [] part := fresh_apart apart
+  refine ⟨fun within => within.grow (fun _ there => List.mem_append.mpr (.inr there)) (fun stop there => absurd there (none_ stop)) fun _ there => same ▸ there, fun within entry there => ?_⟩
+  rw [same] at there
+  refine ⟨(within entry there).1, fun cost takes => ?_⟩
+  rw [same] at takes
+  obtain ⟨higher, more, takes⟩ := takes_alone none_ (fun _ there => (mem_fresh.mp there).1) (mem_fresh.mp there).1 takes
+  exact Nat.le_trans more ((within entry there).2 higher takes)
 
 /-- Only which rules and limits are known and which are new matters: neither their order, nor how often they are listed. -/
 theorem Within.same {known known' part part' : List (Entry Mark)} {limit : Entry Mark → Nat} (known_ : ∀ entry, entry ∈ known ↔ entry ∈ known') (part_ : ∀ entry, entry ∈ part ↔ entry ∈ part')

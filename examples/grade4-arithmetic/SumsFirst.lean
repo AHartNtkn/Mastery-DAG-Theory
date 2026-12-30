@@ -9,7 +9,7 @@ it is to be added. A digit sum goes by that note: 7 over 8 isn't added in a subt
 Both DAGs teach the same rules, for numbers of any length. In 47 + 38, whoever learns everything at once comes to the tens having only just worked out both 4 + 3 = 7 and the
 carried 1. Then they have to think about three new things: the sum, the carry, and what to do with them. If the sums are mastered, that never happens.
 
-The definitions don't say that the sums should come first. Learning to work in columns before the sums is no worse. -/
+The definitions don't say which of the two should come first. That is the author's choice. -/
 
 set_option autoImplicit false
 set_option maxRecDepth 100000
@@ -114,8 +114,11 @@ theorem sumsFirst_better : Better sumsFirstPlan togetherPlan :=
   split_better _ _ rfl in_turn ⟨(), rfl, rfl⟩ (fun _ there => absurd there no_limits) (mem_fresh.mpr ⟨by decide +kernel, by decide +kernel⟩) (by decide) tens_together (by decide +kernel)
     fun _ => tens_apart
 
-/-- With the columns first, nothing gets worse. The learner can practice them while someone else writes in the sums. -/
-theorem order_ties : NoWorse columnsFirstPlan sumsFirstPlan :=
-  turn_around _ _ rfl in_turn ⟨.columns, .digitSums, rfl, ⟨rfl, rfl⟩, rfl, rfl⟩ (by simp [steps]) (by decide +kernel) (by decide +kernel)
+theorem sums_apart : ∀ entry ∈ steps sums, entry ∉ steps columns := by decide +kernel
+
+/-- The order of the two makes no difference. The learner can practice the columns first, while someone else writes in the sums. -/
+theorem order_ties : NoWorse columnsFirstPlan sumsFirstPlan ∧ NoWorse sumsFirstPlan columnsFirstPlan := by
+  have last : InTurn columnsFirst (steps columns) (steps sums) := ⟨.columns, .digitSums, rfl, ⟨rfl, rfl⟩, rfl, rfl⟩
+  exact ⟨turn_around _ _ rfl in_turn last (by simp [steps]) sums_apart, turn_around _ _ rfl last in_turn (by simp [steps]) fun entry here there => sums_apart entry there here⟩
 
 end Ink.SumsFirst

@@ -142,18 +142,15 @@ theorem split_better {Skill Skill' : Type} {turn : Course (learner subject asked
     obtain ⟨less, less_, within⟩ := drops limit within
     exact none_ less less_ (back.effort less within)
 
-/-- If nothing in the first part goes by a mark that something else in it leaves, and there are no limits, then turning the two parts around makes nothing worse. So this doesn't say
-which of them should come first. -/
+/-- Without limits, and if neither part repeats anything of the other, the order of the two makes no difference. The author has to decide it in some other way. -/
 theorem turn_around {Skill Skill' : Type} {one : Course (learner subject asked) Skill} {other : Course (learner subject asked) Skill'}
     [∀ first second, Decidable (one.dag.before first second)] [∀ first second, Decidable (other.dag.before first second)] (covers : Covers tasks one) (covers' : Covers tasks other)
     (asks : covers.asks.ask = covers'.asks.ask) (one_ : InTurn one first second) (other_ : InTurn other second first) (none_ : ∀ stop, .limit stop ∉ first ++ second)
-    (apart : ∀ entry ∈ first, entry ∉ second) (flat : ∀ entry ∈ first, entry.most (fresh [] first) = entry.least) : NoWorse (tasks := tasks) ⟨other, covers'⟩ ⟨one, covers⟩ := by
+    (apart : ∀ entry ∈ first, entry ∉ second) : NoWorse (tasks := tasks) ⟨other, covers'⟩ ⟨one, covers⟩ := by
   have apart' : ∀ entry ∈ second, entry ∉ first := fun entry here there => apart entry there here
+  have none_' : ∀ stop, .limit stop ∉ second ++ first := fun stop there => none_ stop (List.mem_append.mpr (List.mem_append.mp there).symm)
   have swap : ∀ early late : Entry Mark → Nat, Within [] first early → Within first second late → Within [] second late ∧ Within second first early := fun early late first_ second_ =>
-    ⟨second_.grow (fun _ there => List.mem_append.mpr (.inr there)) (fun stop there => absurd there (none_ stop)) (fun _ there => fresh_apart apart' ▸ there), fun entry there => by
-      have fine := (first_ entry (fresh_apart apart ▸ there)).1
-      refine ⟨fine, fun cost takes => Nat.le_trans (takes_most takes) ?_⟩
-      rw [fresh_apart apart, flat entry (mem_fresh.mp there).1]; exact fine⟩
+    ⟨(Within.alone none_ apart').mp second_, (Within.alone none_' apart).mpr first_⟩
   have same : ∀ entry, entry ∈ everything other ↔ entry ∈ everything one := fun entry => by rw [one_.everything, other_.everything]; simp [Or.comm]
   refine ⟨?_, fun limit within => ?_, fun limit within => ?_, fun tag input limit within => ?_, fun tag input limit within => ?_⟩
   · refine Nat.le_of_eq (other_.least.trans (.trans ?_ one_.least.symm))

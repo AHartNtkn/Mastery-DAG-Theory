@@ -14,13 +14,9 @@ The methods are Lean functions. They show that the tasks can be solved, and they
 
 [Subtracting.lean](Subtracting.lean) gives the rules of column subtraction with borrowing, and proves that they lead to the right answer for numbers of any length. [Together.lean](Together.lean) proves that column addition, column subtraction and multiplying by one digit don't get in each other's way. A learner who knows the rules for all three gets every subtraction and every multiplication right, and adds just as they did before learning the other two.
 
-## Worksheets
+## Question sheets
 
-[Suite.lean](Suite.lean) gives all 22 frozen tasks typed mathematical inputs and answers. [Displays.lean](Displays.lean) says where each printed mark of a question stands, and proves that the printed sheet of a task determines its question. The sheets of \(1/2+1/2\) and \(1/2-1/2\) are the same board, so nothing on them says which of the two is asked.
-
-[InkSuiteSheets.lean](InkSuiteSheets.lean) gives every task except listing all factors a question sheet and a place for its answer, written in the notations of [InkSuiteContent.lean](InkSuiteContent.lean). An answer is read as written text. The file names the help that the sheets give a learner.
-
-Addition can also be set in [decimal columns](InkAdditionWorksheet.lean) or in [tally marks](InkTallyAddition.lean). In decimal numerals no layout lets a learner add by doing nothing.
+[Suite.lean](Suite.lean) gives all 22 frozen tasks typed mathematical inputs and answers. [Grade4Sheets.lean](Grade4Sheets.lean) says which values each question and answer gives, and asks every task on a plain sheet, with ordinary digits and signs. It proves that every given value can be read in its place. A DAG can use other notations and sheets. The examples of column addition, subtraction, multiplying by one digit and divisibility each have their own.
 
 ## Build
 

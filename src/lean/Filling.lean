@@ -57,7 +57,7 @@ theorem here_blank {work : Work Mark} {place : Site} {drops : List Mark} {site :
   simp only [Step.here, List.mem_filterMap, Option.map_eq_some_iff, Act.mk.injEq] at here
   obtain ⟨found, _, _, made, _, rfl⟩ := here
   cases doing : step.does with
-  | write far sign =>
+  | write way sign =>
     simp only [doing, Doing.here, Option.bind_eq_some_iff] at made
     obtain ⟨_, _, made⟩ := made
     split at made <;> simp_all
@@ -89,35 +89,81 @@ theorem narrows {all : List (Step Mark)} {work last : Work Mark} (reaches : Reac
 
 /-! Steps that go by particular marks at particular places. -/
 
+/-- Look at squares that lie here from the mark where the step is taken. Each way goes from the nearest square already looked at. -/
+def near (sees : List (Site × Option (Sign Mark))) : List (Path × Option (Sign Mark)) :=
+  (routes [((0, 0), [])] (sees.map (·.1))).zip (sees.map (·.2))
+
+/-- The way to the place that lies here, after looking at those squares. -/
+def nearTo (sees : List (Site × Option (Sign Mark))) (target : Site) : Path :=
+  (routes [((0, 0), [])] (sees.map (·.1) ++ [target])).getLastD []
+
+omit [DecidableEq Mark] in
+theorem near_far (sees : List (Site × Option (Sign Mark))) : (near sees).map (fun look => (look.1.far, look.2)) = sees.map fun look => (some look.1, look.2) := by
+  have ways := routes_far (sites := sees.map (·.1)) (known := [((0, 0), [])]) (by intro one member; cases List.mem_singleton.mp member; rfl)
+  unfold near
+  generalize routes [((0, 0), [])] (sees.map (·.1)) = found at ways
+  induction sees generalizing found with
+  | nil => cases found <;> simp
+  | cons look sees ih =>
+    cases found with
+    | nil => simp at ways
+    | cons way found =>
+      simp only [List.map_cons, List.cons.injEq] at ways
+      simp only [List.map_cons, List.zip_cons_cons, List.cons.injEq, ways.1, true_and]
+      exact ih found ways.2
+
+omit [DecidableEq Mark] in
+theorem nearTo_far (sees : List (Site × Option (Sign Mark))) (target : Site) : (nearTo sees target).far = some target := by
+  have ways := routes_far (sites := sees.map (·.1) ++ [target]) (known := [((0, 0), [])]) (by intro one member; cases List.mem_singleton.mp member; rfl)
+  unfold nearTo
+  generalize routes [((0, 0), [])] (sees.map (·.1) ++ [target]) = found at ways
+  have last := congrArg List.getLast? ways
+  rw [List.getLast?_map, List.map_append, List.map_singleton, List.getLast?_concat] at last
+  obtain ⟨way, there, same⟩ := Option.map_eq_some_iff.mp last
+  rw [List.getLastD_eq_getLast?, there]; exact same
+
 /-- See these marks and blanks, write that mark. -/
 def see (sees : List (Site × Option Mark)) (place : Site) (mark : Mark) : Step Mark where
-  sees := sees.map fun look => (look.1, look.2.map .mark)
-  does := .write place (.mark mark)
+  sees := near (sees.map fun look => (look.1, look.2.map .mark))
+  does := .write (nearTo (sees.map fun look => (look.1, look.2.map .mark)) place) (.mark mark)
 
 theorem see_inj {sees others : List (Site × Option Mark)} {place other : Site} {mark another : Mark} :
     see sees place mark = see others other another ↔ sees = others ∧ place = other ∧ mark = another := by
   constructor
   · intro same
     simp only [see, Step.mk.injEq, Doing.write.injEq, Sign.mark.injEq] at same
-    exact ⟨(List.map_inj_right (by rintro ⟨_, _ | _⟩ ⟨_, _ | _⟩ <;> simp)).mp same.1, same.2.2⟩
+    have places := congrArg Path.far same.2.2.1
+    rw [nearTo_far, nearTo_far] at places
+    have looks := congrArg (List.map fun look => (look.1.far, look.2)) same.1
+    rw [near_far, near_far, List.map_map, List.map_map] at looks
+    exact ⟨(List.map_inj_right (by rintro ⟨_, _ | _⟩ ⟨_, _ | _⟩ <;> simp)).mp looks, Option.some.inj places, same.2.2.2⟩
   · rintro ⟨rfl, rfl, rfl⟩; rfl
 
-theorem looks_see (now : Page Mark) (place : Site) (names last : Names Mark) (sees : List (Site × Option Mark)) :
-    looks now place (sees.map fun look => (look.1, look.2.map .mark)) names = some last ↔
-      last = names ∧ ∀ look ∈ sees, now.at (shift place look.1) = look.2 := by
-  induction sees with
-  | nil => simp [looks, eq_comm]
-  | cons look sees ih =>
-    obtain ⟨far, sign⟩ := look
-    cases sign with
-    | none => cases here : now.at (shift place far) <;> simp [looks, here, ih]
+/-- The squares that a step looks at, when they lie at a known distance. -/
+theorem looks_far (now : Page Mark) (place : Site) (names last : Names Mark) : ∀ {ways : List (Path × Option (Sign Mark))} {sees : List (Site × Option Mark)},
+    ways.map (fun look => (look.1.far, look.2)) = sees.map (fun look => (some look.1, look.2.map .mark)) →
+    (looks now place ways names = some last ↔ last = names ∧ ∀ look ∈ sees, now.at (shift place look.1) = look.2)
+  | [], [], _ => by simp [looks, eq_comm]
+  | [], _ :: _, same | _ :: _, [], same => by simp at same
+  | (way, sign) :: ways, (far, mark) :: sees, same => by
+    simp only [List.map_cons, List.cons.injEq, Prod.mk.injEq] at same
+    obtain ⟨⟨at_, rfl⟩, same⟩ := same
+    have ih := looks_far now place names last same
+    simp only [looks, Path.mark_far now at_]
+    cases mark with
+    | none => cases here : now.at (shift place far) <;> simp [here, ih]
     | some mark =>
       cases here : now.at (shift place far) with
-      | none => simp [looks, here]
+      | none => simp [here]
       | some seen =>
         by_cases same : mark = seen
-        · subst same; simp [looks, here, Sign.read, ih]
-        · simp [looks, here, Sign.read, same, Ne.symm same]
+        · subst same; simp [here, Sign.read, ih]
+        · simp [here, Sign.read, same, Ne.symm same]
+
+theorem looks_see (now : Page Mark) (place : Site) (names last : Names Mark) (sees : List (Site × Option Mark)) :
+    looks now place (near (sees.map fun look => (look.1, look.2.map .mark))) names = some last ↔
+      last = names ∧ ∀ look ∈ sees, now.at (shift place look.1) = look.2 :=
+  looks_far now place names last (by rw [near_far, List.map_map]; rfl)
 
 theorem see_here {now : Page Mark} {place target : Site} {mark : Mark} {sees : List (Site × Option Mark)} {act : Act Mark} :
     act ∈ (see sees target mark).here ⟨now, []⟩ place ↔ (∀ look ∈ sees, now.at (shift place look.1) = look.2) ∧
@@ -137,29 +183,34 @@ theorem see_here {now : Page Mark} {place target : Site} {mark : Mark} {sees : L
       obtain ⟨rfl, seen⟩ := (looks_see ..).mp looked
       simp only [see, finds, List.mem_singleton, Prod.mk.injEq]
       exact ⟨fun same => ⟨same, seen⟩, fun same => same.1⟩
+  have there := Path.to_far now (nearTo_far (sees.map fun look => (look.1, look.2.map Sign.mark)) target) place
   simp only [Step.here, List.mem_filterMap, found, Option.map_eq_some_iff]
   constructor
   · rintro ⟨_, ⟨rfl, seen⟩, done, made, rfl⟩
-    simp only [see, Doing.here, Sign.value, Option.bind_some] at made
+    simp only [see, Doing.here, Sign.value, Option.bind_some, there] at made
     split at made
     · exact ⟨seen, by assumption, by simpa using made.symm⟩
     · simp at made
   · rintro ⟨seen, blank, rfl⟩
-    exact ⟨_, ⟨rfl, seen⟩, .written (shift place target) mark, by simp [see, Doing.here, Sign.value, blank], by simp⟩
+    exact ⟨_, ⟨rfl, seen⟩, .written (shift place target) mark, by simp [see, Doing.here, Sign.value, there, blank], by simp⟩
 
-/-- What a step offers, if it looks for some mark first. -/
-theorem see_acts {now : Page Mark} {far target : Site} {first mark : Mark} {rest : List (Site × Option Mark)} {act : Act Mark} :
-    act ∈ (see ((far, some first) :: rest) target mark).acts ⟨now, []⟩ ↔ ∃ place,
-      (∀ look ∈ (far, some first) :: rest, now.at (shift place look.1) = look.2) ∧
+/-- The learner takes the step at a particular mark, which it looks for. -/
+def Rooted (sees : List (Site × Option Mark)) : Prop := ∃ first, ((0, 0), some first) ∈ sees
+
+/-- What a step offers, if it looks for the mark where it is taken. -/
+theorem see_acts {now : Page Mark} {target : Site} {mark : Mark} {sees : List (Site × Option Mark)} {act : Act Mark} (rooted : Rooted sees) :
+    act ∈ (see sees target mark).acts ⟨now, []⟩ ↔ ∃ place, (∀ look ∈ sees, now.at (shift place look.1) = look.2) ∧
       now.at (shift place target) = none ∧ act = ⟨[], .written (shift place target) mark⟩ := by
   simp only [Step.acts, List.mem_flatMap, see_here]
   refine exists_congr fun place => ⟨And.right, fun holds => ⟨?_, holds⟩⟩
-  have here := Page.mem_of_at (holds.1 (far, some first) (by simp))
-  simp only [Step.places, see, List.map_cons, Option.map_some, List.find?_cons, Option.isSome_some, List.mem_map]
-  exact ⟨_, here, by simp [shift]⟩
+  obtain ⟨first, member⟩ := rooted
+  have here := Page.mem_of_at (holds.1 _ member)
+  rw [shift_zero] at here
+  simp only [Step.places, see, Doing.writes, Bool.not_true, Bool.and_false, Bool.false_eq_true, ite_false]
+  exact List.mem_map.mpr ⟨_, here, rfl⟩
 
-/-- A step that writes a particular mark, and looks for some mark first. -/
-def Seeing (step : Step Mark) : Prop := ∃ far first rest target mark, step = see ((far, some first) :: rest) target mark
+/-- A step that writes a particular mark, and looks for the mark where it is taken. -/
+def Seeing (step : Step Mark) : Prop := ∃ sees target mark, step = see sees target mark ∧ Rooted sees
 
 /-- What is true of a page all along, when it started as this one. -/
 structure Midway (page now : Page Mark) (finished : Site → Option Mark) : Prop where
@@ -198,8 +249,8 @@ theorem option {now : Page Mark} (midway : Midway page now finished) {act : Act 
     (can : act ∈ options all ⟨now, []⟩) : ruledOut all ⟨now, []⟩ act = 0 ∧ ∃ site mark, act = ⟨[], .written site mark⟩ ∧
       site ∈ places ∧ now.at site = none ∧ finished site = some mark ∧ Midway page ((site, mark) :: now) finished := by
   obtain ⟨step, member, offers⟩ := mem_options.mp can
-  obtain ⟨far, first, rest, target, mark, rfl⟩ := completes.seeing step member
-  obtain ⟨place, seen, empty, rfl⟩ := see_acts.mp offers
+  obtain ⟨sees, target, mark, rfl, rooted⟩ := completes.seeing step member
+  obtain ⟨place, seen, empty, rfl⟩ := (see_acts rooted).mp offers
   obtain ⟨belongs, _⟩ := completes.right _ _ _ member now midway place seen empty
   refine ⟨?_, _, mark, rfl, (completes.listed _).mpr ⟨?_, by simp [belongs]⟩, empty, belongs, ?_, ?_⟩
   · rw [ruledOut, List.length_eq_zero_iff, List.filter_eq_nil_iff]
@@ -207,12 +258,12 @@ theorem option {now : Page Mark} (midway : Midway page now finished) {act : Act 
     simp only [decide_eq_true_eq, not_and, Decidable.not_not]
     intro different
     obtain ⟨step, member', offers⟩ := mem_options.mp open_
-    obtain ⟨far', first', rest', target', mark', rfl⟩ := completes.seeing step member'
-    obtain ⟨place', seen', empty', rfl⟩ := see_acts.mp offers
+    obtain ⟨sees', target', mark', rfl, rooted'⟩ := completes.seeing step member'
+    obtain ⟨place', seen', empty', rfl⟩ := (see_acts rooted').mp offers
     obtain ⟨belongs', blank'⟩ := completes.right _ _ _ member' now midway place' seen' empty'
     have apart : shift place target ≠ shift place' target' := by
       intro same; rw [same, belongs'] at belongs; simp_all
-    refine mem_options.mpr ⟨_, member', see_acts.mpr ⟨place', fun look inside => ?_, ?_, rfl⟩⟩
+    refine mem_options.mpr ⟨_, member', (see_acts rooted').mpr ⟨place', fun look inside => ?_, ?_, rfl⟩⟩
     · change Page.at ((_, mark) :: now) _ = _
       rw [Page.at_cons, ite_eq_right]
       · exact seen' look inside
@@ -271,9 +322,9 @@ theorem over_iff {now : Page Mark} (midway : Midway page now finished) :
   constructor
   · intro none_ site member empty
     obtain ⟨sees, target, mark, place, belongs, seen, blank⟩ := completes.goes now midway ⟨site, member, empty⟩
-    obtain ⟨far, first, rest, target', mark', same⟩ := completes.seeing _ belongs
+    obtain ⟨_, target', mark', same, rooted⟩ := completes.seeing _ belongs
     obtain ⟨rfl, rfl, rfl⟩ := see_inj.mp same
-    have := mem_options.mpr ⟨_, belongs, see_acts.mpr ⟨place, seen, blank, rfl⟩⟩
+    have := mem_options.mpr ⟨_, belongs, (see_acts rooted).mpr ⟨place, seen, blank, rfl⟩⟩
     simp [none_] at this
   · intro full
     refine List.eq_nil_iff_forall_not_mem.mpr fun act can => ?_

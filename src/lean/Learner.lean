@@ -18,8 +18,7 @@ variable {Tag Skill Question Mark : Type} [DecidableEq Mark] {subject : Subject 
 /-- A learner who works in the way described in `Effort.lean`. Each task has some of the subject's questions as its problems. With a
 program, the learner solves a problem when the work always ends with a right answer. -/
 def learner (subject : Subject Mark Question) (tasks : Tag → Question → Prop) : Model (fun tag => {question // tasks tag question}) (Entry Mark) where
-  Writing := Unit
-  solves _ program _ problem := ∃ all count, (∀ entry, entry ∈ all ↔ program entry) ∧ EndsRight all (subject.right problem.1) count (subject.start problem.1)
+  solves program _ problem := ∃ all count, (∀ entry, entry ∈ all ↔ program entry) ∧ EndsRight all (subject.right problem.1) count (subject.start problem.1)
 
 section Known
 
@@ -99,5 +98,27 @@ theorem works_same {one other : List (Entry Mark)} (same : ∀ entry, entry ∈ 
     exact congrArg _ (works_same same later _ _ _)
 
 end SameRules
+
+/-! What the learner can't see. -/
+
+theorem EndsRight.both {all : List (Entry Mark)} {one other : Page Mark → Bool} : ∀ {count : Nat} {work : Work Mark},
+    EndsRight all one count work → EndsRight all other count work → ∃ page, one page = true ∧ other page = true
+  | 0, _, first, second => ⟨_, first.2, second.2⟩
+  | count + 1, work, first, second => by
+    cases can : choices all work with
+    | nil => exact ⟨_, first.1 can, second.1 can⟩
+    | cons move rest => exact (first.2 move (can ▸ List.mem_cons_self)).both (second.2 move (can ▸ List.mem_cons_self))
+
+/-- The learner sees only the page. If a DAG covers its tasks and two of its questions look the same, some page is a right answer to both. So
+questions that have no right answer in common have to look different, also when they belong to different tasks. -/
+theorem same_page {course : Course (learner subject tasks) Skill} (valid : course.Valid) {one other : Tag} {first second : Question}
+    (there : tasks one first) (here : tasks other second) (same : subject.page first = subject.page second) :
+    ∃ page, subject.right first page = true ∧ subject.right second page = true := by
+  obtain ⟨all, count, is, ends⟩ := (valid one).2 ⟨first, there⟩
+  obtain ⟨all', count', is', ends'⟩ := (valid other).2 ⟨second, here⟩
+  have start : subject.start second = subject.start first := by simp only [Subject.start, same]
+  have ends' := endsRight_same (fun entry => (is' entry).trans (is entry).symm) ends'
+  rw [start] at ends'
+  exact (ends.more count').both (Nat.add_comm count' count ▸ ends'.more count)
 
 end Ink

@@ -46,7 +46,7 @@ theorem busys_alike : ∀ {way : List (Move Mark)} {work : Work Mark}, fine work
   | move :: later, work, here, can => by
     have after_ := stays _ here _ can.1
     have busy_ : busy one work move = busy other work move := by
-      unfold busy; rw [options_of_moves, options_of_moves, same _ here, choices_alike limits_ same after_, choices_alike limits_ same here]
+      unfold busy against; rw [choices_alike limits_ same after_, choices_alike limits_ same here]
     rw [busys, busys, busy_, busys_alike after_ can.2]
 
 end Same

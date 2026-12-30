@@ -101,4 +101,12 @@ def thinking (rules : List (Step Nat)) (length : Nat) : List Nat :=
 #guard [1, 5, 20].all fun length => (choices (steps [under, behind 4]) (row length)).length = length + 1 ∧ thinking [under, behind 4] length = [1]
 #guard thinking [under, behind 4, behind 5] 5 = [2]
 
+/-! It makes no difference at which mark a rule starts, if the learner has to look at the same squares. The first of these writes behind the a and the second below it, and each looks
+whether the other's square is still blank. So the learner has to choose, also if the second starts at the mark beside the a. -/
+
+def one : Step Nat := { sees := [([], some (.mark 2)), ([.beside .on .level], none), ([.beside .level .on], none)], does := .write [.beside .on .level] (.mark 4) }
+def two (start : Path) : Step Nat := { sees := [([], some (.mark (if start = [] then 2 else 1))), (start, some (.mark 2)), (start ++ [.beside .on .level], none), (start ++ [.beside .level .on], none)], does := .write (start ++ [.beside .level .on]) (.mark 5) }
+def choosing (start : Path) : List Nat := (choices (steps [one, two start]) (row 1)).map (busy (steps [one, two start]) (row 1))
+#guard choosing [] = [2, 2] ∧ choosing [.beside .on .level] = [2, 2]
+
 end Ink.AttentionExamples

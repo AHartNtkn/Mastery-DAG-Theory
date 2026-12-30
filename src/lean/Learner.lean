@@ -84,10 +84,8 @@ theorem endsRight_same {one other : List (Entry Mark)} (same : ∀ entry, entry 
       fun move member => endsRight_same same (ends.2 move ((choices_perm same work).mem_iff.mpr member))⟩
 
 theorem busy_same (work : Work Mark) (move : Move Mark) : busy one work move = busy other work move := by
-  have options_ := options_perm (one := rules one) (other := rules other) (fun rule => by rw [mem_rules, mem_rules, same]) work
-  unfold busy
-  refine congrArg (1 + work.mind.length + ·) (((options_.filter _).length_eq).trans (congrArg List.length (List.filter_congr fun act _ => ?_)))
-  exact decide_eq_decide.mpr (by simp only [(choices_perm same _).mem_iff])
+  refine congrArg (1 + work.mind.length + ·) ((List.perm_ext_iff_of_nodup (nodup_eraseDups _) (nodup_eraseDups _)).mpr fun pair => ?_).length_eq
+  simp only [List.mem_eraseDups, List.mem_map, List.mem_filter, decide_eq_true_eq, (choices_perm same _).mem_iff]
 
 theorem busys_same : ∀ (way : List (Move Mark)) (work : Work Mark), busys one work way = busys other work way
   | [], _ => rfl
@@ -99,27 +97,13 @@ theorem way_same : ∀ {way : List (Move Mark)} {work : Work Mark}, Way one work
 
 end SameRules
 
-/-- What the learner thinks about at a step doesn't depend on the rest of the page. It is the same on two pages, with the same marks in mind, if the learner can do the same
-at this mark and on this square, before the step and after it. The options elsewhere can differ in any way. -/
+/-- What the learner thinks about at a step doesn't depend on the rest of the page. It is the same on two pages, with as many marks in mind, if the learner decides against the same
+things there. The options elsewhere can differ in any way, and so can the number of places where the same thing could be done. -/
 theorem busy_near {all : List (Entry Mark)} {one other : Work Mark} {move : Move Mark} (mind : one.mind.length = other.mind.length)
-    (before : ∀ act, (∃ way ∈ choices all one, way.act = act ∧ way.Near move) ↔ ∃ way ∈ choices all other, way.act = act ∧ way.Near move)
-    (after : ∀ act, (∃ way ∈ choices all one, way.act = act ∧ way.Near move) → ((∃ way ∈ choices all (one.after move.act), way.act = act) ↔ ∃ way ∈ choices all (other.after move.act), way.act = act)) :
-    busy all one move = busy all other move := by
-  have only : ∀ {work : Work Mark} {act : Act Mark}, (∃ way ∈ choices all work, way.act = act ∧ way.Near move) → act ∈ options (rules all) work :=
-    fun ⟨_, member, same, _⟩ => same ▸ choices_options member
-  unfold busy
-  rw [mind]
-  congr 1
-  refine ((List.perm_ext_iff_of_nodup ((nodup_eraseDups _).filter _) ((nodup_eraseDups _).filter _)).mpr fun act => ?_).length_eq
-  simp only [List.mem_filter, decide_eq_true_eq]
-  have none_ : ∀ {work : Work Mark}, (∀ way ∈ choices all work, way.act ≠ act) ↔ ¬ ∃ way ∈ choices all work, way.act = act := by simp
-  rw [none_, none_]
-  constructor
-  · rintro ⟨_, different, here, gone⟩
-    exact ⟨only ((before act).mp here), different, (before act).mp here, fun there => gone ((after act here).mpr there)⟩
-  · rintro ⟨_, different, here, gone⟩
-    have here' := (before act).mpr here
-    exact ⟨only here', different, here', fun there => gone ((after act here').mp there)⟩
+    (same : ∀ pair, pair ∈ against all one move ↔ pair ∈ against all other move) : busy all one move = busy all other move := by
+  have length := ((List.perm_ext_iff_of_nodup (nodup_eraseDups _) (nodup_eraseDups _)).mpr same).length_eq
+  simp only [busy, mind]
+  exact congrArg _ length
 
 /-! What the learner can't see. -/
 

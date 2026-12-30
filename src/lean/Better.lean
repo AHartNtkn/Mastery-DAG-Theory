@@ -1,18 +1,16 @@
-import Learner
 import Sheets
 
 /-! Draft: what it takes to learn the skills of a mastery DAG, and when one DAG is better than another.
 
-A rule is easy to learn when there is little to think about while using it. The learner looks at each square that its cue goes through. If another
-rule of the same skill wrote what they see there, that rule isn't mastered yet either, and what it looked at is still on their mind. If a mastered rule wrote it, or
-if it was printed, it is just a mark.
+While learning a skill, the learner uses its rules and those of the skills before it, on any page at all. Using a new rule takes 1 for each square that they look at or
+mark that they need, and 1 for the mark that the rule leaves. If another new rule left a mark that they look at, they have only just worked it out, so what that rule looks at is still on
+their mind and counts too. A mark that was printed, or that a mastered rule left, takes only the look.
 
-Who wrote a mark depends on the page. Nobody picks the pages. The least that a rule takes is for a page where no new rule wrote anything that the learner looks at. The
-most is for a page where the new rule with the longest cue that can write such a mark did, for each thing that the learner looks at. `Step.fills` shows that no
-work on any page goes beyond that. So both can be read off the rules, for problems of any size.
+The load of a rule is the most that using it can take. The effort of a DAG is the sum of that over all its new rules, each counted once. Nobody picks the pages: a limit on the
+effort or the load has to hold for every page and every way of working on it. `takes_most` shows how to find such a limit from the rules alone.
 
-A DAG is judged by three things. Its effort adds up all that is new, with the least and the most that each takes. Its load is the most that anything new
-takes, and the most that the learner thinks about at any step of a problem later. Its work is what the learner thinks about while doing a problem of the tasks with everything mastered. -/
+A DAG is judged by its effort and its load, by the least that it takes when no new rule ever goes by the mark of another, and by what the learner thinks about in each problem of the
+tasks once everything is mastered. -/
 
 set_option autoImplicit false
 
@@ -23,6 +21,213 @@ open Mastery
 section Learning
 
 variable {Mark : Type} [DecidableEq Mark]
+
+/-- Where a mark can be found: in a square, or in mind. -/
+inductive Spot (Mark : Type) where
+  | square (site : Site)
+  | mind (mark : Mark)
+deriving DecidableEq
+
+/-- Where the mark is that this left. -/
+def Done.spot : Done Mark → Spot Mark
+  | .written site _ => .square site
+  | .held mark => .mind mark
+
+/-- The marks that the learner goes by at this place. Blanks aren't among them. -/
+def spots (page : Page Mark) (place : Site) (sees : List (Path × Option (Sign Mark))) (recalls : List (Sign Mark × Bool)) (names : Names Mark) : List (Spot Mark) :=
+  sees.filterMap (fun look => look.2.map fun _ => .square (look.1.to page place)) ++ recalls.filterMap fun need => (need.1.value names).map .mind
+
+/-- The learner uses this now, and goes by these marks. A rule is used by making a move with it, and a limit by not making a move that it stops. -/
+def Entry.Uses (all : List (Entry Mark)) (work : Work Mark) (marks : List (Spot Mark)) : Entry Mark → Prop
+  | .step rule => ∃ move ∈ choices all work, move.step = rule ∧ ∃ found ∈ rule.fits work move.place, rule.does.here work move.place found.1 = some move.act.done ∧
+      marks = spots work.page move.place rule.sees rule.recalls found.1
+  | .limit this => ∃ move ∈ moves (rules all) work, this.stops work move ∧ marks = spots work.page move.place this.sees [] fun _ => none
+
+/-- The page and the mind after this work. -/
+def Work.afterAll (work : Work Mark) (way : List (Move Mark)) : Work Mark := way.foldl (fun now move => now.after move.act) work
+
+instance decideWay (all : List (Entry Mark)) : ∀ work way, Decidable (Way all work way)
+  | _, [] => .isTrue trivial
+  | work, move :: later => have := decideWay all (work.after move.act) later; inferInstanceAs (Decidable (_ ∧ _))
+
+/-- Making a move uses its rule. -/
+theorem uses_move {all : List (Entry Mark)} {work : Work Mark} {move : Move Mark} (can : move ∈ choices all work) (nothing : move.step.recalls = []) :
+    (Entry.step move.step).Uses all work (spots work.page move.place move.step.sees [] fun _ => none) := by
+  have there := choices_sub can
+  simp only [moves, List.mem_flatMap, List.mem_map] at there
+  obtain ⟨_, _, _, _, act, offers, rfl⟩ := there
+  obtain ⟨found, fits, offers⟩ := List.mem_filterMap.mp offers
+  obtain ⟨done, does, rfl⟩ := Option.map_eq_some_iff.mp offers
+  exact ⟨_, can, rfl, found, fits, does, by dsimp only at nothing ⊢; rw [nothing]; rfl⟩
+
+/-- What the learner looked at for this mark, if they have just worked it out with another new rule. -/
+def behind (new : List (Entry Mark)) (entry : Entry Mark) (way : List (Move Mark)) (spot : Spot Mark) : Nat :=
+  match way.reverse.find? (·.act.done.spot = spot) with
+  | some move => if .step move.step ∈ new ∧ .step move.step ≠ entry then move.step.parts else 0
+  | none => 0
+
+/-- What something new takes at the least: 1 for each thing to look at, and 1 for the mark that a rule leaves. -/
+def Entry.least (entry : Entry Mark) : Nat := entry.parts + match entry with | .step _ => 1 | .limit _ => 0
+
+/-- Using this can take so much, for a learner who knows all of these rules and limits, some of them new: there is a page, and a way of working on it, after which it does. -/
+def Entry.Takes (all new : List (Entry Mark)) (entry : Entry Mark) (cost : Nat) : Prop :=
+  ∃ start way marks, Way all start way ∧ entry.Uses all (start.afterAll way) marks ∧ cost = entry.least + (marks.map (behind new entry way)).sum
+
+/-- What a skill teaches that wasn't known before. -/
+def fresh (known part : List (Entry Mark)) : List (Entry Mark) := part.eraseDups.filter (· ∉ known)
+
+/-- For everything that this skill teaches, using it never takes more than this. -/
+def Within (known part : List (Entry Mark)) (limit : Entry Mark → Nat) : Prop :=
+  ∀ entry ∈ fresh known part, entry.least ≤ limit entry ∧ ∀ cost, entry.Takes (known ++ part) (fresh known part) cost → cost ≤ limit entry
+
+/-- The least that a skill takes. -/
+def least (known part : List (Entry Mark)) : Nat := ((fresh known part).map Entry.least).sum
+
+/-! Simple facts about lists. -/
+
+theorem max_le {limit : Nat} : ∀ {all : List Nat}, all.foldr max 0 ≤ limit ↔ ∀ value ∈ all, value ≤ limit
+  | [] => by simp
+  | first :: rest => by simp only [List.foldr_cons, Nat.max_le, max_le, List.forall_mem_cons]
+
+theorem le_max {value : Nat} {all : List Nat} (member : value ∈ all) : value ≤ all.foldr max 0 := max_le.mp (Nat.le_refl _) value member
+
+theorem sum_le {Thing : Type} {one other : Thing → Nat} : ∀ {all : List Thing}, (∀ thing ∈ all, one thing ≤ other thing) → (all.map one).sum ≤ (all.map other).sum
+  | [], _ => Nat.le_refl _
+  | _ :: _, less => Nat.add_le_add (less _ (.head _)) (sum_le fun thing member => less thing (.tail _ member))
+
+theorem sum_lt {Thing : Type} {one other : Thing → Nat} : ∀ {all : List Thing}, (∀ thing ∈ all, one thing ≤ other thing) → (∃ thing ∈ all, one thing < other thing) →
+    (all.map one).sum < (all.map other).sum
+  | [], _, ⟨_, member, _⟩ => by cases member
+  | first :: rest, less, ⟨thing, member, more⟩ => by
+    have rest_ := fun thing member => less thing (List.mem_cons_of_mem first member)
+    rcases List.mem_cons.mp member with rfl | member
+    · exact Nat.add_lt_add_of_lt_of_le more (sum_le rest_)
+    · exact Nat.add_lt_add_of_le_of_lt (less _ (.head _)) (sum_lt rest_ ⟨thing, member, more⟩)
+
+theorem sum_change {Thing : Type} [DecidableEq Thing] {value : Thing → Nat} {one : Thing} {less : Nat} (lower : less < value one) : ∀ {all : List Thing}, one ∈ all →
+    (all.map fun thing => if thing = one then less else value thing).sum < (all.map value).sum := fun member =>
+  sum_lt (fun thing _ => by split; · rename_i same; subst same; omega
+                            · exact Nat.le_refl _) ⟨one, member, by simpa using lower⟩
+
+/-- If some number does, there is a smallest one that does. -/
+theorem smallest {does : Nat → Prop} : ∀ {number : Nat}, does number → ∃ one, does one ∧ ∀ less < one, ¬ does less := fun {number} fine => by
+  induction number using Nat.strongRecOn with
+  | ind number ih =>
+    by_cases smaller : ∃ less < number, does less
+    · exact let ⟨less, lower, fine⟩ := smaller; ih less lower fine
+    · exact ⟨number, fine, fun less lower does_ => smaller ⟨less, lower, does_⟩⟩
+
+theorem mem_fresh {known part : List (Entry Mark)} {entry : Entry Mark} : entry ∈ fresh known part ↔ entry ∈ part ∧ entry ∉ known := by
+  simp [fresh, List.mem_eraseDups]
+
+theorem fresh_apart {known part : List (Entry Mark)} (apart : ∀ entry ∈ part, entry ∉ known) : fresh known part = fresh [] part :=
+  List.filter_congr fun entry member => by simp [apart entry (List.mem_eraseDups.mp member)]
+
+theorem fresh_nodup (known part : List (Entry Mark)) : (fresh known part).Nodup := (nodup_eraseDups _).filter _
+
+/-! Knowing more, or having more to learn at once, never makes anything take less. -/
+
+section Grows
+
+variable {one other new more : List (Entry Mark)} (rules_ : ∀ rule, .step rule ∈ one → .step rule ∈ other) (limits_ : ∀ limit, .limit limit ∈ other → .limit limit ∈ one)
+include rules_
+
+theorem moves_grow {work : Work Mark} {move : Move Mark} (can : move ∈ moves (rules one) work) : move ∈ moves (rules other) work := by
+  simp only [moves, List.mem_flatMap, mem_rules] at can ⊢
+  exact let ⟨rule, there, rest⟩ := can; ⟨rule, rules_ rule there, rest⟩
+
+include limits_
+
+theorem choices_grow {work : Work Mark} {move : Move Mark} (can : move ∈ choices one work) : move ∈ choices other work := by
+  simp only [choices, List.mem_eraseDups, List.mem_filter, Bool.not_eq_true', List.any_eq_false, mem_limits] at can ⊢
+  exact ⟨moves_grow rules_ can.1, fun limit there => can.2 limit (limits_ limit there)⟩
+
+theorem way_grow : ∀ {way : List (Move Mark)} {work : Work Mark}, Way one work way → Way other work way
+  | [], _, _ => trivial
+  | _ :: _, _, can => ⟨choices_grow rules_ limits_ can.1, way_grow can.2⟩
+
+theorem uses_grow {work : Work Mark} {marks : List (Spot Mark)} : ∀ {entry : Entry Mark}, entry.Uses one work marks → entry.Uses other work marks
+  | .step _, ⟨move, can, rest⟩ => ⟨move, choices_grow rules_ limits_ can, rest⟩
+  | .limit _, ⟨move, can, rest⟩ => ⟨move, moves_grow rules_ can, rest⟩
+
+theorem takes_grow (sub : ∀ entry ∈ new, entry ∈ more) {entry : Entry Mark} {cost : Nat} (takes : entry.Takes one new cost) : ∃ higher ≥ cost, entry.Takes other more higher := by
+  obtain ⟨start, way, marks, can, uses, rfl⟩ := takes
+  refine ⟨_, Nat.add_le_add_left (sum_le fun spot _ => ?_) _, start, way, marks, way_grow rules_ limits_ can, uses_grow rules_ limits_ uses, rfl⟩
+  unfold behind
+  split
+  · split
+    · rename_i both; rw [ite_eq_left ⟨sub _ both.1, both.2⟩]; exact Nat.le_refl _
+    · exact Nat.zero_le _
+  · exact Nat.le_refl _
+
+end Grows
+
+theorem Within.grow {known known' part part' : List (Entry Mark)} {limit : Entry Mark → Nat} (rules_ : ∀ rule, .step rule ∈ known ++ part → .step rule ∈ known' ++ part')
+    (limits_ : ∀ limit, .limit limit ∈ known' ++ part' → .limit limit ∈ known ++ part) (sub : ∀ entry ∈ fresh known part, entry ∈ fresh known' part')
+    (within : Within known' part' limit) : Within known part limit := fun entry there =>
+  ⟨(within entry (sub entry there)).1, fun _ takes =>
+    let ⟨_, more, takes⟩ := takes_grow rules_ limits_ sub takes
+    Nat.le_trans more ((within entry (sub entry there)).2 _ takes)⟩
+
+/-- Only which rules and limits are known and which are new matters: neither their order, nor how often they are listed. -/
+theorem Within.same {known known' part part' : List (Entry Mark)} {limit : Entry Mark → Nat} (known_ : ∀ entry, entry ∈ known ↔ entry ∈ known') (part_ : ∀ entry, entry ∈ part ↔ entry ∈ part')
+    (within : Within known' part' limit) : Within known part limit :=
+  within.grow (fun _ => by simp only [List.mem_append, known_, part_]; exact id) (fun _ => by simp only [List.mem_append, known_, part_]; exact id)
+    fun _ => by simp only [mem_fresh, known_, part_]; exact id
+
+theorem fresh_perm {known known' part part' : List (Entry Mark)} (known_ : ∀ entry, entry ∈ known ↔ entry ∈ known') (part_ : ∀ entry, entry ∈ part ↔ entry ∈ part') :
+    (fresh known part).Perm (fresh known' part') := (List.perm_ext_iff_of_nodup (fresh_nodup _ _) (fresh_nodup _ _)).mpr fun entry => by simp only [mem_fresh, known_, part_]
+
+section Split
+
+variable (known first second : List (Entry Mark))
+
+theorem fresh_split : (fresh known (first ++ second)).Perm (fresh known first ++ fresh (known ++ first) second) := by
+  refine (List.perm_ext_iff_of_nodup (fresh_nodup _ _) (List.nodup_append.mpr ⟨fresh_nodup _ _, fresh_nodup _ _, ?_⟩)).mpr fun entry => ?_
+  · rintro one here _ there rfl
+    exact (mem_fresh.mp there).2 (List.mem_append.mpr (.inr (mem_fresh.mp here).1))
+  · simp only [List.mem_append, mem_fresh]
+    by_cases inside : entry ∈ first <;> simp [inside]
+
+/-- What a skill takes is the sum of what its parts take, when each new thing takes the same in both. -/
+theorem sum_split (value : Entry Mark → Nat) : ((fresh known (first ++ second)).map value).sum = ((fresh known first).map value).sum + ((fresh (known ++ first) second).map value).sum := by
+  rw [((fresh_split known first second).map _).sum_nat, List.map_append, List.sum_append]
+
+/-- Teaching a skill in two parts takes as much at the least. -/
+theorem least_split : least known (first ++ second) = least known first + least (known ++ first) second := sum_split known first second Entry.least
+
+variable {known first second}
+
+/-- Teaching a skill in two parts never makes anything in it take more. The first part has to be taught with the limits of the second, because a limit keeps a learner from using a rule where
+it would be hard. -/
+theorem Within.split {limit : Entry Mark → Nat} (limits_ : ∀ stop, .limit stop ∈ second → .limit stop ∈ known ++ first) (within : Within known (first ++ second) limit) :
+    Within known first limit ∧ Within (known ++ first) second limit := by
+  refine ⟨within.grow (fun rule there => by rw [← List.append_assoc]; exact List.mem_append.mpr (.inl there)) (fun stop there => ?_) fun entry there => (fresh_split known first second).mem_iff.mpr (List.mem_append.mpr (.inl there)),
+    within.grow (fun rule there => by rw [← List.append_assoc]; exact there) (fun stop there => by rw [List.append_assoc]; exact there) fun entry there => (fresh_split known first second).mem_iff.mpr (List.mem_append.mpr (.inr there))⟩
+  rw [← List.append_assoc] at there
+  exact (List.mem_append.mp there).elim id (limits_ stop)
+
+/-- It takes less if something in the second part can go by marks of the first that the learner has only just worked out, and takes more then than it ever does once the first part is
+mastered. So the second part builds on the first. -/
+theorem Within.builds {limit : Entry Mark → Nat} (limits_ : ∀ stop, .limit stop ∈ second → .limit stop ∈ known ++ first) (within : Within known (first ++ second) limit) {entry : Entry Mark}
+    (there : entry ∈ fresh (known ++ first) second) {less more : Nat} (lower : less < more) (together : entry.Takes (known ++ (first ++ second)) (fresh known (first ++ second)) more)
+    (least_ : entry.least ≤ less) (apart : ∀ cost, entry.Takes ((known ++ first) ++ second) (fresh (known ++ first) second) cost → cost ≤ less) :
+    ∃ limit', Within known first limit' ∧ Within (known ++ first) second limit' ∧
+      ((fresh known first).map limit').sum + ((fresh (known ++ first) second).map limit').sum < ((fresh known (first ++ second)).map limit).sum := by
+  have both : entry ∈ fresh known (first ++ second) := (fresh_split known first second).mem_iff.mpr (List.mem_append.mpr (.inr there))
+  have parts_ := within.split limits_
+  refine ⟨fun one => if one = entry then less else limit one, fun one here => ?_, fun one here => ?_, ?_⟩
+  · have : one ≠ entry := fun same => (mem_fresh.mp there).2 (List.mem_append.mpr (.inr (same ▸ (mem_fresh.mp here).1)))
+    simpa only [ite_eq_right this] using parts_.1 one here
+  · by_cases same : one = entry
+    · subst same; simpa only [↓reduceIte] using ⟨least_, apart⟩
+    · simpa only [ite_eq_right same] using parts_.2 one here
+  · rw [← sum_split]
+    exact sum_change (Nat.lt_of_lt_of_le lower ((within entry both).2 _ together)) both
+
+end Split
+
+/-! How to find a limit from the rules alone. -/
 
 /-- Something that a learner looks for, on the page or in mind, or something that they put there. -/
 structure Item (Mark : Type) where
@@ -38,43 +243,25 @@ def Doing.leaves : Doing Mark → Item Mark
   | .write _ sign => ⟨false, sign⟩
   | .hold sign => ⟨true, sign⟩
 
-/-- The marks that the learner looks for. A blank isn't one, because nobody wrote it. -/
+/-- The marks that the learner looks for. -/
 def Entry.items : Entry Mark → List (Item Mark)
   | .step rule => rule.sees.filterMap (fun look => look.2.map (⟨false, ·⟩)) ++ rule.recalls.map (⟨true, ·.1⟩)
   | .limit this => this.sees.filterMap fun look => look.2.map (⟨false, ·⟩)
 
-/-- What is looked for here can be what this rule left. -/
+/-- What is looked for here can be what this rule leaves. -/
 def Entry.fills (writer : Entry Mark) (item : Item Mark) : Bool := match writer with
   | .step rule => rule.does.leaves.held == item.held && rule.does.leaves.sign.agrees item.sign
   | .limit _ => false
 
-/-- What something new takes at the least: 1 for each thing to look at, and 1 for the mark that a rule leaves. -/
-def Entry.least (entry : Entry Mark) : Nat := entry.parts + match entry with | .step _ => 1 | .limit _ => 0
-
-/-- What the learner looked at for the new rule that wrote this, for the one with the longest cue. -/
+/-- What the learner looks at for another new rule that can leave this, for the one with the longest cue. -/
 def longest (new : List (Entry Mark)) (entry : Entry Mark) (item : Item Mark) : Nat :=
   ((new.filter fun writer => writer ≠ entry ∧ writer.fills item).map Entry.parts).foldr max 0
 
-/-- What something new takes at the most, while all of this is new. -/
+/-- An upper estimate of what something new can take. -/
 def Entry.most (new : List (Entry Mark)) (entry : Entry Mark) : Nat := entry.least + (entry.items.map (longest new entry)).sum
 
-/-- What a skill teaches that wasn't known before. -/
-def fresh (known part : List (Entry Mark)) : List (Entry Mark) := part.eraseDups.filter (· ∉ known)
-
-/-- What it takes to learn a skill at the least. -/
-def least (known part : List (Entry Mark)) : Nat := ((fresh known part).map Entry.least).sum
-
-/-- And at the most. -/
-def most (known part : List (Entry Mark)) : Nat := ((fresh known part).map (Entry.most (fresh known part))).sum
-
-/-- The most that the learner has to think about at once while learning it. -/
-def load (known part : List (Entry Mark)) : Nat := ((fresh known part).map (Entry.most (fresh known part))).foldr max 0
-
-/-! Why this is enough for every page. -/
-
 omit [DecidableEq Mark] in
-theorem Sign.agrees_of [DecidableEq Mark] {writes seen : Sign Mark} {made names after : Names Mark} {mark : Mark} (wrote : writes.value made = some mark)
-    (reads : seen.read names mark = some after) : writes.agrees seen = true := by
+theorem Sign.agrees_of [DecidableEq Mark] {writes seen : Sign Mark} {made names after : Names Mark} {mark : Mark} (wrote : writes.value made = some mark) (reads : seen.read names mark = some after) : writes.agrees seen = true := by
   cases writes with
   | name _ => rfl
   | mark one =>
@@ -103,172 +290,152 @@ theorem looks_reads {page : Page Mark} {place : Site} : ∀ {sees : List (Path �
       · exact looks_reads found look member sign' is
     · cases found
 
-/-- Whatever page the learner works on: if one rule wrote a mark, and another rule is used where the learner sees that mark, then the first is counted among the rules that
-can have written it. -/
-theorem Step.fills {writer rule : Step Mark} {before now : Work Mark} {act : Act Mark} {written place : Site} {mark : Mark} (acts : act ∈ writer.acts before)
-    (wrote : act.done = .written written mark) (used : rule.fits now place ≠ []) {look : Path × Option (Sign Mark)} (member : look ∈ rule.sees) {sign : Sign Mark}
-    (is : look.2 = some sign) (sees : look.1.mark now.page place = some mark) :
-    (⟨false, sign⟩ : Item Mark) ∈ (Entry.step rule).items ∧ (Entry.step writer).fills ⟨false, sign⟩ = true := by
-  refine ⟨List.mem_append.mpr (.inl (List.mem_filterMap.mpr ⟨look, member, by simp [is]⟩)), ?_⟩
-  obtain ⟨_, _, can⟩ := List.mem_flatMap.mp acts
-  obtain ⟨found, _, can⟩ := List.mem_filterMap.mp can
-  obtain ⟨done, does, rfl⟩ := Option.map_eq_some_iff.mp can
-  unfold Step.fits at used
-  split at used
-  · exact absurd rfl used
-  · rename_i names seen
-    obtain ⟨other, _, _, here, reads⟩ := looks_reads seen look member sign is
-    obtain rfl : mark = other := by rw [sees] at here; exact Option.some.inj here
-    cases doing : writer.does with
-    | write way sign' =>
-      rw [doing] at does
-      obtain ⟨made, value, does⟩ := Option.bind_eq_some_iff.mp does
-      split at does
-      · cases does; cases wrote
-        simp [Entry.fills, doing, Doing.leaves, Sign.agrees_of value reads]
-      · cases does
-    | hold sign' =>
-      rw [doing] at does
-      obtain ⟨made, value, does⟩ := Option.bind_eq_some_iff.mp does
-      split at does
-      · cases does
-      · cases does; cases wrote
+omit [DecidableEq Mark] in
+/-- The mark that the learner sees at the end of a way is in the square where the way ends. -/
+theorem Path.mark_to {page : Page Mark} {mark : Mark} : ∀ {path : Path} {here : Site}, path.mark page here = some mark → page.at (path.to page here) = some mark
+  | [], _, seen => seen
+  | [goes], here, seen => by obtain ⟨site, goes_, seen⟩ := Option.bind_eq_some_iff.mp seen; simpa [Path.to, goes_] using seen
+  | _ :: next :: rest, _, seen => Path.mark_to (path := next :: rest) seen
 
-/-! What splitting a skill does. -/
+/-- What a move leaves is what its rule says, and it only writes on blank squares. -/
+theorem move_leaves {all : List (Entry Mark)} {work : Work Mark} {move : Move Mark} (can : move ∈ choices all work) :
+    match move.act.done with
+    | .written site mark => work.page.at site = none ∧ move.step.does.leaves.held = false ∧ ∃ names, move.step.does.leaves.sign.value names = some mark
+    | .held mark => move.step.does.leaves.held = true ∧ ∃ names, move.step.does.leaves.sign.value names = some mark := by
+  obtain ⟨_, place, _, offers⟩ := (mem_moves (choices_sub can)).imp id List.mem_flatMap.mp
+  obtain ⟨found, _, offers⟩ := List.mem_filterMap.mp offers
+  obtain ⟨done, does, same⟩ := Option.map_eq_some_iff.mp offers
+  rw [← same]
+  dsimp only
+  cases doing : move.step.does with
+  | write way sign =>
+    rw [doing] at does
+    obtain ⟨made, value, does⟩ := Option.bind_eq_some_iff.mp does
+    split at does
+    · rename_i blank; cases does; exact ⟨blank, rfl, _, value⟩
+    · cases does
+  | hold sign =>
+    rw [doing] at does
+    obtain ⟨made, value, does⟩ := Option.bind_eq_some_iff.mp does
+    split at does
+    · cases does
+    · cases does; exact ⟨rfl, _, value⟩
 
-theorem max_le {limit : Nat} : ∀ {all : List Nat}, all.foldr max 0 ≤ limit ↔ ∀ value ∈ all, value ≤ limit
-  | [] => by simp
-  | first :: rest => by simp only [List.foldr_cons, Nat.max_le, max_le, List.forall_mem_cons]
+omit [DecidableEq Mark] in
+theorem at_cons (page : Page Mark) (site other : Site) (mark : Mark) : Page.at ((site, mark) :: page) other = if site = other then some mark else page.at other := by
+  unfold Page.at; rw [List.find?_cons]; by_cases same : site = other <;> simp [same]
 
-theorem le_max {value : Nat} {all : List Nat} (member : value ∈ all) : value ≤ all.foldr max 0 := max_le.mp (Nat.le_refl _) value member
+theorem after_at {all : List (Entry Mark)} {work : Work Mark} {move : Move Mark} (can : move ∈ choices all work) {site : Site} {mark : Mark} (there : work.page.at site = some mark) :
+    (work.after move.act).page.at site = some mark := by
+  have leaves := move_leaves can
+  unfold Work.after
+  cases done : move.act.done with
+  | held _ => exact there
+  | written other made =>
+    rw [done] at leaves
+    dsimp only
+    rw [at_cons]; split
+    · rename_i same; rw [← same, leaves.1] at there; cases there
+    · exact there
 
-theorem sum_le {Thing : Type} {one other : Thing → Nat} : ∀ {all : List Thing}, (∀ thing ∈ all, one thing ≤ other thing) → (all.map one).sum ≤ (all.map other).sum
-  | [], _ => Nat.le_refl _
-  | _ :: _, less => Nat.add_le_add (less _ (.head _)) (sum_le fun thing member => less thing (.tail _ member))
+/-- What was written stays. -/
+theorem stays {all : List (Entry Mark)} : ∀ {way : List (Move Mark)} {work : Work Mark}, Way all work way → ∀ {site : Site} {mark : Mark}, work.page.at site = some mark →
+    (work.afterAll way).page.at site = some mark
+  | [], _, _, _, _, there => there
+  | _ :: _, _, can, _, _, there => stays can.2 (after_at can.1 there)
 
-theorem sum_lt {Thing : Type} {one other : Thing → Nat} : ∀ {all : List Thing}, (∀ thing ∈ all, one thing ≤ other thing) → (∃ thing ∈ all, one thing < other thing) →
-    (all.map one).sum < (all.map other).sum
-  | [], _, ⟨_, member, _⟩ => by cases member
-  | first :: rest, less, ⟨thing, member, more⟩ => by
-    have rest_ := fun thing member => less thing (List.mem_cons_of_mem first member)
+/-- Every move on the way was possible, and what it wrote is still there. -/
+theorem way_wrote {all : List (Entry Mark)} : ∀ {way : List (Move Mark)} {work : Work Mark}, Way all work way → ∀ move ∈ way,
+    (∃ before, move ∈ choices all before) ∧ ∀ site mark, move.act.done = .written site mark → (work.afterAll way).page.at site = some mark
+  | first :: rest, work, can, move, member => by
     rcases List.mem_cons.mp member with rfl | member
-    · exact Nat.add_lt_add_of_lt_of_le more (sum_le rest_)
-    · exact Nat.add_lt_add_of_le_of_lt (less _ (.head _)) (sum_lt rest_ ⟨thing, member, more⟩)
+    · refine ⟨⟨work, can.1⟩, fun site mark wrote => stays (way := rest) can.2 ?_⟩
+      unfold Work.after; rw [wrote]; dsimp only; rw [at_cons, ite_eq_left rfl]
+    · exact way_wrote can.2 move member
 
-theorem max_perm {one other : List Nat} (same : one.Perm other) : one.foldr max 0 = other.foldr max 0 :=
-  Nat.le_antisymm (max_le.mpr fun _ member => le_max (same.mem_iff.mp member)) (max_le.mpr fun _ member => le_max (same.mem_iff.mpr member))
+omit [DecidableEq Mark] in
+theorem agrees_values {one other : Sign Mark} {names names' : Names Mark} {mark : Mark} [DecidableEq Mark] (first : one.value names = some mark) (second : other.value names' = some mark) :
+    one.agrees other = true := by
+  cases one <;> cases other <;> simp_all [Sign.agrees, Sign.value]
 
-theorem mem_fresh {known part : List (Entry Mark)} {entry : Entry Mark} : entry ∈ fresh known part ↔ entry ∈ part ∧ entry ∉ known := by
-  simp [fresh, List.mem_eraseDups]
+/-- What is behind a mark is no more than the estimate for it. -/
+theorem behind_le {all new : List (Entry Mark)} {entry : Entry Mark} {start : Work Mark} {way : List (Move Mark)} (can : Way all start way) {spot : Spot Mark} {item : Item Mark}
+    (reads : match spot with
+      | .square site => item.held = false ∧ ∃ mark names after, (start.afterAll way).page.at site = some mark ∧ item.sign.read names mark = some after
+      | .mind mark => item.held = true ∧ ∃ names, item.sign.value names = some mark) : behind new entry way spot ≤ longest new entry item := by
+  unfold behind
+  split
+  · rename_i move found
+    split
+    · rename_i both
+      have member := List.mem_reverse.mp (List.mem_of_find?_eq_some found)
+      have same : move.act.done.spot = spot := by simpa using List.find?_some found
+      obtain ⟨⟨before, could⟩, wrote⟩ := way_wrote can move member
+      have leaves := move_leaves could
+      refine le_max (List.mem_map.mpr ⟨.step move.step, List.mem_filter.mpr ⟨both.1, ?_⟩, rfl⟩)
+      subst same
+      cases done : move.act.done with
+      | written site mark =>
+        rw [done] at leaves reads
+        obtain ⟨held, mark', names, after, here, reads⟩ := reads
+        rw [wrote site mark done] at here
+        cases here
+        obtain ⟨_, held', made, value⟩ := leaves
+        simp [both.2, Entry.fills, held, held', Sign.agrees_of value reads]
+      | held mark =>
+        rw [done] at leaves reads
+        obtain ⟨held, names, value⟩ := reads
+        obtain ⟨held', made, value'⟩ := leaves
+        simp [both.2, Entry.fills, held, held', agrees_values value' value]
+    · exact Nat.zero_le _
+  · exact Nat.zero_le _
 
-theorem fresh_nodup (known part : List (Entry Mark)) : (fresh known part).Nodup := (nodup_eraseDups _).filter _
+omit [DecidableEq Mark] in
+theorem sees_le {page : Page Mark} {place : Site} {value : Spot Mark → Nat} {limit : Item Mark → Nat} : ∀ {sees : List (Path × Option (Sign Mark))},
+    (∀ look ∈ sees, ∀ sign, look.2 = some sign → value (.square (look.1.to page place)) ≤ limit ⟨false, sign⟩) →
+    ((sees.filterMap fun look => look.2.map fun _ => Spot.square (look.1.to page place)).map value).sum ≤ ((sees.filterMap fun look => look.2.map (⟨false, ·⟩)).map limit).sum
+  | [], _ => Nat.le_refl _
+  | (way, none) :: rest, each => by simpa using sees_le fun look member => each look (.tail _ member)
+  | (way, some sign) :: rest, each => by
+    simpa using Nat.add_le_add (each _ (.head _) sign rfl) (sees_le fun look member => each look (.tail _ member))
 
-theorem longest_mono {new more : List (Entry Mark)} (sub : ∀ entry ∈ new, entry ∈ more) (entry : Entry Mark) (item : Item Mark) : longest new entry item ≤ longest more entry item := by
-  refine max_le.mpr fun value member => le_max ?_
-  obtain ⟨writer, inside, rfl⟩ := List.mem_map.mp member
-  exact List.mem_map.mpr ⟨writer, List.mem_filter.mpr ⟨sub _ (List.mem_filter.mp inside).1, (List.mem_filter.mp inside).2⟩, rfl⟩
+omit [DecidableEq Mark] in
+theorem recalls_le {names : Names Mark} {value : Spot Mark → Nat} {limit : Item Mark → Nat} : ∀ {recalls : List (Sign Mark × Bool)},
+    (∀ need ∈ recalls, ∀ mark, need.1.value names = some mark → value (.mind mark) ≤ limit ⟨true, need.1⟩) →
+    ((recalls.filterMap fun need => (need.1.value names).map Spot.mind).map value).sum ≤ ((recalls.map fun need => (⟨true, need.1⟩ : Item Mark)).map limit).sum
+  | [], _ => Nat.le_refl _
+  | first :: rest, each => by
+    have later := recalls_le (value := value) (limit := limit) fun need member => each need (.tail _ member)
+    cases is : first.1.value names with
+    | none => simp only [List.filterMap_cons, is, Option.map_none, List.map_cons, List.sum_cons]; exact Nat.le_trans later (Nat.le_add_left _ _)
+    | some mark => simp only [List.filterMap_cons, is, Option.map_some, List.map_cons, List.sum_cons]; exact Nat.add_le_add (each _ (.head _) mark is) later
 
-theorem most_mono {new more : List (Entry Mark)} (sub : ∀ entry ∈ new, entry ∈ more) (entry : Entry Mark) : entry.most new ≤ entry.most more :=
-  Nat.add_le_add_left (sum_le fun item _ => longest_mono sub entry item) _
+/-- Nothing ever takes more than the estimate, on any page. -/
+theorem takes_most {all new : List (Entry Mark)} {entry : Entry Mark} {cost : Nat} (takes : entry.Takes all new cost) : cost ≤ entry.most new := by
+  obtain ⟨start, way, marks, can, uses, rfl⟩ := takes
+  refine Nat.add_le_add_left ?_ _
+  have seen : ∀ {place : Site} {sees : List (Path × Option (Sign Mark))} {last : Names Mark}, looks (start.afterAll way).page place sees (fun _ => none) = some last →
+      ∀ look ∈ sees, ∀ sign, look.2 = some sign → behind new entry way (.square (look.1.to (start.afterAll way).page place)) ≤ longest new entry ⟨false, sign⟩ :=
+    fun found look member sign is => by
+      obtain ⟨mark, names, after, here, reads⟩ := looks_reads found look member sign is
+      exact behind_le can ⟨rfl, mark, names, after, Path.mark_to here, reads⟩
+  cases entry with
+  | step rule =>
+    obtain ⟨move, _, _, found, fits, _, rfl⟩ := uses
+    unfold Step.fits at fits
+    split at fits
+    · cases fits
+    · rename_i names all_
+      simp only [spots, Entry.items, List.map_append, List.sum_append]
+      exact Nat.add_le_add (sees_le (seen all_)) (recalls_le fun need _ mark is => behind_le can ⟨rfl, found.1, is⟩)
+  | limit this =>
+    obtain ⟨move, _, stops, rfl⟩ := uses
+    simp only [Limit.stops, Bool.and_eq_true, Option.isSome_iff_exists] at stops
+    obtain ⟨_, last, all_⟩ := stops
+    simpa [spots, Entry.items] using sees_le (seen all_)
 
-theorem most_same {one other : List (Entry Mark)} (same : ∀ entry, entry ∈ one ↔ entry ∈ other) (entry : Entry Mark) : entry.most one = entry.most other :=
-  Nat.le_antisymm (most_mono (fun _ => (same _).mp) entry) (most_mono (fun _ => (same _).mpr) entry)
-
-section Known
-
-variable {known known' part part' : List (Entry Mark)} (same : ∀ entry, entry ∈ fresh known part ↔ entry ∈ fresh known' part')
-include same
-
-theorem fresh_perm : (fresh known part).Perm (fresh known' part') := (List.perm_ext_iff_of_nodup (fresh_nodup _ _) (fresh_nodup _ _)).mpr same
-
-/-! Only what is new matters: neither its order, nor how often it is listed, nor what else is known. -/
-
-theorem least_same : least known part = least known' part' := ((fresh_perm same).map _).sum_nat
-
-theorem most_new : (fresh known part).map (Entry.most (fresh known part)) = (fresh known part).map (Entry.most (fresh known' part')) :=
-  List.map_congr_left fun entry _ => most_same same entry
-
-theorem mosts_same : most known part = most known' part' := by unfold most; rw [most_new same]; exact ((fresh_perm same).map _).sum_nat
-
-theorem load_same : load known part = load known' part' := by unfold load; rw [most_new same]; exact max_perm ((fresh_perm same).map _)
-
-end Known
-
-section Split
-
-variable (known first second : List (Entry Mark))
-
-theorem fresh_split : (fresh known (first ++ second)).Perm (fresh known first ++ fresh (known ++ first) second) := by
-  refine (List.perm_ext_iff_of_nodup (fresh_nodup _ _) (List.nodup_append.mpr ⟨fresh_nodup _ _, fresh_nodup _ _, ?_⟩)).mpr fun entry => ?_
-  · rintro one here _ there rfl
-    exact (mem_fresh.mp there).2 (List.mem_append.mpr (.inr (mem_fresh.mp here).1))
-  · simp only [List.mem_append, mem_fresh]
-    by_cases inside : entry ∈ first <;> simp [inside]
-
-/-- Teaching a skill in two parts takes as much at the least. -/
-theorem least_split : least known (first ++ second) = least known first + least (known ++ first) second := by
-  unfold least; rw [((fresh_split known first second).map _).sum_nat, List.map_append, List.sum_append]
-
-theorem new_first : ∀ entry ∈ fresh known first, entry ∈ fresh known (first ++ second) := fun _ member =>
-  (fresh_split known first second).mem_iff.mpr (List.mem_append.mpr (.inl member))
-
-theorem new_second : ∀ entry ∈ fresh (known ++ first) second, entry ∈ fresh known (first ++ second) := fun _ member =>
-  (fresh_split known first second).mem_iff.mpr (List.mem_append.mpr (.inr member))
-
-theorem most_both : most known (first ++ second) = ((fresh known first).map (Entry.most (fresh known (first ++ second)))).sum +
-    ((fresh (known ++ first) second).map (Entry.most (fresh known (first ++ second)))).sum := by
-  unfold most; rw [((fresh_split known first second).map _).sum_nat, List.map_append, List.sum_append]
-
-/-- It never takes more at the most. -/
-theorem most_split : most known first + most (known ++ first) second ≤ most known (first ++ second) := by
-  rw [most_both]
-  exact Nat.add_le_add (sum_le fun entry _ => most_mono (new_first known first second) entry) (sum_le fun entry _ => most_mono (new_second known first second) entry)
-
-/-- The load never gets higher. -/
-theorem load_split : max (load known first) (load (known ++ first) second) ≤ load known (first ++ second) := by
-  refine Nat.max_le.mpr ⟨?_, ?_⟩ <;> refine max_le.mpr fun value member => ?_ <;> obtain ⟨entry, there, rfl⟩ := List.mem_map.mp member
-  · exact Nat.le_trans (most_mono (new_first known first second) entry) (le_max (List.mem_map.mpr ⟨entry, new_first known first second entry there, rfl⟩))
-  · exact Nat.le_trans (most_mono (new_second known first second) entry) (le_max (List.mem_map.mpr ⟨entry, new_second known first second entry there, rfl⟩))
-
-variable {known first second}
-
-/-- It takes less at the most if a rule of the second part goes by something that a rule of the first part writes, and no rule of the second part with as long a cue
-writes such a mark. So the second part builds on the first. -/
-theorem most_builds {entry writer : Entry Mark} {item : Item Mark} (there : entry ∈ fresh (known ++ first) second) (looks_ : item ∈ entry.items)
-    (writes : writer ∈ fresh known first) (fills : writer.fills item) (longer : longest (fresh (known ++ first) second) entry item < writer.parts) :
-    most known first + most (known ++ first) second < most known (first ++ second) := by
-  rw [most_both]
-  refine Nat.add_lt_add_of_le_of_lt (sum_le fun entry _ => most_mono (new_first known first second) entry)
-    (sum_lt (fun entry _ => most_mono (new_second known first second) entry) ⟨entry, there, Nat.add_lt_add_left
-      (sum_lt (fun item _ => longest_mono (new_second known first second) entry item) ⟨item, looks_, Nat.lt_of_lt_of_le longer (le_max ?_)⟩) _⟩)
-  refine List.mem_map.mpr ⟨writer, List.mem_filter.mpr ⟨new_first known first second _ writes, ?_⟩, rfl⟩
-  have : writer ≠ entry := fun same => (mem_fresh.mp there).2 (List.mem_append.mpr (.inr (same ▸ (mem_fresh.mp writes).1)))
-  simp [this, fills]
-
-/-- If neither part goes by anything that the other writes, teaching them together or apart takes the same. -/
-theorem split_apart (one : ∀ writer ∈ fresh known first, ∀ entry ∈ fresh (known ++ first) second, ∀ item ∈ entry.items, writer.fills item = false)
-    (other : ∀ writer ∈ fresh (known ++ first) second, ∀ entry ∈ fresh known first, ∀ item ∈ entry.items, writer.fills item = false) :
-    most known (first ++ second) = most known first + most (known ++ first) second ∧ load known (first ++ second) = max (load known first) (load (known ++ first) second) := by
-  have same : ∀ {part : List (Entry Mark)} {entry : Entry Mark}, (∀ writer ∈ fresh known (first ++ second), writer ∈ part ∨ ∀ item ∈ entry.items, writer.fills item = false) →
-      (∀ writer ∈ part, writer ∈ fresh known (first ++ second)) → entry.most (fresh known (first ++ second)) = entry.most part := by
-    intro part entry only sub
-    refine Nat.le_antisymm (Nat.add_le_add_left (sum_le fun item there => max_le.mpr fun value member => ?_) _) (most_mono sub entry)
-    obtain ⟨writer, inside, rfl⟩ := List.mem_map.mp member
-    obtain ⟨inside, fits⟩ := List.mem_filter.mp inside
-    rcases only writer inside with here | none_
-    · exact le_max (List.mem_map.mpr ⟨writer, List.mem_filter.mpr ⟨here, fits⟩, rfl⟩)
-    · simp [none_ item there] at fits
-  have split := fun writer member => List.mem_append.mp ((fresh_split known first second).mem_iff.mp (show writer ∈ fresh known (first ++ second) from member))
-  have first_ : (fresh known first).map (Entry.most (fresh known (first ++ second))) = (fresh known first).map (Entry.most (fresh known first)) :=
-    List.map_congr_left fun entry there => same (fun writer member => (split writer member).imp id fun here => other writer here entry there) (new_first known first second)
-  have second_ : (fresh (known ++ first) second).map (Entry.most (fresh known (first ++ second))) = (fresh (known ++ first) second).map (Entry.most (fresh (known ++ first) second)) :=
-    List.map_congr_left fun entry there => same (fun writer member => (split writer member).symm.imp id fun here => one writer here entry there) (new_second known first second)
-  refine ⟨by rw [most_both, first_, second_]; rfl, Nat.le_antisymm ?_ (load_split known first second)⟩
-  refine max_le.mpr fun value member => ?_
-  rw [((fresh_split known first second).map _).mem_iff, List.map_append, List.mem_append, first_, second_] at member
-  exact member.elim (fun here => Nat.le_trans (le_max here) (Nat.le_max_left _ _)) fun here => Nat.le_trans (le_max here) (Nat.le_max_right _ _)
-
-end Split
+/-- So every skill stays within the estimate. -/
+theorem within_most (known part : List (Entry Mark)) : Within known part (Entry.most (fresh known part)) := fun _ _ => ⟨Nat.le_add_right _ _, fun _ => takes_most⟩
 
 end Learning
 
@@ -282,11 +449,12 @@ variable {Tag Skill Question Mark : Type} [DecidableEq Mark] {subject : Subject 
 /-- What it takes to learn a DAG at the least, skill by skill, each with everything that comes before it already mastered. -/
 def leastEffort : Nat := (course.dag.vertices.map fun skill => least (known course skill) (course.part skill)).sum
 
-/-- And at the most. -/
-def mostEffort : Nat := (course.dag.vertices.map fun skill => most (known course skill) (course.part skill)).sum
+/-- Learning the DAG takes no more than this, added up over everything new. -/
+def EffortWithin (limit : Nat) : Prop := ∃ each : Skill → Entry Mark → Nat, (∀ skill ∈ course.dag.vertices, Within (known course skill) (course.part skill) (each skill)) ∧
+  (course.dag.vertices.map fun skill => ((fresh (known course skill) (course.part skill)).map (each skill)).sum).sum ≤ limit
 
-/-- The most that the learner has to think about at once while learning any of it. -/
-def highestLoad : Nat := (course.dag.vertices.map fun skill => load (known course skill) (course.part skill)).foldr max 0
+/-- While learning the DAG, nothing new ever takes more than this at once. -/
+def LearningWithin (limit : Nat) : Prop := ∀ skill ∈ course.dag.vertices, Within (known course skill) (course.part skill) fun _ => limit
 
 /-- With everything mastered, doing this question takes at most this much, whatever the learner chooses: what they think about, added up over the steps. -/
 def WorkWithin (question : Question) (limit : Nat) : Prop :=
@@ -302,18 +470,18 @@ end Whole
 theorem learning_local {Tag Skill Question Mark : Type} [DecidableEq Mark] {subject : Subject Mark Question} {tasks : Tag → Question → Prop}
     {one other : Course (learner subject tasks) Skill} [∀ first second, Decidable (one.dag.before first second)] [∀ first second, Decidable (other.dag.before first second)] {skill : Skill}
     (alike : SkillDAG.AlikeUpTo skill one.toSkillDAG other.toSkillDAG) :
-    least (known one skill) (one.part skill) = least (known other skill) (other.part skill) ∧ most (known one skill) (one.part skill) = most (known other skill) (other.part skill) ∧
-      load (known one skill) (one.part skill) = load (known other skill) (other.part skill) := by
+    least (known one skill) (one.part skill) = least (known other skill) (other.part skill) ∧
+      ∀ limit, Within (known other skill) (other.part skill) limit → Within (known one skill) (one.part skill) limit := by
   have before : ∀ earlier, one.dag.before earlier skill ↔ other.dag.before earlier skill := fun earlier => alike.before earlier skill (.inl rfl)
-  have same : ∀ entry, entry ∈ fresh (known one skill) (one.part skill) ↔ entry ∈ fresh (known other skill) (other.part skill) := by
+  have known_ : ∀ entry, entry ∈ known one skill ↔ entry ∈ known other skill := by
     intro entry
-    simp only [mem_fresh, known, List.mem_flatMap, List.mem_filter, decide_eq_true_eq]
-    rw [alike.part skill (.inl rfl)]
-    refine and_congr_right fun _ => not_congr (exists_congr fun earlier => ⟨fun ⟨⟨_, here⟩, there⟩ => ?_, fun ⟨⟨_, here⟩, there⟩ => ?_⟩)
+    simp only [known, List.mem_flatMap, List.mem_filter, decide_eq_true_eq]
+    refine exists_congr fun earlier => ⟨fun ⟨⟨_, here⟩, there⟩ => ?_, fun ⟨⟨_, here⟩, there⟩ => ?_⟩
     · exact ⟨⟨(other.dag.ends _ _ ((before _).mp here)).1, (before _).mp here⟩, alike.part earlier (.inr here) ▸ there⟩
     · have here := (before _).mpr here
       exact ⟨⟨(one.dag.ends _ _ here).1, here⟩, (alike.part earlier (.inr here)).symm ▸ there⟩
-  exact ⟨least_same same, mosts_same same, load_same same⟩
+  have part_ : ∀ entry, entry ∈ one.part skill ↔ entry ∈ other.part skill := fun entry => by rw [alike.part skill (.inl rfl)]
+  exact ⟨((fresh_perm known_ part_).map _).sum_nat, fun _ within => within.same known_ part_⟩
 
 section Comparing
 
@@ -322,46 +490,46 @@ open Contracts
 variable {Tag : Type} {Input Output : Tag → Type}
 
 /-- A DAG for these tasks, with its own notation, its own marks for the work, and its own skills. -/
-structure Plan (tasks : ∀ tag, Task (Input tag) (Output tag)) (content : Content Input Output) where
+structure Plan (tasks : ∀ tag, Task (Input tag) (Output tag)) where
   {Mark Question Skill : Type}
   [marks : DecidableEq Mark]
   {subject : Subject Mark Question}
   {asked : Tag → Question → Prop}
   course : Course (learner subject asked) Skill
   [order : ∀ first second, Decidable (course.dag.before first second)]
-  covers : Covers tasks content course
+  covers : Covers tasks course
 
 attribute [instance] Plan.marks Plan.order
 
-variable {tasks : ∀ tag, Task (Input tag) (Output tag)} {content : Content Input Output}
+variable {tasks : ∀ tag, Task (Input tag) (Output tag)}
 
-/-- The question that asks this problem, written with just enough room. -/
-def Plan.question (plan : Plan tasks content) (tag : Tag) (input : Input tag) : plan.Question := plan.covers.asks.ask tag input _ (roomFor_fits plan.covers.asks.style _)
+/-- The question that asks this problem. -/
+def Plan.question (plan : Plan tasks) (tag : Tag) (input : Input tag) : plan.Question := plan.covers.asks.ask tag input
 
-/-- It takes no more to learn this DAG than the other one, neither at the least nor at the most. The load is no higher, neither while learning nor in any problem of the
-tasks later. And no problem takes more work. -/
-structure NoWorse (one other : Plan tasks content) : Prop where
+/-- Whatever limit holds for what the other DAG takes also holds for this one: for the effort and the load of learning it, and for the load and the work in every problem of the tasks. And
+the least that it takes is no more. -/
+structure NoWorse (one other : Plan tasks) : Prop where
   least : leastEffort one.course ≤ leastEffort other.course
-  most : mostEffort one.course ≤ mostEffort other.course
-  load : highestLoad one.course ≤ highestLoad other.course
+  effort : ∀ limit, EffortWithin other.course limit → EffortWithin one.course limit
+  load : ∀ limit, LearningWithin other.course limit → LearningWithin one.course limit
   doing : ∀ tag input limit, LoadWithin other.course (other.question tag input) limit → LoadWithin one.course (one.question tag input) limit
   work : ∀ tag input limit, WorkWithin other.course (other.question tag input) limit → WorkWithin one.course (one.question tag input) limit
 
 /-- No worse in anything, and better in something. If each of two DAGs is better in something, neither is better than the other. -/
-def Better (one other : Plan tasks content) : Prop := NoWorse one other ∧ ¬ NoWorse other one
+def Better (one other : Plan tasks) : Prop := NoWorse one other ∧ ¬ NoWorse other one
 
-theorem NoWorse.refl (plan : Plan tasks content) : NoWorse plan plan := ⟨Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, fun _ _ _ => id, fun _ _ _ => id⟩
+theorem NoWorse.refl (plan : Plan tasks) : NoWorse plan plan := ⟨Nat.le_refl _, fun _ => id, fun _ => id, fun _ _ _ => id, fun _ _ _ => id⟩
 
-theorem NoWorse.trans {one two three : Plan tasks content} (first : NoWorse one two) (second : NoWorse two three) : NoWorse one three :=
-  ⟨Nat.le_trans first.least second.least, Nat.le_trans first.most second.most, Nat.le_trans first.load second.load,
+theorem NoWorse.trans {one two three : Plan tasks} (first : NoWorse one two) (second : NoWorse two three) : NoWorse one three :=
+  ⟨Nat.le_trans first.least second.least, fun limit within => first.effort limit (second.effort limit within), fun limit within => first.load limit (second.load limit within),
     fun tag input limit within => first.doing tag input limit (second.doing tag input limit within),
     fun tag input limit within => first.work tag input limit (second.work tag input limit within)⟩
 
 /-- Improvements add up, so a DAG can be improved step by step and never ends up where it was. -/
-theorem Better.trans {one two three : Plan tasks content} (first : Better one two) (second : Better two three) : Better one three :=
+theorem Better.trans {one two three : Plan tasks} (first : Better one two) (second : Better two three) : Better one three :=
   ⟨first.1.trans second.1, fun back => first.2 (second.1.trans back)⟩
 
-theorem Better.irrefl (plan : Plan tasks content) : ¬ Better plan plan := fun better => better.2 better.1
+theorem Better.irrefl (plan : Plan tasks) : ¬ Better plan plan := fun better => better.2 better.1
 
 end Comparing
 

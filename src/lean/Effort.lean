@@ -73,22 +73,32 @@ def Entry.parts : Entry Mark → Nat
 /-- The square that is written on, if one is. -/
 def Act.site (act : Act Mark) : Option Site := match act.done with | .written site _ => some site | .held _ => none
 
-/-- The learner starts at the same mark for both, or writes on the same square. -/
-def Move.Near (one other : Move Mark) : Prop := one.place = other.place ∨ (one.act.site ≠ none ∧ one.act.site = other.act.site)
+/-- The mark that is written or taken into mind. -/
+def Act.mark (act : Act Mark) : Mark := match act.done with | .written _ mark => mark | .held mark => mark
 
-instance (one other : Move Mark) : Decidable (one.Near other) := inferInstanceAs (Decidable (_ ∨ _))
+/-- The squares that the learner goes through for a move, with the one to write on. -/
+def Move.squares (page : Page Mark) (move : Move Mark) : List Site :=
+  ((move.step.sees.map (·.1) ++ match move.step.does with | .write way _ => [way] | .hold _ => []).flatMap prefixes).map (Path.to page move.place)
+
+/-- This other move is one that the learner decides against by making the move: it starts at the same mark, or it goes through the square that is written on now. -/
+def Move.Against (page : Page Mark) (move other : Move Mark) : Prop := other.place = move.place ∨ ∃ site ∈ other.squares page, some site = move.act.site
+
+instance (page : Page Mark) (move other : Move Mark) : Decidable (move.Against page other) := inferInstanceAs (Decidable (_ ∨ _))
+
+/-- What the learner rules out by this move, as pairs of a rule and what it would have written or taken into mind. The same thing in many places is one thing to decide about. -/
+def against (all : List (Entry Mark)) (work : Work Mark) (move : Move Mark) : List (Step Mark × Mark) :=
+  (((choices all work).filter fun other => other.act ≠ move.act ∧ move.Against work.page other ∧ ∀ still ∈ choices all (work.after move.act), still.act ≠ other.act).map
+    fun other => (other.step, other.act.mark)).eraseDups
 
 /-- What the learner thinks about at a step when everything is mastered: the act, the marks held in mind, and the options that the move
-rules out, which are those that the learner can choose before it and not after it. Only options at the same mark or for the same square count, because the learner is
-dealing with those now. The rest of a large sheet of work doesn't, even if this move changes what can be done there.
+rules out, which are those that the learner can choose before it and not after it. Only what the learner is dealing with now counts: options at the same mark, and options
+that go through the square that is written on. The rest of a large sheet of work doesn't, even if this move changes what can be done there.
 
 What a limit stops is no option to begin with. While the limit is new, noticing it costs effort. Once it is mastered, it costs nothing, like
 everything mastered: the learner sees at once that this is a case for something else, as they would with a longer cue. An exception that takes
 working out isn't a limit but steps, and each of them counts. An option that stays open doesn't count yet. It counts later, as a step if the
 learner takes it, or as ruled out if another move takes it away. -/
-def busy (all : List (Entry Mark)) (work : Work Mark) (move : Move Mark) : Nat :=
-  1 + work.mind.length + ((options (rules all) work).filter fun act => act ≠ move.act ∧ (∃ other ∈ choices all work, other.act = act ∧ other.Near move) ∧
-    ∀ other ∈ choices all (work.after move.act), other.act ≠ act).length
+def busy (all : List (Entry Mark)) (work : Work Mark) (move : Move Mark) : Nat := 1 + work.mind.length + (against all work move).length
 
 /-- What the learner thinks about at each step of this work when everything is mastered. -/
 def busys (all : List (Entry Mark)) : Work Mark → List (Move Mark) → List Nat

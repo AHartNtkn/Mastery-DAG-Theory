@@ -53,8 +53,6 @@ theorem mem_below {limit most : Nat} {step : Step Mark} : step ∈ sumsBelow lim
       step = see [((0, 0), some (both value)), ((0, -3), some (carry carried))] (-1, -3) (carry ((value + carried) / 10)) := by
   simp [sumsBelow, columnsBelow, List.mem_flatMap, List.mem_map, eq_comm]
 
-theorem mem_columns {step : Step Mark} : step ∈ sums ++ columns ↔ step ∈ sumsBelow 10 ++ columnsBelow 19 := Iff.rfl
-
 /-- Adding one takes nothing that column addition doesn't have. -/
 theorem one_adds : ∀ step ∈ addingOne, step ∈ sums ++ columns := by decide +kernel
 

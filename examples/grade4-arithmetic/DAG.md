@@ -50,7 +50,7 @@ A skill with a task named beside it is enough for that task. The descriptions sa
 
 Each row says that the first skill is mastered before the second is learned. A skill also comes after everything that comes before its own prerequisites, and those edges are not listed.
 
-For 44 of the 45 edges, the first skill is a part of the second (`no_part` in [Covering.lean](Covering.lean)). The other one, from adding one to digit sums, is between two skills that share 20 sums. Either way, less of the second skill is new once the first is mastered ([`edges_better`](../../src/lean/Splitting.lean)). The table says what the second skill uses it for.
+For 44 of the 45 edges, the first skill is a part of the second (`no_part` in [Covering.lean](Covering.lean)). The other one, from adding one to digit sums, is between two skills that share 20 sums. Either way, less of the second skill is new once the first is mastered ([`edges_better`](../../src/lean/Splitting.lean)). The table says what the second skill uses it for. A skill counts as a part even if only some of it is used: order of operations never carries when it adds, so it doesn't need all of column addition.
 
 | Learn first | Then | Why |
 | --- | --- | --- |
@@ -102,11 +102,11 @@ For 44 of the 45 edges, the first skill is a part of the second (`no_part` in [C
 
 ### Edges that are not here
 
-Some edges that an author may expect are missing, because the second skill has nothing in it that the first one teaches.
+Some edges that an author may expect are missing, because the second skill has nothing in it that the first one teaches. That depends on how the skills are written here. It doesn't mean that the first skill can't help a real learner, and an author can still teach them in that order, or write a skill that connects them.
 
 - **Digit sums before digit differences, and column addition before times tables.** 15 − 8 can be found by asking what goes with 8 to make 15, and 6 × 7 is 5 × 7 plus 7. Here the learner just memorizes these facts. If they are to be found from known ones at first, that is a skill to add, and then the two edges belong here.
 - **Column addition before subtraction.** Both go from right to left, but each has notes of its own over the columns, so knowing the ones for adding doesn't help with subtracting.
-- **Place value before rounding and decimals.** Place value teaches what a digit is worth in a whole number. Rounding looks at one digit and fills the places after it with zeros. The decimal skills place or remove a point, write a zero, or write 10 or 100. None of them asks what a digit is worth.
+- **Place value before rounding and decimals.** Place value and rounding both fill the places after a digit with zeros, but each has its own rules for that. A skill for filling places with zeros could come before both. The decimal skills place or remove a point, write a zero, or write 10 or 100. They never ask what a digit is worth, because no skill here teaches [what decimals mean](#choices-to-reconsider).
 
 ## How the rules fit together
 
@@ -119,7 +119,7 @@ Most tasks take several calculations, and the rules also say how to write these 
 The proofs for the tasks are in [WholeNumbers.lean](WholeNumbers.lean), [Fractions.lean](Fractions.lean), [Decimals.lean](Decimals.lean), [Factors.lean](Factors.lean) and [Expressions.lean](Expressions.lean). Each one names the skills that it goes through, and holds whatever other skills there are, as long as those are written as phases too and use the calculations that are already here. So when such a skill is added, these proofs stay as they are. There are two limits:
 
 - A skill with a new kind of rule, such as another calculation in columns, takes more proof. It has to be shown that its rules and the ones here don't get in each other's way ([Following.lean](Following.lean)).
-- Where to go on after a division is noted with a single digit, and nine are in use. Only one more skill that divides can be added before that takes a second digit.
+- Where to go on after a division is noted with a single digit, and nine are in use. After one more, that takes a second digit.
 
 ## Choices to reconsider
 
@@ -133,6 +133,7 @@ The proofs for the tasks are in [WholeNumbers.lean](WholeNumbers.lean), [Fractio
 - **Quick divisibility tests.** A divisor is always tested by dividing. Seeing from the last digit that 2 or 5 divides a number would save many divisions.
 - **What fractions and decimals mean.** The skills only say how to calculate. None of them teaches that 3/8 is 3 of 8 equal parts, or why 3/8 equals 6/16, because no task asks for it.
 - **Tables.** Digit sums and times tables are each one skill here, though each holds many separate facts. They could be split into smaller skills.
+- **Order of operations.** This is by far the largest skill, with about 1,700 new rules. Most of them are for reading a number digit by digit and for copying what the learner keeps in mind to the next calculation. Reading a number could be a skill of its own.
 - **Multiplying by one digit.** The learner memorizes the result of each product with each carry, such as 56 + 5 = 61. They could add 6 + 5 instead and carry once more. That is far less to memorize, but it takes more steps whenever there is a carry to add.
 
 ## Checking a change

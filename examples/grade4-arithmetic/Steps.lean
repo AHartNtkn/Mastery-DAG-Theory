@@ -11,6 +11,7 @@ set_option maxRecDepth 100000
 namespace Ink.Ledger
 
 open Decimal Columns Columns.Mark
+open Run (digit_first)
 
 theorem compare_lt {one other : Nat} (less : one < other) : compare one other = .lt := Nat.compare_eq_lt.mpr less
 theorem compare_gt {one other : Nat} (more : other < one) : compare one other = .gt := Nat.compare_eq_gt.mpr more
@@ -27,7 +28,7 @@ macro "found" : tactic => `(tactic| repeat' first
 /-- One number that is used in a calculation. -/
 macro "find" : term => `(⟨by first | rfl | assumption, by first | trivial | assumption | (show _ < _; decide) | (show _ ∈ _; decide) | (show _ ∈ _; simp), by first | assumption | omega⟩)
 
-/-! Multiplying. The frame has what is left of the second number, 0 to compare it with, the first number with a zero more each time, the total so far, and where to go on. -/
+/-! Multiplying. The frame has what is left of the second number, 0 to compare it with, the first number with a zero more each time, the total so far, where to go on, and one more number to keep for later. -/
 
 abbrev mulCheck := 10
 abbrev mulDigit := 11
@@ -35,23 +36,23 @@ abbrev mulAdd := 12
 abbrev mulDone := 13
 
 def multiplying (table : List (Nat × Nat)) : List (Nat × Phase) := [
-  (mulCheck, { next := keep [.reg 0, .reg 1, .reg 2, .reg 3, .reg 4], goes := .compared fun | .eq => mulDone | _ => mulDigit }),
-  (mulDigit, { op := some (.times, .reg 2, .ones 0), next := keep [.tenth 0, .result, .tenfold 2, .reg 3, .reg 4], goes := .on mulAdd }),
-  (mulAdd, { op := some (.adds, .reg 3, .reg 1), next := keep [.reg 0, .fixed 0, .reg 2, .result, .reg 4], goes := .on mulCheck }),
-  (mulDone, { next := keep [.reg 3], goes := .back 4 table })]
+  (mulCheck, { next := keep [.reg 0, .reg 1, .reg 2, .reg 3, .reg 4, .reg 5], goes := .compared fun | .eq => mulDone | _ => mulDigit }),
+  (mulDigit, { op := some (.times, .reg 2, .ones 0), next := keep [.tenth 0, .result, .tenfold 2, .reg 3, .reg 4, .reg 5], goes := .on mulAdd }),
+  (mulAdd, { op := some (.adds, .reg 3, .reg 1), next := keep [.reg 0, .fixed 0, .reg 2, .result, .reg 4, .reg 5], goes := .on mulCheck }),
+  (mulDone, { next := keep [.reg 3, .reg 5], goes := .back 4 table })]
 
 section Steps
 
-variable {phases : List (Nat × Phase)} {places : Nat} {filled : List Nat} {form verdict : Nat → Option Nat} {table : List (Nat × Nat)}
+variable {phases : List (Nat × Phase)} {places : Nat} {filled : List Nat} {form : Nat → Option Nat} {verdict : Nat → Option (Nat × Nat)} {table : List (Nat × Nat)}
 
-theorem multiply_does (named : Named phases) (known : ∀ entry ∈ multiplying table, entry ∈ phases) (once : (table.map (·.1)).Nodup) {goal next : Nat} (few : goal < 10) (some_ : 0 < places) (goes : (goal, next) ∈ table) :
+theorem multiply_does (named : Named phases) (known : ∀ entry ∈ multiplying table, entry ∈ phases) (once : (table.map (·.1)).Nodup) {goal next kept : Nat} (few : goal < 10) (some_ : 0 < places) (kept_ : kept < 10 ^ places) (goes : (goal, next) ∈ table) :
     ∀ {long left first total : Nat}, left < 10 ^ long → left < 10 ^ places → first * 10 ^ long < 10 ^ places → first * left + total < 10 ^ places →
-      Does phases places next [first * left + total] filled form verdict → Does phases places mulCheck [left, 0, first, total, goal] filled form verdict := by
+      Does phases places next [first * left + total, kept] filled form verdict → Does phases places mulCheck [left, 0, first, total, goal, kept] filled form verdict := by
   have ten : 10 ≤ 10 ^ places := Nat.pow_le_pow_right (n := 10) (i := 1) (by decide) some_
-  have done : ∀ {first total : Nat}, first < 10 ^ places → total < 10 ^ places → Does phases places next [total] filled form verdict → Does phases places mulCheck [0, 0, first, total, goal] filled form verdict := by
+  have done : ∀ {first total : Nat}, first < 10 ^ places → total < 10 ^ places → Does phases places next [total, kept] filled form verdict → Does phases places mulCheck [0, 0, first, total, goal, kept] filled form verdict := by
     intro first total fits fits' rest
-    refine .go (name' := mulDone) (numbers' := [0, 0, first, total, goal]) ?_ named (known _ (.head _)) (by room) .nothing nofun rfl (by decide) (by found) ⟨_, _, rfl, rfl, rfl⟩ rfl rfl
-    exact .go rest named (known _ (.tail _ (.tail _ (.tail _ (.head _))))) (by room) .nothing nofun rfl (by decide) (by found) ⟨by decide, once, _, rfl, by rw [Nat.mod_eq_of_lt few]; exact goes⟩ rfl rfl
+    refine .go (name' := mulDone) (numbers' := [0, 0, first, total, goal, kept]) ?_ named (known _ (.head _)) (by room) .nothing nofun rfl (by decide) (by found) ⟨_, _, rfl, rfl, rfl⟩ rfl rfl
+    exact .go rest named (known _ (.tail _ (.tail _ (.tail _ (.head _))))) (by room) .nothing nofun rfl (by decide) (by found) ⟨by decide, some_, once, _, rfl, by rw [digit_first few]; exact goes⟩ rfl rfl
   intro long
   induction long with
   | zero =>
@@ -72,11 +73,11 @@ theorem multiply_does (named : Named phases) (known : ∀ entry ∈ multiplying 
       have fits_ : 10 * first * 10 ^ long < 10 ^ places := by rw [power, ← Nat.mul_assoc, Nat.mul_comm first 10] at fits; exact fits
       have most : 10 * first ≤ 10 * first * 10 ^ long := Nat.le_mul_of_pos_right _ (Nat.pow_pos (by decide))
       have last : left % 10 < 10 := Nat.mod_lt _ (by decide)
-      refine .go (name' := mulDigit) (numbers' := [left, 0, first, total, goal]) ?_ named (known _ (.head _)) (by room) .nothing nofun rfl (by decide) (by found)
+      refine .go (name' := mulDigit) (numbers' := [left, 0, first, total, goal, kept]) ?_ named (known _ (.head _)) (by room) .nothing nofun rfl (by decide) (by found)
         ⟨_, _, rfl, rfl, by rw [compare_gt (Nat.pos_of_ne_zero over)]⟩ rfl rfl
-      refine .go (name' := mulAdd) (numbers' := [left / 10, first * (left % 10), 10 * first, total, goal]) ?_ named (known _ (.tail _ (.head _))) (by room)
+      refine .go (name' := mulAdd) (numbers' := [left / 10, first * (left % 10), 10 * first, total, goal, kept]) ?_ named (known _ (.tail _ (.head _))) (by room)
         (.times nofun nofun (first := first) (second := left % 10) find find last) (by rintro _ ⟨⟩; omega) rfl (by decide) (by found) rfl rfl rfl
-      refine .go (name' := mulCheck) (numbers' := [left / 10, 0, 10 * first, total + first * (left % 10), goal]) ?_ named (known _ (.tail _ (.tail _ (.head _)))) (by room)
+      refine .go (name' := mulCheck) (numbers' := [left / 10, 0, 10 * first, total + first * (left % 10), goal, kept]) ?_ named (known _ (.tail _ (.tail _ (.head _)))) (by room)
         (.add nofun nofun find find) (by rintro _ ⟨⟩; omega) rfl (by decide) (by found) rfl rfl rfl
       have total_ : 10 * first * (left / 10) + (total + first * (left % 10)) = first * left + total := by omega
       exact ih (by omega) (by omega) fits_ (by omega) (by rw [total_]; exact rest)
@@ -125,7 +126,7 @@ theorem divide_does (named : Named phases) (known : ∀ entry ∈ dividingSteps 
       refine .go (name' := divDone) (numbers' := [divisor, divisor, count, left, goal, kept]) ?_ named (known _ (.tail _ (.tail _ (.tail _ (.head _))))) (by room) .nothing nofun rfl (by decide) (by found)
         ⟨_, _, rfl, rfl, by rw [compare_eq rfl]⟩ rfl rfl
       exact .go rest named (known _ (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _)))))))))) (by room) .nothing nofun rfl (by decide) (by found)
-        ⟨by decide, once, _, rfl, by rw [Nat.mod_eq_of_lt few]; exact goes⟩ rfl rfl
+        ⟨by decide, some_, once, _, rfl, by rw [digit_first few]; exact goes⟩ rfl rfl
     | succ zeros ih =>
       intro count left less small is_
       have power : divisor * 10 ^ (zeros + 1) = 10 * (divisor * 10 ^ zeros) := by rw [Nat.pow_succ, ← Nat.mul_assoc, Nat.mul_comm]
@@ -201,7 +202,7 @@ theorem gcd_does {tableDiv : List (Nat × Nat)} {toLoop : Nat} (named : Named ph
   · subst over
     rw [Nat.gcd_zero_left] at rest
     refine .go (name' := gcdDone) (numbers' := [0, 0, second, goal]) ?_ named (known _ (.head _)) (by room) .nothing nofun rfl (by decide) (by found) ⟨_, _, rfl, rfl, rfl⟩ rfl rfl
-    exact .go rest named (known _ (.tail _ (.tail _ (.head _)))) (by room) .nothing nofun rfl (by decide) (by found) ⟨by decide, once, _, rfl, by rw [Nat.mod_eq_of_lt few]; exact goes⟩ rfl rfl
+    exact .go rest named (known _ (.tail _ (.tail _ (.head _)))) (by room) .nothing nofun rfl (by decide) (by found) ⟨by decide, some_, once, _, rfl, by rw [digit_first few]; exact goes⟩ rfl rfl
   · have pos := Nat.pos_of_ne_zero over
     have less := Nat.mod_lt second pos
     have most := Nat.div_le_self second first

@@ -98,7 +98,52 @@ theorem InOrder.of_rank (rank : Site → Nat) {there : Site → Prop} (sites : L
   have := this order (fun _ => False) sorted (fun site => (same site).mp) fun site member => .inr ((same site).mpr member)
   simpa using this
 
+/-- From some squares to others: those that are new can be filled in one after another. -/
+def Leads (can : (Site → Prop) → Site → Prop) (there there' : Site → Prop) : Prop :=
+  ∃ sites, InOrder can there sites ∧ ∀ site, there' site → there site ∨ site ∈ sites
+
+namespace Leads
+
+variable {there there' : Site → Prop}
+
+/-- One piece of work after another. -/
+theorem trans {last : Site → Prop} (more : ∀ some_ some_' site, (∀ other, some_ other → some_' other) → can some_ site → can some_' site)
+    (first : Leads can there there') (second : Leads can there' last) : Leads can there last := by
+  obtain ⟨one, order, covers⟩ := first
+  obtain ⟨two, order', covers'⟩ := second
+  refine ⟨one ++ two, order.append (order'.more more covers), fun site here => ?_⟩
+  rcases covers' site here with here | member
+  · exact (covers site here).imp id (List.mem_append_left _)
+  · exact .inr (List.mem_append_right _ member)
+
+/-- Each new square can be filled once those with smaller numbers are there. -/
+theorem of_rank (rank : Site → Nat) (every : List Site) (more : ∀ some_ some_' site, (∀ other, some_ other → some_' other) → can some_ site → can some_' site)
+    (each : ∀ site, there' site → there site ∨ site ∈ every ∧ can (fun other => there other ∨ there' other ∧ rank other < rank site) site) : Leads can there there' := by
+  classical
+  obtain ⟨order, same, goes⟩ := InOrder.of_rank (can := can) (there := there) rank (every.filter fun site => there' site ∧ ¬ there site) (fun {_ _ _} => more _ _ _) fun site member => by
+    simp only [List.mem_filter, decide_eq_true_eq] at member
+    refine more _ _ _ (fun other here => ?_) ((each site member.2.1).resolve_left member.2.2).2
+    by_cases before : there other
+    · exact .inl before
+    · have here := here.resolve_left before
+      exact .inr ⟨by simpa only [List.mem_filter, decide_eq_true_eq] using ⟨((each other here.1).resolve_left before).1, here.1, before⟩, here.2⟩
+  refine ⟨order, goes, fun site here => ?_⟩
+  by_cases before : there site
+  · exact .inl before
+  · exact .inr ((same site).mpr (by simpa only [List.mem_filter, decide_eq_true_eq] using ⟨((each site here).resolve_left before).1, here, before⟩))
+
+/-- Each new square can be filled right away. -/
+theorem at_once (every : List Site) (more : ∀ some_ some_' site, (∀ other, some_ other → some_' other) → can some_ site → can some_' site)
+    (each : ∀ site, there' site → there site ∨ site ∈ every ∧ can there site) : Leads can there there' :=
+  of_rank (fun _ => 0) every more fun site here => (each site here).imp id fun new => ⟨new.1, more _ _ _ (fun _ => .inl) new.2⟩
+
+end Leads
+
 end InOrder
+
+theorem CanGo.more {all : List (Step Mark)} {page : Page Mark} {final : Site → Option Mark} {needs : Site → Site → Prop} (some_ some_' : Site → Prop) (site : Site)
+    (more : ∀ other, some_ other → some_' other) (can : CanGo all page final needs some_ site) : CanGo all page final needs some_' site :=
+  fun now partway there blank => can now partway (fun other here => there other (more other here)) blank
 
 namespace Settles
 

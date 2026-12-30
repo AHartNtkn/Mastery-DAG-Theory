@@ -5,8 +5,9 @@ import Carrying
 /-! Column addition, column subtraction and multiplying by one digit, all known at once, don't get in each other's way.
 
 A learner who knows the digit places, the digit sums and the rules for all three gets every column subtraction right, and every multiplication by one
-digit (`subtraction_right`, `multiplication_right`). They do every addition just as they did before learning to subtract and to multiply (`additions_still`). That holds
-for numbers of any length, in the notations of `Subtracting.lean` and `Multiplying.lean`. That additions come out right with these rules isn't proved here. `ColumnAddition.lean` proves it for slightly different rules.
+digit (`subtraction_right` with `subtraction_apart`, and `multiplication_right` with `multiplication_apart`). The same holds with any other rules that look for marks
+of their own. The numbers can have any length, in the notations of `Subtracting.lean` and `Multiplying.lean`. `Adding.lean` proves the same for addition, and
+`Everything.lean` puts all the skills together.
 
 Knowing addition doesn't change how a subtraction goes, either (`subtraction_same`). So with these rules, column addition doesn't help with subtraction.
 
@@ -73,13 +74,14 @@ theorem plain_of {strange : Mark → Prop} [DecidablePred strange] {all : List (
   · exact of_decide_eq_true checked
   · cases checked
 
-/-- Every rule for places, addition or multiplication looks for a mark that a subtraction never has, and no rule for subtraction writes one. -/
-theorem subtraction_apart : (∀ step ∈ extra ++ Multiplying.inSteps, Looks NotSubtracting step) ∧ ∀ step ∈ Subtracting.inSteps, Plain NotSubtracting step :=
-  ⟨looks_of (by decide +kernel), plain_of (by decide +kernel)⟩
+/-- Every rule for places, addition or multiplication looks for a mark that a subtraction never has. -/
+theorem subtraction_apart : ∀ step ∈ extra ++ Multiplying.inSteps, Looks NotSubtracting step := looks_of (by decide +kernel)
+/-- Every rule for places, addition or subtraction looks for a mark that a multiplication never has. -/
+theorem multiplication_apart : ∀ step ∈ extra ++ Subtracting.inSteps, Looks NotMultiplying step := looks_of (by decide +kernel)
 
-/-- Every rule for places, addition or subtraction looks for a mark that a multiplication never has, and no rule for multiplication writes one. -/
-theorem multiplication_apart : (∀ step ∈ extra ++ Subtracting.inSteps, Looks NotMultiplying step) ∧ ∀ step ∈ Multiplying.inSteps, Plain NotMultiplying step :=
-  ⟨looks_of (by decide +kernel), plain_of (by decide +kernel)⟩
+/-- No rule for subtraction writes such a mark, and no rule for multiplication does. -/
+theorem subtraction_plain : ∀ step ∈ Subtracting.inSteps, Plain NotSubtracting step := plain_of (by decide +kernel)
+theorem multiplication_plain : ∀ step ∈ Multiplying.inSteps, Plain NotMultiplying step := plain_of (by decide +kernel)
 
 /-- A column subtraction shows only digits and a minus sign. -/
 theorem subtraction_clean (problem : Subtracting.Problem) : ∀ item ∈ Subtracting.page problem, ¬ NotSubtracting item.2 := by
@@ -99,11 +101,11 @@ theorem multiplication_clean (problem : Multiplying.Problem) : ∀ item ∈ Mult
   repeat' split at here
   all_goals first | (cases here; exact id) | cases here
 
-/-! Every problem still comes out right. -/
+/-! Every problem still comes out right, whatever else is known that looks for other marks. -/
 
-theorem subtraction_right (problem : Subtracting.Problem) :
-    EndsRight (steps Subtracting.inSteps ++ steps (extra ++ Multiplying.inSteps)) (Subtracting.subject.right problem) (Subtracting.blanks problem).length ⟨Subtracting.page problem, []⟩ := by
-  refine (right_more subtraction_apart.1 (fun step member => subtraction_apart.2 step (by simpa [steps] using member)) ⟨subtraction_clean problem, by simp⟩ _ _).mpr ?_
+theorem subtraction_right {others : List (Step Mark)} (apart : ∀ step ∈ others, Looks NotSubtracting step) (problem : Subtracting.Problem) :
+    EndsRight (steps Subtracting.inSteps ++ steps others) (Subtracting.subject.right problem) (Subtracting.blanks problem).length ⟨Subtracting.page problem, []⟩ := by
+  refine (right_more apart (fun step member => subtraction_plain step (by simpa [steps] using member)) ⟨subtraction_clean problem, by simp⟩ _ _).mpr ?_
   refine ends_of_over (Subtracting.all_fill problem).over_within fun _ reaches over => ?_
   exact Subtracting.finished_right ((Subtracting.all_fill problem).ends reaches over)
 
@@ -112,43 +114,18 @@ theorem subtraction_same (problem : Subtracting.Problem) {way : List (Move Mark)
     (can : Way (steps Subtracting.inSteps ++ steps (extra ++ Multiplying.inSteps)) ⟨Subtracting.page problem, []⟩ way) :
     timeline (steps Subtracting.inSteps ++ steps (extra ++ Multiplying.inSteps)) [] ⟨Subtracting.page problem, []⟩ way =
       timeline (steps Subtracting.inSteps) [] ⟨Subtracting.page problem, []⟩ way :=
-  timeline_more subtraction_apart.1 (fun step member => subtraction_apart.2 step (by simpa [steps] using member)) ⟨subtraction_clean problem, by simp⟩ can
+  timeline_more subtraction_apart (fun step member => subtraction_plain step (by simpa [steps] using member)) ⟨subtraction_clean problem, by simp⟩ can
 
 section Multiplication
 
 open Multiplying
 
-theorem multiplication_right (problem : Problem) :
-    EndsRight (steps inSteps ++ steps (extra ++ Subtracting.inSteps)) (subject.right problem) (blanks true problem).length ⟨page problem, []⟩ := by
-  refine (right_more multiplication_apart.1 (fun step member => multiplication_apart.2 step (by simpa [steps] using member)) ⟨multiplication_clean problem, by simp⟩ _ _).mpr ?_
+theorem multiplication_right {others : List (Step Mark)} (apart : ∀ step ∈ others, Looks NotMultiplying step) (problem : Problem) :
+    EndsRight (steps inSteps ++ steps others) (subject.right problem) (blanks true problem).length ⟨page problem, []⟩ := by
+  refine (right_more apart (fun step member => multiplication_plain step (by simpa [steps] using member)) ⟨multiplication_clean problem, by simp⟩ _ _).mpr ?_
   exact ends_of_over (fills inSteps_enough problem).over_within fun _ reaches over => finished_right ((fills inSteps_enough problem).ends reaches over)
 
 end Multiplication
-
-/-- A mark that only comes with a subtraction or a multiplication. -/
-def Foreign : Mark → Prop
-  | digit _ | plus | carry _ | adding | both _ | asked _ => False
-  | _ => True
-
-instance : DecidablePred Foreign := fun mark => by cases mark <;> simp only [Foreign] <;> infer_instance
-
-/-- Every rule for subtraction and for multiplication looks for such a mark, and no rule for places or addition writes one. -/
-theorem addition_apart : (∀ step ∈ Subtracting.inSteps ++ Multiplying.inSteps, Looks Foreign step) ∧ ∀ step ∈ extra, Plain Foreign step :=
-  ⟨looks_of (by decide +kernel), plain_of (by decide +kernel)⟩
-
-/-- The page of an addition, with the units first. -/
-def addition (columns : List (Nat × Nat)) : Page Mark := ((0, 0), plus) ::
-  (columns.mapIdx fun column (first, second) => [(Subtracting.site column 0, digit first), (Subtracting.site column 1, digit second)]).flatten
-
-/-- After learning to subtract and to multiply, a learner gets an addition right exactly when they did before, whatever counts as right. -/
-theorem additions_still (columns : List (Nat × Nat)) (right : Page Mark → Bool) (count : Nat) :
-    EndsRight (steps extra ++ steps (Subtracting.inSteps ++ Multiplying.inSteps)) right count ⟨addition columns, []⟩ ↔ EndsRight (steps extra) right count ⟨addition columns, []⟩ := by
-  refine right_more addition_apart.1 (fun step member => addition_apart.2 step (by simpa [steps] using member)) ⟨fun item member => ?_, by simp⟩ _ _
-  simp only [addition, List.mem_cons, List.mem_flatten, List.mem_mapIdx] at member
-  rcases member with rfl | ⟨_, ⟨_, _, rfl⟩, inside⟩
-  · exact id
-  · simp only [List.mem_cons, List.not_mem_nil, or_false] at inside
-    rcases inside with rfl | rfl <;> exact id
 
 /-- Digit sums that only look at the two digits, as in `ColumnAddition.lean`. -/
 def loose : List (Step Mark) := (List.range 10).flatMap fun first => (List.range 10).map fun second =>

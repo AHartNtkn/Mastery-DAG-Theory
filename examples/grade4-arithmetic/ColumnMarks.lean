@@ -31,6 +31,19 @@ inductive Mark where
   | now (value : Nat)
   /-- Which place is asked for. The units are place 0. -/
   | asked (place : Nat)
+  /-- Which number is larger, going by the digits from the left up to here. -/
+  | noted (which : Ordering)
+  /-- How often the divisor was taken away in this place. -/
+  | count (value : Nat)
+  /-- The place in front of the divisor. -/
+  | front
+  /-- The place after the dividend. -/
+  | rest
+  /-- Notes for writing numbers down square by square: for the first number of a division, for its last place, for the next number, and for what is left in the end. -/
+  | starting
+  | closing
+  | going
+  | finishing
 deriving DecidableEq
 
 end Ink.Columns

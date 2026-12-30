@@ -68,19 +68,20 @@ theorem of_carry {value : Nat} (here : finished problem (x, y) = some (carry val
 
 end Finished
 
-theorem fills (problem : Problem) : Fills (sums ++ columns) (page problem) (finished problem) (InvImage (· < ·) rank) where
-  order := InvImage.wf _ Nat.lt_wfRel.wf
-  seeing step member := by
+theorem settles (problem : Problem) : Settles (sums ++ columns) (page problem) (finished problem) fun _ _ => False := by
+  refine .of_rank rank (fun place mark here => ?start) ?finite (fun step member => ?seeing) (fun sees target mark member => .of_final fun place => ?belongs)
+    fun place there blank => ?cue
+  case seeing =>
     rcases mem_columns.mp member with ⟨_, _, _, _, rfl⟩ | rfl | rfl | rfl | ⟨_, _, rfl⟩ | ⟨_, _, _, _, rfl | rfl⟩ <;> exact ⟨_, _, _, rfl, _, .head _⟩
-  start place mark here := by rw [given_at] at here; split at here; exact here; cases here
-  finite := by
+  case start => rw [given_at] at here; split at here; exact here; cases here
+  case finite =>
     refine ⟨(0, 0) :: (List.range (size problem + 1)).flatMap fun column : Nat => [-2, -1, 0, 1, 2, 3].map fun row => (-1 - (column : Int), row), ?_⟩
     rintro ⟨x, y⟩ there
     simp only [List.mem_cons, List.mem_flatMap, List.mem_range, List.mem_map, Prod.mk.injEq, List.not_mem_nil, or_false]
     by_cases left : 0 ≤ x
     · unfold finished at there; grind
     · refine .inr ⟨(-1 - x).toNat, ?_, y, ?_, by omega, rfl⟩ <;> · unfold finished cell at there; grind
-  belongs sees target mark member place := by
+  case belongs =>
     obtain ⟨x, y⟩ := place
     have some_ := size_pos problem
     rcases mem_columns.mp member with ⟨_, _, _, _, same⟩ | same | same | same | ⟨_, _, same⟩ | ⟨_, _, _, _, same | same⟩ <;>
@@ -112,13 +113,13 @@ theorem fills (problem : Problem) : Fills (sums ++ columns) (page problem) (fini
       obtain rfl : y = 2 := by omega
       have next : (-1 - (x + -1)).toNat = (-1 - x).toNat + 1 := by omega
       simp only [finished, cell, next, carryInto]; grind
-  cue place there blank := by
+  case cue =>
     obtain ⟨x, y⟩ := place
     have use : ∀ {sees target mark}, see sees target mark ∈ sums ++ columns → ∀ from_, shift from_ target = (x, y) →
         (∀ look ∈ sees, finished problem (shift from_ look.1) = look.2 ∧
-          (look.2 = none ∨ (page problem).at (shift from_ look.1) ≠ none ∨ InvImage (· < ·) rank (shift from_ look.1) (x, y))) →
+          (look.2 = none ∨ (page problem).at (shift from_ look.1) ≠ none ∨ rank (shift from_ look.1) < rank (x, y))) →
         ∃ sees target mark place, see sees target mark ∈ sums ++ columns ∧ shift place target = (x, y) ∧ ∀ look ∈ sees, finished problem (shift place look.1) = look.2 ∧
-          (look.2 = none ∨ (page problem).at (shift place look.1) ≠ none ∨ InvImage (· < ·) rank (shift place look.1) (x, y)) :=
+          (look.2 = none ∨ (page problem).at (shift place look.1) ≠ none ∨ rank (shift place look.1) < rank (x, y)) :=
       fun member from_ here cue => ⟨_, _, _, from_, member, here, cue⟩
     have one := digit_lt problem.1
     have two := digit_lt problem.2
@@ -140,23 +141,23 @@ theorem fills (problem : Problem) : Fills (sums ++ columns) (page problem) (fini
         · have := one column; have := two column; omega
         · have := carried column; omega
         · simp [shift]; omega
-        · simp [shift, finished, cell, InvImage, rank, back]; grind
+        · simp [shift, finished, cell, rank, back]; grind
     · cases column with
       | zero => exact use (mem_columns.mpr (.inr (.inl rfl))) (0, 0) rfl (by simp [finished, shift, given_at, Given])
       | succ column =>
         refine use (mem_columns.mpr (.inr (.inr (.inr (.inr (.inl ⟨digitOf problem.1 (column + 1), one _, rfl⟩)))))) (-1 - column, -2) ?_ ?_
         · simp [shift]; omega
-        · simp [shift, finished, cell, InvImage, rank, given_at, Given]; grind
+        · simp [shift, finished, cell, rank, given_at, Given]; grind
     · refine use (mem_columns.mpr (.inl ⟨_, one column, _, two column, rfl⟩)) (-1 - column, 0) (by simp [shift]) ?_
-      simp [shift, finished, cell, InvImage, rank, given_at, Given]; grind
+      simp [shift, finished, cell, rank, given_at, Given]; grind
     · refine use (mem_columns.mpr (.inr (.inr (.inr (.inr (.inr
         ⟨digitOf problem.1 column + digitOf problem.2 column, ?_, carryInto problem.1 problem.2 column, ?_, .inl rfl⟩)))))) (-1 - column, 2) (by simp [shift]) ?_
       · have := one column; have := two column; omega
       · have := carried column; omega
-      · simp [shift, finished, cell, InvImage, rank]; grind
+      · simp [shift, finished, cell, rank]; grind
     · refine use (mem_columns.mpr (.inr (.inr (.inr (.inl rfl))))) (-1 - size problem, -1) (by simp [shift]) ?_
       have := size_pos problem
-      simp [shift, finished, cell, InvImage, rank]; grind
+      simp [shift, finished, cell, rank]; grind
 
 /-! With everything known. -/
 
@@ -216,6 +217,6 @@ theorem added_right {problem : Problem} {page : Page Mark} (ends : page.at = fin
 /-- A learner who can add, subtract and multiply gets every addition right. -/
 theorem addition_right (problem : Problem) :
     ∃ count, EndsRight (steps (sums ++ columns ++ (places ++ Subtracting.inSteps ++ Multiplying.inSteps))) (added problem) count ⟨page problem, []⟩ :=
-  ((fills problem).settles.more fun step member => (others_look step member).fits (adding_only problem)).ends fun _ => added_right
+  ((settles problem).more fun step member => (others_look step member).fits (adding_only problem)).ends fun _ => added_right
 
 end Ink.Adding

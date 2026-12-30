@@ -16,7 +16,8 @@ set_option maxRecDepth 100000
 
 namespace Ink.SumsFirst
 
-open Mastery Columns Columns.Mark Together Adding
+open Mastery Columns Together Adding
+open Columns.Mark (digit both carry)
 open ColumnAddition (Problem ordinary Skill)
 
 def subject : Subject Mark Problem := ⟨page, added⟩

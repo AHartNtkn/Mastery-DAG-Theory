@@ -14,22 +14,22 @@ namespace Ink.Ledger
 open Columns Columns.Mark Together SkillModel
 
 def allSkills : List Skill :=
-  [.digitSums, .columnAddition, .digitDifferences, .withoutBorrowing, .borrowing, .columnSubtraction, .timesTables, .oneDigit, .comparing, .placeValue, .layingOut, .rounding, .longMultiplication,
+  [.digitSums, .columnAddition, .digitDifferences, .withoutBorrowing, .borrowing, .columnSubtraction, .timesTables, .oneDigit, .comparing, .placeValue, .lookingOver, .rounding, .longMultiplication,
     .longDivision, .gcd, .lcm, .textLine, .factors, .primes, .nextOperation, .expressions, .commonBottoms, .lowestTerms, .comparingFractions, .addingFractions, .subtractingFractions, .scaling,
     .mixedToImproper, .improperToMixed, .fractionToDecimal, .decimalToFraction, .comparingDecimals]
 
 /-- The skills right before each skill. `DAG.md` gives the reasons. -/
 def direct : Skill → List Skill
-  | .digitSums | .comparing | .placeValue | .layingOut => []
+  | .digitSums | .comparing | .placeValue | .lookingOver => []
   | .columnAddition | .digitDifferences => [.digitSums]
   | .withoutBorrowing => [.columnAddition, .digitDifferences]
   | .borrowing => [.withoutBorrowing]
   | .columnSubtraction => [.borrowing]
   | .timesTables => [.columnAddition]
   | .oneDigit => [.timesTables]
-  | .rounding => [.placeValue, .columnAddition, .layingOut]
-  | .longMultiplication => [.oneDigit, .comparing, .layingOut]
-  | .longDivision => [.columnSubtraction, .comparing, .layingOut]
+  | .rounding => [.placeValue, .columnAddition, .lookingOver]
+  | .longMultiplication => [.oneDigit, .comparing, .lookingOver]
+  | .longDivision => [.columnSubtraction, .comparing, .lookingOver]
   | .gcd => [.longDivision]
   | .lcm => [.gcd, .longMultiplication]
   | .textLine => [.longDivision]
@@ -65,7 +65,7 @@ def plainRules : Skill → List (Step Mark)
   | .timesTables => OneDigit.timesTables
   | .oneDigit => OneDigit.columns
   | .comparing => Dividing.comparing
-  | .layingOut => goingOver
+  | .lookingOver => goingOver
   | _ => []
 
 /-- Work can also have a line of text that goes on while something else is done. This is the skill that teaches how to keep the place in the text during the phases of another. Most phases never come up in such work. -/
@@ -98,6 +98,6 @@ def kindSkills : Kind → List Skill
 def requires (what : Phase) : List Skill :=
   (if what.next.any (·.1 == 1) then [.comparing] else []) ++ match what.op with
     | none => []
-    | some (kind, _, _) => .layingOut :: kindSkills kind
+    | some (kind, _, _) => .lookingOver :: kindSkills kind
 
 end Ink.Ledger

@@ -27,6 +27,9 @@ def dag : MasteryDAG Skill where
   irrefl skill before := (earlier_all skill (every _) skill before).1 rfl
   trans first middle second one two := (earlier_all second (every _) middle two).2 first one
 
+/-- No skill teaches a rule that goes on to something that the learner doesn't know. -/
+theorem goes_on_known : ∀ skill ∈ allSkills, ∀ step ∈ rulesOf skill, ((leads step).all fun name => (skill :: earlier skill).any fun other => (phasesOf other).any (·.1 == name)) = true := by decide +kernel
+
 /-! The rules that work uses are taught by the skills that it uses and those before them. -/
 
 theorem required : ∀ skill ∈ allSkills, ∀ entry ∈ phasesOf skill, ∀ other ∈ requires entry.2, other = skill ∨ other ∈ earlier skill := by decide +kernel
@@ -75,7 +78,7 @@ theorem uses_taught {used : List Skill} {known : Skill → Prop} (has : ∀ skil
     rw [ite_eq_left (List.any_eq_true.mpr ⟨_, two, rfl⟩)]
     exact .head _
   | goes_over member op there =>
-    refine ⟨.layingOut, needed member _ (List.mem_append_right _ ?_), in_plain there⟩
+    refine ⟨.lookingOver, needed member _ (List.mem_append_right _ ?_), in_plain there⟩
     split
     · exact absurd ‹_› op
     · exact .head _
@@ -160,16 +163,24 @@ def Covered (tag : Suite.Tag) : Prop := ∀ input, ∃ output, (Suite.tasks tag)
   (∀ skill, known skill → ∀ other ∈ earlier skill, known other) → (∀ step, step ∈ all ↔ ∃ skill, known skill ∧ step ∈ rulesOf skill) →
   ∃ final needs, Settles all ((notations tag).question input) final needs ∧ ∀ last : Page Mark, last.at = final → last.Shows ((notations tag).toLayout.answer input output)
 
-instance (phases : List (Nat × Phase)) : Decidable (Named phases) := inferInstanceAs (Decidable (List.Nodup _))
-
-theorem all_named : Named (work allSkills) := by decide +kernel
+/-- No two phases have the same name, in one skill or in different ones. -/
+theorem work_named {used : List Skill} (once : used.Nodup) : Named (work used) := by
+  have own : ∀ skill ∈ allSkills, ((phasesOf skill).map (·.1)).Nodup := by decide +kernel
+  rw [Named, work, List.map_flatMap, List.Nodup, List.pairwise_flatMap]
+  refine ⟨fun skill _ => own skill (every _), once.imp fun {one other} apart name here name' there same => apart ?_⟩
+  subst same
+  obtain ⟨entry, member, rfl⟩ := List.mem_map.mp here
+  obtain ⟨entry', member', same⟩ := List.mem_map.mp there
+  have := owner other (every _) entry' member'
+  rw [same, owner one (every _) entry member] at this
+  exact Option.some.inj this
 
 /-- It is enough to go through the phases of some of these skills. -/
-theorem Covered.of {tag : Suite.Tag} (used : List Skill) (before : ∀ skill ∈ used, skill = anchor tag ∨ skill ∈ earlier (anchor tag))
+theorem Covered.of {tag : Suite.Tag} (used : List Skill) (once : used.Nodup) (before : ∀ skill ∈ used, skill = anchor tag ∨ skill ∈ earlier (anchor tag))
     (text : (∀ input, ((notations tag).question input).at (8, 0) = none) ∨ ∀ skill ∈ used, ∃ keeper ∈ used, withText skill = some keeper)
-    (comes : ∀ input, ∃ output, (Suite.tasks tag).accepts input output ∧ ComesTo (work used) (notations tag) input output) : Covered tag := fun input =>
-  let ⟨output, fine, comes⟩ := comes input
-  ⟨output, fine, fun _ _ has closed same => comes.settles all_named (fun _ member =>
+    (comes : [Distinct (work used)] → ∀ input, ∃ output, (Suite.tasks tag).accepts input output ∧ ComesTo (work used) (notations tag) input output) : Covered tag := fun input =>
+  let ⟨output, fine, comes⟩ := @comes ⟨work_named once⟩ input
+  ⟨output, fine, fun _ _ has closed same => comes.settles (work_named dag.nodup) (fun _ member =>
       let ⟨skill, _, member⟩ := List.mem_flatMap.mp member
       List.mem_flatMap.mpr ⟨skill, every _, member⟩)
     (fun step uses => (same step).mpr (uses_taught (fun skill here => (before skill here).elim (· ▸ has) (closed _ has skill))
@@ -206,50 +217,30 @@ theorem subtract_covered : Covered .subtract := fun input => ⟨input.val.1 - in
   · obtain ⟨_, rfl, shows_⟩ := Subtracting.asks.right () input last (Subtracting.finished_right is_)
     exact shows_⟩
 
-instance : Distinct (work [.longMultiplication, .layingOut]) := ⟨by decide +kernel⟩
-instance : Distinct (work [.longDivision]) := ⟨by decide +kernel⟩
-instance : Distinct (work [.comparing]) := ⟨by decide +kernel⟩
-instance : Distinct (work [.rounding, .layingOut]) := ⟨by decide +kernel⟩
-instance : Distinct (work [.textLine, .nextOperation, .longMultiplication, .longDivision, .expressions]) := ⟨by decide +kernel⟩
-instance : Distinct (work [.primes, .longDivision]) := ⟨by decide +kernel⟩
-instance : Distinct (work [.factors, .longDivision, .textLine]) := ⟨by decide +kernel⟩
-instance : Distinct (work [.gcd, .longDivision, .layingOut]) := ⟨by decide +kernel⟩
-instance : Distinct (work [.lcm, .gcd, .longDivision, .longMultiplication, .layingOut]) := ⟨by decide +kernel⟩
-instance : Distinct (work [.lowestTerms, .gcd, .longDivision]) := ⟨by decide +kernel⟩
-instance : Distinct (work [.comparingFractions, .commonBottoms, .longMultiplication, .comparing]) := ⟨by decide +kernel⟩
-instance : Distinct (work [.addingFractions, .commonBottoms, .longMultiplication, .lowestTerms, .gcd, .longDivision]) := ⟨by decide +kernel⟩
-instance : Distinct (work [.subtractingFractions, .commonBottoms, .longMultiplication, .lowestTerms, .gcd, .longDivision]) := ⟨by decide +kernel⟩
-instance : Distinct (work [.scaling, .longMultiplication, .lowestTerms, .gcd, .longDivision]) := ⟨by decide +kernel⟩
-instance : Distinct (work [.improperToMixed, .longDivision]) := ⟨by decide +kernel⟩
-instance : Distinct (work [.mixedToImproper, .longMultiplication]) := ⟨by decide +kernel⟩
-instance : Distinct (work [.fractionToDecimal]) := ⟨by decide +kernel⟩
-instance : Distinct (work [.decimalToFraction, .lowestTerms, .gcd, .longDivision]) := ⟨by decide +kernel⟩
-instance : Distinct (work [.comparingDecimals, .comparing]) := ⟨by decide +kernel⟩
-instance : Distinct (work [.placeValue]) := ⟨by decide +kernel⟩
 
 theorem covered : ∀ tag, Covered tag
   | .add => add_covered
   | .subtract => subtract_covered
-  | .multiply => .of [.longMultiplication, .layingOut] (by decide +kernel) (.inl (no_text multiplyQuestion fun _ => rfl)) fun input => ⟨_, rfl, multiply_right input⟩
-  | .divmod => .of [.longDivision] (by decide +kernel) (.inl (no_text divmodQuestion fun _ => rfl)) fun input => ⟨_, divmod_correct input, divmod_right input⟩
-  | .compare => .of [.comparing] (by decide +kernel) (.inl (no_text compareQuestion fun _ => rfl)) fun input => ⟨_, compare_correct _ _, compare_right input⟩
-  | .roundToPlace => .of [.rounding, .layingOut] (by decide +kernel) (.inl (no_text roundQuestion fun _ => rfl)) fun input => round_right input
-  | .evalExpr => .of [.textLine, .nextOperation, .longMultiplication, .longDivision, .expressions] (by decide +kernel) (.inr (by decide)) fun input => ⟨_, input.property.choose_spec, expression_right input input.property.choose_spec⟩
-  | .isPrime => .of [.primes, .longDivision] (by decide +kernel) (.inl (no_text primeQuestion fun _ => rfl)) fun input => prime_right input
-  | .factors => .of [.factors, .longDivision, .textLine] (by decide +kernel) (.inr (by decide)) fun input => ⟨_, factorsOf_correct input, factors_right input⟩
-  | .gcd => .of [.gcd, .longDivision, .layingOut] (by decide +kernel) (.inl (no_text gcdQuestion fun _ => rfl)) fun input => ⟨_, rfl, gcd_right input⟩
-  | .lcm => .of [.lcm, .gcd, .longDivision, .longMultiplication, .layingOut] (by decide +kernel) (.inl (no_text lcmQuestion fun _ => rfl)) fun input => ⟨_, rfl, lcm_right input⟩
-  | .reduceFraction => .of [.lowestTerms, .gcd, .longDivision] (by decide +kernel) (.inl (no_text reduceQuestion fun _ => rfl)) fun input => ⟨_, reduce_correct input, reduce_right input⟩
-  | .compareFraction => .of [.comparingFractions, .commonBottoms, .longMultiplication, .comparing] (by decide +kernel) (.inl (no_text (pairQuestion _ _ _) fun _ => rfl)) fun input => ⟨_, compare_correct _ _, compareFraction_right input⟩
-  | .addFraction => .of [.addingFractions, .commonBottoms, .longMultiplication, .lowestTerms, .gcd, .longDivision] (by decide +kernel) (.inl (no_text (pairQuestion _ _ _) fun _ => rfl)) fun input => addFraction_right input
-  | .subtractFraction => .of [.subtractingFractions, .commonBottoms, .longMultiplication, .lowestTerms, .gcd, .longDivision] (by decide +kernel) (.inl (no_text (pairQuestion _ _ _) fun _ => rfl)) fun input => subtractFraction_right input
-  | .multiplyFractionWhole => .of [.scaling, .longMultiplication, .lowestTerms, .gcd, .longDivision] (by decide +kernel) (.inl (no_text scaleQuestion fun _ => rfl)) fun input => ⟨_, scale_correct input, scale_right input⟩
-  | .improperToMixed => .of [.improperToMixed, .longDivision] (by decide +kernel) (.inl (no_text improperQuestion fun _ => rfl)) fun input => ⟨_, mixedOf_correct input, improper_right input⟩
-  | .mixedToImproper => .of [.mixedToImproper, .longMultiplication] (by decide +kernel) (.inl (no_text mixedQuestion fun _ => rfl)) fun input => ⟨_, improper_correct input, mixed_right input⟩
-  | .fractionToDecimal => .of [.fractionToDecimal] (by decide +kernel) (.inl (no_text tenthsQuestion fun _ => rfl)) fun input => ⟨_, decimalOf_correct input, toDecimal_right input⟩
-  | .decimalToFraction => .of [.decimalToFraction, .lowestTerms, .gcd, .longDivision] (by decide +kernel) (.inl (no_text decimalQuestion fun _ => rfl)) fun input => ⟨_, toFraction_correct input, toFraction_right input⟩
-  | .compareDecimal => .of [.comparingDecimals, .comparing] (by decide +kernel) (.inl (no_text decimalsQuestion fun _ => rfl)) fun input => ⟨_, compareDecimal_correct input, compareDecimal_right input⟩
-  | .placeValue => .of [.placeValue] (by decide +kernel) (.inl (no_text worthQuestion fun _ => rfl)) fun input => ⟨_, worth_correct input, worth_right input⟩
+  | .multiply => .of [.longMultiplication, .lookingOver] (by decide) (by decide +kernel) (.inl (no_text multiplyQuestion fun _ => rfl)) fun input => ⟨_, rfl, multiply_right input⟩
+  | .divmod => .of [.longDivision] (by decide) (by decide +kernel) (.inl (no_text divmodQuestion fun _ => rfl)) fun input => ⟨_, divmod_correct input, divmod_right input⟩
+  | .compare => .of [.comparing] (by decide) (by decide +kernel) (.inl (no_text compareQuestion fun _ => rfl)) fun input => ⟨_, compare_correct _ _, compare_right input⟩
+  | .roundToPlace => .of [.rounding, .lookingOver] (by decide) (by decide +kernel) (.inl (no_text roundQuestion fun _ => rfl)) fun input => round_right input
+  | .evalExpr => .of [.textLine, .nextOperation, .longMultiplication, .longDivision, .expressions] (by decide) (by decide +kernel) (.inr (by decide)) fun input => ⟨_, input.property.choose_spec, expression_right input input.property.choose_spec⟩
+  | .isPrime => .of [.primes, .longDivision] (by decide) (by decide +kernel) (.inl (no_text primeQuestion fun _ => rfl)) fun input => prime_right input
+  | .factors => .of [.factors, .longDivision, .textLine] (by decide) (by decide +kernel) (.inr (by decide)) fun input => ⟨_, factorsOf_correct input, factors_right input⟩
+  | .gcd => .of [.gcd, .longDivision, .lookingOver] (by decide) (by decide +kernel) (.inl (no_text gcdQuestion fun _ => rfl)) fun input => ⟨_, rfl, gcd_right input⟩
+  | .lcm => .of [.lcm, .gcd, .longDivision, .longMultiplication, .lookingOver] (by decide) (by decide +kernel) (.inl (no_text lcmQuestion fun _ => rfl)) fun input => ⟨_, rfl, lcm_right input⟩
+  | .reduceFraction => .of [.lowestTerms, .gcd, .longDivision] (by decide) (by decide +kernel) (.inl (no_text reduceQuestion fun _ => rfl)) fun input => ⟨_, reduce_correct input, reduce_right input⟩
+  | .compareFraction => .of [.comparingFractions, .commonBottoms, .longMultiplication, .comparing] (by decide) (by decide +kernel) (.inl (no_text (pairQuestion _ _ _) fun _ => rfl)) fun input => ⟨_, compare_correct _ _, compareFraction_right input⟩
+  | .addFraction => .of [.addingFractions, .commonBottoms, .longMultiplication, .lowestTerms, .gcd, .longDivision] (by decide) (by decide +kernel) (.inl (no_text (pairQuestion _ _ _) fun _ => rfl)) fun input => addFraction_right input
+  | .subtractFraction => .of [.subtractingFractions, .commonBottoms, .longMultiplication, .lowestTerms, .gcd, .longDivision] (by decide) (by decide +kernel) (.inl (no_text (pairQuestion _ _ _) fun _ => rfl)) fun input => subtractFraction_right input
+  | .multiplyFractionWhole => .of [.scaling, .longMultiplication, .lowestTerms, .gcd, .longDivision] (by decide) (by decide +kernel) (.inl (no_text scaleQuestion fun _ => rfl)) fun input => ⟨_, scale_correct input, scale_right input⟩
+  | .improperToMixed => .of [.improperToMixed, .longDivision] (by decide) (by decide +kernel) (.inl (no_text improperQuestion fun _ => rfl)) fun input => ⟨_, mixedOf_correct input, improper_right input⟩
+  | .mixedToImproper => .of [.mixedToImproper, .longMultiplication] (by decide) (by decide +kernel) (.inl (no_text mixedQuestion fun _ => rfl)) fun input => ⟨_, improper_correct input, mixed_right input⟩
+  | .fractionToDecimal => .of [.fractionToDecimal] (by decide) (by decide +kernel) (.inl (no_text tenthsQuestion fun _ => rfl)) fun input => ⟨_, decimalOf_correct input, toDecimal_right input⟩
+  | .decimalToFraction => .of [.decimalToFraction, .lowestTerms, .gcd, .longDivision] (by decide) (by decide +kernel) (.inl (no_text decimalQuestion fun _ => rfl)) fun input => ⟨_, toFraction_correct input, toFraction_right input⟩
+  | .compareDecimal => .of [.comparingDecimals, .comparing] (by decide) (by decide +kernel) (.inl (no_text decimalsQuestion fun _ => rfl)) fun input => ⟨_, compareDecimal_correct input, compareDecimal_right input⟩
+  | .placeValue => .of [.placeValue] (by decide) (by decide +kernel) (.inl (no_text worthQuestion fun _ => rfl)) fun input => ⟨_, worth_correct input, worth_right input⟩
 
 /-! The DAG. -/
 

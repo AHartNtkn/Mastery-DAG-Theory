@@ -43,17 +43,17 @@ section Answer
 variable {places : Nat}
 
 /-- One answer goes under two numbers. -/
-theorem answer_two [Taught .layingOut phases] {one other result : Nat} {more : List Nat} (some_ : 0 < places) (small : ∀ number ∈ [one, other, result], number < 10 ^ places) (more_ : ∀ number ∈ more, number < 10 ^ places) :
+theorem answer_two [Taught .lookingOver phases] {one other result : Nat} {more : List Nat} (some_ : 0 < places) (small : ∀ number ∈ [one, other, result], number < 10 ^ places) (more_ : ∀ number ∈ more, number < 10 ^ places) :
     Does phases places answer (result :: more) [1, 2] (formOf [(1, one), (2, other), (3, result)]) (formOf []) := by
   simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true] at small
-  refine .finish named (phase_of .layingOut rfl) some_ (by simpa using ⟨small.2.2, more_⟩) (by simpa using small) rfl rfl rfl ?_ nofun (by rows) nofun
+  refine .finish named (phase_of .lookingOver rfl) some_ (by simpa using ⟨small.2.2, more_⟩) (by simpa using small) rfl rfl rfl ?_ nofun (by rows) nofun
   simp only [List.forall_mem_singleton]
   exact ⟨by decide, by decide, by decide, result, rfl, rfl, (by decide : 0 < 7), small.2.2⟩
 
 /-- One answer goes under one number, with a row left free. -/
-theorem answer_one [Taught .layingOut phases] {one result : Nat} (some_ : 0 < places) (small : one < 10 ^ places) (small' : result < 10 ^ places) :
+theorem answer_one [Taught .lookingOver phases] {one result : Nat} (some_ : 0 < places) (small : one < 10 ^ places) (small' : result < 10 ^ places) :
     Does phases places answer [result] [1] (formOf [(1, one), (3, result)]) (formOf []) := by
-  refine .finish named (phase_of .layingOut rfl) some_ (by simpa using small') (by simpa using ⟨small, small'⟩) rfl rfl rfl ?_ nofun (by rows) nofun
+  refine .finish named (phase_of .lookingOver rfl) some_ (by simpa using small') (by simpa using ⟨small, small'⟩) rfl rfl rfl ?_ nofun (by rows) nofun
   simp only [List.forall_mem_singleton]
   exact ⟨by decide, by decide, by decide, result, rfl, rfl, (by decide : 0 < 7), small'⟩
 
@@ -83,7 +83,7 @@ theorem product_small (one other : Nat) : one * other < 10 ^ (width one + width 
 
 def multiplyNotation : Notation (Nat × Nat) Nat Mark := multiplyQuestion.numbers 3 (answers := 1) (fun result => [result]) (fun _ => rfl) (fun _ _ same => by simpa using same)
 
-theorem multiply_right [Taught .longMultiplication phases] [Taught .layingOut phases] (input : Nat × Nat) : ComesTo phases multiplyNotation input (input.1 * input.2) := by
+theorem multiply_right [Taught .longMultiplication phases] [Taught .lookingOver phases] (input : Nat × Nat) : ComesTo phases multiplyNotation input (input.1 * input.2) := by
   obtain ⟨one, other⟩ := input
   have some_ := multiplyQuestion.some_ (one, other)
   have fits := multiplyQuestion.fits (one, other)
@@ -158,7 +158,7 @@ def gcdQuestion : Question GcdLcmInput where
 
 def gcdNotation : Notation GcdLcmInput Nat Mark := gcdQuestion.numbers 3 (answers := 1) (fun result => [result]) (fun _ => rfl) (fun _ _ same => by simpa using same)
 
-theorem gcd_right [Taught .gcd phases] [Taught .longDivision phases] [Taught .layingOut phases] (input : GcdLcmInput) : ComesTo phases gcdNotation input (Nat.gcd input.1.val input.2.val) := by
+theorem gcd_right [Taught .gcd phases] [Taught .longDivision phases] [Taught .lookingOver phases] (input : GcdLcmInput) : ComesTo phases gcdNotation input (Nat.gcd input.1.val input.2.val) := by
   obtain ⟨⟨one, pos⟩, other, pos'⟩ := input
   have some_ : 0 < width (max one other) + 1 := Nat.succ_pos _
   have room_ := ten_room (lt_width (max one other))
@@ -183,7 +183,7 @@ def lcmQuestion : Question GcdLcmInput where
 
 def lcmNotation : Notation GcdLcmInput Nat Mark := lcmQuestion.numbers 3 (answers := 1) (fun result => [result]) (fun _ => rfl) (fun _ _ same => by simpa using same)
 
-theorem lcm_right [Taught .lcm phases] [Taught .gcd phases] [Taught .longDivision phases] [Taught .longMultiplication phases] [Taught .layingOut phases] (input : GcdLcmInput) : ComesTo phases lcmNotation input (Nat.lcm input.1.val input.2.val) := by
+theorem lcm_right [Taught .lcm phases] [Taught .gcd phases] [Taught .longDivision phases] [Taught .longMultiplication phases] [Taught .lookingOver phases] (input : GcdLcmInput) : ComesTo phases lcmNotation input (Nat.lcm input.1.val input.2.val) := by
   obtain ⟨⟨one, pos⟩, other, pos'⟩ := input
   have some_ := multiplyQuestion.some_ (one, other)
   have fits := multiplyQuestion.fits (one, other)
@@ -383,7 +383,7 @@ def roundNotation : Notation RoundToPlaceInput Nat Mark := roundQuestion.numbers
 
 def rounded (number zeros : Nat) : Nat := if digitOf number (zeros - 1) < 5 then number / 10 ^ zeros * 10 ^ zeros else number / 10 ^ zeros * 10 ^ zeros + 1 * 10 ^ zeros
 
-theorem round_does [Taught .layingOut phases] {number zeros places : Nat} (some_ : 0 < places) (fits : 10 * number < 10 ^ places) (room_ : zeros + 1 ≤ places) (pos : 0 < zeros)
+theorem round_does [Taught .lookingOver phases] {number zeros places : Nat} (some_ : 0 < places) (fits : 10 * number < 10 ^ places) (room_ : zeros + 1 ≤ places) (pos : 0 < zeros)
     (known : ∀ entry ∈ roundTo zeros, entry ∈ phases) : Does phases places (70 + zeros) [] [1] (formOf [(1, number), (3, rounded number zeros)]) (formOf []) := by
   have power : 10 * 10 ^ zeros ≤ 10 ^ places := by rw [Nat.mul_comm, ← Nat.pow_succ]; exact Nat.pow_le_pow_right (by decide) room_
   have down := Nat.div_mul_le_self number (10 ^ zeros)
@@ -416,7 +416,7 @@ theorem known_round [taught : Taught .rounding phases] : ∀ zeros ∈ [1, 2, 3]
     · exact .inr member
   exact taught.all _ this
 
-theorem round_right [Taught .rounding phases] [Taught .layingOut phases] (input : RoundToPlaceInput) : ∃ result, roundToPlaceCorrect input result ∧ ComesTo phases roundNotation input result := by
+theorem round_right [Taught .rounding phases] [Taught .lookingOver phases] (input : RoundToPlaceInput) : ∃ result, roundToPlaceCorrect input result ∧ ComesTo phases roundNotation input result := by
   obtain ⟨number, place⟩ := input
   have some_ : 0 < max (width number) 3 + 1 := Nat.succ_pos _
   have fits : 10 * number < 10 ^ (max (width number) 3 + 1) := ten_room (Nat.lt_of_lt_of_le (lt_width _) (Nat.pow_le_pow_right (by decide) (by omega)))

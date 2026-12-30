@@ -264,7 +264,7 @@ def expressionTask : List (Nat × Phase) :=
 
 inductive Skill where
   | digitSums | columnAddition | digitDifferences | withoutBorrowing | borrowing | columnSubtraction | timesTables | oneDigit
-  | comparing | placeValue | layingOut | rounding | longMultiplication | longDivision
+  | comparing | placeValue | lookingOver | rounding | longMultiplication | longDivision
   | gcd | lcm | textLine | factors | primes | nextOperation | expressions
   | commonBottoms | lowestTerms | comparingFractions | addingFractions | subtractingFractions | scaling | mixedToImproper | improperToMixed
   | fractionToDecimal | decimalToFraction | comparingDecimals
@@ -274,7 +274,7 @@ def phasesOf : Skill → List (Nat × Phase)
   | .digitSums | .columnAddition | .digitDifferences | .withoutBorrowing | .borrowing | .columnSubtraction | .timesTables | .oneDigit => []
   | .comparing => compareTask ++ comparingSteps
   | .placeValue => worthTask
-  | .layingOut => answering
+  | .lookingOver => answering
   | .rounding => roundTask
   | .longMultiplication => multiplyTask ++ multiplying afterMultiplying
   | .longDivision => divmodTask ++ dividingSteps afterDividing

@@ -53,6 +53,8 @@ inductive Mark where
   | edge
   /-- An answer that is not a number, such as yes or no. -/
   | verdict (value : Nat)
+  /-- Under the line of text, where the learner reads or writes next. -/
+  | head
 deriving DecidableEq
 
 end Ink.Columns

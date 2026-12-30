@@ -41,7 +41,7 @@ theorem point_same {places places' name name' : Nat} {inputs others : List Nat} 
     (is_' : formOf marks' row = some (afterPoint other, point)) (pos : 0 < row) (few : row < 16) (free : atTop inputs row = none) (free' : atTop others row = none) (fits : 3 ≤ places) (fits' : 3 ≤ places')
     (same : (sheet places name inputs marks).at = (sheet places' name' others marks').at) : one = other := by
   have := congrFun same (-1 - afterPoint one, row)
-  rw [sheet_mark is_ pos few free (by have := afterPoint_few one; omega), sheet_mark is_' pos few free' (by have := afterPoint_few other; omega), ite_eq_left rfl] at this
+  rw [sheet_mark is_ pos few free (by have := afterPoint_few one; omega) _ (by omega), sheet_mark is_' pos few free' (by have := afterPoint_few other; omega) _ (by omega), ite_eq_left rfl] at this
   split at this
   · exact afterPoint_same (by omega)
   · cases this
@@ -173,19 +173,19 @@ theorem toDecimal_right (input : DecimalFractionInput) : ComesTo phases toDecima
     · have few : place = 0 ∨ place = 1 := by simp [fill, decimalOf, toDecimalNotation] at few; omega
       rcases few with rfl | rfl
       · exact said
-      · exact alone _ (by simp [afterPoint])
+      · exact alone _ (by simp) (by simp [afterPoint])
     · have few : place = 0 := by simp [fill, decimalOf, toDecimalNotation] at few; omega
-      subst few; exact alone _ (by simp [afterPoint])
+      subst few; exact alone _ (by simp) (by simp [afterPoint])
   | 2 =>
     cases is_
     refine shows_write.mpr fun place few => ?_
     cases scale
     · have few : place = 0 := by simp [fill, decimalOf, toDecimalNotation] at few; omega
-      subst few; exact alone _ (by simp [afterPoint])
+      subst few; exact alone _ (by simp) (by simp [afterPoint])
     · have few : place = 0 ∨ place = 1 := by simp [fill, decimalOf, toDecimalNotation] at few; omega
       rcases few with rfl | rfl
       · exact said
-      · exact alone _ (by simp [afterPoint])
+      · exact alone _ (by simp) (by simp [afterPoint])
   | _ + 3 => cases is_
 
 /-! Comparing decimals. -/

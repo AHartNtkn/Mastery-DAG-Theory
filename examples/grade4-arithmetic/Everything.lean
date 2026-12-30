@@ -1,6 +1,7 @@
 import Decimals
+import Factors
 
-/-! Every task except listing factors and evaluating expressions comes out right for a learner who knows all the rules. `Solves` says what this means, and there is one theorem for each task.
+/-! Every task except evaluating expressions comes out right for a learner who knows all the rules. `Solves` says what this means, and there is one theorem for each task.
 
 Most tasks are written on pages with several calculations, and one proof shows that all rules together do what the phases say (`Following.lean`). Column addition and column subtraction are also asked
 on pages of their own. There, every other rule looks for a mark that never comes up. -/
@@ -62,6 +63,7 @@ theorem divmod_solved : Solves .divmod divmodNotation := .of fun input => ⟨_, 
 theorem compare_solved : Solves .compare compareNotation := .of fun input => ⟨_, compare_correct _ _, compare_right input⟩
 theorem roundToPlace_solved : Solves .roundToPlace roundNotation := .of round_right
 theorem isPrime_solved : Solves .isPrime primeNotation := .of prime_right
+theorem factors_solved : Solves .factors factorsNotation := .of fun input => ⟨_, factorsOf_correct input, factors_right input⟩
 theorem gcd_solved : Solves .gcd gcdNotation := .of fun input => ⟨_, rfl, gcd_right input⟩
 theorem lcm_solved : Solves .lcm lcmNotation := .of fun input => ⟨_, rfl, lcm_right input⟩
 theorem reduceFraction_solved : Solves .reduceFraction reduceNotation := .of fun input => ⟨_, reduce_correct input, reduce_right input⟩

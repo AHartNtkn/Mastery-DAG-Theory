@@ -10,6 +10,9 @@ line, and results are written there too. From anywhere in a column, the learner 
 18 rows. A note at the start of a frame says what to do. A frame has the numbers that change on the way, and at most one addition, subtraction or multiplication by one digit. The notes and
 numbers of the next frame come from this one.
 
+Beside the calculations there can be a line of text, for what can have any length, such as an expression or a list. The learner reads it from left to right and writes on at its end. In every frame, one
+note stands under the square to be read next, and one under the next blank.
+
 What a task is made of is written as a list of phases. For each phase it says which numbers to calculate with, which numbers go on, what comes next, and what to write
 under the line. `settles` proves once and for all that the work follows the phases. For a new task, only the numbers have to be thought about. -/
 
@@ -21,6 +24,19 @@ namespace Ink.Ledger
 open Decimal Columns Columns.Mark Together
 
 /-! The phases. -/
+
+/-- What can stand in the text: digits and signs. -/
+inductive Letter where
+  | digit (value : Nat)
+  | sign (value : Nat)
+deriving DecidableEq
+
+def Letter.mark : Letter → Mark
+  | .digit value => .digit value
+  | .sign value => .verdict value
+
+theorem Letter.same {one other : Letter} (same : one.mark = other.mark) : one = other := by
+  cases one <;> cases other <;> cases same <;> rfl
 
 /-- Where a number comes from. -/
 inductive Source where
@@ -54,6 +70,14 @@ inductive Then where
   | back (index : Nat) (table : List (Nat × Nat)) (place : Nat := 0)
   /-- It depends on the column in which this mark stands in this row at the top, such as the point of a decimal. -/
   | seen (row value : Nat) (table : List (Nat × Nat))
+  /-- It depends on the letter that is read in the text. -/
+  | read (table : List (Letter × Nat))
+
+/-- What to write at the end of the text. -/
+inductive Put where
+  | letter (letter : Letter)
+  /-- One digit of a number. The marker is 1, 10, 100 and so on, and its 1 shows which digit. -/
+  | digit (marker index : Nat)
 
 structure Phase where
   /-- Whether to add, to take away or to multiply, and the two numbers. -/
@@ -64,6 +88,10 @@ structure Phase where
   writes : List (Nat × Source) := []
   /-- Marks to write there that aren't numbers: the row, the place in that row, and which mark. -/
   says : List (Nat × Nat × Nat) := []
+  /-- One more mark for the text. -/
+  puts : Option Put := none
+  /-- Whether to go on to the next mark of the text afterwards. -/
+  reads : Bool := false
   goes : Then := .stop
 
 /-! The rules. -/
@@ -124,10 +152,54 @@ def goOn (name : Nat) : Then → List (Step Mark)
   | .compared next => [.lt, .eq, .gt].map fun which => anchored name [(.top 0 0, edge), (.near (-1) 3, noted which)] (.near 0 18) (phase (next which))
   | .back index table place => table.map fun (value, next) => anchored name [(.top 0 0, edge), (.near (-1 - place) (rowOf index), digit value)] (.near 0 18) (phase next)
   | .seen row value table => table.map fun (place, next) => anchored name [(.top 0 0, edge), (.top (-1 - place) row, verdict value)] (.near 0 18) (phase next)
+  | .read _ => []
 
-def phaseRules (name : Nat) (what : Phase) : List (Step Mark) :=
+def numberRules (name : Nat) (what : Phase) : List (Step Mark) :=
   begin_ name ++ setUp name what.op ++ goOn name what.goes ++ (what.next.flatMap fun (index, source) => copy name source (.near 0 (18 + rowOf index))) ++
     (what.writes.flatMap fun (row, source) => copy name source (.top 0 row)) ++ what.says.map fun (row, place, value) => anchored name [(.top 0 0, edge)] (.top (-1 - place) row) (verdict value)
+
+/-! The text. Its first mark is a few squares to the right of the line at the top. The note for reading is in row 4 of a frame, and the note for writing is in row 0. -/
+
+/-- To the note for reading, from the right end of a frame. -/
+def reader : Path := walk (reach (0, 4)) (0, 4) ++ [.last .right]
+def writer : Path := [.last .right]
+
+/-- To the first blank of the text: go up beside it. -/
+def slot : Path := writer ++ [.beside .back .level, .last .up, .beside .on .level]
+
+def tracing (name : Nat) (sees : List (Path × Mark)) (target : Path) (mark : Mark) : Step Mark :=
+  along (([], some (phase name)) :: sees.map fun look => (look.1, some look.2)) target mark
+
+/-- The letters that this can be. -/
+def Put.letters : Put → List Letter
+  | .letter one => [one]
+  | .digit _ _ => (List.range 10).map .digit
+
+def Put.rules (name : Nat) : Put → List (Step Mark)
+  | .letter one => [tracing name [((Place.top 0 0).path, edge), (writer, head)] slot one.mark]
+  | .digit marker index => (List.range 10).map fun value =>
+      tracing name [((Place.near 0 (rowOf marker)).path, Mark.digit 1), ((Place.near 0 (rowOf index)).path, Mark.digit value), (writer, head)] slot (Mark.digit value)
+
+/-- The note for writing goes on once the mark is there. -/
+def carryWriter (name : Nat) : Option Put → List (Step Mark)
+  | none => [tracing name [((Place.top 0 0).path, edge), (writer, head)] (writer ++ walk (reach (0, 18)) (0, 18)) head]
+  | some put => put.letters.map fun letter =>
+      tracing name [((Place.top 0 0).path, edge), (writer, head), (writer ++ [.last .up], letter.mark)] (writer ++ walk (reach (1, 18)) (1, 18)) head
+
+def carryReader (name : Nat) (reads : Bool) : Step Mark :=
+  let far : Int := if reads then 1 else 0
+  tracing name [((Place.top 0 0).path, edge), (reader, head)] (reader ++ walk (reach (far, 18)) (far, 18)) head
+
+def readOn (name : Nat) : Then → List (Step Mark)
+  | .read table => table.map fun (letter, next) => tracing name [((Place.top 0 0).path, edge), (reader, head), (reader ++ [.last .up], letter.mark)] (Place.near 0 18).path (phase next)
+  | _ => []
+
+def textRules (name : Nat) (what : Phase) : List (Step Mark) :=
+  (what.puts.map (·.rules name)).getD [] ++ readOn name what.goes ++ match what.goes with
+    | .stop => []
+    | _ => carryReader name what.reads :: carryWriter name what.puts
+
+def phaseRules (name : Nat) (what : Phase) : List (Step Mark) := numberRules name what ++ textRules name what
 
 /-- Going over the two numbers of a calculation. -/
 def goingOver : List (Step Mark) := (List.range 10).flatMap fun first => (List.range 10).map fun second =>
@@ -156,6 +228,13 @@ structure Run where
   given : Nat → Prop
   /-- The frame in which a row is written. -/
   when : Nat → Nat
+  /-- The whole text in the end. There is none if this is empty. -/
+  text : List Letter := []
+  /-- Which mark of the text is read, and which is written, in each frame. -/
+  reads : Nat → Nat := fun _ => 0
+  writes : Nat → Nat := fun _ => 0
+  /-- The frame in which a mark of the text is written. -/
+  wrote : Nat → Nat := fun _ => 0
 
 namespace Run
 
@@ -194,6 +273,11 @@ def _root_.Ink.Ledger.Asked (places : Nat) (finds : Source → Nat → Prop) : O
       finds one calculation.first ∧ finds other calculation.second ∧ calculation.result < 10 ^ places
   | _, _ => False
 
+/-- This is the mark to write, with these numbers in the frame. -/
+def _root_.Ink.Ledger.Put.Says (places : Nat) (regs : Nat → Option Nat) : Put → Letter → Prop
+  | .letter letter, other => other = letter
+  | .digit marker index, letter => marker < 7 ∧ index < 7 ∧ ∃ place number, place < places ∧ regs marker = some (10 ^ place) ∧ regs index = some number ∧ letter = .digit (digitOf number place)
+
 /-- From here on, the work follows these phases. -/
 structure Follows (phases : List (Nat × Phase)) : Prop where
   some_ : 0 < run.places
@@ -209,12 +293,18 @@ structure Follows (phases : List (Nat × Phase)) : Prop where
     | .compared next => ∃ one other, run.regs turn 0 = some one ∧ run.regs turn 1 = some other ∧ run.name (turn + 1) = next (compare one other)
     | .back index table place => index < 7 ∧ place < run.places ∧ (table.map (·.1)).Nodup ∧ ∃ number, run.regs turn index = some number ∧ (digitOf number place, run.name (turn + 1)) ∈ table
     | .seen row value table => row < 16 ∧ (run.given row ∨ run.when row < turn) ∧ (table.map (·.1)).Nodup ∧ ∃ place, run.verdict row = some (place, value) ∧ (place, run.name (turn + 1)) ∈ table
+    | .read table => run.reads turn < run.writes turn ∧ (table.map (·.1)).Nodup ∧ ∃ letter, run.text[run.reads turn]? = some letter ∧ (letter, run.name (turn + 1)) ∈ table
   stops : (run.what run.last).goes = .stop ∧ (run.what run.last).next = []
   op : ∀ turn ≤ run.last, Asked run.places (run.Finds turn) (run.what turn).op (run.calculation turn)
   writes : ∀ turn ≤ run.last, ∀ row source, (row, source) ∈ (run.what turn).writes → 0 < row ∧ row < 16 ∧ ¬ run.given row ∧ ∃ number, run.form row = some number ∧ run.Finds turn source number
   says : ∀ turn ≤ run.last, ∀ row mark, (row, mark) ∈ (run.what turn).says → 0 < row ∧ row < 16 ∧ run.verdict row = some mark
   written : ∀ row, run.form row ≠ none → 0 < row ∧ row < 16 ∧ (run.given row ∨ run.when row ≤ run.last ∧ ∃ source, (row, source) ∈ (run.what (run.when row)).writes)
   said : ∀ row mark, run.verdict row = some mark → 0 < row ∧ row < 16 ∧ run.form row = none ∧ mark.1 < run.places ∧ (run.given row ∨ run.when row ≤ run.last ∧ (row, mark) ∈ (run.what (run.when row)).says)
+  reads : ∀ turn < run.last, run.reads (turn + 1) = run.reads turn + if (run.what turn).reads then 1 else 0
+  writer : ∀ turn < run.last, run.writes (turn + 1) = run.writes turn + if (run.what turn).puts.isSome then 1 else 0
+  puts : ∀ turn ≤ run.last, ∀ put, (run.what turn).puts = some put → 0 < run.writes turn ∧ ∃ letter, run.text[run.writes turn]? = some letter ∧ put.Says run.places (run.regs turn) letter
+  asked : run.writes 0 ≤ run.text.length
+  wrote : ∀ index < run.text.length, index < run.writes 0 ∨ run.wrote index ≤ run.last ∧ run.writes (run.wrote index) = index ∧ (run.what (run.wrote index)).puts.isSome
 
 /-! The finished page. -/
 
@@ -247,20 +337,29 @@ def frame (turn : Nat) (x row : Int) : Option Mark :=
 /-- A square of a frame. -/
 def spot (turn : Nat) (x row : Int) : Site := (x, 16 + 18 * (turn : Int) + row)
 
+/-- The text and its notes. -/
+def side (x y : Int) : Option Mark :=
+  if y = 0 then (run.text[(x - 8).toNat]?).map (·.mark)
+  else if run.text = [] ∨ y < 16 then none
+  else let turn := ((y - 16) / 18).toNat
+    if turn ≤ run.last ∧ ((y - 16) % 18 = 0 ∧ x = 8 + run.writes turn ∨ (y - 16) % 18 = 4 ∧ x = 8 + run.reads turn) then some head else none
+
 def final (site : Site) : Option Mark :=
-  if ¬ run.Wide site.1 ∨ site.2 < 0 then none
+  if 8 ≤ site.1 ∧ 0 ≤ site.2 then run.side site.1 site.2
+  else if ¬ run.Wide site.1 ∨ site.2 < 0 then none
   else if site.2 < 16 then run.top site.1 site.2.toNat
   else let turn := ((site.2 - 16) / 18).toNat
     if turn ≤ run.last then run.frame turn site.1 ((site.2 - 16) % 18) else none
 
-/-- What is printed: the line at the top, the numbers of the question, and the first note. -/
-def Printed (site : Site) : Prop := (site.2 = 0 ∧ run.Wide site.1) ∨ (0 < site.2 ∧ site.2 < 16 ∧ run.given site.2.toNat) ∨ site = (0, 16)
+/-- What is printed: the line at the top, the numbers of the question, the first note, and the text of the question with its notes. -/
+def Printed (site : Site) : Prop := (site.2 = 0 ∧ run.Wide site.1) ∨ (0 < site.2 ∧ site.2 < 16 ∧ site.1 < 8 ∧ run.given site.2.toNat) ∨ site = (0, 16) ∨
+  (8 ≤ site.1 ∧ (site.2 = 0 ∧ site.1 < 8 + run.writes 0 ∨ site.2 = 16 ∨ site.2 = 20))
 
 /-- The squares for the two numbers of a calculation. -/
 def Number (turn : Nat) (other : Site) : Prop := ∃ x row, other = spot turn x row ∧ run.Inside x ∧ (row = 13 ∨ row = 14)
 
-/-- Before the sign is written, both numbers are there. Everything else in the calculation comes after the sign. -/
-def needs (site other : Site) : Prop := ∃ turn ≤ run.last, (run.calculation turn).isSome ∧
+/-- Before the sign is written, both numbers are there. Everything else in the calculation comes after the sign. The note for writing comes after the mark before it. -/
+def needs (site other : Site) : Prop := (∃ turn ≤ run.last, 0 < turn ∧ run.text ≠ [] ∧ site = spot turn (8 + run.writes turn) 0 ∧ other = (7 + (run.writes turn : Int), 0)) ∨ ∃ turn ≤ run.last, (run.calculation turn).isSome ∧
   ((∃ x x' row, site = spot turn x 17 ∧ other = spot turn x' row ∧ run.Inside x' ∧ x' ≤ x ∧ (row = 13 ∨ row = 14)) ∨
     (∃ x row, site = spot turn x row ∧ 10 ≤ row ∧ row ≤ 16 ∧ ¬ (run.Inside x ∧ (row = 13 ∨ row = 14)) ∧
       (run.Number turn other ∨ ¬ (x = 0 ∧ row = 13) ∧ other = spot turn 0 13)))
@@ -281,7 +380,7 @@ theorem near_site {far : Int} : Place.site (spot turn x 0) (.near far row) = spo
 
 theorem final_top {row : Nat} (wide : run.Wide x) (few : row < 16) : run.final (x, row) = run.top x row := by
   unfold final
-  rw [ite_eq_right (by simp only; omega), ite_eq_left (by simp only; omega)]
+  rw [ite_eq_right (by simp only; omega), ite_eq_right (by simp only; omega), ite_eq_left (by simp only; omega)]
   rfl
 
 theorem final_spot (made : turn ≤ run.last) (wide : run.Wide x) (low : 0 ≤ row) (high : row < 18) : run.final (spot turn x row) = run.frame turn x row := by
@@ -289,14 +388,57 @@ theorem final_spot (made : turn ≤ run.last) (wide : run.Wide x) (low : 0 ≤ r
   have two : (16 + 18 * (turn : Int) + row - 16) % 18 = row := by omega
   unfold final spot
   simp only [one, two]
-  rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left made]
+  rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left made]
 
-/-- Every mark is either under the line at the top or in a frame. -/
-theorem final_some {site : Site} {mark : Mark} (here : run.final site = some mark) : run.Wide site.1 ∧
+/-- In the text and its notes, there are only letters and heads. -/
+theorem side_some {site : Site} {mark : Mark} (here : run.final site = some mark) (far : 8 ≤ site.1) :
+    (site.2 = 0 ∧ ∃ letter, run.text[(site.1 - 8).toNat]? = some letter ∧ mark = letter.mark) ∨
+      (run.text ≠ [] ∧ mark = head ∧ ∃ turn ≤ run.last, site = spot turn (8 + run.writes turn) 0 ∨ site = spot turn (8 + run.reads turn) 4) := by
+  obtain ⟨x, y⟩ := site
+  simp only at far ⊢
+  unfold final at here
+  split at here
+  · unfold side at here
+    simp only at here
+    split at here
+    · obtain ⟨letter, is_, rfl⟩ := Option.map_eq_some_iff.mp here
+      exact .inl ⟨by assumption, letter, is_, rfl⟩
+    · split at here
+      · cases here
+      · rename_i some_
+        simp only [not_or] at some_
+        split at here
+        · rename_i at_
+          cases here
+          refine .inr ⟨some_.1, rfl, _, at_.1, at_.2.imp ?_ ?_⟩ <;> rintro ⟨_, same⟩ <;> simp only [spot, Prod.mk.injEq] <;> omega
+        · cases here
+  · rename_i low
+    simp only at low
+    rw [ite_eq_left (.inr (by simp only; omega))] at here; cases here
+
+/-- Marks that aren't in the text. -/
+def _root_.Ink.Ledger.Outside (mark : Mark) : Prop := mark ≠ head ∧ ∀ letter : Letter, mark ≠ letter.mark
+
+theorem near_of {site : Site} {mark : Mark} (here : run.final site = some mark) (outside : Outside mark) : site.1 < 8 :=
+  Int.not_le.mp fun far => by
+    rcases side_some here far with ⟨_, letter, _, is_⟩ | ⟨_, is_, _⟩
+    · exact outside.2 _ is_
+    · exact outside.1 is_
+
+macro "no_letter" : term => `(⟨nofun, fun letter => by cases letter <;> nofun⟩)
+
+/-- Beside a frame, only the rows with the notes for the text are used. -/
+theorem near_spot {turn : Nat} {x row : Int} {mark : Mark} (here : run.final (spot turn x row) = some mark) (low : 0 < row) (high : row < 18) (free : row ≠ 4) : x < 8 :=
+  Int.not_le.mp fun far => by
+    rcases side_some here far with ⟨same, _⟩ | ⟨_, _, turn', _, same | same⟩ <;> simp only [spot, Prod.mk.injEq] at same <;> omega
+
+/-- Every other mark is either under the line at the top or in a frame. -/
+theorem final_some {site : Site} {mark : Mark} (here : run.final site = some mark) (near : site.1 < 8) : run.Wide site.1 ∧
     ((∃ row : Nat, row < 16 ∧ site.2 = row ∧ run.top site.1 row = some mark) ∨
       ∃ turn row, turn ≤ run.last ∧ site = spot turn site.1 row ∧ 0 ≤ row ∧ row < 18 ∧ run.frame turn site.1 row = some mark) := by
   obtain ⟨x, y⟩ := site
   unfold final at here
+  rw [ite_eq_right (by simp only at near ⊢; omega)] at here
   split at here
   · cases here
   · rename_i wide
@@ -372,14 +514,14 @@ theorem top_cases {row : Nat} {mark : Mark} (here : run.top x row = some mark) :
 
 /-- Which marks are only in one place. -/
 theorem of_phase {site : Site} {name : Nat} (here : run.final site = some (phase name)) : ∃ turn ≤ run.last, site = spot turn site.1 0 ∧ run.Wide site.1 ∧ name = run.name turn := by
-  obtain ⟨wide, ⟨row, _, _, here⟩ | ⟨turn, row, made, at_, low, high, here⟩⟩ := final_some here
+  obtain ⟨wide, ⟨row, _, _, here⟩ | ⟨turn, row, made, at_, low, high, here⟩⟩ := final_some here (near_of here no_letter)
   · rcases top_cases here with ⟨_, ⟨_, is_⟩ | ⟨_, _, is_⟩ | ⟨_, _, is_⟩⟩ | ⟨_, _, ⟨_, _, is_⟩ | ⟨_, _, _, _, _, is_⟩⟩ <;> cases is_
   · rcases frame_cases low high here with ⟨rfl, is_⟩ | ⟨_, _, is_⟩ | ⟨_, _, _, _, _, _, is_⟩ | ⟨_, _, _, _, _, _, is_⟩ | ⟨_, _, _, is_⟩ | ⟨_, _, _, _, here⟩
     · cases is_; exact ⟨turn, made, at_, wide, rfl⟩
     all_goals first | cases is_ | exact (Calculation.only here).elim
 
 theorem of_front {site : Site} (here : run.final site = some front) : ∃ turn ≤ run.last, site = spot turn (-run.places - 1) 2 := by
-  obtain ⟨wide, ⟨row, _, _, here⟩ | ⟨turn, row, made, at_, low, high, here⟩⟩ := final_some here
+  obtain ⟨wide, ⟨row, _, _, here⟩ | ⟨turn, row, made, at_, low, high, here⟩⟩ := final_some here (near_of here no_letter)
   · rcases top_cases here with ⟨_, ⟨_, is_⟩ | ⟨_, _, is_⟩ | ⟨_, _, is_⟩⟩ | ⟨_, _, ⟨_, _, is_⟩ | ⟨_, _, _, _, _, is_⟩⟩ <;> cases is_
   · rcases frame_cases low high here with ⟨rfl, is_⟩ | ⟨rfl, left_, is_⟩ | ⟨_, _, _, _, _, _, is_⟩ | ⟨_, _, _, _, _, _, is_⟩ | ⟨_, _, _, is_⟩ | ⟨_, _, _, _, here⟩
     · cases is_
@@ -388,7 +530,7 @@ theorem of_front {site : Site} (here : run.final site = some front) : ∃ turn �
 
 theorem of_noted {site : Site} {which : Ordering} (here : run.final site = some (noted which)) : ∃ turn ≤ run.last, site = spot turn site.1 3 ∧ run.Inside site.1 ∧
     ∃ first second, run.regs turn 0 = some first ∧ run.regs turn 1 = some second ∧ which = compare (first / 10 ^ (-1 - site.1).toNat) (second / 10 ^ (-1 - site.1).toNat) := by
-  obtain ⟨wide, ⟨row, _, _, here⟩ | ⟨turn, row, made, at_, low, high, here⟩⟩ := final_some here
+  obtain ⟨wide, ⟨row, _, _, here⟩ | ⟨turn, row, made, at_, low, high, here⟩⟩ := final_some here (near_of here no_letter)
   · rcases top_cases here with ⟨_, ⟨_, is_⟩ | ⟨_, _, is_⟩ | ⟨_, _, is_⟩⟩ | ⟨_, _, ⟨_, _, is_⟩ | ⟨_, _, _, _, _, is_⟩⟩ <;> cases is_
   · rcases frame_cases low high here with ⟨rfl, is_⟩ | ⟨rfl, left_, is_⟩ | ⟨_, _, _, _, _, _, is_⟩ | ⟨rfl, inside, first, second, one, two, is_⟩ | ⟨_, _, _, is_⟩ | ⟨_, _, _, _, here⟩
     · cases is_
@@ -398,7 +540,7 @@ theorem of_noted {site : Site} {which : Ordering} (here : run.final site = some 
     all_goals first | cases is_ | exact (Calculation.only here).elim
 
 theorem of_ready {site : Site} (here : run.final site = some ready) : ∃ turn ≤ run.last, site = spot turn site.1 17 ∧ run.Wide site.1 ∧ site.1 < 0 ∧ (run.calculation turn).isSome := by
-  obtain ⟨wide, ⟨row, _, _, here⟩ | ⟨turn, row, made, at_, low, high, here⟩⟩ := final_some here
+  obtain ⟨wide, ⟨row, _, _, here⟩ | ⟨turn, row, made, at_, low, high, here⟩⟩ := final_some here (near_of here no_letter)
   · rcases top_cases here with ⟨_, ⟨_, is_⟩ | ⟨_, _, is_⟩ | ⟨_, _, is_⟩⟩ | ⟨_, _, ⟨_, _, is_⟩ | ⟨_, _, _, _, _, is_⟩⟩ <;> cases is_
   · rcases frame_cases low high here with ⟨rfl, is_⟩ | ⟨rfl, left_, is_⟩ | ⟨_, _, _, _, _, _, is_⟩ | ⟨rfl, _, _, _, _, _, is_⟩ | ⟨rfl, left_, some_, is_⟩ | ⟨_, _, _, _, here⟩
     · cases is_
@@ -411,7 +553,7 @@ theorem of_ready {site : Site} (here : run.final site = some ready) : ∃ turn �
 /-- A mark of a calculation. -/
 theorem of_own {site : Site} {mark : Mark} {row' : Int} (own : Calculation.own mark = some row') (here : run.final site = some mark) : ∃ turn ≤ run.last, ∃ row, site = spot turn site.1 row ∧
     10 ≤ row ∧ row ≤ 16 ∧ ∃ calculation, run.calculation turn = some calculation ∧ calculation.final (site.1, row - 13) = some mark := by
-  obtain ⟨wide, ⟨row, _, _, here⟩ | ⟨turn, row, made, at_, low, high, here⟩⟩ := final_some here
+  obtain ⟨wide, ⟨row, _, _, here⟩ | ⟨turn, row, made, at_, low, high, here⟩⟩ := final_some here (near_of here ⟨fun same => by (rw [same] at own; cases own), fun letter same => by (rw [same] at own; cases letter <;> cases own)⟩)
   · rcases top_cases here with ⟨_, ⟨_, is_⟩ | ⟨_, _, is_⟩ | ⟨_, _, is_⟩⟩ | ⟨_, _, ⟨_, _, is_⟩ | ⟨_, _, _, _, _, is_⟩⟩ <;> cases is_ <;> cases own
   · rcases frame_cases low high here with ⟨rfl, is_⟩ | ⟨rfl, left_, is_⟩ | ⟨_, _, _, _, _, _, is_⟩ | ⟨rfl, _, _, _, _, _, is_⟩ | ⟨rfl, left_, some_, is_⟩ | ⟨low, high, calculation, is_, here⟩
     · cases is_; cases own
@@ -457,7 +599,13 @@ theorem calculation_at {calculation : Calculation} (made : turn ≤ run.last) (i
     unfold frame
     repeat rw [ite_eq_right (by omega)]
     rw [is_, Option.bind_some, show 13 + y - 13 = y by omega]
-  · have : run.final (spot turn x (13 + y)) = none := by unfold final; exact ite_eq_left (.inl wide)
+  · have : run.final (spot turn x (13 + y)) = none := by
+      cases here : run.final (spot turn x (13 + y)) with
+      | none => rfl
+      | some mark =>
+        by_cases far : 8 ≤ x
+        · rcases side_some here far with ⟨same, _⟩ | ⟨_, _, turn', _, same | same⟩ <;> simp only [spot, Prod.mk.injEq] at same <;> omega
+        · exact absurd (final_some here (by simp only [spot]; omega)).1 wide
     rw [this]
     refine (Classical.byContradiction fun some_ => ?_)
     have := Calculation.inside (Ne.symm some_); omega
@@ -491,22 +639,25 @@ theorem line_some {x : Int} (wide : run.Wide x) : ∃ mark, run.final (x, 0) = s
   rw [this]; simp only [top, ite_true]; repeat' split
   all_goals exact ⟨_, rfl⟩
 
-theorem up_there {x y : Int} (wide : run.Wide x) (low : 0 < y) : (Goes.last .up).to now (x, y) = some (x, 0) := by
-  obtain ⟨mark, belongs⟩ := line_some wide
-  refine up_last.mpr ⟨0, low, rfl, by rw [is_there going_ (.inl ⟨rfl, wide⟩) belongs]; simp, fun other less => ?_⟩
-  cases here : now.at (x, other) with
-  | none => rfl
-  | some mark => have := going_.right _ _ here; unfold final at this; rw [ite_eq_left (.inr less)] at this; cases this
-
-theorem nothing {x y : Int} (wide : ¬ run.Wide x) : now.at (x, y) = none := by
+/-- There is nothing above the line and the text. -/
+theorem nothing_above {x y : Int} (less : y < 0) : now.at (x, y) = none := by
   cases here : now.at (x, y) with
   | none => rfl
-  | some mark => have := going_.right _ _ here; unfold final at this; rw [ite_eq_left (.inl wide)] at this; cases this
+  | some mark => have := going_.right _ _ here; unfold final at this; rw [ite_eq_right (by simp only; omega), ite_eq_left (.inr less)] at this; cases this
 
-theorem up_nothing {x y : Int} (wide : ¬ run.Wide x) : (Goes.last .up).to now (x, y) = none := by
+theorem up_there {x y : Int} (wide : run.Wide x) (low : 0 < y) : (Goes.last .up).to now (x, y) = some (x, 0) := by
+  obtain ⟨mark, belongs⟩ := line_some wide
+  refine up_last.mpr ⟨0, low, rfl, by rw [is_there going_ (.inl ⟨rfl, wide⟩) belongs]; simp, fun other less => nothing_above going_ less⟩
+
+theorem nothing {x y : Int} (near : x < 8) (wide : ¬ run.Wide x) : now.at (x, y) = none := by
+  cases here : now.at (x, y) with
+  | none => rfl
+  | some mark => exact absurd (final_some (going_.right _ _ here) near).1 wide
+
+theorem up_nothing {x y : Int} (near : x < 8) (wide : ¬ run.Wide x) : (Goes.last .up).to now (x, y) = none := by
   refine Option.eq_none_iff_forall_ne_some.mpr fun site found => ?_
   obtain ⟨top, _, rfl, there, _⟩ := up_last.mp found
-  exact there (nothing going_ wide)
+  exact there (nothing going_ near wide)
 
 omit going_ in
 theorem to_append (here : Site) : ∀ (first second : Path), Path.to now here (first ++ second) = Path.to now (Path.to now here first) second
@@ -537,7 +688,7 @@ theorem place_to {from_ : Site} {place : Place} (low : 0 < from_.2) (good : ∀ 
     simp [shift]
 
 /-- At the end of a way, the learner sees what is in its square. -/
-theorem place_mark {from_ : Site} {place : Place} (low : 0 < from_.2) : place.path.mark now from_ = now.at (place.site from_) := by
+theorem place_mark {from_ : Site} {place : Place} (low : 0 < from_.2) (close : ∀ far row, place = .top far row → from_.1 + far < 8) : place.path.mark now from_ = now.at (place.site from_) := by
   cases place with
   | near x y => exact Path.mark_far now (walk_far rfl) from_
   | top x row =>
@@ -551,15 +702,138 @@ theorem place_mark {from_ : Site} {place : Place} (low : 0 < from_.2) : place.pa
         rw [List.replicate_succ, Path.mark, ← List.replicate_succ, up_there going_ wide low, Option.getD_some, Path.mark_far now (down_far _)]
         · simp [shift]
         · simp
-    · rw [nothing going_ wide]
+    · have near : from_.1 + x < 8 := close _ _ rfl
+      rw [nothing going_ near wide]
       cases row with
-      | zero => simp only [List.replicate_zero, Path.mark, up_nothing going_ wide]; rfl
+      | zero => simp only [List.replicate_zero, Path.mark, up_nothing (y := from_.2) going_ near wide]; rfl
       | succ row =>
-        rw [List.replicate_succ, Path.mark, ← List.replicate_succ, up_nothing going_ wide, Option.getD_none, Path.mark_far now (down_far _)]
-        · simp only [shift, Int.add_zero]; exact nothing going_ wide
+        rw [List.replicate_succ, Path.mark, ← List.replicate_succ, up_nothing (y := from_.2) going_ near wide, Option.getD_none, Path.mark_far now (down_far _)]
+        · simp only [shift, Int.add_zero]; exact nothing going_ near wide
         · simp
 
+/-- A mark that isn't in the text can only be seen in the columns of the numbers. -/
+theorem place_seen {from_ : Site} {place : Place} {mark : Mark} (low : 0 < from_.2) (near : ∀ far row, place = .top far row → from_.1 + far < 8 ∨ Outside mark)
+    (seen : place.path.mark now from_ = some mark) : now.at (place.site from_) = some mark := by
+  by_cases close : ∀ far row, place = .top far row → from_.1 + far < 8
+  · exact (place_mark going_ low close).symm.trans seen
+  · simp only [Classical.not_forall] at close
+    obtain ⟨far, row, same, close⟩ := close
+    subst same
+    have never := (near far row rfl).resolve_left close
+    have far_ : ∀ {path : Path} {here : Site}, 8 ≤ here.1 → (∀ goes ∈ path, goes = .last .up ∨ goes = .beside .level .on) → path.mark now here = some mark → False := by
+      intro path
+      induction path with
+      | nil => exact fun far _ seen => absurd (near_of (going_.right _ _ seen) never) (by omega)
+      | cons goes rest ih =>
+        intro here far only seen
+        have keeps : ∀ site, goes.to now here = some site → site.1 = here.1 := by
+          intro site found
+          rcases only _ (.head _) with rfl | rfl
+          · obtain ⟨_, _, rfl, _⟩ := up_last.mp found; rfl
+          · cases found; simp [Side.value]
+        cases rest with
+        | nil =>
+          obtain ⟨site, found, seen⟩ := Option.bind_eq_some_iff.mp seen
+          exact absurd (near_of (going_.right _ _ seen) never) (by have := keeps _ found; omega)
+        | cons next rest =>
+          refine ih (here := (goes.to now here).getD here) ?_ (fun goes member => only _ (.tail _ member)) seen
+          cases found : goes.to now here with
+          | none => exact far
+          | some site => have := keeps _ found; simp only [Option.getD_some]; omega
+    simp only [Place.path] at seen
+    rw [mark_append _ _ (List.cons_ne_nil _ _), Path.to_far now (walk_far rfl)] at seen
+    exact (far_ (by simp only [shift]; omega) (fun goes member => by simp at member; exact member.imp id (·.2)) seen).elim
+
+/-! Finding the way in the text. -/
+
+/-- A letter that is the last mark up in its column stands in the text. -/
+theorem letter_up {x y : Int} {letter : Letter} (far : 8 ≤ x) (seen : (Path.mark now (x, y) [.last .up]) = some letter.mark) :
+    now.at (x, 0) = some letter.mark ∧ run.text[(x - 8).toNat]? = some letter := by
+  obtain ⟨site, found, seen⟩ := Option.bind_eq_some_iff.mp seen
+  obtain ⟨top, _, rfl, _⟩ := up_last.mp found
+  rcases side_some (going_.right _ _ seen) far with ⟨same, letter', is_, same'⟩ | ⟨_, is_, _⟩
+  · simp only at same is_; subst same
+    exact ⟨seen, by rw [Letter.same same']; exact is_⟩
+  · cases letter <;> cases is_
+
+theorem text_up {x y : Int} (low : 0 < y) (there : now.at (x, 0) ≠ none) : (Goes.last .up).to now (x, y) = some (x, 0) :=
+  up_last.mpr ⟨0, low, rfl, there, fun _ less => nothing_above going_ less⟩
+
+omit going_ in
+theorem writer_final (some_ : run.text ≠ []) {turn : Nat} (made : turn ≤ run.last) : run.final (spot turn (8 + run.writes turn) 0) = some head := by
+  have one : ((16 + 18 * (turn : Int) + 0 - 16) / 18).toNat = turn := by omega
+  have two : (16 + 18 * (turn : Int) + 0 - 16) % 18 = 0 := by omega
+  unfold final spot
+  rw [ite_eq_left (by simp only; omega), side, ite_eq_right (by omega), ite_eq_right (by simp only [some_, false_or]; omega)]
+  simp only [one, two]
+  rw [ite_eq_left ⟨made, .inl ⟨trivial, trivial⟩⟩]
+
+omit going_ in
+theorem reader_final (some_ : run.text ≠ []) {turn : Nat} (made : turn ≤ run.last) : run.final (spot turn (8 + run.reads turn) 4) = some head := by
+  have one : ((16 + 18 * (turn : Int) + 4 - 16) / 18).toNat = turn := by omega
+  have two : (16 + 18 * (turn : Int) + 4 - 16) % 18 = 4 := by omega
+  unfold final spot
+  rw [ite_eq_left (by simp only; omega), side, ite_eq_right (by omega), ite_eq_right (by simp only [some_, false_or]; omega)]
+  simp only [one, two]
+  rw [ite_eq_left ⟨made, .inr ⟨trivial, trivial⟩⟩]
+
+omit going_ in
+theorem text_final {index : Nat} {letter : Letter} (is_ : run.text[index]? = some letter) : run.final (8 + index, 0) = some letter.mark := by
+  unfold final
+  rw [ite_eq_left (by simp only; omega), side, ite_eq_left rfl]
+  simp only [show (8 + (index : Int) - 8).toNat = index by omega, is_, Option.map_some]
+
+omit going_ in
+/-- In these rows of a frame, every head is a note for the text. -/
+theorem of_head {turn : Nat} {x row : Int} (here : run.final (spot turn x row) = some head) (low : 0 ≤ row) (high : row < 18) :
+    turn ≤ run.last ∧ run.text ≠ [] ∧ (row = 0 ∧ x = 8 + run.writes turn ∨ row = 4 ∧ x = 8 + run.reads turn) := by
+  by_cases far : 8 ≤ x
+  · rcases side_some here far with ⟨_, letter, _, is_⟩ | ⟨some_, _, turn', made, same | same⟩
+    · cases letter <;> cases is_
+    · obtain ⟨rfl, rfl, rfl⟩ := spot_same low high (by omega) (by omega) same
+      exact ⟨made, some_, .inl ⟨rfl, rfl⟩⟩
+    · obtain ⟨rfl, rfl, rfl⟩ := spot_same low high (by omega) (by omega) same
+      exact ⟨made, some_, .inr ⟨rfl, rfl⟩⟩
+  · obtain ⟨_, ⟨row', _, _, here⟩ | ⟨turn, row, made, at_, low, high, here⟩⟩ := final_some here (by simp only [spot]; omega)
+    · rcases top_cases here with ⟨_, ⟨_, is_⟩ | ⟨_, _, is_⟩ | ⟨_, _, is_⟩⟩ | ⟨_, _, ⟨_, _, is_⟩ | ⟨_, _, _, _, _, is_⟩⟩ <;> cases is_
+    · rcases frame_cases low high here with ⟨rfl, is_⟩ | ⟨_, _, is_⟩ | ⟨_, _, _, _, _, _, is_⟩ | ⟨_, _, _, _, _, _, is_⟩ | ⟨_, _, _, is_⟩ | ⟨_, _, _, _, here⟩
+      all_goals first | cases is_ | exact (Calculation.only here).elim
+
+/-- Going to the right end of such a row, the learner gets to its note. -/
+theorem to_head {turn : Nat} {x row : Int} (low : 0 ≤ row) (high : row < 18) (seen : Path.mark now (spot turn x row) [.last .right] = some head) :
+    turn ≤ run.last ∧ run.text ≠ [] ∧ now.at (spot turn (8 + if row = 0 then run.writes turn else run.reads turn) row) = some head ∧
+      (Goes.last .right).to now (spot turn x row) = some (spot turn (8 + if row = 0 then run.writes turn else run.reads turn) row) := by
+  obtain ⟨site, found, seen⟩ := Option.bind_eq_some_iff.mp seen
+  obtain ⟨far, _, rfl, _⟩ := right_last.mp found
+  obtain ⟨made, some_, at_⟩ := of_head (turn := turn) (x := far) (row := row) (going_.right _ _ seen) low high
+  have : far = 8 + ((if row = 0 then run.writes turn else run.reads turn : Nat) : Int) := by rcases at_ with ⟨zero, at_⟩ | ⟨four, at_⟩ <;> split <;> omega
+  subst this
+  exact ⟨made, some_, seen, found⟩
+
+theorem head_last {turn : Nat} {x row : Int} (near : x < 8) (low : 0 ≤ row) (high : row < 18)
+    (there : now.at (spot turn (8 + if row = 0 then run.writes turn else run.reads turn) row) = some head) :
+    (Goes.last .right).to now (spot turn x row) = some (spot turn (8 + if row = 0 then run.writes turn else run.reads turn) row) := by
+  refine right_last.mpr ⟨_, by omega, rfl, by simp only [spot] at there; rw [there]; simp, fun other more => ?_⟩
+  cases here : now.at (other, 16 + 18 * (turn : Int) + row) with
+  | none => rfl
+  | some mark =>
+    rcases side_some (going_.right _ _ here) (by simp only; omega) with ⟨same, _⟩ | ⟨_, rfl, _⟩
+    · simp only at same; omega
+    · obtain ⟨_, _, at_⟩ := of_head (turn := turn) (x := other) (row := row) (going_.right _ _ here) low high
+      rcases at_ with ⟨zero, at_⟩ | ⟨four, at_⟩ <;> split at more <;> omega
+
 end Looking
+
+/-- The places of these looks are either close by or have a mark that is never in the text. -/
+def Close (looks : List (Place × Mark)) : Prop := ∀ look ∈ looks, ∀ far row, look.1 = .top far row → far < 8 ∨ Outside look.2
+
+macro "near_looks" : tactic => `(tactic| (
+  simp only [Close, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true, reduceCtorEq, Place.top.injEq, and_imp]
+  repeat' first | trivial | apply And.intro | (intro far row same same'; subst same; first | exact .inl (by omega) | exact .inr no_letter)))
+
+macro "near_there" : tactic => `(tactic| (
+  simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true, reduceCtorEq, Place.top.injEq, and_imp]
+  repeat' first | trivial | apply And.intro | (intro far row same same'; subst same; omega)))
 
 section Rules
 
@@ -567,7 +841,7 @@ variable {run} {page : Page Mark} (question : page.at = run.shown)
 include question
 
 /-- What a rule that goes by the note over its column may do. -/
-theorem anchored_right {name : Nat} {looks : List (Place × Mark)} {target : Place} {mark : Mark}
+theorem anchored_right {name : Nat} {looks : List (Place × Mark)} {target : Place} {mark : Mark} (close : Close looks)
     (right : ∀ now : Page Mark, run.Going now.at → ∀ turn ≤ run.last, ∀ x, run.Wide x → name = run.name turn →
       (∀ look ∈ looks, now.at (look.1.site (spot turn x 0)) = some look.2) →
       (∀ far row, target = .top far row → run.Wide (x + far)) ∧ run.final (target.site (spot turn x 0)) = some mark ∧
@@ -580,23 +854,59 @@ theorem anchored_right {name : Nat} {looks : List (Place × Mark)} {target : Pla
   obtain ⟨turn, made, at_, wide, is_⟩ := of_phase (going_.right _ _ here)
   have low : 0 < place.2 := by rw [at_]; simp only [spot]; omega
   have := right now going_ turn made place.1 wide is_ fun look member => by
-    rw [← at_, ← place_mark going_ low]
-    exact seen (look.1.path, some look.2) (.tail _ (List.mem_map.mpr ⟨look, member, rfl⟩))
+    rw [← at_]
+    exact place_seen going_ low (fun far row same => (close look member far row same).imp (fun _ => by omega) id) (seen (look.1.path, some look.2) (.tail _ (List.mem_map.mpr ⟨look, member, rfl⟩)))
   rw [← at_] at this
   obtain ⟨good, belongs, ready⟩ := this
   rw [place_to going_ low good] at empty ⊢
   exact ⟨_, _, rfl, empty, belongs, ready⟩
 
 omit question in
+/-- A copied number is looked for close by. -/
+theorem source_close {source : Source} {looks : List (Place × Mark)} {value : Nat} (member : (looks, value) ∈ source.looks) : Close ((.top 0 0, line) :: looks) := by
+  have below : ∀ {place : Nat}, (looks, value) ∈ Source.looks.below place → Close ((.top 0 0, line) :: looks) := by
+    intro place member
+    obtain ⟨_, _, same⟩ := List.mem_map.mp member
+    cases same; near_looks
+  cases source <;> simp only [Source.looks, List.mem_append, List.mem_cons, List.not_mem_nil, or_false, List.mem_flatMap, List.mem_map, List.mem_range, Prod.mk.injEq] at member
+  case reg | result | form => obtain ⟨_, _, rfl, rfl⟩ := member; near_looks
+  case tenfold | tenth | ones => rcases member with ⟨rfl, rfl⟩ | ⟨_, _, rfl, rfl⟩ <;> near_looks
+  case fixed => rcases member with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> near_looks
+  case worth => rcases member with member | ⟨rfl, rfl⟩ | ⟨_, _, rfl, rfl⟩ <;> first | exact below member | near_looks
+  case above => rcases member with member | ⟨_, _, _, which, rfl, rfl⟩ <;> first | exact below member | (rcases which with rfl | rfl <;> near_looks)
+  case power => rcases member with member | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> first | exact below member | near_looks
+
+/-- What a rule for the text may do. -/
+theorem tracing_right {name : Nat} {sees : List (Path × Mark)} {target : Path} {mark : Mark}
+    (right : ∀ now : Page Mark, run.Going now.at → ∀ turn ≤ run.last, ∀ x, run.Wide x → name = run.name turn → (∀ look ∈ sees, look.1.mark now (spot turn x 0) = some look.2) →
+      run.final (target.to now (spot turn x 0)) = some mark ∧ ∀ other, run.needs (target.to now (spot turn x 0)) other → now.at other ≠ none) :
+    (tracing name sees target mark).StaysRight page run.final run.needs := by
+  intro now going_ act can
+  rw [question] at going_
+  obtain ⟨place, seen, empty, rfl⟩ := (along_acts (List.mem_cons_self)).mp can
+  obtain ⟨turn, made, at_, wide, is_⟩ := of_phase (going_.right _ _ (seen _ (.head _)))
+  have := right now going_ turn made place.1 wide is_ fun look member => by
+    rw [← at_]; exact seen (look.1, some look.2) (.tail _ (List.mem_map.mpr ⟨look, member, rfl⟩))
+  rw [← at_] at this
+  exact ⟨_, _, rfl, empty, this.1, this.2⟩
+
+omit question in
+theorem tracing_goes {all : List (Step Mark)} {now : Page Mark} {name turn : Nat} {x : Int} {sees : List (Path × Mark)} {target : Path} {mark : Mark}
+    (known : tracing name sees target mark ∈ all) (here : now.at (spot turn x 0) = some (phase name)) (seen : ∀ look ∈ sees, look.1.mark now (spot turn x 0) = some look.2)
+    (empty : now.at (target.to now (spot turn x 0)) = none) : ∃ step ∈ all, step.acts ⟨now, []⟩ ≠ [] :=
+  ⟨_, known, List.ne_nil_of_mem ((along_acts (List.mem_cons_self)).mpr ⟨spot turn x 0, List.forall_mem_cons.mpr ⟨here, fun look member => by
+    obtain ⟨other, inside, rfl⟩ := List.mem_map.mp member; exact seen _ inside⟩, empty, rfl⟩)⟩
+
+omit question in
 /-- When such a rule can be used. -/
 theorem anchored_goes {all : List (Step Mark)} {now : Page Mark} (going_ : run.Going now.at) {turn : Nat} {x : Int} {looks : List (Place × Mark)} {target : Place} {mark : Mark}
     (known : anchored (run.name turn) looks target mark ∈ all) (here : now.at (spot turn x 0) = some (phase (run.name turn)))
     (seen : ∀ look ∈ looks, now.at (look.1.site (spot turn x 0)) = some look.2) (good : ∀ far row, target = .top far row → run.Wide (x + far))
-    (empty : now.at (target.site (spot turn x 0)) = none) : ∃ step ∈ all, step.acts ⟨now, []⟩ ≠ [] := by
+    (empty : now.at (target.site (spot turn x 0)) = none) (near : ∀ look ∈ looks, ∀ far row, look.1 = .top far row → x + far < 8 := by near_there) : ∃ step ∈ all, step.acts ⟨now, []⟩ ≠ [] := by
   have low : 0 < (spot turn x 0).2 := by simp only [spot]; omega
   refine ⟨_, known, List.ne_nil_of_mem ((along_acts (List.mem_cons_self)).mpr ⟨spot turn x 0, List.forall_mem_cons.mpr ⟨here, fun look member => ?_⟩, ?_, rfl⟩)⟩
   · obtain ⟨other, inside, rfl⟩ := List.mem_map.mp member
-    exact (place_mark going_ low).trans (seen _ inside)
+    exact (place_mark going_ low fun far row same => near _ inside far row same).trans (seen _ inside)
   · rw [place_to going_ low good]; exact empty
 
 end Rules
@@ -635,7 +945,9 @@ def base (turn : Nat) : Nat := 6 * run.wide * turn
 
 open Classical in
 noncomputable def rank (site : Site) : Nat :=
-  if site.2 < 16 then if site.2 ≤ 0 ∨ run.given site.2.toNat then 0 else run.base (run.when site.2.toNat) + 5 * run.wide
+  if 8 ≤ site.1 ∧ site.2 = 0 then if site.1 < 8 + run.writes 0 then 0 else run.base (run.wrote (site.1 - 8).toNat) + 5 * run.wide
+  else if 8 ≤ site.1 then run.base ((site.2 - 16) / 18).toNat
+  else if site.2 < 16 then if site.2 ≤ 0 ∨ run.given site.2.toNat then 0 else run.base (run.when site.2.toNat) + 5 * run.wide
   else run.base ((site.2 - 16) / 18).toNat +
     let row := (site.2 - 16) % 18
     if row = 0 then (-site.1).toNat
@@ -649,7 +961,7 @@ theorem base_less {one other : Nat} (less : one < other) : run.base one + 6 * ru
   have := Nat.mul_le_mul_left (6 * run.wide) (Nat.succ_le_of_lt less)
   rw [Nat.mul_succ] at this; exact this
 
-theorem rank_spot (turn : Nat) (x row : Int) (low : 0 ≤ row) (high : row < 18) : run.rank (spot turn x row) = run.base turn +
+theorem rank_spot (turn : Nat) (x row : Int) (low : 0 ≤ row) (high : row < 18) (near : x < 8 := by omega) : run.rank (spot turn x row) = run.base turn +
     if row = 0 then (-x).toNat
     else if row = 3 ∨ row = 17 then 2 * run.wide + (x + run.places + 1).toNat
     else if row < 10 then run.wide
@@ -660,15 +972,27 @@ theorem rank_spot (turn : Nat) (x row : Int) (low : 0 ≤ row) (high : row < 18)
   have two : (16 + 18 * (turn : Int) + row - 16) % 18 = row := by omega
   unfold rank spot
   simp only [one, two]
-  rw [ite_eq_right (by omega)]
+  rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]
 
-theorem rank_line (x : Int) : run.rank (x, 0) = 0 := by simp [rank]
+theorem rank_text (index : Nat) : run.rank (8 + (index : Int), 0) = if index < run.writes 0 then 0 else run.base (run.wrote index) + 5 * run.wide := by
+  have one : (8 ≤ 8 + (index : Int)) = True := by simp; omega
+  have two : (8 + (index : Int) < 8 + (run.writes 0 : Int)) = (index < run.writes 0) := by simp
+  have three : (8 + (index : Int) - 8).toNat = index := by omega
+  simp only [rank, one, two, three, ite_true, and_true]
+
+theorem rank_note (turn : Nat) (x row : Int) (low : 0 ≤ row) (high : row < 18) (far : 8 ≤ x) : run.rank (spot turn x row) = run.base turn := by
+  have one : ((16 + 18 * (turn : Int) + row - 16) / 18).toNat = turn := by omega
+  unfold rank spot
+  simp only [one]
+  rw [ite_eq_right (by omega), ite_eq_left (by omega)]
+
+theorem rank_line (x : Int) (near : x < 8 := by omega) : run.rank (x, 0) = 0 := by simp [rank, Int.not_le.mpr near]
 
 /-- A number at the top is there in time. -/
-theorem rank_form {x : Int} {row turn : Nat} (few : row < 16) (ready : run.given row ∨ run.when row < turn) : run.rank (x, row) ≤ run.base turn := by
+theorem rank_form {x : Int} {row turn : Nat} (few : row < 16) (ready : run.given row ∨ run.when row < turn) (near : x < 8 := by omega) : run.rank (x, row) ≤ run.base turn := by
   unfold rank
   simp only [Int.toNat_natCast]
-  rw [ite_eq_left (by omega)]
+  rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega)]
   split
   · exact Nat.zero_le _
   · have := run.base_less (ready.resolve_left (by simp_all)); omega
@@ -707,16 +1031,16 @@ theorem source_right {turn number value : Nat} {x : Int} {source : Source} {look
   obtain ⟨is_, ready, _⟩ := finds
   have near_ : ∀ {far row : Int}, Place.site (spot turn x 0) (.near far row) = spot turn (x + far) row := near_site
   have read : ∀ {one other : Nat} {x' : Int}, write x' one = some (digit other) → other = digitOf one (-1 - x').toNat := fun same => by cases same; rfl
-  have line_ : ∀ {x' : Int} {mark : Mark}, run.final (x', 0) = some mark → x' = 0 ∧ mark = edge ∨ x' ≠ 0 ∧ x' = -run.places - 1 ∧ mark = corner ∨ x' ≠ 0 ∧ x' ≠ -run.places - 1 ∧ mark = line := by
-    intro x' mark here
-    obtain ⟨wide, _⟩ := final_some here
+  have line_ : ∀ {x' : Int} {mark : Mark}, run.final (x', 0) = some mark → Outside mark → x' = 0 ∧ mark = edge ∨ x' ≠ 0 ∧ x' = -run.places - 1 ∧ mark = corner ∨ x' ≠ 0 ∧ x' ≠ -run.places - 1 ∧ mark = line := by
+    intro x' mark here outside_
+    obtain ⟨wide, _⟩ := final_some here (near_of here outside_)
     have here := (final_top (run := run) (row := 0) wide (by omega)).symm.trans here
     rcases top_cases here with ⟨_, is_⟩ | ⟨some_, _⟩
     · exact is_
     · omega
   have reg_ : ∀ {index other : Nat} {x' : Int}, index < 7 → run.final (spot turn x' (rowOf index)) = some (digit other) → run.Inside x' ∧ ∃ number, run.regs turn index = some number ∧ other = digitOf number (-1 - x').toNat := by
     intro index other x' few here
-    have wide : run.Wide x' := (final_some here).1
+    have wide : run.Wide x' := (final_some here (near_spot here (by simp only [rowOf]; split <;> omega) (by simp only [rowOf]; split <;> omega) (by simp only [rowOf]; split <;> omega))).1
     by_cases off : index = 1 ∧ x' = -run.places - 1
     · obtain ⟨rfl, rfl⟩ := off
       have := (front_at made).symm.trans here; cases this
@@ -732,19 +1056,19 @@ theorem source_right {turn number value : Nat} {x : Int} {source : Source} {look
     have here := seen _ (.head _)
     simp only [Place.site, spot] at here
     have := List.mem_range.mp less
-    rcases line_ here with ⟨_, _⟩ | ⟨_, _, is_⟩ | ⟨_, _, is_⟩
+    rcases line_ here no_letter with ⟨_, _⟩ | ⟨_, _, is_⟩ | ⟨_, _, is_⟩
     · exact ⟨by omega, rfl⟩
     · cases is_
     · cases is_
   have here_ : ∀ place : Nat, run.final (Place.site (spot turn x 0) (.top (place + 1) 0)) = some edge → (-1 - x).toNat = place := by
     intro place here
     simp only [Place.site, spot] at here
-    rcases line_ here with ⟨_, _⟩ | ⟨_, _, is_⟩ | ⟨_, _, is_⟩ <;> first | omega | cases is_
+    rcases line_ here no_letter with ⟨_, _⟩ | ⟨_, _, is_⟩ | ⟨_, _, is_⟩ <;> first | omega | cases is_
   have far_ : ∀ place : Nat, run.final (Place.site (spot turn x 0) (.top (place + 1) 0)) = some line → ∃ more, (-1 - x).toNat = place + (more + 1) := by
     intro place here
     simp only [Place.site, spot] at here
-    have := (final_some here).1
-    rcases line_ here with ⟨_, is_⟩ | ⟨_, _, is_⟩ | ⟨_, _, is_⟩
+    have := (final_some here (near_of here no_letter)).1
+    rcases line_ here no_letter with ⟨_, is_⟩ | ⟨_, _, is_⟩ | ⟨_, _, is_⟩
     · cases is_
     · cases is_
     · exact ⟨(-2 - x).toNat - place, by omega⟩
@@ -778,7 +1102,7 @@ theorem source_right {turn number value : Nat} {x : Int} {source : Source} {look
     rcases member with ⟨rfl, rfl⟩ | ⟨_, _, rfl, rfl⟩
     · have here := seen _ (.head _)
       simp only [Place.site, spot] at here
-      have : x + 1 = 0 := by rcases line_ here with ⟨zero, _⟩ | ⟨_, _, is_⟩ | ⟨_, _, is_⟩ <;> first | exact zero | cases is_
+      have : x + 1 = 0 := by rcases line_ here no_letter with ⟨zero, _⟩ | ⟨_, _, is_⟩ | ⟨_, _, is_⟩ <;> first | exact zero | cases is_
       rw [show (-1 - x).toNat = 0 by omega]; simp [digitOf]
     · have here := seen _ (.head _)
       rw [near_] at here
@@ -791,7 +1115,7 @@ theorem source_right {turn number value : Nat} {x : Int} {source : Source} {look
     rcases member with ⟨rfl, rfl⟩ | ⟨_, _, rfl, rfl⟩
     · have here := seen _ (.head _)
       simp only [Place.site, spot] at here
-      have : x + -1 = -run.places - 1 := by rcases line_ here with ⟨_, is_⟩ | ⟨_, left_, _⟩ | ⟨_, _, is_⟩ <;> first | exact left_ | cases is_
+      have : x + -1 = -run.places - 1 := by rcases line_ here no_letter with ⟨_, is_⟩ | ⟨_, left_, _⟩ | ⟨_, _, is_⟩ <;> first | exact left_ | cases is_
       have small := follows.regs_small made is'
       rw [digit_tenth, show (-1 - x).toNat + 1 = run.places by omega, digitOf, Nat.div_eq_of_lt small]
     · have here := seen _ (.head _)
@@ -804,14 +1128,14 @@ theorem source_right {turn number value : Nat} {x : Int} {source : Source} {look
     have same_ : value' = number := Option.some.inj is_
     rw [same_] at ready member
     simp only [Source.looks, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at member
-    rcases member with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> have here := seen _ (.head _) <;> simp only [Place.site, spot] at here <;> rcases line_ here with ⟨at_, is_⟩ | ⟨off, at_, is_⟩ | ⟨off, _, is_⟩
+    rcases member with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> have here := seen _ (.head _) <;> simp only [Place.site, spot] at here <;> rcases line_ here no_letter with ⟨at_, is_⟩ | ⟨off, at_, is_⟩ | ⟨off, _, is_⟩
     all_goals first | cases is_ | skip
     · rw [show (-1 - x).toNat = 0 by omega, digit_first ready]
     · rw [show (-1 - x).toNat = (-1 - (x + 1)).toNat + 1 by omega, digit_beyond ready]
   | ones index =>
     obtain ⟨number', is', rfl⟩ := Option.map_eq_some_iff.mp is_
     simp only [Source.looks, List.mem_cons, List.mem_map, List.mem_range, Prod.mk.injEq] at member
-    rcases member with ⟨rfl, rfl⟩ | ⟨_, _, rfl, rfl⟩ <;> have here := seen _ (.head _) <;> simp only [Place.site, spot] at here <;> rcases line_ here with ⟨at_, is_⟩ | ⟨off, at_, is_⟩ | ⟨off, _, is_⟩
+    rcases member with ⟨rfl, rfl⟩ | ⟨_, _, rfl, rfl⟩ <;> have here := seen _ (.head _) <;> simp only [Place.site, spot] at here <;> rcases line_ here no_letter with ⟨at_, is_⟩ | ⟨off, at_, is_⟩ | ⟨off, _, is_⟩
     all_goals first | cases is_ | skip
     · rw [show (-1 - x).toNat = (-1 - (x + 1)).toNat + 1 by omega, digit_beyond (Nat.mod_lt _ (by decide))]
     · have here := seen _ (.tail _ (.head _))

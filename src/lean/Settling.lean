@@ -369,91 +369,10 @@ theorem Settles.of_rank {all : List (Step Mark)} {page : Page Mark} {final : Sit
     · exact .inr ((same site).mpr (member.mpr ⟨here, there⟩))
     · exact .inl there
 
-/-! A skill used inside a longer calculation.
-
-A long calculation has shorter ones in it, such as the subtractions in a long division. What was proved about a short one on a page of its own holds for each of
-them, under two conditions. Its rules go by marks of its own, and don't look beyond the squares that belong to it. And it only starts when its question is
-complete. Otherwise a blank might only mean that a digit hasn't been written yet. -/
-
-/-- A smaller piece of work on the page: where it is, which squares belong to it, what it starts from, how it ends, and what each of its marks needs. -/
-structure Piece (Mark : Type) where
-  corner : Site
-  region : Site → Prop
-  shown : Site → Option Mark
-  final : Site → Option Mark
-  needs : Site → Site → Prop
-
-structure Piece.Within (piece : Piece Mark) (own : Mark → Prop) (shown final : Site → Option Mark) (needs : Site → Site → Prop) : Prop where
-  alike : ∀ site, piece.region site → final (shift piece.corner site) = piece.final site
-  whole : ∀ site, piece.final site ≠ none → piece.region site
-  start : ∀ site mark, piece.shown site = some mark → piece.final site = some mark
-  needed : ∀ site other, piece.needs site other → piece.final other ≠ none
-  /-- Once one of its own marks is there, its question is complete. -/
-  started : ∀ now, Partway shown final needs now → ∀ site mark, piece.region site → now (shift piece.corner site) = some mark → own mark →
-    ∀ other, piece.shown other ≠ none → now (shift piece.corner other) ≠ none
-  /-- What is needed is the same as on a page of its own. -/
-  same : ∀ site, piece.region site → piece.shown site = none → (shown (shift piece.corner site) = none ∧ ∀ other, piece.needs site other → needs (shift piece.corner site) (shift piece.corner other)) ∧
-    ∀ other, needs (shift piece.corner site) other → ∃ far, other = shift piece.corner far ∧ (piece.needs site far ∨ piece.shown far ≠ none)
+/-! A skill used inside a longer calculation. A long calculation has shorter ones in it, such as the subtractions in a long division. -/
 
 omit [DecidableEq Mark] in
-/-- What was proved about a rule on a page of its own holds inside the longer calculation, if from one of the piece's own marks it doesn't look or write beyond the squares of the piece. -/
-theorem Belongs.inside {Part : Type} {piece : Part → Piece Mark} {own : Mark → Prop} {shown final : Site → Option Mark} {needs : Site → Site → Prop}
-    (within : ∀ part, (piece part).Within own shown final needs)
-    (only : ∀ site mark, final site = some mark → own mark → ∃ part far, site = shift (piece part).corner far ∧ (piece part).region far)
-    {sees : List (Site × Option Mark)} {target : Site} {mark : Mark}
-    (closed : ∃ far first, (far, some first) ∈ sees ∧ own first ∧ ∀ part place, (piece part).region (shift place far) → (piece part).final (shift place far) = some first →
-      (∀ look ∈ sees, (piece part).region (shift place look.1)) ∧ (piece part).region (shift place target))
-    (belongs : ∀ part, Belongs (piece part).shown (piece part).final (piece part).needs sees target mark) : Belongs shown final needs sees target mark := by
-  classical
-  intro now partway place seen empty
-  obtain ⟨far, first, member, own_, closed⟩ := closed
-  have here := seen _ member
-  obtain ⟨part, site, at_, region⟩ := only _ _ (partway.right _ _ here) own_
-  have within := within part
-  let corner := (piece part).corner
-  let from_ : Site := (place.1 - corner.1, place.2 - corner.2)
-  have back : ∀ far, shift place far = shift corner (shift from_ far) := fun far => by simp only [shift, from_, Prod.mk.injEq]; omega
-  have inj : ∀ {one other}, shift corner one = shift corner other → one = other := fun same => by
-    simp only [shift, Prod.mk.injEq] at same; ext <;> omega
-  obtain rfl : shift from_ far = site := inj ((back far).symm.trans at_)
-  obtain ⟨looks, writes⟩ := closed part from_ region (by rw [← within.alike _ region, ← back]; exact partway.right _ _ here)
-  have started := within.started now partway _ _ region (by rw [← back]; exact here) own_
-  let view : Site → Option Mark := fun site => if (piece part).region site then now (shift corner site) else none
-  have view_ : ∀ {site}, (piece part).region site → view site = now (shift corner site) := fun region => ite_eq_left region
-  have whole : ∀ {site}, (piece part).shown site ≠ none → (piece part).region site := fun {site} there => by
-    obtain ⟨mark, there⟩ := Option.ne_none_iff_exists'.mp there
-    exact within.whole _ (by simp [within.start _ _ there])
-  have partway' : Partway (piece part).shown (piece part).final (piece part).needs view := by
-    refine ⟨fun site mark there => ?_, fun site mark there => ?_, fun site there blank other need => ?_⟩
-    · by_cases region : (piece part).region site
-      · rw [view_ region] at there; rw [← within.alike _ region]; exact partway.right _ _ there
-      · simp [view, region] at there
-    · have region := whole (site := site) (by simp [there])
-      rw [view_ region]
-      obtain ⟨mark', here⟩ := Option.ne_none_iff_exists'.mp (started site (by simp [there]))
-      rw [here, ← partway.right _ _ here, within.alike _ region, within.start _ _ there]
-    · by_cases region : (piece part).region site
-      · rw [view_ region] at there
-        obtain ⟨⟨blank_, need_⟩, _⟩ := within.same site region blank
-        have := partway.after _ there blank_ _ (need_ other need)
-        rwa [view_ (within.whole _ (within.needed _ _ need))]
-      · simp [view, region] at there
-  obtain ⟨right, ready⟩ := belongs part view partway' from_ (fun look inside => by rw [view_ (looks look inside), ← back]; exact seen look inside) (by rw [view_ writes, ← back]; exact empty)
-  rw [back]
-  refine ⟨(within.alike _ writes).trans right, fun other need => ?_⟩
-  have blank : (piece part).shown (shift from_ target) = none := by
-    cases there : (piece part).shown (shift from_ target) with
-    | none => rfl
-    | some mark =>
-      have := partway'.kept _ _ there
-      rw [view_ writes, ← back, empty] at this; cases this
-  obtain ⟨far', rfl, need | there⟩ := (within.same _ writes blank).2 other need
-  · have := ready _ need
-    rwa [view_ (within.whole _ (within.needed _ _ need))] at this
-  · exact started _ there
-
-omit [DecidableEq Mark] in
-/-- And the order in which it can be done on a page of its own is also an order for that part of the calculation. -/
+/-- The order in which a short calculation can be done on a page of its own is also an order for that part of the longer one. -/
 theorem InOrder.inside {all : List (Step Mark)} {small final : Site → Option Mark} {corner : Site} (alike : ∀ site, small site ≠ none → final (shift corner site) = small site)
     (blanks : ∀ sees target mark, see sees target mark ∈ all → ∀ place far, (far, none) ∈ sees → (∀ look ∈ sees, small (shift place look.1) = look.2) → final (shift corner (shift place far)) = none) :
     ∀ {sites : List Site} {there there' : Site → Prop}, InOrder (Cue all small) there sites → (∀ site, there site → there' (shift corner site)) →

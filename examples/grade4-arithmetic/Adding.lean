@@ -179,7 +179,7 @@ theorem adding_only (problem : Problem) (place : Site) (mark : Mark) (here : fin
   all_goals first | (cases here; exact id) | cases here
 
 /-- The digits of the sum are in the answer row, without a 0 in front. -/
-def added (problem : Problem) (page : Page Mark) : Bool := (List.range (size problem + 1)).all fun column =>
+def added (problem : Problem) (page : Page Mark) : Bool := (List.range (size problem + 2)).all fun column =>
   page.at (Subtracting.site column 3) =
     if column < size problem ∨ (problem.1 + problem.2) / 10 ^ column ≠ 0 then some (digit (digitOf (problem.1 + problem.2) column)) else none
 
@@ -207,18 +207,56 @@ theorem added_right {problem : Problem} {page : Page Mark} (ends : page.at = fin
   by_cases inside : column < size problem
   · simp only [finished, Subtracting.site, ite_eq_right left, back]
     simp [cell, inside, digit_is]
-  · obtain rfl : column = size problem := by omega
-    have over := carry_is problem (size problem)
-    have grows : ∀ number, width number ≤ size problem → number % 10 ^ size problem = number := fun number small =>
-      Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le (lt_width number) (Nat.pow_le_pow_right (by decide) small))
-    rw [grows _ problem.fits.1, grows _ problem.fits.2] at over
-    have := carry_le problem.1 problem.2 (size problem)
-    simp only [finished, Subtracting.site, cell, back, left, digitOf, ← over]
-    grind
+  · have grows : ∀ number, width number ≤ size problem → number < 10 ^ size problem := fun number small =>
+      Nat.lt_of_lt_of_le (lt_width number) (Nat.pow_le_pow_right (by decide) small)
+    have one := grows _ problem.fits.1
+    have two := grows _ problem.fits.2
+    by_cases last : column = size problem
+    · subst last
+      have over := carry_is problem (size problem)
+      rw [Nat.mod_eq_of_lt one, Nat.mod_eq_of_lt two] at over
+      have := carry_le problem.1 problem.2 (size problem)
+      simp only [finished, Subtracting.site, cell, back, left, digitOf, ← over]
+      grind
+    · obtain rfl : column = size problem + 1 := by omega
+      have none_ : (problem.1 + problem.2) / 10 ^ (size problem + 1) = 0 := Nat.div_eq_of_lt (by rw [Nat.pow_succ]; omega)
+      simp only [finished, Subtracting.site, cell, back, left, none_]
+      grind
 
-/-- A learner who can add, subtract and multiply gets every addition right. -/
-theorem addition_right (problem : Problem) :
-    ∃ count, EndsRight (steps (sums ++ columns ++ (places ++ Subtracting.inSteps ++ Multiplying.inSteps))) (added problem) count ⟨page problem, []⟩ :=
-  ((settles problem).more fun step member => (others_look step member).fits (adding_only problem)).ends fun _ => added_right
+/-- A learner who can add gets every addition right, whatever else they know that looks for other marks. -/
+theorem addition_right {others : List (Step Mark)} (apart : ∀ step ∈ others, Looks NotAdding step) (problem : Problem) :
+    ∃ count, EndsRight (steps (sums ++ columns ++ others)) (added problem) count ⟨page problem, []⟩ :=
+  ((settles problem).more fun step member => (apart step member).fits (adding_only problem)).ends fun _ => added_right
+
+/-! How an addition is asked. The page is the same as in `ColumnAddition.lean`, but with the marks that all the skills share. -/
+
+theorem shows_given (problem : Problem) : (page problem).Shows (inRow digit (Subtracting.site · 0) (size problem) problem.1) ∧ (page problem).Shows (inRow digit (Subtracting.site · 1) (size problem) problem.2) := by
+  constructor <;> refine shows_row.mpr fun column few => ?_ <;> rw [Subtracting.site, given_at] <;> unfold Given finished cell <;> grind
+
+/-- The numbers go under each other, left of the plus sign, and the answer goes in row 3. -/
+def columnNotation : Notation (Nat × Nat) Nat Mark where
+  question numbers := page (ColumnAddition.ordinary numbers)
+  words result := [number digit result]
+  pad := some (digit 0)
+  line _ _ := (Subtracting.site · 3)
+  places numbers _ := size (ColumnAddition.ordinary numbers)
+  questions_differ {one other} same := by
+    have apart : ∀ {one other}, digit one = digit other → one = other := fun same => by injection same
+    have first := shows_given (ColumnAddition.ordinary one)
+    have second := shows_given (ColumnAddition.ordinary other)
+    simp only [Page.Shows, same] at first
+    exact Prod.ext (row_once (stop := none) apart (fun _ => nofun) (ColumnAddition.ordinary one).fits.1 (ColumnAddition.ordinary other).fits.1 first.1 second.1).1
+      (row_once (stop := none) apart (fun _ => nofun) (ColumnAddition.ordinary one).fits.2 (ColumnAddition.ordinary other).fits.2 first.2 second.2).1
+  answers_differ first second := total_once (fun same => by injection same) (Layout.reads_one first rfl) (Layout.reads_one second rfl)
+
+/-- What counts as right shows the sum. -/
+theorem added_shows {numbers : Nat × Nat} {last : Page Mark} (right : added (ColumnAddition.ordinary numbers) last = true) :
+    last.Shows (columnNotation.toLayout.answer numbers (numbers.1 + numbers.2)) := by
+  simp only [added, List.all_eq_true, List.mem_range, decide_eq_true_eq] at right
+  have fits := (ColumnAddition.ordinary numbers).fits
+  have one := Nat.lt_of_lt_of_le (lt_width numbers.1) (Nat.pow_le_pow_right (by decide) fits.1)
+  have two := Nat.lt_of_lt_of_le (lt_width numbers.2) (Nat.pow_le_pow_right (by decide) fits.2)
+  have total : numbers.1 + numbers.2 < 10 ^ (size (ColumnAddition.ordinary numbers) + 1) := by rw [Nat.pow_succ]; simp only [size]; simp only [ColumnAddition.ordinary] at one two ⊢; omega
+  exact Layout.shows_one rfl <| shows_total (Nat.lt_of_lt_of_le (width_pos _) fits.1) (Nat.le_succ _) (width_le (Nat.succ_pos _) total) right
 
 end Ink.Adding

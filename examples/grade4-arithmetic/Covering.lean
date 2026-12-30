@@ -6,7 +6,7 @@ import Learner
 /-! One DAG for all of Grade 4 arithmetic, and a proof that it covers the 22 tasks.
 
 Each task comes out right for a learner who knows only the skill of that task and the skills before it. It also comes out right for a learner who knows all of them (`grade4_covers`). Both follow from
-the same proof: the skills that a task uses are enough, and none of the other rules of the DAG leads the learner astray (`Covered`). -/
+the same proof: the skill of a task contains every rule that the task uses, and none of the other rules of the DAG leads the learner astray (`Covered`). -/
 
 set_option autoImplicit false
 set_option maxRecDepth 100000
@@ -27,12 +27,21 @@ def dag : MasteryDAG Skill where
   irrefl skill before := (earlier_all skill (every _) skill before).1 rfl
   trans first middle second one two := (earlier_all second (every _) middle two).2 first one
 
-/-- No skill teaches a rule that goes on to something that the learner doesn't know. -/
-theorem goes_on_known : ∀ skill ∈ allSkills, ∀ step ∈ rulesOf skill, ((leads step).all fun name => (skill :: earlier skill).any fun other => (phasesOf other).any (·.1 == name)) = true := by decide +kernel
+/-- The parts of a skill come before it. -/
+theorem whole_before : ∀ skill ∈ allSkills, ∀ part ∈ whole skill, part = skill ∨ part ∈ earlier skill := by decide +kernel
 
-/-! The rules that work uses are taught by the skills that it uses and those before them. -/
+/-- The parts of a part of a skill are parts of that skill too. -/
+theorem parts_whole : ∀ skill ∈ allSkills, ∀ part ∈ whole skill, ∀ other ∈ parts part, other ∈ whole skill := by decide +kernel
 
-theorem required : ∀ skill ∈ allSkills, ∀ entry ∈ phasesOf skill, ∀ other ∈ requires entry.2, other = skill ∨ other ∈ earlier skill := by decide +kernel
+/-- These are the edges from a skill that isn't a part of the next one. Every other skill right before another one is a part of it. -/
+theorem no_part : (allSkills.flatMap fun skill => ((direct skill).filter (· ∉ whole skill)).map fun first => (first, skill)) =
+    [(.digitSums, .digitDifferences), (.columnAddition, .withoutBorrowing), (.columnAddition, .timesTables), (.placeValue, .rounding), (.factors, .primes), (.placeValue, .fractionToDecimal),
+      (.placeValue, .decimalToFraction), (.placeValue, .comparingDecimals)] := by decide +kernel
+
+/-- No skill has a rule that goes on to something that the learner doesn't know. -/
+theorem goes_on_known : ∀ skill ∈ allSkills, ∀ step ∈ ownRules skill, ((leads step).all fun name => (skill :: earlier skill).any fun other => (phasesOf other).any (·.1 == name)) = true := by decide +kernel
+
+/-! The rules that the work of a skill uses are in that skill. -/
 
 theorem owner : ∀ skill ∈ allSkills, ∀ entry ∈ phasesOf skill, skillOf entry.1 = some skill := by decide +kernel
 
@@ -47,56 +56,58 @@ theorem teacher_used {used : List Skill} {skill : Skill} (uses : skill ∈ used)
     simp only
     split <;> assumption
 
-theorem in_plain {skill : Skill} {step : Step Mark} (member : step ∈ plainRules skill) : step ∈ rulesOf skill := List.mem_append_left _ member
+theorem in_plain {skill : Skill} {step : Step Mark} (member : step ∈ plainRules skill) : step ∈ ownRules skill := List.mem_append_left _ member
 
 theorem in_phase {skill other : Skill} {name : Nat} {what : Phase} {step : Step Mark} (known : (name, what) ∈ phasesOf other)
     (member : step ∈ (numberRules name what).filter (teacher other · = skill) ++ match withText other with
       | none => []
-      | some keeper => (textRules name what).filter (teacher keeper · = skill)) : step ∈ rulesOf skill :=
+      | some keeper => (textRules name what).filter (teacher keeper · = skill)) : step ∈ ownRules skill :=
   List.mem_append_right _ (List.mem_flatMap.mpr ⟨other, every _, List.mem_flatMap.mpr ⟨_, known, member⟩⟩)
 
-/-- If these skills are known and everything before them is, all the rules that the work uses are known. -/
-theorem uses_taught {used : List Skill} {known : Skill → Prop} (has : ∀ skill ∈ used, known skill) (closed : ∀ skill, known skill → ∀ other ∈ earlier skill, known other) {text : Prop}
-    (keeps : text → ∀ skill ∈ used, ∃ keeper ∈ used, withText skill = some keeper) {step : Step Mark} (uses : Uses (work used) text step) : ∃ skill, known skill ∧ step ∈ rulesOf skill := by
-  have needed : ∀ {name : Nat} {what : Phase}, (name, what) ∈ work used → ∀ other ∈ requires what, known other := fun member other needs => by
-    obtain ⟨skill, here, member⟩ := List.mem_flatMap.mp member
-    rcases required skill (every _) _ member other needs with rfl | before
-    · exact has _ here
-    · exact closed _ (has _ here) _ before
-  cases uses with
+/-- A skill contains all the rules that the work of its parts uses. -/
+theorem uses_taught {skill : Skill} {used : List Skill} (within : ∀ part ∈ used, part ∈ whole skill) {text : Prop}
+    (keeps : text → ∀ part ∈ used, ∃ keeper ∈ used, withText part = some keeper) {step : Step Mark} (uses_ : Uses (work used) text step) : step ∈ rulesOf skill := by
+  have in_whole : ∀ {part}, part ∈ whole skill → step ∈ ownRules part → step ∈ rulesOf skill := fun here member => List.mem_flatMap.mpr ⟨_, here, member⟩
+  have needed : ∀ {name : Nat} {what : Phase}, (name, what) ∈ work used → ∀ other ∈ requires what, other ∈ whole skill := fun member other needs => by
+    obtain ⟨part, here, member⟩ := List.mem_flatMap.mp member
+    by_cases same : other = part
+    · exact same ▸ within _ here
+    · exact parts_whole skill (every _) part (within _ here) other (List.mem_filter.mpr ⟨List.mem_append_right _ (List.mem_flatMap.mpr ⟨_, member, needs⟩), decide_eq_true same⟩)
+  cases uses_ with
   | phase member there next =>
-    obtain ⟨skill, here, member⟩ := List.mem_flatMap.mp member
-    exact ⟨_, has _ (teacher_used here next), in_phase member (List.mem_append_left _ (List.mem_filter.mpr ⟨there, decide_eq_true rfl⟩))⟩
+    obtain ⟨part, here, member⟩ := List.mem_flatMap.mp member
+    exact in_whole (within _ (teacher_used here next)) (in_phase member (List.mem_append_left _ (List.mem_filter.mpr ⟨there, decide_eq_true rfl⟩)))
   | text some_ member there next =>
-    obtain ⟨skill, here, member⟩ := List.mem_flatMap.mp member
-    obtain ⟨keeper, here', keeps⟩ := keeps some_ skill here
-    refine ⟨_, has _ (teacher_used here' next), in_phase member (List.mem_append_right _ ?_)⟩
+    obtain ⟨part, here, member⟩ := List.mem_flatMap.mp member
+    obtain ⟨keeper, here', keeps⟩ := keeps some_ part here
+    refine in_whole (within _ (teacher_used here' next)) (in_phase member (List.mem_append_right _ ?_))
     rw [keeps]
     exact List.mem_filter.mpr ⟨there, decide_eq_true rfl⟩
   | compares member two there =>
-    refine ⟨.comparing, needed member _ (List.mem_append_left _ ?_), in_plain there⟩
+    refine in_whole (needed member .comparing (List.mem_append_left _ ?_)) (in_plain there)
     rw [ite_eq_left (List.any_eq_true.mpr ⟨_, two, rfl⟩)]
     exact .head _
   | goes_over member op there =>
-    refine ⟨.lookingOver, needed member _ (List.mem_append_right _ ?_), in_plain there⟩
+    refine in_whole (needed member .lookingOver (List.mem_append_right _ ?_)) (in_plain there)
     split
     · exact absurd ‹_› op
     · exact .head _
   | @calculates _ _ kind _ _ _ member op there =>
-    have needed : ∀ other ∈ kindSkills kind, known other := fun other needs => needed member other (List.mem_append_right _ (by rw [op]; exact .tail _ needs))
+    have needed : ∀ other ∈ kindSkills kind, other ∈ whole skill := fun other needs => needed member other (List.mem_append_right _ (by rw [op]; exact .tail _ needs))
     cases kind <;> simp only [kindRules, Subtracting.inSteps, OneDigit.all, List.mem_append] at there <;> simp only [kindSkills, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at needed
-    · exact there.elim (fun there => ⟨_, needed.1, in_plain there⟩) fun there => ⟨_, needed.2, in_plain there⟩
+    · exact there.elim (fun there => in_whole needed.1 (in_plain there)) fun there => in_whole needed.2 (in_plain there)
     · rcases there with ((there | there) | there) | there
-      · exact ⟨_, needed.1, in_plain there⟩
-      · exact ⟨_, needed.2.1, in_plain there⟩
-      · exact ⟨_, needed.2.2.1, in_plain there⟩
-      · exact ⟨_, needed.2.2.2, in_plain there⟩
-    · exact there.elim (fun there => ⟨_, needed.1, in_plain there⟩) fun there => ⟨_, needed.2, in_plain there⟩
+      · exact in_whole needed.1 (in_plain there)
+      · exact in_whole needed.2.1 (in_plain there)
+      · exact in_whole needed.2.2.1 (in_plain there)
+      · exact in_whole needed.2.2.2 (in_plain there)
+    · exact there.elim (fun there => in_whole needed.1 (in_plain there)) fun there => in_whole needed.2 (in_plain there)
 
 /-- The skills teach nothing but the rules of the phases and the calculations. -/
 theorem taught_rules {skill : Skill} {step : Step Mark} (member : step ∈ rulesOf skill) : step ∈ Ledger.rules (work allSkills) := by
+  obtain ⟨part, _, member⟩ := List.mem_flatMap.mp member
   rcases List.mem_append.mp member with member | member
-  · cases skill <;> simp only [plainRules, List.not_mem_nil] at member <;>
+  · cases part <;> simp only [plainRules, List.not_mem_nil] at member <;>
       simp only [Ledger.rules, working, calculating, Subtracting.inSteps, OneDigit.all, List.mem_append, member, true_or, or_true]
   · obtain ⟨other, _, member⟩ := List.mem_flatMap.mp member
     obtain ⟨⟨name, what⟩, known, member⟩ := List.mem_flatMap.mp member
@@ -158,9 +169,9 @@ def anchor : Suite.Tag → Skill
   | .compareDecimal => .comparingDecimals
   | .placeValue => .placeValue
 
-/-- Whoever knows the skill of this task and everything before it gets every question right, whatever other skills they know. -/
+/-- Whoever knows the skill of this task gets every question right, whatever other skills they know. The skill is written in full, so nothing else is needed. -/
 def Covered (tag : Suite.Tag) : Prop := ∀ input, ∃ output, (Suite.tasks tag).accepts input output ∧ ∀ (known : Skill → Prop) (all : List (Step Mark)), known (anchor tag) →
-  (∀ skill, known skill → ∀ other ∈ earlier skill, known other) → (∀ step, step ∈ all ↔ ∃ skill, known skill ∧ step ∈ rulesOf skill) →
+  (∀ step, step ∈ all ↔ ∃ skill, known skill ∧ step ∈ rulesOf skill) →
   ∃ final needs, Settles all ((notations tag).question input) final needs ∧ ∀ last : Page Mark, last.at = final → last.Shows ((notations tag).toLayout.answer input output)
 
 /-- No two phases have the same name, in one skill or in different ones. -/
@@ -176,37 +187,40 @@ theorem work_named {used : List Skill} (once : used.Nodup) : Named (work used) :
   exact Option.some.inj this
 
 /-- It is enough to go through the phases of some of these skills. -/
-theorem Covered.of {tag : Suite.Tag} (used : List Skill) (once : used.Nodup) (before : ∀ skill ∈ used, skill = anchor tag ∨ skill ∈ earlier (anchor tag))
+theorem Covered.of {tag : Suite.Tag} (used : List Skill) (once : used.Nodup) (within : ∀ part ∈ used, part ∈ whole (anchor tag))
     (text : (∀ input, ((notations tag).question input).at (8, 0) = none) ∨ ∀ skill ∈ used, ∃ keeper ∈ used, withText skill = some keeper)
     (comes : [Distinct (work used)] → ∀ input, ∃ output, (Suite.tasks tag).accepts input output ∧ ComesTo (work used) (notations tag) input output) : Covered tag := fun input =>
   let ⟨output, fine, comes⟩ := @comes ⟨work_named once⟩ input
-  ⟨output, fine, fun _ _ has closed same => comes.settles (work_named dag.nodup) (fun _ member =>
+  ⟨output, fine, fun _ _ has same => comes.settles (work_named dag.nodup) (fun _ member =>
       let ⟨skill, _, member⟩ := List.mem_flatMap.mp member
       List.mem_flatMap.mpr ⟨skill, every _, member⟩)
-    (fun step uses => (same step).mpr (uses_taught (fun skill here => (before skill here).elim (· ▸ has) (closed _ has skill))
-      closed (fun some_ => text.resolve_left fun none_ => some_ (none_ input)) uses))
+    (fun step uses => (same step).mpr ⟨_, has, uses_taught within (fun some_ => text.resolve_left fun none_ => some_ (none_ input)) uses⟩)
     fun step member => let ⟨_, _, member⟩ := (same step).mp member; taught_rules member⟩
 
 /-- There is no text on such a page. -/
 theorem no_text {Input : Type} (question : Question Input) (none_ : ∀ input, question.text input = []) (input : Input) : (question.page input).at (8, 0) = none := by
   rw [Question.page, sheet_at, printed, none_]; rfl
 
-theorem add_covered : Covered .add := fun input => ⟨_, rfl, fun _ _ has closed same => by
+/-- The rules for single digits and columns, as a part of a skill. -/
+theorem in_rules {skill : Skill} (part : Skill) (here : part ∈ whole skill) {step : Step Mark} (member : step ∈ plainRules part) : step ∈ rulesOf skill := List.mem_flatMap.mpr ⟨part, here, in_plain member⟩
+
+theorem add_covered : Covered .add := fun input => ⟨_, rfl, fun _ _ has same => by
   refine ⟨_, _, (Adding.settles (ColumnAddition.ordinary input)).wider (fun step member => (same step).mpr ?_) fun step member => ?_, fun last is_ => Adding.added_shows (Adding.added_right is_)⟩
-  · exact (List.mem_append.mp member).elim (fun member => ⟨.digitSums, closed _ has _ (by decide +kernel), in_plain member⟩) fun member => ⟨_, has, in_plain member⟩
+  · exact ⟨_, has, (List.mem_append.mp member).elim (in_rules .digitSums (by decide +kernel)) (in_rules .columnAddition (by decide +kernel))⟩
   · obtain ⟨_, _, member⟩ := (same step).mp member
     rcases List.mem_append.mp (taught_rules member) with member | member
     · exact (looks_of (strange := Adding.NotAdding) (all := working (work allSkills) ++ Dividing.comparing) (by decide +kernel) step member).fits (Adding.adding_only _)
     · exact (Calculation.add (ColumnAddition.ordinary input)).block.settles.fits step member⟩
 
-theorem subtract_covered : Covered .subtract := fun input => ⟨input.val.1 - input.val.2, (Nat.add_sub_cancel' input.property).symm, fun _ _ has closed same => by
+theorem subtract_covered : Covered .subtract := fun input => ⟨input.val.1 - input.val.2, (Nat.add_sub_cancel' input.property).symm, fun _ _ has same => by
   refine ⟨_, _, (Subtracting.all_fill (Subtracting.shortest input)).settles.wider (fun step member => (same step).mpr ?_) fun step member => ?_, fun last is_ => ?_⟩
-  · simp only [Subtracting.inSteps, List.mem_append] at member
+  · refine ⟨_, has, ?_⟩
+    simp only [Subtracting.inSteps, List.mem_append] at member
     rcases member with ((member | member) | member) | member
-    · exact ⟨.digitDifferences, closed _ has _ (by decide +kernel), in_plain member⟩
-    · exact ⟨.withoutBorrowing, closed _ has _ (by decide +kernel), in_plain member⟩
-    · exact ⟨.borrowing, closed _ has _ (by decide +kernel), in_plain member⟩
-    · exact ⟨_, has, in_plain member⟩
+    · exact in_rules .digitDifferences (by decide +kernel) member
+    · exact in_rules .withoutBorrowing (by decide +kernel) member
+    · exact in_rules .borrowing (by decide +kernel) member
+    · exact in_rules .columnSubtraction (by decide +kernel) member
   · obtain ⟨_, _, member⟩ := (same step).mp member
     rcases List.mem_append.mp (taught_rules member) with member | member
     · refine (looks_of (strange := NotSubtracting) (all := working (work allSkills) ++ Dividing.comparing) (by decide +kernel) step member).fits fun site mark here => ?_
@@ -257,21 +271,23 @@ noncomputable def asks : Asks Suite.tasks subject asked := .of Suite.tasks notat
 /-- The 32 skills with their rules. Each task belongs to one of them. -/
 noncomputable def grade4 : Course (learner subject asked) Skill := ⟨⟨dag, fun skill => steps (rulesOf skill)⟩, anchor, fun _ => every _⟩
 
-theorem solves {tag : Suite.Tag} {known : Skill → Prop} (has : known (anchor tag)) (closed : ∀ skill, known skill → ∀ other ∈ earlier skill, known other) : grade4.Solves known tag := by
+theorem solves {tag : Suite.Tag} {known : Skill → Prop} (has : known (anchor tag)) : grade4.Solves known tag := by
   classical
   rintro ⟨_, input, rfl⟩
   obtain ⟨output, fine, settles⟩ := covered tag input
   have same : ∀ step, step ∈ (allSkills.filter known).flatMap rulesOf ↔ ∃ skill, known skill ∧ step ∈ rulesOf skill := fun step => by
     simp only [List.mem_flatMap, List.mem_filter, decide_eq_true_eq, every, true_and]
-  obtain ⟨final, needs, settles, shows_⟩ := settles known _ has closed same
+  obtain ⟨final, needs, settles, shows_⟩ := settles known _ has same
   obtain ⟨count, ends⟩ := settles.ends (right := subject.right ⟨tag, input⟩) fun last is_ => decide_eq_true ⟨output, fine, shows_ last is_⟩
   refine ⟨_, count, fun entry => ?_, ends⟩
   simp only [steps, List.mem_map, same, Course.parts, grade4]
   exact ⟨fun ⟨step, ⟨skill, here, member⟩, is_⟩ => ⟨skill, here, step, member, is_⟩, fun ⟨skill, here, step, member, is_⟩ => ⟨step, ⟨skill, here, member⟩, is_⟩⟩
 
+/-- Each skill with a task is enough for it, even without the skills before it. So nothing that the task uses is left out of the skill. -/
+theorem skill_enough (tag : Suite.Tag) : grade4.Solves (· = anchor tag) tag := solves rfl
+
 /-- Every task comes out right with only its skill and the skills before it, and also with all 32 mastered. -/
-theorem grade4_valid : grade4.Valid := fun _ =>
-  ⟨solves (.inl rfl) fun _ known _ before => .inr (known.elim (· ▸ before) fun known => dag.trans _ _ _ before known), solves (every _) fun _ _ _ _ => every _⟩
+theorem grade4_valid : grade4.Valid := fun _ => ⟨solves (.inl rfl), solves (every _)⟩
 
 /-- The DAG covers all 22 tasks. -/
 noncomputable def grade4_covers : Covers Suite.tasks grade4 := ⟨asks, grade4_valid⟩

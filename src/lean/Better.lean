@@ -3,7 +3,7 @@ import Sheets
 /-! Draft: what it takes to learn the skills of a mastery DAG, and when one DAG is better than another.
 
 While learning a skill, the learner uses its rules and those of the skills before it, on any page at all. Using a new rule takes 1 for each square that they look at or
-mark that they need, and 1 for the mark that the rule leaves. If another new rule left a mark that they look at, they have only just worked it out, so what that rule looks at is still on
+mark that they recall, and 1 for the mark that the rule leaves. If another new rule left a mark that they go by, they have only just worked it out, so what that rule looks at is still on
 their mind and counts too. A mark that was printed, or that a mastered rule left, takes only the look.
 
 The load of a rule is the most that using it can take. The effort of a DAG is the sum of that over all its new rules, each counted once. Nobody picks the pages: a limit on the

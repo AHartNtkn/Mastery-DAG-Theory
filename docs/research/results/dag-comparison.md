@@ -30,7 +30,7 @@ How to prove that an edge is beneficial is an [open question](../questions.md#pr
 - **Unrelated prerequisites must not win by letting new, unrelated problems be solved.** Ideally a prerequisite solves no more than the skill that it leads to. When it does, that points to an undiscovered smaller skill that both share.
 - **What is said about prerequisites has to be true of real learning.** If it is plainly false of real students, it is the wrong description.
 
-A tentative argument is that counting how much a skill contains cannot measure the effort of learning it by itself. The count is the same whatever comes before the skill, so a DAG with no edges would tie with the same skills in a good order.
+A tentative argument is that counting how much a skill contains cannot measure the effort of learning it by itself. The count is the same whatever comes before the skill, so a DAG with no edges would tie with the same skills in a good order. The [draft below](#what-it-takes-to-learn-a-dag) depends on what is new at the same time, so it can tell learning two things together from learning them apart. But it has this tie, and says nothing yet about whether an edge is beneficial.
 
 **What stays the same when an edge is judged?** An edge from A to B helps when learning A first can reduce the effort of learning B. This can be read in more than one way.
 
@@ -100,11 +100,12 @@ Properties proved for every DAG, chosen because an author would be misled withou
 
 Known limits:
 
-- **The order of separate skills often makes no difference.** Learning to work in columns before the sums is no worse than learning the sums first (`order_ties`), because the learner can practice columns on pages where the sums are already written. So it is also better than learning both as one skill. The definitions reward separating the two, and can't be used to argue for the direction of an edge like this one.
+- **It rewards separating skills, not the edge between them.** Learning to work in columns before the sums is no worse than learning the sums first (`order_ties`), because the learner can practice columns on pages where the sums are already written. So it is also better than learning both as one skill. The two skills without any edge do as well too, if a last skill that teaches nothing comes after both. In general, taking away a prerequisite never makes a skill harder here, unless the prerequisite teaches a limit or something that the skill would otherwise have to teach itself.
 - **Cutting skills finer never costs anything.** Unrelated things can also be taught in one skill at no cost. How many skills there are and how large they get is for the author to limit.
-- **Unusual pages count.** A digit in an answer can be added to a third number below it, so while everything is new, the rule that wrote the digit counts towards the digit sum, even if no question in the tasks looks like that. For the same reason, a general rule for copying any mark can take more than ten rules that each copy one digit.
+- **Unusual pages count.** A digit in an answer can be added to a third number below it, so while everything is new, the rule that wrote the digit counts towards the digit sum, even if no question in the tasks looks like that. A rule can escape this by also checking that a square on its way is blank. That adds no look and can rule out the hardest pages, so the rule looks easier. The author has to justify such a condition. For the same reason, a general rule for copying any mark can take more than ten rules that each copy one digit.
 - **One rule back.** Only the rule that left a mark counts, not the rules before it. If a rule copies each mark to another place in between, the rule before it isn't seen. If the copying is mastered, nothing is seen. The copying adds work.
 - **What a mark packs together.** A mark counts 1, whatever it stands for. An author could write a whole word or result as one mark, or [put facts into the notation](writing-tasks.md). The author has to justify that the learner takes in and writes each mark as one piece.
+- **Choices and marks in mind while learning.** What a new rule takes doesn't include the options that the learner decides against, or marks that they only keep in mind. Two new rules that are easy to confuse count no more than two that aren't. Both count only later, with everything mastered.
 - **Small differences.** A difference of a few points between DAGs with different rules says little about real learners, but the comparison counts it.
 - **How well something is learned** isn't measured, and neither is help with memorizing or understanding.
 

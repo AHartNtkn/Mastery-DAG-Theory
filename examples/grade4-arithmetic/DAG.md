@@ -2,7 +2,7 @@
 
 This is a working draft of a mastery DAG for the 22 tasks in [Tasks.lean](Tasks.lean), for an author to revise. Every skill and every edge can be changed. [Diagram](dag.svg)
 
-It is meant to cover all 22 tasks. That is judged by reading through the skills, and it isn't proved in Lean. A learner is assumed to be able to count and to read and write numbers.
+It is meant to cover all 22 tasks. That is judged by reading through the skills. So far, rules in Lean are written for adding, subtracting, multiplying by one digit, long division, the greatest common divisor and the least common multiple. For a learner who knows all of these rules, it is proved that such problems come out right ([Everything.lean](Everything.lean)). The rules aren't yet divided among the skills of this DAG. A learner is assumed to be able to count and to read and write numbers.
 
 ## Skills
 
@@ -37,8 +37,8 @@ A skill with a task named beside it is meant to be enough for that task, togethe
 | testing a divisor | Decide whether one number divides another. Use a quick test if there is one. Otherwise divide and see whether the remainder is 0. |  |
 | listing factors | Divide by 1, 2, 3 and so on. When one divides the number, write down both it and the quotient. Stop when the quotient is smaller than the number being tried. Then list all of them in order, writing a repeated one once. | `factors` |
 | recognizing primes | Divide by 2, 3, 4 and so on. Stop when the quotient is smaller than the number being tried. If one divided the number before that, it is not prime. Otherwise it is prime. | `is_prime` |
-| greatest common divisor | Divide one number by the other, then the divisor by the remainder, and so on until the remainder is 0. The last divisor is the answer. | `gcd` |
-| least common multiple | Divide one number by the greatest common divisor of the two, then multiply by the other number. | `lcm` |
+| greatest common divisor | Take the smaller number from the larger one, and do the same with the two numbers that are left, until both are the same. That number is the answer. | `gcd` |
+| least common multiple | Keep a multiple of each number, starting with the numbers themselves. Add the first number to its multiple or the second to its own, whichever multiple is smaller, until both are the same. | `lcm` |
 | meaning of a fraction | Read 3/8 as 3 of 8 equal parts of a whole, so that 8/8 is one whole. |  |
 | equal fractions | Multiply the top and bottom of a fraction by the same digit, other than 0, to get an equal fraction, such as 3/8 = 6/16. |  |
 | lowest terms | Divide the top and bottom of a fraction by their greatest common divisor. If the top is 0, the answer is 0/1. | `reduce_fraction` |
@@ -63,7 +63,9 @@ The reasons are judgments about what plausibly helps a learner. None of them is 
 
 When the skills are written as rules, small choices decide whether they get in each other's way. In [Together.lean](Together.lean), the digit sums go by a note over each column that it is to be added. If they looked only at two digits, one above the other, a learner could start adding in the middle of a subtraction (`loose_adds`). A borrowed ten also looks different from a carried ten there. Additions come out right with this note, also for a learner who knows how to subtract and to multiply ([Adding.lean](Adding.lean)). The rules for long division in [Dividing.lean](Dividing.lean) don't estimate the digits of the quotient. The learner takes the divisor away until it doesn't fit any more, and counts how often.
 
-With the rules written there, knowing column addition changes nothing about how a subtraction goes (`subtraction_same`). So the reason given below for that edge, that working in columns is familiar, doesn't show in these rules.
+The rules for the greatest common divisor and the least common multiple in [Multiples.lean](Multiples.lean) also say how to write the calculations one below the other: a note over each one says what to do next, and the numbers are copied to the next one. Most of these rules are about copying, and each of the two skills has its own.
+
+With the rules in [Together.lean](Together.lean), knowing column addition changes nothing about how a subtraction goes (`subtraction_same`). So the reason given below for that edge, that working in columns is familiar, doesn't show in these rules.
 
 | Learn first | Then | Why it could help |
 | --- | --- | --- |
@@ -104,9 +106,10 @@ With the rules written there, knowing column addition changes nothing about how 
 | testing a divisor | listing factors | Every number that is tried is tested this way. |
 | long division | listing factors | For a larger number, some of the numbers to try have two digits. |
 | listing factors | recognizing primes | It is nearly the same search. It starts at 2, and one factor is enough to decide. |
-| long division | greatest common divisor | Division takes little attention, so the learner can follow which two numbers to divide next. |
-| long multiplication | least common multiple | The learner can already do the product, so the only new thing is what to divide first. |
-| greatest common divisor | least common multiple | Dividing by the greatest common divisor leaves out the part that the two numbers share. |
+| column subtraction | greatest common divisor | Taking away needs little attention, so the learner can follow which two numbers are left. |
+| compare whole numbers | greatest common divisor | Each time, the learner has to see which number is larger, or that they are the same. |
+| column addition | least common multiple | Getting the next multiple is an addition, so the only new thing is which multiple to raise. |
+| compare whole numbers | least common multiple | Each time, the learner has to see which multiple is smaller, or that they are the same. |
 | order of operations | evaluating expressions | The learner can see which operation is next, and attention stays on doing it. |
 | long multiplication | evaluating expressions | Doing a product takes little attention, so the learner doesn't lose the place in the expression. |
 | long division | evaluating expressions | The same holds for a quotient. |
@@ -142,11 +145,11 @@ With the rules written there, knowing column addition changes nothing about how 
 
 ## Choices to reconsider
 
-- **Greatest common divisor.** Repeated division could be replaced by listing: list the factors of the smaller number, and test them from the largest down until one divides the other number too. Neither method saves a skill, because long division and listing factors are both needed for tasks of their own. These numbers are calculated, not proved, and count a known division or factor as one step:
-  - Repeated division is much quicker to use. Putting a fraction with numbers up to 48 in lowest terms takes about 3 divisions on average, against about 7 with listing. For sums of fractions with bottoms up to 20, where the bottoms are multiplied, it takes about 4 against 17.
-  - Listing shows what a greatest common divisor is. Repeated division doesn't show why it works.
+- **Greatest common divisor.** The learner takes the smaller number from the larger one, again and again. For 48 and 18, that goes to 30 and 18, 12 and 18, 12 and 6, and 6 and 6. This takes many steps when one number is much larger than the other. There are two other methods:
+  - Dividing instead of taking away is quicker. 48 divided by 18 leaves 12, 18 divided by 12 leaves 6, and 12 divided by 6 leaves 0, so the answer is 6. The rules for long division can't yet be used inside a longer calculation, so this isn't written as rules.
+  - Listing the factors of the smaller number, and testing them from the largest down, shows what a greatest common divisor is. The other two methods don't show why they work.
 
-  The fraction skills use this one often, so repeated division stays for now. Teaching listing first on small numbers, and then repeated division as the quicker way, is worth considering.
+  These numbers are calculated, not proved, and count a known division or factor as one step. Putting a fraction with numbers up to 48 in lowest terms takes about 3 divisions on average with repeated division, against about 7 with listing. For sums of fractions with bottoms up to 20, where the bottoms are multiplied, it takes about 4 against 17. Teaching listing first on small numbers, and then a quicker way, is worth considering.
 - **Common denominators.** Multiplying by the other bottom always works and needs few rules. Using the least common multiple keeps the numbers smaller, but it takes more rules and doesn't save work. For sums with bottoms up to 20, it takes about as many products and between 1 and 4 more divisions on average, depending on which divisions are counted. That includes putting the answer in lowest terms, and one sum in four has the same bottoms to begin with. These counts are calculated, not proved.
 - **Comparing fractions.** The bottoms don't have to be worked out, because only the tops are compared: for 3/8 and 2/5 it is enough to compare 3 × 5 with 2 × 8. That takes 2 products, against 3 with a common bottom. But it is a new procedure to learn, and it is often taught as a trick that hides why it works. Common denominators are needed for adding anyway.
 - **Dividing.** Dividing by one digit comes before dividing by larger numbers, and it waits for neither multiplying by one digit nor borrowing from a 0. [Subtracting.lean](Subtracting.lean) proves that subtracting from a number below 100 never calls for borrowing from a 0 (`below_hundred`). When a one-digit divisor is fitted and the answer is one digit, the number is always below 90. That the split makes learning cheaper isn't proved. There are also two ways to fit a one-digit divisor, trying digits and recalling the multiples, and the first could be taught before the second.

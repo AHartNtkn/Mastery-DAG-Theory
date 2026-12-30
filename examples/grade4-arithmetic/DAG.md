@@ -2,156 +2,125 @@
 
 This is a working draft of a mastery DAG for the 22 tasks in [Tasks.lean](Tasks.lean), for an author to revise. Every skill and every edge can be changed. [Diagram](dag.svg)
 
-It is meant to cover all 22 tasks. That is judged by reading through the skills. Rules in Lean are written for all of them. For a learner who knows all of these rules, it is proved that every problem of every task comes out right ([Everything.lean](Everything.lean)). The rules aren't yet divided among the skills of this DAG. A learner is assumed to be able to count and to read and write numbers.
+It covers all 22 tasks, and that is proved ([Covering.lean](Covering.lean)). Every skill is written as rules in Lean ([SkillRules.lean](SkillRules.lean)). A learner who knows only the skill of a task and the skills before it gets every problem of the task right. So does a learner who knows all 32 skills (`grade4_valid`). The proof doesn't say that this is a good DAG. A learner is assumed to be able to count and to read and write numbers.
 
 ## Skills
 
-A skill with a task named beside it is meant to be enough for that task, together with everything that comes before it.
+A skill with a task named beside it is enough for that task, together with everything that comes before it.
 
-| Skill | What the learner does | Task |
-| --- | --- | --- |
-| digit places | Point to the digit in a named place, such as the hundreds digit of 4,582. A place to the left of the number counts as 0. |  |
-| place value | Say what a digit is worth: the digit, followed by a zero for each place to its right. The 5 in 4,582 is worth 500. A digit 0 is worth 0. | `place_value` |
-| compare whole numbers | Compare two numbers from the left, place by place. The first place where the digits differ decides. If none differ, the numbers are equal. | `compare` |
-| digit sums | When two digits are to be added, recall their sum, such as 7 + 8 = 15. |  |
-| column addition | Line up the places and add column by column from the right, carrying a ten to the next column. | `add` |
-| rounding | Look at the digit just right of the rounding place. If it is 5 or more, add one to the part that is kept. Fill the places after it with zeros. | `round_to_place` |
-| digit differences | Take a digit away from a number up to 18, when the answer is a single digit, such as 15 − 8 = 7. |  |
-| subtracting without borrowing | Subtract column by column from the right, when no top digit is too small, such as 58 − 23. Above each column, note that nothing was borrowed from it. |  |
-| borrowing | When the top digit is too small, borrow a ten from the next column and note it there. That column then has one less, as in 53 − 28. |  |
-| column subtraction | Subtract any number from one that is at least as large. When a ten has to come from a 0, as in 503 − 128, the 0 becomes a 9, and the ten is borrowed from the column after it. | `subtract` |
-| times tables | Recall the product of two digits, such as 7 × 8 = 56. |  |
-| adding a carry | Add a number up to 8 to a product, such as 56 + 7 = 63. |  |
-| multiplying without carrying | Multiply a number by a single digit, column by column from the right, when every product is below 10, such as 32 × 3. |  |
-| writing down a sum | When a column makes 10 or more, write the last digit and carry the rest: for 63, write 3 and carry 6. |  |
-| multiplying by one digit | Multiply any number by a single digit. In each column, add the carry to the product, then write down the sum. At the end, write the last carry in front. |  |
-| multiplying by 10 and 100 | Multiply by 10, 100 and so on by writing zeros at the end. |  |
-| long multiplication | Multiply by each digit of the second number, write each product in its place, and add them. | `multiply` |
-| fitting a one-digit divisor | Find how many times a single digit fits into a number, when the answer is from 0 to 9, and what is left over. 8 fits into 59 seven times, because 56 is the largest multiple of 8 that isn't too big, and 3 is left. |  |
-| dividing by one digit | Divide any number by a single digit. Bring down one digit at a time, fit the divisor, and write the quotient digit. What is left at the end is the remainder. |  |
-| fitting a larger divisor | Do the same with a divisor such as 26. Round the divisor and estimate the digit from the first digits, starting at 9 if the estimate is larger. Multiply, and adjust the digit if the product is too big or too much is left. |  |
-| long division | Divide in the same way by a divisor of any size. | `divmod` |
-| order of operations | Find the operation to do next. Start inside the innermost parentheses. There, and then outside them, × and ÷ come first, from left to right, and then + and −, from left to right. |  |
-| evaluating expressions | Do the operation that comes next, write its result in place of it, and repeat until one number is left. | `eval_expr` |
-| quick divisibility tests | See from the digits what divides a number: 2 if the last digit is even, 5 if it is 0 or 5, 10 if it is 0, and 3 or 9 if it divides the sum of the digits. |  |
-| testing a divisor | Decide whether one number divides another. Use a quick test if there is one. Otherwise divide and see whether the remainder is 0. |  |
-| listing factors | Divide by 1, 2, 3 and so on. When one divides the number, write down both it and the quotient. Stop when the quotient is smaller than the number being tried. Then list all of them in order, writing a repeated one once. | `factors` |
-| recognizing primes | Divide by 2, 3, 4 and so on. Stop when the quotient is smaller than the number being tried. If one divided the number before that, it is not prime. Otherwise it is prime. | `is_prime` |
-| greatest common divisor | Divide the second number by the first. Then divide the first by what is left, and go on like this until nothing is left. The last divisor is the answer. For 18 and 48: 48 ÷ 18 leaves 12, 18 ÷ 12 leaves 6, and 12 ÷ 6 leaves 0, so it is 6. | `gcd` |
-| least common multiple | Divide the first number by the greatest common divisor, and multiply the result by the second number. | `lcm` |
-| meaning of a fraction | Read 3/8 as 3 of 8 equal parts of a whole, so that 8/8 is one whole. |  |
-| equal fractions | Multiply the top and bottom of a fraction by the same digit, other than 0, to get an equal fraction, such as 3/8 = 6/16. |  |
-| lowest terms | Divide the top and bottom of a fraction by their greatest common divisor. If the top is 0, the answer is 0/1. | `reduce_fraction` |
-| common denominators | Give two fractions with different bottoms the same bottom, by multiplying the top and bottom of each by the bottom of the other. |  |
-| comparing fractions | If the bottoms differ, first give both fractions the same bottom. Then compare the tops. | `compare_fraction` |
-| fractions with the same bottom | Add or subtract the tops and keep the bottom, as in 3/8 + 2/8 = 5/8. |  |
-| adding fractions | If the bottoms differ, first give both fractions the same bottom. Then add, and write the result in lowest terms. | `add_fraction` |
-| subtracting fractions | If the bottoms differ, first give both fractions the same bottom. Then subtract, and write the result in lowest terms. | `subtract_fraction` |
-| multiplying a fraction by a whole number | Multiply the top by the whole number, keep the bottom, and write the result in lowest terms. | `multiply_fraction_whole` |
-| improper fraction to mixed number | Divide the top by the bottom. The quotient is the whole part, and the remainder goes over the same bottom, even if it is 0 or the fraction could be reduced: 10/4 is 2 2/4, and 12/4 is 3 0/4. | `improper_to_mixed` |
-| mixed number to improper fraction | Multiply the whole part by the bottom, add the top, and keep the bottom. | `mixed_to_improper` |
-| decimal places | Read the digits after the point: one digit counts tenths, and two digits count hundredths. A zero at the end, after the point, does not change the value. |  |
-| fraction to decimal | For tenths, put the point before the last digit of the top. For hundredths, put it before the last two. Write zeros in front so that a digit always stands before the point, and keep zeros at the end: 5/10 is 0.5, 5/100 is 0.05 and 50/100 is 0.50. | `fraction_to_decimal` |
-| decimal to fraction | Write the digits without the point over 10 or 100, then put the fraction in lowest terms. | `decimal_to_fraction` |
-| comparing decimals | Give both decimals two digits after the point, then compare them as if the point were not there. | `compare_decimal` |
+| Skill | In Lean | What the learner does | Task |
+| --- | --- | --- | --- |
+| digit sums | `digitSums` | When two digits are to be added, recall their sum, such as 7 + 8 = 15. |  |
+| column addition | `columnAddition` | Add column by column from the right, carrying a ten to the next column. Go by the plus sign, and note over each column that it is to be added. | `add` |
+| digit differences | `digitDifferences` | Take a digit away from a number up to 18, when the answer is a single digit, such as 15 − 8 = 7. |  |
+| subtracting without borrowing | `withoutBorrowing` | Subtract column by column from the right, when no top digit is too small, such as 58 − 23. Above each column, note that nothing was borrowed from it. |  |
+| borrowing | `borrowing` | When the top digit is too small, borrow a ten from the next column and note it there. That column then has one less, as in 53 − 28. |  |
+| column subtraction | `columnSubtraction` | Subtract any number from one that is at least as large. When a ten has to come from a 0, as in 503 − 128, the 0 becomes a 9, and the ten is borrowed from the column after it. | `subtract` |
+| times tables | `timesTables` | Recall the product of two digits, such as 7 × 8 = 56. |  |
+| multiplying by one digit | `oneDigit` | Multiply any number by a single digit. In each column, add the carry to the product, write the last digit and carry the rest. |  |
+| comparing whole numbers | `comparing` | Compare two numbers from the left, place by place. The first place where the digits differ decides. If none differ, the numbers are equal. | `compare` |
+| place value | `placeValue` | Say what a digit is worth: the digit, followed by a zero for each place to its right. The 5 in 4,582 is worth 500. A digit 0 is worth 0. | `place_value` |
+| looking over two numbers | `lookingOver` | When two numbers have been copied under each other for a calculation, look over both from the left, digit by digit, to see that they are complete. When a task ends with one number, copy it to the place for the answer. |  |
+| rounding | `rounding` | Look at the digit just right of the rounding place. If it is 5 or more, add one to the part that is kept. Fill the places after it with zeros. | `round_to_place` |
+| long multiplication | `longMultiplication` | Multiply by each digit of the second number in turn, and add each product in its place to the total so far. | `multiply` |
+| long division | `longDivision` | Write zeros after the divisor until it is too large, and then take the zeros away again one by one. Each time, take the divisor away until it doesn't fit any more, and count how often. The counts are the digits of the quotient, and what is left at the end is the remainder. | `divmod` |
+| greatest common divisor | `gcd` | Divide one number by the other. Then divide the divisor by what is left, and go on like this until nothing is left. The last divisor is the answer. For 18 and 48: 48 ÷ 18 leaves 12, 18 ÷ 12 leaves 6, and 12 ÷ 6 leaves 0, so it is 6. | `gcd` |
+| least common multiple | `lcm` | Divide the first number by the greatest common divisor, and multiply the result by the second number. | `lcm` |
+| writing in a line of text | `textLine` | Write a number at the end of a line of text, digit by digit, and keep the place in that line while doing something else. |  |
+| listing factors | `factors` | Write 1, then divide by 2, 3 and so on, and write each number that divides. Stop when the quotient is smaller than the number being tried. Then go back down to 1, divide by each number again, and when it divides, write the quotient, unless it is the same number. | `factors` |
+| recognizing primes | `primes` | Divide by 2, 3, 4 and so on. Stop when the quotient is smaller than the number being tried: it is prime. If a number divides it before then, it is not prime. | `is_prime` |
+| order of operations | `nextOperation` | Read an expression from the left until an operation has a number on both sides. Skip a + or − when × or ÷ comes next. Write down again what was passed. So 2 × 3 + (4 + 5) starts with 2 × 3, not with the parentheses. |  |
+| evaluating expressions | `expressions` | Do that operation, write its result in place of it, without parentheses around it, and copy the rest. Repeat until one number is left. | `eval_expr` |
+| common denominators | `commonBottoms` | If two fractions have different bottoms, multiply the top and bottom of each by the bottom of the other. |  |
+| lowest terms | `lowestTerms` | Divide the top and bottom of a fraction by their greatest common divisor. If the top is 0, the answer is 0/1. | `reduce_fraction` |
+| comparing fractions | `comparingFractions` | If the bottoms differ, first give both fractions the same bottom. Then compare the tops. | `compare_fraction` |
+| adding fractions | `addingFractions` | If the bottoms differ, first give both fractions the same bottom. Then add the tops, keep the bottom, and write the result in lowest terms. | `add_fraction` |
+| subtracting fractions | `subtractingFractions` | If the bottoms differ, first give both fractions the same bottom. Then subtract the tops, keep the bottom, and write the result in lowest terms. | `subtract_fraction` |
+| multiplying a fraction by a whole number | `scaling` | Multiply the top by the whole number, keep the bottom, and write the result in lowest terms. | `multiply_fraction_whole` |
+| mixed number to improper fraction | `mixedToImproper` | Multiply the whole part by the bottom, add the top, and keep the bottom. | `mixed_to_improper` |
+| improper fraction to mixed number | `improperToMixed` | Divide the top by the bottom. The quotient is the whole part, and the remainder goes over the same bottom, even if it is 0 or the fraction could be reduced: 10/4 is 2 2/4, and 12/4 is 3 0/4. | `improper_to_mixed` |
+| fraction to decimal | `fractionToDecimal` | For tenths, put the point before the last digit of the top. For hundredths, put it before the last two. Write zeros in front so that a digit always stands before the point, and keep zeros at the end: 5/10 is 0.5, 5/100 is 0.05 and 50/100 is 0.50. | `fraction_to_decimal` |
+| decimal to fraction | `decimalToFraction` | Write the digits without the point over 10 or 100, then put the fraction in lowest terms. | `decimal_to_fraction` |
+| comparing decimals | `comparingDecimals` | If one of the decimals has only one digit after the point, write a zero after it. Then compare them as if the points were not there. | `compare_decimal` |
 
 ## Edges
 
 Each row says that the first skill is mastered before the second is learned. A skill also comes after everything that comes before its own prerequisites, and those edges are not listed.
 
-The reasons are judgments about what plausibly helps a learner. None of them is proved. Two of them describe something that the learner can do only with a skill that isn't here yet.
+Most of the first skills have rules that the second one uses, or that a task needs further on. The proof depends on that. The other edges are judgments about what plausibly helps a learner, and nothing here proves them. Two of them describe something that the learner can do only with a skill that isn't here yet.
 
-When the skills are written as rules, small choices decide whether they get in each other's way. In [Together.lean](Together.lean), the digit sums go by a note over each column that it is to be added. If they looked only at two digits, one above the other, a learner could start adding in the middle of a subtraction (`loose_adds`). A borrowed ten also looks different from a carried ten there. Additions come out right with this note, also for a learner who knows how to subtract and to multiply ([Adding.lean](Adding.lean)). Long division works differently in these rules than in the table above. The learner neither estimates the digits of the quotient nor brings down digits. They write zeros after the divisor until it is too large, and take the zeros away again one by one. Each time, they take the divisor away until it doesn't fit any more, and count how often. So no rules correspond to the skills for fitting a divisor. In long multiplication, the learner adds each product to the total as soon as it is found, not all of them at the end. A divisor is always tested by dividing, never by a quick test. When factors are listed, only the small ones are written down on the way up. Then the learner goes back down to 1, divides by each number again, and writes the quotients, so that the list is in order from the start. That takes nearly twice as many divisions as writing both factors at once. An expression is worked out from left to right: the learner does the first operation that has a number on both sides, but skips + and − when × or ÷ comes next. So 2 × 3 + (4 + 5) starts with 2 × 3, not with the parentheses.
-
-Most tasks take several calculations, and the rules also say how to write these one below the other. A note over each calculation says what to do next, and the numbers are copied to the next one. [Phases.lean](Phases.lean) lists what to do after each note. Multiplying, dividing, finding the greatest common divisor, giving two fractions the same bottom, putting a fraction in lowest terms and comparing are written once, and every task that needs one of them uses it as it is. Lists of factors and expressions can have any length, so they go in a line of text beside the calculations, and writing a number there is one more step that both tasks use. The proofs are in [WholeNumbers.lean](WholeNumbers.lean), [Fractions.lean](Fractions.lean), [Decimals.lean](Decimals.lean), [Factors.lean](Factors.lean) and [Expressions.lean](Expressions.lean). Most of the rules are about copying numbers, and each note has its own.
-
-With the rules in [Together.lean](Together.lean), knowing column addition changes nothing about how a subtraction goes (`subtraction_same`). So the reason given below for that edge, that working in columns is familiar, doesn't show in these rules.
-
-| Learn first | Then | Why it could help |
+| Learn first | Then | Why |
 | --- | --- | --- |
-| digit places | place value | The learner can find the digit at once and only has to work out what it is worth. |
-| digit places | compare whole numbers | Comparing goes place by place, so the learner has to match up the same places in both numbers. |
-| digit places | column addition | The columns are the places, so lining the numbers up takes no thought. |
-| place value | decimal places | A place is worth a tenth of the one to its left, and this goes on after the point. |
-| digit sums | column addition | With the sums known, the only new things are the columns and the carry. |
+| digit sums | column addition | The digits of each column are added this way. |
 | digit sums | digit differences | 15 − 8 can be found by asking what goes with 8 to make 15. That takes a skill that isn't here yet. |
-| place value | rounding | The zeros in a rounded number keep the other digits worth what they were. |
-| place value | multiplying by 10 and 100 | Each digit moves to a place where it is worth 10 or 100 times as much, which is what the zeros do. |
-| column addition | rounding | Rounding 3,960 up to the nearest hundred adds one to 39, which carries. |
-| column addition | subtracting without borrowing | Working from the right in columns is familiar. |
-| column addition | times tables | A product that is not yet known can be found from a known one: 6 × 7 is 5 × 7 plus 7. That takes a skill that isn't here yet. |
-| times tables | quick divisibility tests | The learner can see at once whether a small sum of digits is a multiple of 3 or 9. |
-| digit differences | subtracting without borrowing | With the differences known, the only new things are the columns and the notes above them. |
+| column addition | subtracting without borrowing | Working from the right in columns is familiar. The rules for subtracting don't use this, but long division uses both. |
+| digit differences | subtracting without borrowing | The digits of each column are taken away this way. |
 | subtracting without borrowing | borrowing | The learner already checks each digit and notes what was borrowed, so the only new thing is what to do when a digit is too small. |
 | borrowing | column subtraction | The learner already knows when to borrow, so the only new thing is what to do with a 0. |
-| digit sums | adding a carry | 56 + 7 starts with 6 + 7 = 13, unless the sum is recalled at once. |
-| times tables | multiplying without carrying | With the products known, the only new things are the columns. |
-| adding a carry | multiplying by one digit | In 27 × 8 the learner has to add 5 to 16. With such sums known, that is no longer new. |
-| multiplying without carrying | multiplying by one digit | The columns are familiar, so the new things are fitting in the carries and writing the last one in front. |
-| writing down a sum | multiplying by one digit | The learner already knows which digit of 63 to write and which to carry, so attention can stay on the columns. |
-| multiplying by one digit | long multiplication | Each line of a long multiplication is one of these. |
-| multiplying by one digit | fitting a larger divisor | Trying a digit means multiplying the divisor by it. |
-| multiplying by 10 and 100 | long multiplication | The line for the tens digit is a multiplication by one digit with a zero at the end. |
-| times tables | fitting a one-digit divisor | The multiples of the divisor are known, so the learner only has to pick one. |
-| compare whole numbers | fitting a one-digit divisor | The learner has to see whether a product is too big, and whether what is left is smaller than the divisor. |
-| borrowing | fitting a one-digit divisor | What is left over is easy to find, as in 53 − 48. It never takes borrowing from a 0. |
-| fitting a one-digit divisor | dividing by one digit | Every quotient digit is found this way, so the only new thing is bringing down digits. |
-| fitting a one-digit divisor | fitting a larger divisor | To estimate how often 26 fits into 103, the learner sees how often 3 fits into 10. |
-| rounding | fitting a larger divisor | 26 is close to 30, so the first estimate is usually right or off by one. |
-| column subtraction | fitting a larger divisor | Finding what is left over can take borrowing from a 0, as in 103 − 78. |
-| dividing by one digit | long division | Bringing down digits is familiar, so attention can stay on the larger divisor. |
-| fitting a larger divisor | long division | Every quotient digit is found this way. |
-| dividing by one digit | testing a divisor | The learner can already divide, so the only new thing is what a remainder of 0 means. |
-| quick divisibility tests | testing a divisor | The learner is taught to use a quick test instead of dividing, and only someone who has one can practise that. |
-| testing a divisor | listing factors | Every number that is tried is tested this way. |
-| long division | listing factors | For a larger number, some of the numbers to try have two digits. |
-| listing factors | recognizing primes | It is nearly the same search. It starts at 2, and one factor is enough to decide. |
+| column addition | times tables | A product that is not yet known can be found from a known one: 6 × 7 is 5 × 7 plus 7. That takes a skill that isn't here yet. |
+| times tables | multiplying by one digit | The digit of each column is multiplied this way. |
+| place value | rounding | The zeros in a rounded number keep the other digits worth what they were. |
+| column addition | rounding | Rounding 3,960 up to the nearest hundred adds one to 39, which carries. |
+| looking over two numbers | rounding | The two numbers of that addition are looked over before the sign is written. |
+| multiplying by one digit | long multiplication | The number is multiplied by each digit this way. |
+| comparing whole numbers | long multiplication | The learner compares what is left of the second number with 0, to see when to stop. |
+| looking over two numbers | long multiplication | The two numbers of each multiplication and addition are looked over before the sign is written. |
+| column subtraction | long division | The divisor is taken away again and again, and that can take borrowing from a 0. |
+| comparing whole numbers | long division | The learner has to see whether the divisor still fits. |
+| looking over two numbers | long division | The two numbers of each subtraction and addition are looked over before the sign is written. |
 | long division | greatest common divisor | Every step is a division, so the learner can follow which two numbers come next. |
 | greatest common divisor | least common multiple | The product counts what both numbers share twice. Dividing one of them by it first takes that out once. |
 | long multiplication | least common multiple | The last step is a product, and both numbers can have several digits. |
+| long division | writing in a line of text | The tasks with a line of text divide, and the learner has to keep the place in the line meanwhile. |
+| writing in a line of text | listing factors | The factors are written one after the other. |
+| listing factors | recognizing primes | It is nearly the same search, and one factor is enough to decide. The rules for primes don't use the ones for listing. |
+| writing in a line of text | order of operations | The learner writes the numbers that they pass. |
 | order of operations | evaluating expressions | The learner can see which operation is next, and attention stays on doing it. |
-| long multiplication | evaluating expressions | Doing a product takes little attention, so the learner doesn't lose the place in the expression. |
-| long division | evaluating expressions | The same holds for a quotient. |
-| meaning of a fraction | equal fractions | The learner can see why the value stays the same: with twice as many parts, each half as big, twice as many are taken. |
-| multiplying by one digit | equal fractions | The products take little attention, so the learner can think about why the value stays the same. |
-| equal fractions | lowest terms | Lowest terms undoes a multiplication of the top and bottom by the same number. |
-| greatest common divisor | lowest terms | Dividing once by the greatest common divisor is enough. |
-| equal fractions | common denominators | Each fraction is replaced by an equal one. What is new is which number to multiply by, and that it can have two digits. |
+| long multiplication | evaluating expressions | An expression can have products. |
 | long multiplication | common denominators | The bottoms can have two digits, as in 5/12 and 7/18. |
+| greatest common divisor | lowest terms | The top and bottom are divided by it. |
 | common denominators | comparing fractions | With the same bottom, only the tops matter. |
-| compare whole numbers | comparing fractions | The tops are compared as whole numbers. |
-| meaning of a fraction | fractions with the same bottom | 3 eighths and 2 eighths are 5 eighths, so the bottom is not added. |
-| column subtraction | fractions with the same bottom | The tops are added or subtracted as whole numbers. |
 | common denominators | adding fractions | It turns the problem into one with the same bottom. |
-| fractions with the same bottom | adding fractions | Once the bottoms agree, the learner already knows how to add. |
 | lowest terms | adding fractions | Only the adding is new, and tidying up the answer is not. |
 | common denominators | subtracting fractions | It turns the problem into one with the same bottom. |
-| fractions with the same bottom | subtracting fractions | Once the bottoms agree, the learner already knows how to subtract. |
 | lowest terms | subtracting fractions | Only the subtracting is new, and tidying up the answer is not. |
-| fractions with the same bottom | multiplying a fraction by a whole number | 3 × 2/7 is 2/7 + 2/7 + 2/7, which shows why the bottom stays the same. |
 | long multiplication | multiplying a fraction by a whole number | The top and the whole number can both have two digits. |
 | lowest terms | multiplying a fraction by a whole number | Only the multiplying is new, and tidying up the answer is not. |
-| meaning of a fraction | improper fraction to mixed number | The learner knows that 4 quarters make a whole, so the task is to count the wholes. |
+| long multiplication | mixed number to improper fraction | The whole part is multiplied by the bottom. |
 | long division | improper fraction to mixed number | The whole part and the new top are the quotient and remainder of a division. |
-| meaning of a fraction | mixed number to improper fraction | The learner knows how many parts each whole gives. |
-| long multiplication | mixed number to improper fraction | The whole part is turned into parts by a product, and the parts are then added. |
-| meaning of a fraction | decimal places | The learner already knows what a tenth and a hundredth are. |
-| decimal places | fraction to decimal | The learner knows that tenths take one digit after the point and hundredths take two. |
-| decimal places | decimal to fraction | The number of digits after the point says whether the bottom is 10 or 100. |
+| place value | fraction to decimal | A place is worth a tenth of the one to its left, and this goes on after the point. |
+| place value | decimal to fraction | The places after the point are tenths and hundredths, and the last one gives the bottom. |
 | lowest terms | decimal to fraction | Only reading the decimal as a fraction is new, and tidying up the answer is not. |
-| decimal places | comparing decimals | The learner knows that 0.5 and 0.50 are equal. |
-| compare whole numbers | comparing decimals | Once both have two digits after the point, the digits are compared as whole numbers. |
+| place value | comparing decimals | A zero at the end, after the point, does not change what the other digits are worth. |
+| comparing whole numbers | comparing decimals | Once both have two digits after the point, the digits are compared as whole numbers. |
+
+## How the rules fit together
+
+Most tasks take several calculations, and the rules also say how to write these one below the other. A note over each calculation says what to do next, and the numbers are copied to the next one. [Phases.lean](Phases.lean) lists what to do after each note, skill by skill. Most of the rules are about copying numbers, and each note has its own. So every skill that calculates teaches how to copy its two numbers under each other and write the sign.
+
+- **A skill is used as it is.** Dividing is written once, and eleven other skills use it, some of them through another skill. What a later skill adds is where to go on afterwards: "when this division is done, go on with lowest terms" is taught with lowest terms, not with dividing.
+- **Expressions and lists of factors go in a line of text** beside the calculations, because they can have any length. A learner who only ever divides has no such line. So keeping the place in it during a division is taught with *writing in a line of text*, and during a multiplication with *evaluating expressions*.
+- **Small choices decide whether skills get in each other's way.** The digit sums go by a note over each column that it is to be added. If they looked only at two digits, one above the other, a learner could start adding in the middle of a subtraction (`loose_adds` in [Together.lean](Together.lean)). A borrowed ten also looks different from a carried ten.
+
+The proofs for the tasks are in [WholeNumbers.lean](WholeNumbers.lean), [Fractions.lean](Fractions.lean), [Decimals.lean](Decimals.lean), [Factors.lean](Factors.lean) and [Expressions.lean](Expressions.lean). Each one names the skills whose rules it uses, and holds whatever other skills there are, as long as those are written as phases too and use the calculations that are already here. So when such a skill is added, these proofs stay as they are. There are two limits:
+
+- A skill with a new kind of rule, such as another calculation in columns, takes more proof. It has to be shown that its rules and the ones here don't get in each other's way ([Following.lean](Following.lean)).
+- Where to go on after a division is noted with a single digit, and all ten are in use. A new skill that divides would need a second digit there.
 
 ## Choices to reconsider
 
 - **Greatest common divisor.** Dividing again and again is quick, but it doesn't show what a greatest common divisor is, or why the method works. Listing the factors of the smaller number, and testing them from the largest down, shows what it is.
 
-  These numbers are calculated, not proved, and count a known division or factor as one step. Putting a fraction with numbers up to 48 in lowest terms takes about 3 divisions on average with repeated division, against about 7 with listing. For sums of fractions with bottoms up to 20, where the bottoms are multiplied, it takes about 4 against 17. Teaching listing first on small numbers, and then a quicker way, is worth considering.
+  These numbers are calculated, not proved, and count a known division or factor as one step. Finding it for a fraction with numbers up to 48 takes about 3 divisions on average with repeated division, against about 7 with listing. For sums of fractions with bottoms up to 20, where the bottoms are multiplied, it takes about 4 against 17. Teaching listing first on small numbers, and then a quicker way, is worth considering.
 - **Common denominators.** Multiplying by the other bottom always works and needs few rules. Using the least common multiple keeps the numbers smaller, but it takes more rules and doesn't save work. For sums with bottoms up to 20, it takes about as many products and between 1 and 4 more divisions on average, depending on which divisions are counted. That includes putting the answer in lowest terms, and one sum in four has the same bottoms to begin with. These counts are calculated, not proved.
 - **Comparing fractions.** The bottoms don't have to be worked out, because only the tops are compared: for 3/8 and 2/5 it is enough to compare 3 × 5 with 2 × 8. That takes 2 products, against 3 with a common bottom. But it is a new procedure to learn, and it is often taught as a trick that hides why it works. Common denominators are needed for adding anyway.
-- **Dividing.** Dividing by one digit comes before dividing by larger numbers, and it waits for neither multiplying by one digit nor borrowing from a 0. [Subtracting.lean](Subtracting.lean) proves that subtracting from a number below 100 never calls for borrowing from a 0 (`below_hundred`). When a one-digit divisor is fitted and the answer is one digit, the number is always below 90. That the split makes learning cheaper isn't proved. There are also two ways to fit a one-digit divisor, trying digits and recalling the multiples, and the first could be taught before the second.
+- **Dividing.** The learner finds each digit of the quotient by taking the divisor away again and again, up to nine times. Estimating the digit would take fewer calculations, but it needs more rules. Dividing by one digit could also come first, as a skill of its own. It never takes borrowing from a 0, because a one-digit divisor is only ever fitted into a number below 90, and subtracting from a number below 100 never calls for that ([`below_hundred`](Subtracting.lean)).
+- **Listing factors.** Writing only the small factors on the way up keeps the list in order from the start. But it takes nearly twice as many divisions as writing both factors at once and sorting them afterwards.
+- **Quick divisibility tests.** A divisor is always tested by dividing. Seeing from the last digit that 2 or 5 divides a number would save many divisions.
+- **What fractions and decimals mean.** The skills only say how to calculate. None of them teaches that 3/8 is 3 of 8 equal parts, or why 3/8 equals 6/16, because no task asks for it.
 - **Tables.** Digit sums and times tables are each one skill here, though each holds many separate facts. They could be split into smaller skills.
+- **Writing in a line of text.** This skill waits for long division only because it teaches how to keep the place in the line while dividing. Writing a number there takes no division.
 
 ## Checking a change
 
-After a change, run `python3 check-dag.py` in this directory. It checks that the edges form a DAG, that no listed edge already follows from the others, and that each task is named beside exactly one skill. Then it redraws the diagram, if Graphviz's `dot` is installed.
+After a change, run `make` in the root of the repository to check the proof. Then run `python3 check-dag.py` in this directory. It checks that the tables above have the same skills, edges and tasks as the Lean files, and that no listed edge already follows from the others. Then it redraws the diagram, if Graphviz's `dot` is installed.

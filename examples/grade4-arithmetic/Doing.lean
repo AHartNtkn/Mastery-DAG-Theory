@@ -667,16 +667,24 @@ structure Ended (places : Nat) (form : Nat → Option Nat) (verdict : Nat → Op
   alone : ∀ row place value, verdict row = some (place, value) → ∀ x : Int, x < 8 → x ≠ -1 - place → last.at (x, (row : Int)) = none
   text : ∀ index : Nat, last.at (8 + (index : Int), 0) = (text[index]?).map (·.mark)
 
-/-- Whatever the learner does first, the work comes to an end, and the page shows what it should. -/
+/-- The first frame has no numbers yet. Work with a text starts from a page with a text. -/
+def Run.Begins (run : Run) (page : Page Mark) : Prop := (∀ index, run.regs 0 index = none) ∧ (run.text ≠ [] → page.at (8, 0) ≠ none)
+
+/-- Work through these phases starts from this page, and in the end the page shows what it should. -/
 theorem Does.ends {phases : List (Nat × Phase)} {places name : Nat} {inputs : List Nat} {marks : List (Nat × Nat × Nat)} {form : Nat → Option Nat} {verdict : Nat → Option (Nat × Nat)}
     {filled : List Nat} {todo : List Letter} (does : Does phases places name [] filled form verdict ⟨[], text, todo⟩) (every : ∀ row, row ∈ filled ↔ atTop inputs row ≠ none ∨ formOf marks row ≠ none)
     (same : ∀ row number, atTop inputs row = some number → form row = some number) (same' : ∀ row mark, formOf marks row = some mark → verdict row = some mark) :
-    ∃ run : Run, run.Follows phases ∧ (sheet places name inputs marks text).at = run.shown ∧ Settles (rules phases) (sheet places name inputs marks text) run.final run.needs ∧
+    ∃ run : Run, run.Follows phases ∧ (sheet places name inputs marks text).at = run.shown ∧ run.Begins (sheet places name inputs marks text) ∧
       ∀ last : Page Mark, last.at = run.final → Ended places form verdict (text ++ todo) last := by
   obtain ⟨run, rfl, rfl, regs, given_, rfl, rfl, ⟨text_, reads, writes⟩, follows⟩ := does
   have text_ : run.text = text ++ todo := text_
   have question := sheet_shown follows (text := text) (fun row => by rw [given_]; exact every row) same (fun row mark is_ => ⟨(follows.said row mark (same' _ _ is_)).2.2.1, same' _ _ is_⟩) text_ reads (by simpa using writes)
-  refine ⟨run, follows, question, run.settles follows (fun index => by rw [regs]; rfl) question, fun last ends => ⟨fun row value is_ => ?_, fun row place value is_ => ?_, fun row place value is_ x near off => ?_, fun index => ?_⟩⟩
+  refine ⟨run, follows, question, ⟨fun index => by rw [regs]; rfl, fun some_ => ?_⟩, fun last ends => ⟨fun row value is_ => ?_, fun row place value is_ => ?_, fun row place value is_ x near off => ?_, fun index => ?_⟩⟩
+  · have started := Run.text_starts follows some_
+    rw [writes] at started
+    have some_ : 0 < text.length := by simpa using started
+    rw [sheet_at, printed, ite_eq_left (by decide), printedText, ite_eq_left rfl]
+    simp [List.getElem?_eq_getElem some_]
   · obtain ⟨some_, few, _⟩ := follows.written row (by simp [is_])
     refine shows_row.mpr fun column few' => ?_
     rw [ends]
@@ -701,9 +709,22 @@ theorem Does.ends {phases : List (Nat × Phase)} {places name : Nat} {inputs : L
 
 /-! Tasks. -/
 
-/-- From this question, the learner always gets to this answer. -/
+/-- Work through these phases leads from this question to this answer. Whoever knows the rules that it uses always gets there (`ComesTo.settles`). -/
 def ComesTo {Input Output : Type} (phases : List (Nat × Phase)) (written : Notation Input Output Mark) (input : Input) (output : Output) : Prop :=
-  ∃ run : Run, run.Follows phases ∧ (written.question input).at = run.shown ∧ Settles (rules phases) (written.question input) run.final run.needs ∧ ∀ last : Page Mark, last.at = run.final → last.Shows (written.toLayout.answer input output)
+  ∃ run : Run, run.Follows phases ∧ (written.question input).at = run.shown ∧ run.Begins (written.question input) ∧ ∀ last : Page Mark, last.at = run.final → last.Shows (written.toLayout.answer input output)
+
+/-- Work can go through the same phases when more of them are known. -/
+theorem Run.Follows.wider {run : Run} {phases more : List (Nat × Phase)} (follows : run.Follows phases) (named : Named more) (wider : ∀ entry ∈ phases, entry ∈ more) : run.Follows more :=
+  { follows with
+    known := fun turn made => wider _ (follows.known turn made)
+    only := fun turn made _ other => named.only (wider _ (follows.known turn made)) other }
+
+/-- Knowing the rules that the work uses is enough, and it doesn't matter which other rules for phases are known. -/
+theorem ComesTo.settles {Input Output : Type} {phases more : List (Nat × Phase)} {written : Notation Input Output Mark} {input : Input} {output : Output} (comes : ComesTo phases written input output)
+    (named : Named more) (wider : ∀ entry ∈ phases, entry ∈ more) {all : List (Step Mark)} (has : ∀ step, Uses phases ((written.question input).at (8, 0) ≠ none) step → step ∈ all) (only : ∀ step ∈ all, step ∈ rules more) :
+    ∃ final needs, Settles all (written.question input) final needs ∧ ∀ last : Page Mark, last.at = final → last.Shows (written.toLayout.answer input output) := by
+  obtain ⟨run, follows, shown, ⟨first, text⟩, ends⟩ := comes
+  exact ⟨_, _, run.settles follows (follows.wider named wider) (fun step uses => has step (uses.more text)) only first shown, ends⟩
 
 theorem sheet_shows {places name : Nat} {inputs : List Nat} {marks : List (Nat × Nat × Nat)} {index number : Nat} (few : index < 15) (is_ : inputs[index]? = some number) :
     (sheet places name inputs marks text).Shows (inRow digit (fun column => (-1 - (column : Int), (index : Int) + 1)) places number) := by
@@ -847,7 +868,7 @@ variable {Input Output : Type} {phases : List (Nat × Phase)} {question : Questi
 
 theorem Question.ends (does : Does phases (question.places input) (question.name input) [] (question.filled input) form verdict ⟨[], question.text input, todo⟩) (asked : ∀ row number, atTop (question.inputs input) row = some number → form row = some number)
     (asked' : ∀ row mark, formOf (question.marks input) row = some mark → verdict row = some mark) : ∃ run : Run, run.Follows phases ∧ (question.page input).at = run.shown ∧
-      Settles (rules phases) (question.page input) run.final run.needs ∧ ∀ last : Page Mark, last.at = run.final → Ended (question.places input) form verdict (question.text input ++ todo) last :=
+      run.Begins (question.page input) ∧ ∀ last : Page Mark, last.at = run.final → Ended (question.places input) form verdict (question.text input ++ todo) last :=
   does.ends (fun row => by rw [Question.filled, List.mem_append, ← question.length_ input, mem_rowsOf, mem_marks]) asked asked'
 
 /-- The numbers of the finished form are the answer, whatever is written in the text on the way. -/
@@ -856,8 +877,8 @@ theorem ComesTo.numbers_after {answers : Nat} {results : Output → List Nat} {l
     (asked' : ∀ row mark, formOf (question.marks input) row = some mark → verdict row = some mark)
     (answer : ∀ index number, (results output)[index]? = some number → form (row + index) = some number ∧ number < 10 ^ question.places input) :
     ComesTo phases (question.numbers row results lengths same) input output := by
-  obtain ⟨run, follows, shown, settles, ended⟩ := question.ends does asked asked'
-  refine ⟨run, follows, shown, settles, fun last ends => Layout.shows_all.mpr fun index word is_ => ?_⟩
+  obtain ⟨run, follows, shown, begins, ended⟩ := question.ends does asked asked'
+  refine ⟨run, follows, shown, begins, fun last ends => Layout.shows_all.mpr fun index word is_ => ?_⟩
   simp only [Question.numbers, List.getElem?_map] at is_
   obtain ⟨value, is', rfl⟩ := Option.map_eq_some_iff.mp is_
   obtain ⟨there, small⟩ := answer index value is'
@@ -878,8 +899,8 @@ theorem ComesTo.word {code : Output → Nat} {same : ∀ one other, code one = c
     (does : Does phases (question.places input) (question.name input) [] (question.filled input) form verdict ⟨[], question.text input, []⟩) (asked : ∀ row number, atTop (question.inputs input) row = some number → form row = some number)
     (asked' : ∀ row mark, formOf (question.marks input) row = some mark → verdict row = some mark)
     (answer : verdict row = some (0, code output)) : ComesTo phases (question.word row code same) input output := by
-  obtain ⟨run, follows, shown, settles, ended⟩ := question.ends does asked asked'
-  refine ⟨run, follows, shown, settles, fun last ends => Layout.shows_one rfl (shows_write.mpr fun place few => ?_)⟩
+  obtain ⟨run, follows, shown, begins, ended⟩ := question.ends does asked asked'
+  refine ⟨run, follows, shown, begins, fun last ends => Layout.shows_one rfl (shows_write.mpr fun place few => ?_)⟩
   have few : place = 0 ∨ place = 1 := by simp [fill, Question.word] at few; omega
   rcases few with rfl | rfl
   · exact (ended last ends).said _ _ _ answer
@@ -889,8 +910,8 @@ theorem ComesTo.word {code : Output → Nat} {same : ∀ one other, code one = c
 theorem ComesTo.written {letters : Output → List Letter} {same : ∀ one other, letters one = letters other → one = other}
     (does : Does phases (question.places input) (question.name input) [] (question.filled input) form verdict ⟨[], question.text input, letters output⟩) (asked : ∀ row number, atTop (question.inputs input) row = some number → form row = some number)
     (asked' : ∀ row mark, formOf (question.marks input) row = some mark → verdict row = some mark) : ComesTo phases (question.written letters same) input output := by
-  obtain ⟨run, follows, shown, settles, ended⟩ := question.ends does asked asked'
-  refine ⟨run, follows, shown, settles, fun last ends => Layout.shows_one rfl (shows_write.mpr fun place _ => ?_)⟩
+  obtain ⟨run, follows, shown, begins, ended⟩ := question.ends does asked asked'
+  refine ⟨run, follows, shown, begins, fun last ends => Layout.shows_one rfl (shows_write.mpr fun place _ => ?_)⟩
   have := (ended last ends).text ((question.text input).length + place)
   rw [List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left] at this
   simp only [Question.written, fill, Option.map_none, Option.getD_none, List.append_nil, List.getElem?_map]

@@ -170,9 +170,6 @@ def NotAdding : Mark → Prop
 
 instance : DecidablePred NotAdding := fun mark => by cases mark <;> simp only [NotAdding] <;> infer_instance
 
-/-- Every other rule looks for such a mark. -/
-theorem others_look : ∀ step ∈ places ++ Subtracting.inSteps ++ Multiplying.inSteps, Looks NotAdding step := looks_of (by decide +kernel)
-
 theorem adding_only (problem : Problem) (place : Site) (mark : Mark) (here : finished problem place = some mark) : ¬ NotAdding mark := by
   unfold finished cell at here
   repeat' split at here

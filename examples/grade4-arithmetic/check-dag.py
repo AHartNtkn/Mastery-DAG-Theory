@@ -19,9 +19,21 @@ def rows(text, heading):
     return [[cell.strip() for cell in line.strip("|").split("|")] for line in lines[2:]]
 
 
+def cases(file, name):
+    """A Lean definition by cases, with the names on the right side of each case."""
+    body = (HERE / file).read_text().split(f"\ndef {name} ")[1].split("\n\n")[0]
+    found = {}
+    for line in body.splitlines()[1:]:
+        left, right = line.split("=>")
+        for case in re.findall(r"\.(\w+)", left):
+            found[case] = set(re.findall(r"\.(\w+)", right))
+    return found
+
+
 def main():
     text = (HERE / "DAG.md").read_text()
-    skills = {name: task.strip("`") for name, _, task in rows(text, "Skills")}
+    skills = {name: task.strip("`") for name, _, _, task in rows(text, "Skills")}
+    in_lean = {name: lean.strip("`") for name, lean, _, _ in rows(text, "Skills")}
     if len(skills) != len(rows(text, "Skills")):
         raise SystemExit("Two skills have the same name.")
     edges = [(first, then) for first, then, _ in rows(text, "Edges")]
@@ -45,7 +57,14 @@ def main():
     if sorted(named) != sorted(tasks):
         raise SystemExit(f"Each task needs exactly one skill. Tasks: {sorted(tasks)}. Named: {sorted(named)}")
 
-    print(f"{len(skills)} skills, {len(edges)} edges, {len(tasks)} tasks covered by name.")
+    listed = {in_lean[skill]: {in_lean[first] for first in direct[skill]} for skill in skills}
+    if listed != cases("SkillRules.lean", "direct"):
+        raise SystemExit("The skills or edges are not those of `direct` in SkillRules.lean.")
+    anchors = {task.lower(): skill for task, (skill,) in cases("Covering.lean", "anchor").items()}
+    if anchors != {task.replace("_", ""): in_lean[skill] for skill, task in skills.items() if task}:
+        raise SystemExit("The tasks are not beside the same skills as in `anchor` in Covering.lean.")
+
+    print(f"{len(skills)} skills, {len(edges)} edges, {len(tasks)} tasks covered.")
     if not which("dot"):
         print("The DAG is fine. The diagram is not redrawn, because Graphviz's dot is not installed.")
         return

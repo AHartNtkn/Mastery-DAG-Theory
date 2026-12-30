@@ -21,6 +21,12 @@ def signOf : Kind → Mark | .adds => plus | .takes => minus | .times => cross
 /-- The rules for adding, for taking away and for multiplying by one digit, as they are known. -/
 def calculating : List (Step Mark) := (sums ++ columns) ++ Subtracting.inSteps ++ OneDigit.all
 
+/-- The rules for one of these kinds. -/
+def kindRules : Kind → List (Step Mark) | .adds => sums ++ columns | .takes => Subtracting.inSteps | .times => OneDigit.all
+
+theorem kind_calculating (kind : Kind) : ∀ step ∈ kindRules kind, step ∈ calculating := fun step member => by
+  cases kind <;> simp only [kindRules, calculating, List.mem_append] at member ⊢ <;> simp only [member, true_or, or_true]
+
 /-! The calculation in a frame. -/
 
 inductive Calculation where
@@ -101,6 +107,19 @@ def block (calculation : Calculation) : Block calculating own where
       · rcases Adding.mem_columns.mp member with ⟨_, _, _, _, rfl⟩ | rfl | rfl | rfl | ⟨_, _, rfl⟩ | ⟨_, _, _, _, rfl | rfl⟩ <;> exact ⟨_, _, _, rfl, _, .head _⟩
       · exact Subtracting.seeing (Subtracting.inSteps_rule step member)
     · rcases OneDigit.mem_all.mp member with ⟨_, _, _, _, rfl⟩ | rfl | ⟨_, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl | rfl⟩ <;> exact ⟨_, _, _, rfl, _, .head _⟩
+
+/-- The rules for its own kind are enough for a calculation. -/
+def alone (calculation : Calculation) : Block (kindRules calculation.kind) own where
+  page := calculation.page
+  final := calculation.final
+  settles := match calculation with
+    | .add problem => Adding.settles problem
+    | .take problem => (Subtracting.all_fill problem).settles
+    | .scale problem => OneDigit.settles problem
+  high := calculation.block.high
+  row := calculation.block.row
+  stays := fun step member => calculation.block.stays step (kind_calculating _ step member)
+  seeing := fun step member => calculation.block.seeing step (kind_calculating _ step member)
 
 theorem answer (calculation : Calculation) {x : Int} (left_ : -calculation.places ≤ x) (right_ : x < 0) :
     calculation.final (x, 3) = some (digit (digitOf calculation.result (-1 - x).toNat)) := by

@@ -129,13 +129,16 @@ def lowestSteps : List (Nat × Phase) := [
   (lowestBottom, { writes := [(10, .reg 4)], next := keep [.form 9, .reg 3, .fixed 0, .reg 3, .fixed 3, .fixed 0], goes := .on divUp }),
   (lowestDone, { writes := [(11, .reg 4)] })]
 
-/-- Comparing, adding and subtracting fractions. -/
-def fractionTasks : List (Nat × Phase) := [
+def compareFractionTask : List (Nat × Phase) := [
   (100, { next := keep [.form 2, .form 4, .fixed 0], goes := .on 110 }),
+  (120, { next := keep [.form 5, .form 6], goes := .on cmpLook })]
+
+def addFractionTask : List (Nat × Phase) := [
   (101, { next := keep [.form 2, .form 4, .fixed 1], goes := .on 110 }),
+  (121, { op := some (.adds, .form 5, .form 6), writes := [(8, .result), (9, .form 7)], goes := .on lowest })]
+
+def subtractFractionTask : List (Nat × Phase) := [
   (102, { next := keep [.form 2, .form 4, .fixed 2], goes := .on 110 }),
-  (120, { next := keep [.form 5, .form 6], goes := .on cmpLook }),
-  (121, { op := some (.adds, .form 5, .form 6), writes := [(8, .result), (9, .form 7)], goes := .on lowest }),
   (122, { op := some (.takes, .form 5, .form 6), writes := [(8, .result), (9, .form 7)], goes := .on lowest })]
 
 def reduceTask : List (Nat × Phase) := [(142, { writes := [(8, .form 1), (9, .form 2)], goes := .on lowest })]
@@ -192,20 +195,23 @@ def factorTask : List (Nat × Phase) := [
   (183, { op := some (.takes, .reg 1, .fixed 1), next := keep [.result, .fixed 0], goes := .on 178 }),
   (184, {})]
 
-/-- An expression is worked out from left to right, one operation at a time, and each time the learner writes the whole expression again behind an equals sign: 2+3×(6-4)=2+3×2=2+6=8=. The answer then goes under the line at the top.
+/-! An expression is worked out from left to right, one operation at a time, and each time the learner writes the whole expression again behind an equals sign: 2+3×(6-4)=2+3×2=2+6=8=. The answer then goes under the line at the top.
 
 They look for the first operation that has a number on both sides, but skip a plus or minus with × or ÷ after it. They write down what they pass. When they get to the operation, they write its result instead, without brackets around it, and copy
 the rest. When only a number is left, it is the answer.
 
 While they look for it, the frame has the number that they are reading, the number before the operation, whether there is a bracket that isn't written yet, and which operation it is. -/
-def expressionTask : List (Nat × Phase) :=
+
+/-- The digits, each with the phase that comes after reading it. -/
+def readDigits (first : Nat) : List (Letter × Nat) := (List.range 10).map fun value => (.digit value, first + value)
+
+/-- Finding the operation to do next. -/
+def operationSteps : List (Nat × Phase) :=
   (List.range 10).map (fun value => (210 + value, { op := some (.adds, .tenfold 0, .fixed value), next := keep [.result, .reg 1], reads := true, goes := .on exFirst })) ++
-  (List.range 10).map (fun value => (220 + value, { op := some (.adds, .tenfold 0, .fixed value), next := keep [.result, .reg 1, .reg 2, .reg 3], reads := true, goes := .on exSecond })) ++
-  (List.range 10).map (fun value => (270 + value, { puts := some (.letter (.digit value)), reads := true, goes := .on exCopy })) ++
-  (List.range 6).map (fun kind => (280 + kind, { puts := some (.letter (.sign (plus + kind))), reads := true, goes := .on exCopy })) ++ [
+  (List.range 10).map (fun value => (220 + value, { op := some (.adds, .tenfold 0, .fixed value), next := keep [.result, .reg 1, .reg 2, .reg 3], reads := true, goes := .on exSecond })) ++ [
+  /- Up to the operation. -/
   (199, { next := keep [.fixed 0, .fixed 0], goes := .on exFirst }),
-  (exFirst, { next := keep [.reg 0, .reg 1], goes := .read (digits 210 ++ [(.sign plus, 231), (.sign minus, 232), (.sign times, 233), (.sign over, 234), (.sign open_, 235), (.sign equals, 201)]) }),
-  (201, { writes := [(3, .reg 0)] }),
+  (exFirst, { next := keep [.reg 0, .reg 1], goes := .read (readDigits 210 ++ [(.sign plus, 231), (.sign minus, 232), (.sign times, 233), (.sign over, 234), (.sign open_, 235), (.sign equals, 201)]) }),
   (231, { next := keep [.fixed 0, .reg 0, .reg 1, .fixed 1], reads := true, goes := .on exSecond }),
   (232, { next := keep [.fixed 0, .reg 0, .reg 1, .fixed 2], reads := true, goes := .on exSecond }),
   (233, { next := keep [.fixed 0, .reg 0, .reg 1, .fixed 3], reads := true, goes := .on exSecond }),
@@ -214,7 +220,7 @@ def expressionTask : List (Nat × Phase) :=
   (236, { next := keep [.fixed 0, .fixed 1], reads := true, goes := .on exFirst }),
   (237, { puts := some (.letter (.sign open_)), next := keep [.fixed 0, .fixed 1], reads := true, goes := .on exFirst }),
   /- After the second number. -/
-  (exSecond, { next := keep [.reg 0, .reg 1, .reg 2, .reg 3], goes := .read (digits 220 ++ [(.sign open_, 203), (.sign times, 204), (.sign over, 204), (.sign plus, 205), (.sign minus, 205), (.sign close, 205), (.sign equals, 205)]) }),
+  (exSecond, { next := keep [.reg 0, .reg 1, .reg 2, .reg 3], goes := .read (readDigits 220 ++ [(.sign open_, 203), (.sign times, 204), (.sign over, 204), (.sign plus, 205), (.sign minus, 205), (.sign close, 205), (.sign equals, 205)]) }),
   /- A bracket comes instead of a number. Write what was passed, and go on inside the bracket. -/
   (203, { next := keep [.reg 0, .reg 1, .reg 2, .reg 3], goes := .back 2 [(0, 206), (1, 207)] }),
   (206, { op := some (.adds, .reg 3, .fixed 3), next := keep [.power 1, .reg 1, .fixed 1, .result, .fixed 0], goes := .on wrRaise }),
@@ -229,7 +235,13 @@ def expressionTask : List (Nat × Phase) :=
   (238, { op := some (.adds, .reg 3, .fixed 1), next := keep [.power 1, .reg 1, .fixed 1, .result, .reg 0], goes := .on wrRaise }),
   (239, { op := some (.adds, .reg 3, .fixed 1), puts := some (.letter (.sign open_)), next := keep [.power 1, .reg 1, .fixed 1, .result, .reg 0], goes := .on wrRaise }),
   (253, { puts := some (.letter (.sign plus)), next := keep [.reg 1, .fixed 0], goes := .on exFirst }),
-  (254, { puts := some (.letter (.sign minus)), next := keep [.reg 1, .fixed 0], goes := .on exFirst }),
+  (254, { puts := some (.letter (.sign minus)), next := keep [.reg 1, .fixed 0], goes := .on exFirst })]
+
+/-- Working out that operation, and writing the expression again with its result. -/
+def expressionTask : List (Nat × Phase) :=
+  (List.range 10).map (fun value => (270 + value, { puts := some (.letter (.digit value)), reads := true, goes := .on exCopy })) ++
+  (List.range 6).map (fun kind => (280 + kind, { puts := some (.letter (.sign (plus + kind))), reads := true, goes := .on exCopy })) ++ [
+  (201, { writes := [(3, .reg 0)] }),
   /- This is the operation to do now. -/
   (205, { next := keep [.reg 0, .reg 1, .reg 2, .reg 3], goes := .back 3 [(1, 241), (2, 242), (3, 243), (4, 244)] }),
   (241, { op := some (.adds, .reg 1, .reg 0), next := keep [.result, .reg 2], goes := .on exResult }),
@@ -245,52 +257,95 @@ def expressionTask : List (Nat × Phase) :=
   (251, { next := keep [.power 1, .reg 0, .fixed 1, .fixed 8, .fixed 0], reads := true, goes := .on wrRaise }),
   (252, { puts := some (.letter (.sign open_)), next := keep [.power 1, .reg 0, .fixed 1, .fixed 8, .fixed 0], goes := .on wrRaise }),
   /- Copy the rest. After the equals sign, begin again with what is written behind it. -/
-  (exCopy, { goes := .read (digits 270 ++ (List.range 6).map (fun kind => (.sign (plus + kind), 280 + kind)) ++ [(.sign equals, 259)]) }),
+  (exCopy, { goes := .read (readDigits 270 ++ (List.range 6).map (fun kind => (.sign (plus + kind), 280 + kind)) ++ [(.sign equals, 259)]) }),
   (259, { puts := some (.letter (.sign equals)), next := keep [.fixed 0, .fixed 0], reads := true, goes := .on exFirst })]
-where
-  digits (first : Nat) : List (Letter × Nat) := (List.range 10).map fun value => (.digit value, first + value)
 
-def phases : List (Nat × Phase) := multiplying afterMultiplying ++ dividingSteps afterDividing ++ gcdSteps afterGcd ++ answering ++ multiplyTask ++ divmodTask ++ gcdTask ++ lcmTask ++ comparingSteps ++ compareTask ++ primeTask ++
-  roundTask ++ worthTask ++ commonSteps ++ lowestSteps ++ fractionTasks ++ reduceTask ++ scaleTask ++ mixedTask ++ improperTask ++ toFractionTask ++ toDecimalTask ++ compareDecimalTask ++ writingSteps afterWriting ++ factorTask ++ expressionTask
+/-! The skills. Each has its own phases, and the first few have none: their rules are those of the calculations. -/
 
-theorem named : Named phases := by unfold Named; decide +kernel
+inductive Skill where
+  | digitSums | columnAddition | digitDifferences | withoutBorrowing | borrowing | columnSubtraction | timesTables | oneDigit
+  | comparing | placeValue | lookingOver | rounding | longMultiplication | longDivision
+  | gcd | lcm | textLine | factors | primes | nextOperation | expressions
+  | commonBottoms | lowestTerms | comparingFractions | addingFractions | subtractingFractions | scaling | mixedToImproper | improperToMixed
+  | fractionToDecimal | decimalToFraction | comparingDecimals
+deriving DecidableEq
 
-theorem known_multiplying : ∀ entry ∈ multiplying afterMultiplying, entry ∈ phases := fun _ member => by simp only [phases, List.mem_append, member, true_or]
-theorem known_dividing : ∀ entry ∈ dividingSteps afterDividing, entry ∈ phases := fun _ member => by simp only [phases, List.mem_append, member, true_or, or_true]
-theorem known_gcd : ∀ entry ∈ gcdSteps afterGcd, entry ∈ phases := fun _ member => by simp only [phases, List.mem_append, member, true_or, or_true]
+def phasesOf : Skill → List (Nat × Phase)
+  | .digitSums | .columnAddition | .digitDifferences | .withoutBorrowing | .borrowing | .columnSubtraction | .timesTables | .oneDigit => []
+  | .comparing => compareTask ++ comparingSteps
+  | .placeValue => worthTask
+  | .lookingOver => answering
+  | .rounding => roundTask
+  | .longMultiplication => multiplyTask ++ multiplying afterMultiplying
+  | .longDivision => divmodTask ++ dividingSteps afterDividing
+  | .gcd => gcdTask ++ gcdSteps afterGcd
+  | .lcm => lcmTask
+  | .textLine => writingSteps afterWriting
+  | .factors => factorTask
+  | .primes => primeTask
+  | .nextOperation => operationSteps
+  | .expressions => expressionTask
+  | .commonBottoms => commonSteps
+  | .lowestTerms => reduceTask ++ lowestSteps
+  | .comparingFractions => compareFractionTask
+  | .addingFractions => addFractionTask
+  | .subtractingFractions => subtractFractionTask
+  | .scaling => scaleTask
+  | .mixedToImproper => mixedTask
+  | .improperToMixed => improperTask
+  | .fractionToDecimal => toDecimalTask
+  | .decimalToFraction => toFractionTask
+  | .comparingDecimals => compareDecimalTask
 
-theorem known_writing : ∀ entry ∈ writingSteps afterWriting, entry ∈ phases := fun _ member => by simp only [phases, List.mem_append, member, true_or, or_true]
+/-- The phases of these skills, each of which is in a list of phases. -/
+class Taught (skill : Skill) (phases : List (Nat × Phase)) : Prop where
+  all : ∀ entry ∈ phasesOf skill, entry ∈ phases
 
-theorem known_expression : ∀ entry ∈ expressionTask, entry ∈ phases := fun _ member => by simp only [phases, List.mem_append, member, or_true]
+class Distinct (phases : List (Nat × Phase)) : Prop where
+  named : Named phases
 
-/-- The phase with this name. -/
-theorem phase_of {name : Nat} {what : Phase} (is_ : phases.lookup name = some what) : (name, what) ∈ phases := mem_of_lookup is_
+/-- The phases of these skills. -/
+def work (skills : List Skill) : List (Nat × Phase) := skills.flatMap phasesOf
+
+instance {skill : Skill} {others : List Skill} : Taught skill (work (skill :: others)) := ⟨fun _ member => List.mem_append_left _ member⟩
+instance {skill other : Skill} {others : List Skill} [taught : Taught skill (work others)] : Taught skill (work (other :: others)) := ⟨fun _ member => List.mem_append_right _ (taught.all _ member)⟩
+
+variable {phases : List (Nat × Phase)}
+
+theorem named [distinct : Distinct phases] : Named phases := distinct.named
+
+/-- The phase with this name, which belongs to this skill. -/
+theorem phase_of (skill : Skill) [taught : Taught skill phases] {name : Nat} {what : Phase} (is_ : (phasesOf skill).lookup name = some what) : (name, what) ∈ phases := taught.all _ (mem_of_lookup is_)
+
+theorem known_multiplying [taught : Taught .longMultiplication phases] : ∀ entry ∈ multiplying afterMultiplying, entry ∈ phases := fun _ member => taught.all _ (List.mem_append_right _ member)
+theorem known_dividing [taught : Taught .longDivision phases] : ∀ entry ∈ dividingSteps afterDividing, entry ∈ phases := fun _ member => taught.all _ (List.mem_append_right _ member)
+theorem known_gcd [taught : Taught .gcd phases] : ∀ entry ∈ gcdSteps afterGcd, entry ∈ phases := fun _ member => taught.all _ (List.mem_append_right _ member)
 
 section Used
 
-variable {places : Nat} {filled : List Nat} {form : Nat → Option Nat} {verdict : Nat → Option (Nat × Nat)} {tape : Tape}
+variable [Distinct phases] {places : Nat} {filled : List Nat} {form : Nat → Option Nat} {verdict : Nat → Option (Nat × Nat)} {tape : Tape}
 
 /-- Multiplying, as a step of these tasks. -/
-theorem times_does {goal next kept : Nat} (few : goal < 10) (goes : (goal, next) ∈ afterMultiplying) {first left total : Nat} (some_ : 0 < places) (kept_ : kept < 10 ^ places)
+theorem times_does [Taught .longMultiplication phases] {goal next kept : Nat} (few : goal < 10) (goes : (goal, next) ∈ afterMultiplying) {first left total : Nat} (some_ : 0 < places) (kept_ : kept < 10 ^ places)
     (left_ : left < 10 ^ places) (fits : first * 10 ^ width left < 10 ^ places) (fits' : first * left + total < 10 ^ places)
     (rest : Does phases places next [first * left + total, kept] filled form verdict tape) : Does phases places mulCheck [left, 0, first, total, goal, kept] filled form verdict tape :=
   multiply_does named known_multiplying (by decide) few some_ kept_ goes (lt_width _) left_ fits fits' rest
 
-theorem divided_does {goal next kept : Nat} (few : goal < 10) (goes : (goal, next) ∈ afterDividing) {number divisor : Nat} (some_ : 0 < places) (kept_ : kept < 10 ^ places)
+theorem divided_does [Taught .longDivision phases] {goal next kept : Nat} (few : goal < 10) (goes : (goal, next) ∈ afterDividing) {number divisor : Nat} (some_ : 0 < places) (kept_ : kept < 10 ^ places)
     (pos : 0 < divisor) (fits : 10 * number < 10 ^ places) (fits' : divisor < 10 ^ places)
     (rest : Does phases places next [number % divisor, 0, divisor, kept, number / divisor] filled form verdict tape) : Does phases places divUp [number, divisor, 0, divisor, goal, kept] filled form verdict tape :=
   divide_does named known_dividing (by decide) few some_ goes pos fits fits' kept_ rest
 
-theorem common_does {goal next extra : Nat} (few : goal < 10) (goes : (goal, next) ∈ afterGcd) {first second : Nat} (some_ : 0 < places) (extra_ : extra < 10 ^ places)
+theorem common_does [Taught .gcd phases] [Taught .longDivision phases] {goal next extra : Nat} (few : goal < 10) (goes : (goal, next) ∈ afterGcd) {first second : Nat} (some_ : 0 < places) (extra_ : extra < 10 ^ places)
     (fits : 10 * second < 10 ^ places) (fits' : 10 * first < 10 ^ places)
     (rest : Does phases places next [Nat.gcd first second] filled form verdict tape) : Does phases places gcdLoop [first, 0, second, goal, extra] filled form verdict tape :=
   gcd_does named known_gcd known_dividing (by decide) (by decide) few some_ goes (by decide) fits fits' extra_ rest
 
 /-- Writing a number at the end of the text. -/
-theorem written_does {goal next number kept : Nat} (few : goal < 10) (goes : (goal, next) ∈ afterWriting) (some_ : 0 < places) (kept_ : kept < 10 ^ places) (fits : 10 * number < 10 ^ places) (fits' : 10 < 10 ^ places)
+theorem written_does [taught : Taught .textLine phases] {goal next number kept : Nat} (few : goal < 10) (goes : (goal, next) ∈ afterWriting) (some_ : 0 < places) (kept_ : kept < 10 ^ places) (fits : 10 * number < 10 ^ places) (fits' : 10 < 10 ^ places)
     {past queue todo : List Letter} (started : past ≠ [] ∨ queue ≠ []) (rest : Does phases places next [number, kept] filled form verdict ⟨past, queue ++ spelled number, todo⟩) :
     Does phases places wrRaise [10, number, 1, goal, kept] filled form verdict ⟨past, queue, spelled number ++ todo⟩ :=
-  write_does named known_writing (by decide) few some_ kept_ goes fits fits' started rest
+  write_does named taught.all (by decide) few some_ kept_ goes fits fits' started rest
 
 end Used
 

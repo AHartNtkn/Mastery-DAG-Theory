@@ -158,7 +158,7 @@ theorem same_rules : ∀ entry, entry ∈ everything sumsFirst ↔ entry ∈ eve
 /-- Mastering the digit sums first and then column addition is better than mastering both as one skill, with nothing assumed about how long the numbers are. -/
 theorem sumsFirst_better : Better sumsFirstPlan bothPlan := by
   have less : mostEffort sumsFirst < mostEffort oneSkill := by decide +kernel
-  refine ⟨⟨?_, Nat.le_of_lt less, ?_, fun _ _ _ => work_same same_rules⟩, fun back => Nat.not_le_of_lt less back.most⟩
+  refine ⟨⟨?_, Nat.le_of_lt less, ?_, fun _ _ _ => doing_same same_rules, fun _ _ _ => work_same same_rules⟩, fun back => Nat.not_le_of_lt less back.most⟩
   · show leastEffort sumsFirst ≤ leastEffort oneSkill; decide +kernel
   · show highestLoad sumsFirst ≤ highestLoad oneSkill; decide +kernel
 

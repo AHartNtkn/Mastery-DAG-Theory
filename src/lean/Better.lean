@@ -12,7 +12,7 @@ most is for a page where the new rule with the longest cue that can write such a
 work on any page goes beyond that. So both can be read off the rules, for problems of any size.
 
 A DAG is judged by three things. Its effort adds up all that is new, with the least and the most that each takes. Its load is the most that anything new
-takes. Its work is what the learner thinks about while doing a problem of the tasks with everything mastered. -/
+takes, and the most that the learner thinks about at any step of a problem later. Its work is what the learner thinks about while doing a problem of the tasks with everything mastered. -/
 
 set_option autoImplicit false
 
@@ -292,6 +292,10 @@ def highestLoad : Nat := (course.dag.vertices.map fun skill => load (known cours
 def WorkWithin (question : Question) (limit : Nat) : Prop :=
   ∀ way, Way (everything course) (subject.start question) way → (busys (everything course) (subject.start question) way).sum ≤ limit
 
+/-- With everything mastered, the learner never has to think about more than this at once while doing this question, whatever they choose. -/
+def LoadWithin (question : Question) (limit : Nat) : Prop :=
+  ∀ way, Way (everything course) (subject.start question) way → ∀ busy ∈ busys (everything course) (subject.start question) way, busy ≤ limit
+
 end Whole
 
 /-- What a skill takes depends only on the skill and what comes before it in the DAG. -/
@@ -364,21 +368,23 @@ variable {tasks : ∀ tag, Task (Input tag) (Output tag)} {content : Content Inp
 /-- The question that asks this problem, written with just enough room. -/
 def Plan.question (plan : Plan tasks content) (tag : Tag) (input : Input tag) : plan.Question := plan.covers.asks.ask tag input _ (roomFor_fits plan.covers.asks.style _)
 
-/-- It takes no more to learn this DAG than the other one, neither at the least nor at the most. The load is no higher, and no problem of the tasks takes more
-work. -/
+/-- It takes no more to learn this DAG than the other one, neither at the least nor at the most. The load is no higher, neither while learning nor in any problem of the
+tasks later. And no problem takes more work. -/
 structure NoWorse (one other : Plan tasks content) : Prop where
   least : leastEffort one.course ≤ leastEffort other.course
   most : mostEffort one.course ≤ mostEffort other.course
   load : highestLoad one.course ≤ highestLoad other.course
+  doing : ∀ tag input limit, LoadWithin other.course (other.question tag input) limit → LoadWithin one.course (one.question tag input) limit
   work : ∀ tag input limit, WorkWithin other.course (other.question tag input) limit → WorkWithin one.course (one.question tag input) limit
 
 /-- No worse in anything, and better in something. If each of two DAGs is better in something, neither is better than the other. -/
 def Better (one other : Plan tasks content) : Prop := NoWorse one other ∧ ¬ NoWorse other one
 
-theorem NoWorse.refl (plan : Plan tasks content) : NoWorse plan plan := ⟨Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, fun _ _ _ => id⟩
+theorem NoWorse.refl (plan : Plan tasks content) : NoWorse plan plan := ⟨Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, fun _ _ _ => id, fun _ _ _ => id⟩
 
 theorem NoWorse.trans {one two three : Plan tasks content} (first : NoWorse one two) (second : NoWorse two three) : NoWorse one three :=
   ⟨Nat.le_trans first.least second.least, Nat.le_trans first.most second.most, Nat.le_trans first.load second.load,
+    fun tag input limit within => first.doing tag input limit (second.doing tag input limit within),
     fun tag input limit within => first.work tag input limit (second.work tag input limit within)⟩
 
 /-- Improvements add up, so a DAG can be improved step by step and never ends up where it was. -/
@@ -388,6 +394,12 @@ theorem Better.trans {one two three : Plan tasks content} (first : Better one tw
 theorem Better.irrefl (plan : Plan tasks content) : ¬ Better plan plan := fun better => better.2 better.1
 
 end Comparing
+
+/-- And they have the same load while doing a question. -/
+theorem doing_same {Tag Skill Skill' Question Mark : Type} [DecidableEq Mark] {subject : Subject Mark Question} {tasks : Tag → Question → Prop} {one : Course (learner subject tasks) Skill}
+    {other : Course (learner subject tasks) Skill'} (same : ∀ entry, entry ∈ everything one ↔ entry ∈ everything other) {question : Question} {limit : Nat}
+    (within : LoadWithin other question limit) : LoadWithin one question limit := fun way can => by
+  rw [busys_same same]; exact within way (way_same same can)
 
 /-- DAGs that teach the same rules and limits take the same work. -/
 theorem work_same {Tag Skill Skill' Question Mark : Type} [DecidableEq Mark] {subject : Subject Mark Question} {tasks : Tag → Question → Prop} {one : Course (learner subject tasks) Skill}

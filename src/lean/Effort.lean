@@ -70,15 +70,24 @@ def Entry.parts : Entry Mark → Nat
   | .step rule => rule.parts
   | .limit this => looked (this.sees.map (·.1))
 
+/-- The square that is written on, if one is. -/
+def Act.site (act : Act Mark) : Option Site := match act.done with | .written site _ => some site | .held _ => none
+
+/-- The learner starts at the same mark for both, or writes on the same square. -/
+def Move.Near (one other : Move Mark) : Prop := one.place = other.place ∨ (one.act.site ≠ none ∧ one.act.site = other.act.site)
+
+instance (one other : Move Mark) : Decidable (one.Near other) := inferInstanceAs (Decidable (_ ∨ _))
+
 /-- What the learner thinks about at a step when everything is mastered: the act, the marks held in mind, and the options that the move
-rules out, which are those that the learner can choose before it and not after it.
+rules out, which are those that the learner can choose before it and not after it. Only options at the same mark or for the same square count, because the learner is
+dealing with those now. The rest of a large sheet of work doesn't, even if this move changes what can be done there.
 
 What a limit stops is no option to begin with. While the limit is new, noticing it costs effort. Once it is mastered, it costs nothing, like
 everything mastered: the learner sees at once that this is a case for something else, as they would with a longer cue. An exception that takes
 working out isn't a limit but steps, and each of them counts. An option that stays open doesn't count yet. It counts later, as a step if the
 learner takes it, or as ruled out if another move takes it away. -/
 def busy (all : List (Entry Mark)) (work : Work Mark) (move : Move Mark) : Nat :=
-  1 + work.mind.length + ((options (rules all) work).filter fun act => act ≠ move.act ∧ (∃ other ∈ choices all work, other.act = act) ∧
+  1 + work.mind.length + ((options (rules all) work).filter fun act => act ≠ move.act ∧ (∃ other ∈ choices all work, other.act = act ∧ other.Near move) ∧
     ∀ other ∈ choices all (work.after move.act), other.act ≠ act).length
 
 /-- What the learner thinks about at each step of this work when everything is mastered. -/

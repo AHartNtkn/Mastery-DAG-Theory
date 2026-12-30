@@ -99,6 +99,28 @@ theorem way_same : ∀ {way : List (Move Mark)} {work : Work Mark}, Way one work
 
 end SameRules
 
+/-- What the learner thinks about at a step doesn't depend on the rest of the page. It is the same on two pages, with the same marks in mind, if the learner can do the same
+at this mark and on this square, before the step and after it. The options elsewhere can differ in any way. -/
+theorem busy_near {all : List (Entry Mark)} {one other : Work Mark} {move : Move Mark} (mind : one.mind.length = other.mind.length)
+    (before : ∀ act, (∃ way ∈ choices all one, way.act = act ∧ way.Near move) ↔ ∃ way ∈ choices all other, way.act = act ∧ way.Near move)
+    (after : ∀ act, (∃ way ∈ choices all one, way.act = act ∧ way.Near move) → ((∃ way ∈ choices all (one.after move.act), way.act = act) ↔ ∃ way ∈ choices all (other.after move.act), way.act = act)) :
+    busy all one move = busy all other move := by
+  have only : ∀ {work : Work Mark} {act : Act Mark}, (∃ way ∈ choices all work, way.act = act ∧ way.Near move) → act ∈ options (rules all) work :=
+    fun ⟨_, member, same, _⟩ => same ▸ choices_options member
+  unfold busy
+  rw [mind]
+  congr 1
+  refine ((List.perm_ext_iff_of_nodup ((nodup_eraseDups _).filter _) ((nodup_eraseDups _).filter _)).mpr fun act => ?_).length_eq
+  simp only [List.mem_filter, decide_eq_true_eq]
+  have none_ : ∀ {work : Work Mark}, (∀ way ∈ choices all work, way.act ≠ act) ↔ ¬ ∃ way ∈ choices all work, way.act = act := by simp
+  rw [none_, none_]
+  constructor
+  · rintro ⟨_, different, here, gone⟩
+    exact ⟨only ((before act).mp here), different, (before act).mp here, fun there => gone ((after act here).mpr there)⟩
+  · rintro ⟨_, different, here, gone⟩
+    have here' := (before act).mpr here
+    exact ⟨only here', different, here', fun there => gone ((after act here').mp there)⟩
+
 /-! What the learner can't see. -/
 
 theorem EndsRight.both {all : List (Entry Mark)} {one other : Page Mark → Bool} : ∀ {count : Nat} {work : Work Mark},

@@ -2,7 +2,7 @@
 
 This is a working draft of a mastery DAG for the 22 tasks in [Tasks.lean](Tasks.lean), for an author to revise. Every skill and every edge can be changed. [Diagram](dag.svg)
 
-It is meant to cover all 22 tasks. That is judged by reading through the skills. Only some of them are written as rules in Lean yet, with a proof that their tasks come out right ([Everything.lean](Everything.lean)). A learner is assumed to be able to count and to read and write numbers.
+It is meant to cover all 22 tasks. That is judged by reading through the skills. So far, rules in Lean are written for adding, subtracting, multiplying by one digit, long division, the greatest common divisor and the least common multiple. For a learner who knows all of these rules, it is proved that such problems come out right ([Everything.lean](Everything.lean)). The rules aren't yet divided among the skills of this DAG. A learner is assumed to be able to count and to read and write numbers.
 
 ## Skills
 
@@ -63,7 +63,9 @@ The reasons are judgments about what plausibly helps a learner. None of them is 
 
 When the skills are written as rules, small choices decide whether they get in each other's way. In [Together.lean](Together.lean), the digit sums go by a note over each column that it is to be added. If they looked only at two digits, one above the other, a learner could start adding in the middle of a subtraction (`loose_adds`). A borrowed ten also looks different from a carried ten there. Additions come out right with this note, also for a learner who knows how to subtract and to multiply ([Adding.lean](Adding.lean)). The rules for long division in [Dividing.lean](Dividing.lean) don't estimate the digits of the quotient. The learner takes the divisor away until it doesn't fit any more, and counts how often.
 
-With the rules written there, knowing column addition changes nothing about how a subtraction goes (`subtraction_same`). So the reason given below for that edge, that working in columns is familiar, doesn't show in these rules.
+The rules for the greatest common divisor and the least common multiple in [Multiples.lean](Multiples.lean) also say how to write the calculations one below the other: a note over each one says what to do next, and the numbers are copied to the next one. Most of these rules are about copying, and each of the two skills has its own.
+
+With the rules in [Together.lean](Together.lean), knowing column addition changes nothing about how a subtraction goes (`subtraction_same`). So the reason given below for that edge, that working in columns is familiar, doesn't show in these rules.
 
 | Learn first | Then | Why it could help |
 | --- | --- | --- |

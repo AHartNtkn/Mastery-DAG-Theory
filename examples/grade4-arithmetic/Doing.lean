@@ -339,11 +339,6 @@ theorem sheet_at (places name : Nat) (inputs : List Nat) : (sheet places name in
     · exact List.mem_range.mpr (by omega)
     · exact Prod.ext (by simp only; omega) (by simp only; omega)
 
-theorem asked_form {inputs : List Nat} {row number : Nat} (is_ : atTop inputs row = some number) : 0 < row ∧ row - 1 < inputs.length := by
-  cases row with
-  | zero => cases is_
-  | succ row => exact ⟨Nat.succ_pos _, (List.getElem?_eq_some_iff.mp is_).1⟩
-
 /-- The page is the question that the run starts from. -/
 theorem sheet_shown {run : Run} {inputs : List Nat} (given_ : ∀ row, run.given row ↔ atTop inputs row ≠ none) (form : ∀ row number, atTop inputs row = some number → run.form row = some number) :
     (sheet run.places (run.name 0) inputs).at = run.shown := by

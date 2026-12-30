@@ -4,8 +4,8 @@ import Multiples
 
 /-! Every skill still comes out right for a learner who knows all of them.
 
-A skill is added here with its rules. Then each of the others is checked again: a new rule must look for a mark that never comes up in their problems. A rule
-that doesn't can start in the middle of another calculation. -/
+A skill is added here with its rules. Then every task is checked again. For most rules it is enough that they look for a mark that never comes up in the problems of
+that task. A rule whose marks do come up needs a proof that they never stand where it looks for them. Otherwise it could start in the middle of another calculation. -/
 
 set_option autoImplicit false
 set_option maxRecDepth 100000
@@ -78,7 +78,8 @@ theorem run_line {run : Run} {site : Site} (here : run.final site = some line) :
     any_goals cases is_
     exact (Calculation.only here).elim
 
-/-- The other rules never go wrong in these tasks. Three rules of long division go by marks that come up here, but never in that place. -/
+/-- The other rules never go wrong in these tasks. Some rules for long division and for the last carry of a multiplication go by marks that come up here, but never in
+the place where they look. Comparing is used here too. -/
 theorem others_right {run : Run} {page : Page Mark} (follows : run.Follows phases) (question : page.at = run.shown) :
     ∀ step ∈ places ++ Multiplying.inSteps ++ Dividing.dividing, step.StaysRight page run.final run.needs := by
   have strange : ∀ {all : List (Step Mark)}, (∀ step ∈ all, Looks NotSeveral step) → ∀ step ∈ all, step.StaysRight page run.final run.needs :=
@@ -139,12 +140,12 @@ theorem several_right {Input Output : Type} {written : Notation Input Output Mar
     refine exists_congr fun step => and_congr_left fun _ => ?_
     simp only [known, Ledger.rules, calculating, Dividing.dividing, List.mem_append]; grind) ends⟩
 
-theorem gcd_right (input : Positive) {right : Page Mark → Bool} (good : ∀ last : Page Mark, last.Shows ((multiplesNotation 1).toLayout.answer input (Nat.gcd input.1.val input.2.val)) → right last) :
-    ∃ count, EndsRight (steps known) right count ⟨(multiplesNotation 1).question input, []⟩ :=
+theorem gcd_right (input : Positive) {right : Page Mark → Bool} (good : ∀ last : Page Mark, last.Shows (gcdNotation.toLayout.answer input (Nat.gcd input.1.val input.2.val)) → right last) :
+    ∃ count, EndsRight (steps known) right count ⟨gcdNotation.question input, []⟩ :=
   several_right (Ledger.gcd_right phases named (fun _ => List.mem_append_left _) input) good
 
-theorem lcm_right (input : Positive) {right : Page Mark → Bool} (good : ∀ last : Page Mark, last.Shows ((multiplesNotation 6).toLayout.answer input (Nat.lcm input.1.val input.2.val)) → right last) :
-    ∃ count, EndsRight (steps known) right count ⟨(multiplesNotation 6).question input, []⟩ :=
+theorem lcm_right (input : Positive) {right : Page Mark → Bool} (good : ∀ last : Page Mark, last.Shows (lcmNotation.toLayout.answer input (Nat.lcm input.1.val input.2.val)) → right last) :
+    ∃ count, EndsRight (steps known) right count ⟨lcmNotation.question input, []⟩ :=
   several_right (Ledger.lcm_right phases named (fun _ => List.mem_append_right _) input) good
 
 end Several

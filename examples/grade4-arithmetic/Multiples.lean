@@ -12,21 +12,34 @@ namespace Ink.Ledger
 
 open Decimal Columns Columns.Mark
 
+/-! The notes over the frames. They are only told apart by their numbers. -/
+
+abbrev gcdStart := 1
+abbrev gcdCompare := 2
+abbrev gcdFromSecond := 3
+abbrev gcdFromFirst := 4
+abbrev gcdDone := 5
+abbrev lcmStart := 6
+abbrev lcmCompare := 7
+abbrev lcmRaiseFirst := 8
+abbrev lcmRaiseSecond := 9
+abbrev lcmDone := 10
+
 /-- Take the smaller number from the larger one until they are the same. -/
 def gcdPhases : List (Nat × Phase) := [
-  (1, { next := keep [.form 1, .form 2], goes := .on 2 }),
-  (2, { next := keep [.reg 0, .reg 1], goes := .compared fun | .lt => 3 | .gt => 4 | .eq => 5 }),
-  (3, { op := some (false, .reg 1, .reg 0), next := keep [.reg 0, .result], goes := .on 2 }),
-  (4, { op := some (false, .reg 0, .reg 1), next := keep [.result, .reg 1], goes := .on 2 }),
-  (5, { writes := [(3, .reg 0)] })]
+  (gcdStart, { next := keep [.form 1, .form 2], goes := .on gcdCompare }),
+  (gcdCompare, { next := keep [.reg 0, .reg 1], goes := .compared fun | .lt => gcdFromSecond | .gt => gcdFromFirst | .eq => gcdDone }),
+  (gcdFromSecond, { op := some (false, .reg 1, .reg 0), next := keep [.reg 0, .result], goes := .on gcdCompare }),
+  (gcdFromFirst, { op := some (false, .reg 0, .reg 1), next := keep [.result, .reg 1], goes := .on gcdCompare }),
+  (gcdDone, { writes := [(3, .reg 0)] })]
 
 /-- Raise the smaller multiple until they are the same. -/
 def lcmPhases : List (Nat × Phase) := [
-  (6, { next := keep [.form 1, .form 2], goes := .on 7 }),
-  (7, { next := keep [.reg 0, .reg 1], goes := .compared fun | .lt => 8 | .gt => 9 | .eq => 10 }),
-  (8, { op := some (true, .reg 0, .form 1), next := keep [.result, .reg 1], goes := .on 7 }),
-  (9, { op := some (true, .reg 1, .form 2), next := keep [.reg 0, .result], goes := .on 7 }),
-  (10, { writes := [(3, .reg 0)] })]
+  (lcmStart, { next := keep [.form 1, .form 2], goes := .on lcmCompare }),
+  (lcmCompare, { next := keep [.reg 0, .reg 1], goes := .compared fun | .lt => lcmRaiseFirst | .gt => lcmRaiseSecond | .eq => lcmDone }),
+  (lcmRaiseFirst, { op := some (true, .reg 0, .form 1), next := keep [.result, .reg 1], goes := .on lcmCompare }),
+  (lcmRaiseSecond, { op := some (true, .reg 1, .form 2), next := keep [.reg 0, .result], goes := .on lcmCompare }),
+  (lcmDone, { writes := [(3, .reg 0)] })]
 
 section Two
 
@@ -63,7 +76,7 @@ theorem Does.answer {name first second answer : Nat} {numbers : List Nat} (named
 
 theorem gcd_loop (named : Named phases) (known : ∀ entry ∈ gcdPhases, entry ∈ phases) (some_ : 0 < places) {first second answer : Nat} (small : ∀ number ∈ [first, second, answer], number < 10 ^ places) :
     ∀ {total one other : Nat}, one + other = total → 0 < one → 0 < other → one < 10 ^ places → other < 10 ^ places → Nat.gcd one other = answer →
-      Does phases places 2 [one, other] (Filled [first, second]) (atTop [first, second, answer]) noWords := by
+      Does phases places gcdCompare [one, other] (Filled [first, second]) (atTop [first, second, answer]) noWords := by
   intro total
   induction total using Nat.strongRecOn with
   | ind total ih =>
@@ -87,14 +100,14 @@ theorem gcd_loop (named : Named phases) (known : ∀ entry ∈ gcdPhases, entry 
 
 /-- From the question, the learner gets to the greatest common divisor. -/
 theorem gcd_does (named : Named phases) (known : ∀ entry ∈ gcdPhases, entry ∈ phases) (some_ : 0 < places) {first second : Nat} (pos : 0 < first) (pos' : 0 < second)
-    (fits : first < 10 ^ places) (fits' : second < 10 ^ places) : Does phases places 1 [] (Filled [first, second]) (atTop [first, second, Nat.gcd first second]) noWords :=
+    (fits : first < 10 ^ places) (fits' : second < 10 ^ places) : Does phases places gcdStart [] (Filled [first, second]) (atTop [first, second, Nat.gcd first second]) noWords :=
   .go (gcd_loop named known some_ (by simpa using ⟨fits, fits', Nat.lt_of_le_of_lt (Nat.gcd_le_left _ pos) fits⟩) rfl pos pos' fits fits' rfl) named (known _ (.head _)) nofun .nothing nofun rfl (by decide)
     (.cons ⟨rfl, nofun, fits⟩ (.cons ⟨rfl, nofun, fits'⟩ .nil)) rfl rfl rfl
 
 theorem lcm_loop (named : Named phases) (known : ∀ entry ∈ lcmPhases, entry ∈ phases) (some_ : 0 < places) {first second : Nat} (pos : 0 < first) (pos' : 0 < second)
     (fits : Nat.lcm first second < 10 ^ places) : ∀ {left one other : Nat}, (Nat.lcm first second - one) + (Nat.lcm first second - other) = left → first ∣ one → second ∣ other →
       0 < one → 0 < other → one ≤ Nat.lcm first second → other ≤ Nat.lcm first second →
-      Does phases places 7 [one, other] (Filled [first, second]) (atTop [first, second, Nat.lcm first second]) noWords := by
+      Does phases places lcmCompare [one, other] (Filled [first, second]) (atTop [first, second, Nat.lcm first second]) noWords := by
   intro left
   have pos_ : 0 < Nat.lcm first second := Nat.lcm_pos pos pos'
   have first_ : first < 10 ^ places := Nat.lt_of_le_of_lt (Nat.le_of_dvd pos_ (Nat.dvd_lcm_left _ _)) fits
@@ -125,7 +138,7 @@ theorem lcm_loop (named : Named phases) (known : ∀ entry ∈ lcmPhases, entry 
 
 /-- From the question, the learner gets to the least common multiple. -/
 theorem lcm_does (named : Named phases) (known : ∀ entry ∈ lcmPhases, entry ∈ phases) (some_ : 0 < places) {first second : Nat} (pos : 0 < first) (pos' : 0 < second)
-    (fits : Nat.lcm first second < 10 ^ places) : Does phases places 6 [] (Filled [first, second]) (atTop [first, second, Nat.lcm first second]) noWords :=
+    (fits : Nat.lcm first second < 10 ^ places) : Does phases places lcmStart [] (Filled [first, second]) (atTop [first, second, Nat.lcm first second]) noWords :=
   have pos_ : 0 < Nat.lcm first second := Nat.lcm_pos pos pos'
   have first_ := Nat.le_of_dvd pos_ (Nat.dvd_lcm_left first second)
   have second_ := Nat.le_of_dvd pos_ (Nat.dvd_lcm_right first second)
@@ -145,16 +158,25 @@ theorem Positive.same {one other : Positive} (same : one.list = other.list) : on
   simp only [Positive.list, List.cons.injEq, and_true] at same
   exact Prod.ext (Subtype.ext same.1) (Subtype.ext same.2)
 
-/-- The numbers go under each other below the line, and the answer goes in the next row. There is room for the product, which is always enough. -/
-def multiplesNotation (name : Nat) : Notation Positive Nat Mark :=
-  sheetNotation name Positive.list (fun input => width (input.1.val * input.2.val)) (count := 2) (answers := 1) (fun result => [result]) (fun _ => rfl) (by decide) (fun _ _ => Positive.same)
-    (fun input => ⟨width_pos _, fun number member => by
-      have := lt_width (input.1.val * input.2.val)
-      have one := Nat.le_mul_of_pos_right input.1.val input.2.property
-      have other := Nat.le_mul_of_pos_left input.2.val input.1.property
-      simp only [Positive.list, List.mem_cons, List.not_mem_nil, or_false] at member
-      rcases member with rfl | rfl <;> omega⟩)
-    (fun _ => rfl) (fun _ _ same => by simpa using same)
+/-- The numbers go under each other below the line, and the answer goes in the next row. How many digits there is room for is part of the notation. -/
+def twoNotation (name : Nat) (room : Positive → Nat) (fits : ∀ input : Positive, input.1.val < 10 ^ width (room input) ∧ input.2.val < 10 ^ width (room input)) : Notation Positive Nat Mark :=
+  sheetNotation name Positive.list (fun input => width (room input)) (count := 2) (answers := 1) (fun result => [result]) (fun _ => rfl) (by decide) (fun _ _ => Positive.same)
+    (fun input => ⟨width_pos _, by simpa [Positive.list] using fits input⟩) (fun _ => rfl) (fun _ _ same => by simpa using same)
+
+theorem larger_fits (input : Positive) : input.1.val < 10 ^ width (max input.1.val input.2.val) ∧ input.2.val < 10 ^ width (max input.1.val input.2.val) := by
+  have := lt_width (max input.1.val input.2.val); omega
+
+theorem product_fits (input : Positive) : input.1.val < 10 ^ width (input.1.val * input.2.val) ∧ input.2.val < 10 ^ width (input.1.val * input.2.val) := by
+  have := lt_width (input.1.val * input.2.val)
+  have one := Nat.le_mul_of_pos_right input.1.val input.2.property
+  have other := Nat.le_mul_of_pos_left input.2.val input.1.property
+  omega
+
+/-- There is room for the larger number. -/
+def gcdNotation : Notation Positive Nat Mark := twoNotation gcdStart (fun input => max input.1.val input.2.val) larger_fits
+
+/-- There is room for the product. The least common multiple is never larger. -/
+def lcmNotation : Notation Positive Nat Mark := twoNotation lcmStart (fun input => input.1.val * input.2.val) product_fits
 
 theorem three {first second answer : Nat} : ∀ row number, atTop [first, second] row = some number → atTop [first, second, answer] row = some number
   | 0, _, is_ | 1, _, is_ | 2, _, is_ | _ + 3, _, is_ => by simp_all [atTop]
@@ -164,16 +186,19 @@ theorem last_of {first second answer places : Nat} (small : answer < 10 ^ places
   | 0, _, is_ => by cases is_; exact ⟨rfl, small⟩
   | _ + 1, _, is_ => by cases is_
 
+theorem two_right {phases : List (Nat × Phase)} {name : Nat} {room : Positive → Nat} {fits : ∀ input : Positive, input.1.val < 10 ^ width (room input) ∧ input.2.val < 10 ^ width (room input)}
+    {input : Positive} {result : Nat} (does : Does phases (width (room input)) name [] (Filled [input.1.val, input.2.val]) (atTop [input.1.val, input.2.val, result]) noWords)
+    (small : result < 10 ^ width (room input)) : ComesTo phases (twoNotation name room fits) input result := by
+  unfold twoNotation; exact .numbers does three (last_of small)
+
 theorem gcd_right (phases : List (Nat × Phase)) (named : Named phases) (known : ∀ entry ∈ gcdPhases, entry ∈ phases) (input : Positive) :
-    ComesTo phases (multiplesNotation 1) input (Nat.gcd input.1.val input.2.val) :=
-  .numbers (gcd_does named known (width_pos _) input.1.property input.2.property
-    (Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_right _ input.2.property) (lt_width _)) (Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_left _ input.1.property) (lt_width _)))
-    three (last_of (Nat.lt_of_le_of_lt (Nat.le_trans (Nat.gcd_le_left _ input.1.property) (Nat.le_mul_of_pos_right _ input.2.property)) (lt_width _)))
+    ComesTo phases gcdNotation input (Nat.gcd input.1.val input.2.val) :=
+  two_right (gcd_does named known (width_pos _) input.1.property input.2.property (larger_fits input).1 (larger_fits input).2)
+    (Nat.lt_of_le_of_lt (Nat.gcd_le_left _ input.1.property) (larger_fits input).1)
 
 theorem lcm_right (phases : List (Nat × Phase)) (named : Named phases) (known : ∀ entry ∈ lcmPhases, entry ∈ phases) (input : Positive) :
-    ComesTo phases (multiplesNotation 6) input (Nat.lcm input.1.val input.2.val) :=
-  .numbers (lcm_does named known (width_pos _) input.1.property input.2.property
-    (Nat.lt_of_le_of_lt (Nat.le_of_dvd (Nat.mul_pos input.1.property input.2.property) (Nat.lcm_dvd_mul _ _)) (lt_width _)))
-    three (last_of (Nat.lt_of_le_of_lt (Nat.le_of_dvd (Nat.mul_pos input.1.property input.2.property) (Nat.lcm_dvd_mul _ _)) (lt_width _)))
+    ComesTo phases lcmNotation input (Nat.lcm input.1.val input.2.val) :=
+  have small := Nat.lt_of_le_of_lt (Nat.le_of_dvd (Nat.mul_pos input.1.property input.2.property) (Nat.lcm_dvd_mul _ _)) (lt_width _)
+  two_right (lcm_does named known (width_pos _) input.1.property input.2.property small) small
 
 end Ink.Ledger

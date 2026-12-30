@@ -1,0 +1,61 @@
+# Lets a change to anything listed in .github/locked.txt onto main only when Anthony approves it.
+#
+# GitHub always takes this file from main, never from the pull request. The repository's settings do the rest: main accepts only pull
+# requests that pass "Definitions lock", no other kind of workflow may run, and only Anthony can approve for the environment "Anthony".
+# If this check itself breaks, no pull request can repair it until Anthony switches off the ruleset "Definitions lock".
+name: Definitions lock
+on: pull_request_target
+permissions:
+  contents: read
+  checks: read
+  pull-requests: read
+
+concurrency:
+  group: definitions-lock-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    name: Compare with main
+    runs-on: ubuntu-latest
+    outputs:
+      needed: ${{ steps.compare.outputs.needed }}
+      name: ${{ steps.compare.outputs.name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git fetch --quiet origin "$HEAD"
+          python3 .github/definitions_lock.py
+
+  approve:
+    name: ${{ needs.compare.outputs.name }}
+    needs: compare
+    if: needs.compare.outputs.needed == 'true'
+    runs-on: ubuntu-latest
+    environment: Anthony
+    steps:
+      - run: echo "Anthony approved this change."
+
+  # GitHub counts a skipped job as passed, so this one always runs and says what happened.
+  result:
+    name: Definitions lock
+    needs: [compare, approve]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          COMPARED: ${{ needs.compare.result }}
+          NEEDED: ${{ needs.compare.outputs.needed }}
+          APPROVED: ${{ needs.approve.result }}
+        run: |
+          echo "compared: $COMPARED, approval needed: $NEEDED, approval: $APPROVED"
+          [ "$COMPARED" = success ] && { [ "$NEEDED" = false ] || { [ "$NEEDED" = true ] && [ "$APPROVED" = success ]; }; }

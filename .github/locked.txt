@@ -1,0 +1,14 @@
+# What these files say can change on main only when Anthony approves it.
+#
+# One path per line. A path that ends in / covers everything under it.
+# Whatever a Lean file listed here imports from this repository is locked too.
+# Proofs, examples and other wording don't belong here, so keep them in other files.
+
+# The lock itself
+.github/
+
+# Rules whose wording Anthony approves
+AGENTS.md
+
+# The definitions that Anthony endorses, and the documents that say what they mean.
+# To be filled in by the change that restores them.

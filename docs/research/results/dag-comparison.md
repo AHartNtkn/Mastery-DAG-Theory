@@ -42,12 +42,12 @@ A gain found under one reading may not be a gain under another.
 
 ### Tricks that a measure has to withstand
 
-These attempts got past measures of effort that were tried. In each of them the effort goes down, but learning doesn't get easier.
+None of these makes learning easier, so none of them may make a DAG look better. Some of them got past measures that were tried.
 
 - **Practice on nearly finished pages.** If effort is measured on the problems that a skill is practiced on, short or easy ones make any skill look cheap.
 - **Facts hidden in places.** Someone who knows that 7 and 8 make 15 looks at two numbers. "See 8, write 15 in the 7th place of a list" looks at one, although it is the same fact. The learner then writes out whole lists, which takes far more work.
 - **Marks that stand for progress.** Recognizing eight letters at once takes a lot of attention. Doing it letter by letter, with a made-up mark after each, takes little at any one time, but somebody has to learn what the marks mean.
-- **Teaching something twice, or teaching something false and then dropping it.** Neither may make a DAG look better.
+- **Teaching something twice, or teaching something false and then dropping it.** The false rule can also seem useful, because only someone who has it can learn to drop it.
 
 ## What the learner thinks about at a step
 
@@ -60,7 +60,7 @@ This is a draft, and it can change. It is about one way of doing one question, a
 - **A rule and its exception.** Nothing makes the exception win by itself. When two rules fit the same place, the learner may use either, so some skill has to teach where the rule doesn't hold. It can be the skill that is learned second or a later one. This is proved for [*je vais* and *je tue*](../../../examples/beginner-french/Skills.lean): with the regular rule and the forms of *aller*, the learner can still go wrong, and with the limit both come out right. Without limits, a program that always solves a problem by the [model below](#paper-and-mind) still does (`ends_of_over`).
 - **Load of a question.** This is the highest count at any step (`peak`).
 - **The same rules take the same work.** If two DAGs teach the same rules and limits, then with everything mastered each way of doing a question takes the same work in both (`works_same`). So splitting a skill differently or changing the order adds no work.
-- **Knowing more can leave a skill as it was.** Suppose that each rule that the learner knows in addition looks for a mark that never comes up in a problem. Then the learner gets the problem right exactly when they did without those rules, and thinks about the same at every step ([`right_more` and `timeline_more`](../../../src/lean/Carrying.lean)). So what is proved in a small DAG can carry over to a larger one. Extra limits aren't covered. In [Grade 4 arithmetic](../../../examples/grade4-arithmetic/Together.lean), this proves that a learner who also knows the digit places, the digit sums and column addition gets every column subtraction and every multiplication by one digit right.
+- **Knowing more can leave a skill as it was.** Suppose that each rule that the learner knows in addition looks for a mark that never comes up in a problem. Then the learner gets the problem right exactly when they did without those rules, and thinks about the same at every step ([`right_more` and `timeline_more`](../../../src/lean/Carrying.lean)). So what is proved in a small DAG can carry over to a larger one. Extra limits aren't covered. In [Grade 4 arithmetic](../../../examples/grade4-arithmetic/Together.lean), this proves that a learner who knows column addition, column subtraction and multiplying by one digit gets every subtraction and every such multiplication right.
 
 Known limits:
 

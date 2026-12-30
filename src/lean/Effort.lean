@@ -197,6 +197,12 @@ theorem ends_of_over {all : List (Step Mark)} {right : Page Mark → Bool} : ∀
       have can := rules_steps (all := all) ▸ choices_options member
       ends_of_over (over _ can) fun last reaches => ends last (.step can reaches)⟩
 
+/-- A limit stops nothing for a learner who doesn't know its rule. So the skill that teaches where a rule doesn't hold needs the rule. -/
+theorem limit_idle {all : List (Entry Mark)} {limit : Limit Mark} (unknown : limit.rule ∉ rules all) (work : Work Mark) : Entry.stopsSome all work (.limit limit) = false :=
+  List.any_eq_false.mpr fun move there stops => by
+    simp only [Limit.stops, Bool.and_eq_true, decide_eq_true_eq] at stops
+    exact unknown (stops.1 ▸ (mem_moves there).1)
+
 /-! Showing that the learner can go wrong. -/
 
 /-- Work on, each time with the choice at this number in the list. -/

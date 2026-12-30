@@ -7,6 +7,8 @@ set_option maxRecDepth 100000
 
 namespace Ink.Ledger
 
+variable {phases : List (Nat × Phase)} [Distinct phases]
+
 open Decimal Columns Columns.Mark Grade4
 
 /-- The partners of the numbers from this one down to 1, if they are factors and not their own partners. -/
@@ -204,40 +206,40 @@ section Work
 variable {places number : Nat} (some_ : 0 < places) (fits : 10 * (number + 1) < 10 ^ places)
 include some_ fits
 
-theorem partners_do : ∀ {small : Nat}, small ≤ number → ∀ {queue : List Letter}, queue ≠ [] →
+theorem partners_do [Taught .factors phases] [Taught .longDivision phases] [Taught .textLine phases] : ∀ {small : Nat}, small ≤ number → ∀ {queue : List Letter}, queue ≠ [] →
     Does phases places 178 [small, 0] [1] (formOf [(1, number)]) (formOf []) ⟨[], queue, commas (partnersFrom number small)⟩ := by
   intro small
   induction small with
   | zero =>
     intro _ queue _
-    refine .go (name' := 184) (numbers' := [number, 0, 0, 0, 8, 0]) ?_ named (phase_of rfl) (by room) .nothing nofun rfl (by decide) (by found) ⟨_, _, rfl, rfl, rfl⟩ rfl rfl
-    exact .finish named (phase_of rfl) some_ (by room) (by room) rfl rfl rfl nofun nofun (by simp) nofun
+    refine .go (name' := 184) (numbers' := [number, 0, 0, 0, 8, 0]) ?_ named (phase_of .factors rfl) (by room) .nothing nofun rfl (by decide) (by found) ⟨_, _, rfl, rfl, rfl⟩ rfl rfl
+    exact .finish named (phase_of .factors rfl) some_ (by room) (by room) rfl rfl rfl nofun nofun (by simp) nofun
   | succ small ih =>
     intro less queue started
     have quotient := Nat.div_le_self number (small + 1)
     have over : number % (small + 1) < small + 1 := Nat.mod_lt number (Nat.succ_pos small)
     have next : ∀ {queue : List Letter} {first : Nat}, first < 10 ^ places → queue ≠ [] → Does phases places 183 [first, small + 1] [1] (formOf [(1, number)]) (formOf []) ⟨[], queue, commas (partnersFrom number small)⟩ :=
-      fun first_ started => .go (name' := 178) (numbers' := [small + 1 - 1, 0]) (ih (by omega) started) named (phase_of rfl) (by room) (.take nofun nofun find find (by omega)) (by rintro _ ⟨⟩; omega) rfl (by decide) (by found) rfl rfl rfl
-    refine .go (name' := divUp) (numbers' := [number, small + 1, 0, small + 1, 8, 0]) ?_ named (phase_of rfl) (by room) .nothing nofun rfl (by decide) (by found) ⟨_, _, rfl, rfl, by rw [compare_gt (Nat.succ_pos small)]⟩ rfl rfl
+      fun first_ started => .go (name' := 178) (numbers' := [small + 1 - 1, 0]) (ih (by omega) started) named (phase_of .factors rfl) (by room) (.take nofun nofun find find (by omega)) (by rintro _ ⟨⟩; omega) rfl (by decide) (by found) rfl rfl rfl
+    refine .go (name' := divUp) (numbers' := [number, small + 1, 0, small + 1, 8, 0]) ?_ named (phase_of .factors rfl) (by room) .nothing nofun rfl (by decide) (by found) ⟨_, _, rfl, rfl, by rw [compare_gt (Nat.succ_pos small)]⟩ rfl rfl
     refine divided_does (next := partnerBack) (by decide) (by decide) some_ (by omega) (Nat.succ_pos small) (by omega) (by omega) ?_
     rw [partnersFrom]
     by_cases divides : number % (small + 1) = 0
-    · refine .go (name' := 180) (numbers' := [number / (small + 1), small + 1]) ?_ named (phase_of rfl) (by room) .nothing nofun rfl (by decide) (by found) ⟨_, _, rfl, rfl, by rw [compare_eq divides]⟩ rfl rfl
+    · refine .go (name' := 180) (numbers' := [number / (small + 1), small + 1]) ?_ named (phase_of .factors rfl) (by room) .nothing nofun rfl (by decide) (by found) ⟨_, _, rfl, rfl, by rw [compare_eq divides]⟩ rfl rfl
       by_cases same : number / (small + 1) = small + 1
       · rw [ite_eq_right fun both => both.2 same]
-        exact .go (name' := 183) (numbers' := [number / (small + 1), small + 1]) (next (by omega) started) named (phase_of rfl) (by room) .nothing nofun rfl (by decide) (by found) ⟨_, _, rfl, rfl, by rw [compare_eq same]⟩ rfl rfl
+        exact .go (name' := 183) (numbers' := [number / (small + 1), small + 1]) (next (by omega) started) named (phase_of .factors rfl) (by room) .nothing nofun rfl (by decide) (by found) ⟨_, _, rfl, rfl, by rw [compare_eq same]⟩ rfl rfl
       · rw [ite_eq_left ⟨divides, same⟩]
-        refine .go (name' := 181) (numbers' := [number / (small + 1), small + 1]) ?_ named (phase_of rfl) (by room) .nothing nofun rfl (by decide) (by found)
+        refine .go (name' := 181) (numbers' := [number / (small + 1), small + 1]) ?_ named (phase_of .factors rfl) (by room) .nothing nofun rfl (by decide) (by found)
           ⟨_, _, rfl, rfl, by rcases Nat.lt_or_gt_of_ne same with less | more; · rw [compare_lt less]
                               · rw [compare_gt more]⟩ rfl rfl
-        refine .tell (name' := wrRaise) (numbers' := [10, number / (small + 1), 1, 1, small + 1]) (tape' := ⟨[], queue ++ [.sign comma], spelled (number / (small + 1)) ++ commas (partnersFrom number small)⟩) ?_ named (phase_of rfl) (by room)
+        refine .tell (name' := wrRaise) (numbers' := [10, number / (small + 1), 1, 1, small + 1]) (tape' := ⟨[], queue ++ [.sign comma], spelled (number / (small + 1)) ++ commas (partnersFrom number small)⟩) ?_ named (phase_of .factors rfl) (by room)
           .nothing nofun rfl (by decide) (by found) rfl rfl rfl (.put (.inr started) rfl)
         exact written_does (by decide) (next := 183) (by decide) some_ (by omega) (by omega) (by omega) (.inr (by simp)) (next (by omega) (by simp))
     · rw [ite_eq_right fun both => divides both.1]
-      exact .go (name' := 183) (numbers' := [number / (small + 1), small + 1]) (next (by omega) started) named (phase_of rfl) (by room) .nothing nofun rfl (by decide) (by found)
+      exact .go (name' := 183) (numbers' := [number / (small + 1), small + 1]) (next (by omega) started) named (phase_of .factors rfl) (by room) .nothing nofun rfl (by decide) (by found)
         ⟨_, _, rfl, rfl, by rw [compare_gt (Nat.pos_of_ne_zero divides)]⟩ rfl rfl
 
-theorem factors_do : ∀ {more small : Nat}, 0 < small → small ≤ number + 1 → number < small + more → ∀ {queue : List Letter}, queue ≠ [] →
+theorem factors_do [Taught .factors phases] [Taught .longDivision phases] [Taught .textLine phases] : ∀ {more small : Nat}, 0 < small → small ≤ number + 1 → number < small + more → ∀ {queue : List Letter}, queue ≠ [] →
     Does phases places 171 [small] [1] (formOf [(1, number)]) (formOf []) ⟨[], queue, commas (factorsFrom number more small)⟩ := by
   /- Up to the point where the quotient is known. -/
   have divided : ∀ {small : Nat} {tape : Tape}, 0 < small → small ≤ number + 1 → Does phases places 173 [number / small, small, number % small] [1] (formOf [(1, number)]) (formOf []) tape →
@@ -245,17 +247,17 @@ theorem factors_do : ∀ {more small : Nat}, 0 < small → small ≤ number + 1 
     intro small tape pos less rest
     have quotient := Nat.div_le_self number small
     have over := Nat.mod_lt number pos
-    refine .go (name' := divUp) (numbers' := [number, small, 0, small, 7, 0]) ?_ named (phase_of rfl) (by room) .nothing nofun rfl (by decide) (by found) rfl rfl rfl
+    refine .go (name' := divUp) (numbers' := [number, small, 0, small, 7, 0]) ?_ named (phase_of .factors rfl) (by room) .nothing nofun rfl (by decide) (by found) rfl rfl rfl
     refine divided_does (next := factorBack) (by decide) (by decide) some_ (by omega) pos (by omega) (by omega) ?_
-    exact .go (name' := 173) (numbers' := [number / small, small, number % small]) rest named (phase_of rfl) (by room) .nothing nofun rfl (by decide) (by found) rfl rfl rfl
+    exact .go (name' := 173) (numbers' := [number / small, small, number % small]) rest named (phase_of .factors rfl) (by room) .nothing nofun rfl (by decide) (by found) rfl rfl rfl
   have turn : ∀ {small : Nat}, 0 < small → small ≤ number + 1 → number / small < small → ∀ {queue : List Letter}, queue ≠ [] →
       Does phases places 171 [small] [1] (formOf [(1, number)]) (formOf []) ⟨[], queue, commas (partnersFrom number (small - 1))⟩ := by
     intro small pos less under queue started
     have quotient := Nat.div_le_self number small
     have over := Nat.mod_lt number pos
     refine divided pos less ?_
-    refine .go (name' := 177) (numbers' := [number % small, 0, small]) ?_ named (phase_of rfl) (by room) .nothing nofun rfl (by decide) (by found) ⟨_, _, rfl, rfl, by rw [compare_lt under]⟩ rfl rfl
-    exact .go (name' := 178) (numbers' := [small - 1, 0]) (partners_do some_ fits (by omega) started) named (phase_of rfl) (by room) (.take nofun nofun find find (by omega)) (by rintro _ ⟨⟩; omega) rfl (by decide) (by found) rfl rfl rfl
+    refine .go (name' := 177) (numbers' := [number % small, 0, small]) ?_ named (phase_of .factors rfl) (by room) .nothing nofun rfl (by decide) (by found) ⟨_, _, rfl, rfl, by rw [compare_lt under]⟩ rfl rfl
+    exact .go (name' := 178) (numbers' := [small - 1, 0]) (partners_do some_ fits (by omega) started) named (phase_of .factors rfl) (by room) (.take nofun nofun find find (by omega)) (by rintro _ ⟨⟩; omega) rfl (by decide) (by found) rfl rfl rfl
   intro more
   induction more with
   | zero => intro small pos less enough queue started; exact turn pos less (by rw [Nat.div_eq_of_lt (by omega)]; exact pos) started
@@ -268,19 +270,19 @@ theorem factors_do : ∀ {more small : Nat}, 0 < small → small ≤ number + 1 
       have quotient := Nat.div_le_self number small
       have over := Nat.mod_lt number pos
       have next : ∀ {queue : List Letter} {numbers : List Nat}, (∀ other ∈ small :: numbers, other < 10 ^ places) → queue ≠ [] → Does phases places 176 (small :: numbers) [1] (formOf [(1, number)]) (formOf []) ⟨[], queue, commas (factorsFrom number more (small + 1))⟩ :=
-        fun small_ started => .go (name' := 171) (numbers' := [small + 1]) (ih (by omega) (by omega) (by omega) started) named (phase_of rfl) small_ (.add nofun nofun find find) (by rintro _ ⟨⟩; omega) rfl (by decide) (by found) rfl rfl rfl
+        fun small_ started => .go (name' := 171) (numbers' := [small + 1]) (ih (by omega) (by omega) (by omega) started) named (phase_of .factors rfl) small_ (.add nofun nofun find find) (by rintro _ ⟨⟩; omega) rfl (by decide) (by found) rfl rfl rfl
       refine divided pos less ?_
-      refine .go (name' := 174) (numbers' := [number % small, 0, small]) ?_ named (phase_of rfl) (by room) .nothing nofun rfl (by decide) (by found)
+      refine .go (name' := 174) (numbers' := [number % small, 0, small]) ?_ named (phase_of .factors rfl) (by room) .nothing nofun rfl (by decide) (by found)
         ⟨_, _, rfl, rfl, by rcases Nat.lt_or_eq_of_le (Nat.le_of_not_lt under) with less | same; · rw [compare_gt less]
                             · rw [compare_eq same.symm]⟩ rfl rfl
       by_cases divides : number % small = 0
       · rw [ite_eq_left divides]
-        refine .go (name' := 175) (numbers' := [small]) ?_ named (phase_of rfl) (by room) .nothing nofun rfl (by decide) (by found) ⟨_, _, rfl, rfl, by rw [compare_eq divides]⟩ rfl rfl
-        refine .tell (name' := wrRaise) (numbers' := [10, small, 1, 0, small]) (tape' := ⟨[], queue ++ [.sign comma], spelled small ++ commas (factorsFrom number more (small + 1))⟩) ?_ named (phase_of rfl) (by room)
+        refine .go (name' := 175) (numbers' := [small]) ?_ named (phase_of .factors rfl) (by room) .nothing nofun rfl (by decide) (by found) ⟨_, _, rfl, rfl, by rw [compare_eq divides]⟩ rfl rfl
+        refine .tell (name' := wrRaise) (numbers' := [10, small, 1, 0, small]) (tape' := ⟨[], queue ++ [.sign comma], spelled small ++ commas (factorsFrom number more (small + 1))⟩) ?_ named (phase_of .factors rfl) (by room)
           .nothing nofun rfl (by decide) (by found) rfl rfl rfl (.put (.inr started) rfl)
         exact written_does (by decide) (next := 176) (by decide) some_ (by omega) (by omega) (by omega) (.inr (by simp)) (next (by room) (by simp))
       · rw [ite_eq_right divides]
-        exact .go (name' := 176) (numbers' := [small]) (next (by room) started) named (phase_of rfl) (by room) .nothing nofun rfl (by decide) (by found) ⟨_, _, rfl, rfl, by rw [compare_gt (Nat.pos_of_ne_zero divides)]⟩ rfl rfl
+        exact .go (name' := 176) (numbers' := [small]) (next (by room) started) named (phase_of .factors rfl) (by room) .nothing nofun rfl (by decide) (by found) ⟨_, _, rfl, rfl, by rw [compare_gt (Nat.pos_of_ne_zero divides)]⟩ rfl rfl
 
 end Work
 
@@ -301,7 +303,7 @@ def factorsQuestion : Question FactorsInput where
 /-- The number stands under the line. The list goes on after a colon, with commas. -/
 def factorsNotation : Notation FactorsInput (List Nat) Mark := factorsQuestion.written listed fun _ _ => listed_once
 
-theorem factors_right (input : FactorsInput) : ComesTo phases factorsNotation input (factorsOf input.val) := by
+theorem factors_right [Taught .factors phases] [Taught .longDivision phases] [Taught .textLine phases] (input : FactorsInput) : ComesTo phases factorsNotation input (factorsOf input.val) := by
   obtain ⟨number, pos⟩ := input
   have fits : 10 * (number + 1) < 10 ^ (width (number + 1) + 1) := by have := lt_width (number + 1); rw [Nat.pow_succ]; omega
   have some_ : 0 < width (number + 1) + 1 := Nat.succ_pos _
@@ -310,7 +312,7 @@ theorem factors_right (input : FactorsInput) : ComesTo phases factorsNotation in
     have one : listed (factorsOf number) = .digit 1 :: commas (factorsFrom number number 2) := by
       rw [factorsOf, listed, show spelled 1 = [.digit 1] by simp [spelled, width, spelledTo, digitOf]]; rfl
     rw [one]
-    refine .tell (name' := 171) (numbers' := [2]) (tape' := ⟨[], [.sign colon, .digit 1], commas (factorsFrom number number 2)⟩) (factors_do some_ fits (by decide) (by omega) (by omega) (by simp)) named (phase_of rfl) (by room)
+    refine .tell (name' := 171) (numbers' := [2]) (tape' := ⟨[], [.sign colon, .digit 1], commas (factorsFrom number number 2)⟩) (factors_do some_ fits (by decide) (by omega) (by omega) (by simp)) named (phase_of .factors rfl) (by room)
       .nothing nofun rfl (by decide) (by found) rfl rfl rfl ?_
     exact .put (letter := .digit 1) (queue := [.sign colon]) (.inr (by simp)) (show Put.Says _ _ (.letter (.digit 1)) _ from rfl)
   · match row with

@@ -210,6 +210,29 @@ def working (phases : List (Nat × Phase)) : List (Step Mark) := (phases.flatMap
 
 def rules (phases : List (Nat × Phase)) : List (Step Mark) := working phases ++ Dividing.comparing ++ calculating
 
+/-- The phase whose note this rule writes, if it writes one. -/
+def leads (step : Step Mark) : Option Nat := match step.does with | .write _ (.mark (phase name)) => some name | _ => none
+
+/-- The rules that are really used in work that goes only through these phases. A rule that goes on to a phase that isn't listed is left out, and so are the rules for the text if there isn't any. -/
+inductive Uses (phases : List (Nat × Phase)) (text : Prop) : Step Mark → Prop
+  | phase {name : Nat} {what : Phase} {step : Step Mark} : (name, what) ∈ phases → step ∈ numberRules name what → (∀ next, leads step = some next → ∃ other, (next, other) ∈ phases) → Uses phases text step
+  | text {name : Nat} {what : Phase} {step : Step Mark} : text → (name, what) ∈ phases → step ∈ textRules name what → (∀ next, leads step = some next → ∃ other, (next, other) ∈ phases) → Uses phases text step
+  | compares {name : Nat} {what : Phase} {source : Source} {step : Step Mark} : (name, what) ∈ phases → (1, source) ∈ what.next → step ∈ Dividing.comparing → Uses phases text step
+  | goes_over {name : Nat} {what : Phase} {step : Step Mark} : (name, what) ∈ phases → what.op ≠ none → step ∈ goingOver → Uses phases text step
+  | calculates {name : Nat} {what : Phase} {kind : Kind} {one other : Source} {step : Step Mark} : (name, what) ∈ phases → what.op = some (kind, one, other) → step ∈ kindRules kind → Uses phases text step
+
+theorem Uses.more {phases : List (Nat × Phase)} {text text' : Prop} {step : Step Mark} (uses : Uses phases text step) (more : text → text') : Uses phases text' step := by
+  cases uses with
+  | phase known member next => exact .phase known member next
+  | text some_ known member next => exact .text (more some_) known member next
+  | compares known two member => exact .compares known two member
+  | goes_over known op member => exact .goes_over known op member
+  | calculates known op member => exact .calculates known op member
+
+theorem copy_leads {name : Nat} {source : Source} {target : Place} : ∀ step ∈ copy name source target, leads step = none := by
+  intro step member
+  obtain ⟨_, _, rfl⟩ := List.mem_map.mp member; rfl
+
 /-! How the work goes. -/
 
 /-- The phases that the work goes through, with the numbers in each frame, and what stands under the line in the end. -/

@@ -7,6 +7,8 @@ set_option maxRecDepth 100000
 
 namespace Ink.Ledger
 
+variable {phases : List (Nat × Phase)} [Distinct phases]
+
 open Decimal Columns Columns.Mark Grade4
 
 /-- How many digits come after the point. -/
@@ -64,7 +66,7 @@ def toFractionNotation : Notation DecimalForm FractionForm Mark := fractionAnswe
 
 theorem scale_pos (scale : DecimalScale) : 0 < scale.value := by cases scale <;> decide
 
-theorem toFraction_right (input : DecimalForm) : ComesTo phases toFractionNotation input (reduced input.numerator input.scale.value (scale_pos _)) := by
+theorem toFraction_right [Taught .decimalToFraction phases] [Taught .lowestTerms phases] [Taught .gcd phases] [Taught .longDivision phases] (input : DecimalForm) : ComesTo phases toFractionNotation input (reduced input.numerator input.scale.value (scale_pos _)) := by
   have some_ : 0 < width input.numerator + 3 := Nat.succ_pos _
   have large : 10 ^ 4 ≤ 10 ^ (width input.numerator + 3) := Nat.pow_le_pow_right (by decide) (by have := width_pos input.numerator; omega)
   have one : 10 * input.numerator < 10 ^ (width input.numerator + 3) := scaled_room (by omega) (lt_width _)
@@ -80,14 +82,14 @@ theorem toFraction_right (input : DecimalForm) : ComesTo phases toFractionNotati
       simp only [List.forall_mem_singleton]
       exact ⟨Nat.succ_pos _, Nat.le_of_ble_eq_true rfl, rfl, by have := afterPoint_few input.scale; omega, by simp⟩
     /- One phase for each place of the point. -/
-    have write_ : ∀ name, phases.lookup name = some { writes := [(8, .form 1), (9, .power (afterPoint input.scale))], goes := .on lowest } →
+    have write_ : ∀ name, (phasesOf .decimalToFraction).lookup name = some { writes := [(8, .form 1), (9, .power (afterPoint input.scale))], goes := .on lowest } →
         Does phases (width input.numerator + 3) name [] [1, 2] (formOf [(1, input.numerator), (8, input.numerator), (9, input.scale.value), (10, input.numerator / Nat.gcd input.numerator input.scale.value),
           (11, input.scale.value / Nat.gcd input.numerator input.scale.value)]) (formOf [(2, afterPoint input.scale, point)]) := by
       intro name is_
-      refine .on (numbers' := []) (sources := []) rest named (phase_of is_) nofun .nothing nofun rfl (Nat.zero_le _) .nil rfl ?_ rfl
+      refine .on (numbers' := []) (sources := []) rest named (phase_of .decimalToFraction is_) nofun .nothing nofun rfl (Nat.zero_le _) .nil rfl ?_ rfl
       simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]
       exact ⟨⟨by decide, by decide, by decide, _, rfl, rfl, (by simp : 1 ∈ [1, 2]), by omega⟩, by decide, by decide, by decide, _, rfl, by rw [scale_value, ← Nat.one_mul (10 ^ _)]; rfl, trivial, by omega⟩
-    refine .go (numbers' := []) (name' := nameFor input.scale 151 152) ?_ named (phase_of rfl) nofun .nothing nofun rfl (by decide) .nil
+    refine .go (numbers' := []) (name' := nameFor input.scale 151 152) ?_ named (phase_of .decimalToFraction rfl) nofun .nothing nofun rfl (by decide) .nil
       ⟨by decide, by decide, by decide, afterPoint input.scale, rfl, by cases input.scale <;> decide⟩ rfl rfl
     cases is_ : input.scale with
     | tenths => rw [← is_, show nameFor input.scale 151 152 = 151 by rw [is_]; rfl]; exact write_ 151 (by rw [is_]; rfl)
@@ -135,21 +137,21 @@ def decimalOf (input : DecimalFractionInput) : DecimalForm := ⟨input.1 / input
 
 theorem decimalOf_correct (input : DecimalFractionInput) : fractionToDecimalCorrect input (decimalOf input) := ⟨rfl, Nat.div_add_mod' _ _⟩
 
-theorem toDecimal_right (input : DecimalFractionInput) : ComesTo phases toDecimalNotation input (decimalOf input) := by
+theorem toDecimal_right [Taught .fractionToDecimal phases] (input : DecimalFractionInput) : ComesTo phases toDecimalNotation input (decimalOf input) := by
   have fits := tenthsQuestion.fits input
   obtain ⟨number, scale⟩ := input
   simp only [tenthsQuestion, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true] at fits
   have some_ : 0 < width number + 3 := Nat.succ_pos _
   have does : Does phases (width number + 3) 153 [] [1, 2] (formOf [(1, number), (2, scale.value), (3, number)]) (formOf [(4, afterPoint scale, point)]) := by
-    refine .go (numbers' := [scale.value]) ?_ named (phase_of rfl) nofun .nothing nofun rfl (by decide) (.cons ⟨rfl, (by simp : 2 ∈ [1, 2]), fits.2⟩ .nil) rfl rfl rfl
-    have write_ : ∀ name, phases.lookup name = some { writes := [(3, .form 1)], says := [(4, afterPoint scale, point)] } →
+    refine .go (numbers' := [scale.value]) ?_ named (phase_of .fractionToDecimal rfl) nofun .nothing nofun rfl (by decide) (.cons ⟨rfl, (by simp : 2 ∈ [1, 2]), fits.2⟩ .nil) rfl rfl rfl
+    have write_ : ∀ name, (phasesOf .fractionToDecimal).lookup name = some { writes := [(3, .form 1)], says := [(4, afterPoint scale, point)] } →
         Does phases (width number + 3) name [] [1, 2] (formOf [(1, number), (2, scale.value), (3, number)]) (formOf [(4, afterPoint scale, point)]) := by
       intro name is_
-      refine .finish named (phase_of is_) some_ nofun (by simpa using ⟨fits.1, fits.2, fits.1⟩) rfl rfl rfl ?_ ?_ (by rows) ?_ <;> simp only [List.forall_mem_singleton]
+      refine .finish named (phase_of .fractionToDecimal is_) some_ nofun (by simpa using ⟨fits.1, fits.2, fits.1⟩) rfl rfl rfl ?_ ?_ (by rows) ?_ <;> simp only [List.forall_mem_singleton]
       · exact ⟨by decide, by decide, by decide, _, rfl, rfl, (by simp : 1 ∈ [1, 2]), fits.1⟩
       · exact ⟨Nat.succ_pos _, Nat.le_of_ble_eq_true rfl, rfl⟩
       · exact ⟨Nat.succ_pos _, Nat.le_of_ble_eq_true rfl, rfl, by have := afterPoint_few scale; omega, .inr (.head _)⟩
-    refine .go (numbers' := []) (name' := nameFor scale 155 156) ?_ named (phase_of rfl) (by simpa using fits.2) .nothing nofun rfl (by decide) .nil
+    refine .go (numbers' := []) (name' := nameFor scale 155 156) ?_ named (phase_of .fractionToDecimal rfl) (by simpa using fits.2) .nothing nofun rfl (by decide) .nil
       ⟨by decide, by omega, by decide, scale.value, rfl, by clear fits write_; cases scale <;> decide⟩ rfl rfl
     cases scale
     · exact write_ 155 rfl
@@ -229,7 +231,7 @@ theorem compareDecimal_correct (input : DecimalForm × DecimalForm) : compareDec
   simp only [compareDecimalCorrect, same]
   exact compare_correct _ _
 
-theorem compareDecimal_right (input : DecimalForm × DecimalForm) : ComesTo phases compareDecimalNotation input (compare (hundredths input.1) (hundredths input.2)) := by
+theorem compareDecimal_right [Taught .comparingDecimals phases] [Taught .comparing phases] (input : DecimalForm × DecimalForm) : ComesTo phases compareDecimalNotation input (compare (hundredths input.1) (hundredths input.2)) := by
   obtain ⟨one, other⟩ := input
   have some_ : 0 < width (max one.numerator other.numerator) + 3 := Nat.succ_pos _
   have large : 10 * max one.numerator other.numerator < 10 ^ (width (max one.numerator other.numerator) + 3) := scaled_room (by omega) (lt_width _)
@@ -253,12 +255,12 @@ theorem compareDecimal_right (input : DecimalForm × DecimalForm) : ComesTo phas
     simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]
     exact ⟨⟨Nat.succ_pos _, Nat.le_of_ble_eq_true rfl, rfl, by omega, by simp⟩, Nat.succ_pos _, Nat.le_of_ble_eq_true rfl, rfl, by omega, by simp⟩
   /- The second decimal, when the first one has two digits after the point. -/
-  have second : ∀ name source, phases.lookup name = some { next := keep [source, .reg 1], goes := .seen 4 point [(1, 163), (2, cmpLook)] } → ∀ first, first < 10 ^ places →
+  have second : ∀ name source, (phasesOf .comparingDecimals).lookup name = some { next := keep [source, .reg 1], goes := .seen 4 point [(1, 163), (2, cmpLook)] } → ∀ first, first < 10 ^ places →
       Finds places [1, 2, 3, 4] (formOf [(1, one.numerator), (2, other.numerator)]) [first, other.numerator] none source (hundredths one) →
       Does phases places name [first, other.numerator] [1, 2, 3, 4] (formOf [(1, one.numerator), (2, other.numerator)])
         (formOf [(13, 0, codeOf (compare (hundredths one) (hundredths other))), (3, afterPoint one.scale, point), (4, afterPoint other.scale, point)]) := by
     intro name source is_ first first_ finds
-    refine .go (numbers' := [hundredths one, other.numerator]) (name' := nameFor other.scale 163 cmpLook) ?_ named (phase_of is_) (by simp; omega) .nothing nofun rfl (Nat.le_of_ble_eq_true rfl)
+    refine .go (numbers' := [hundredths one, other.numerator]) (name' := nameFor other.scale 163 cmpLook) ?_ named (phase_of .comparingDecimals is_) (by simp; omega) .nothing nofun rfl (Nat.le_of_ble_eq_true rfl)
       (.cons finds (.cons ⟨rfl, (by decide : 1 < 7), fits.2⟩ .nil)) ⟨by decide, by decide, (by decide : ([1, 2] : List Nat).Nodup), afterPoint other.scale, rfl, by cases other.scale <;> decide⟩ rfl rfl
     cases scale : other.scale with
     | hundredths =>
@@ -267,9 +269,9 @@ theorem compareDecimal_right (input : DecimalForm × DecimalForm) : ComesTo phas
     | tenths =>
       have same : hundredths other = 10 * other.numerator := by rw [hundredths, scale]
       rw [← scale, show nameFor other.scale 163 cmpLook = 163 by rw [scale]; rfl]
-      exact .go last named (phase_of rfl) (by have := small (decimal := one) (by omega); simp; omega) .nothing nofun rfl (by decide)
+      exact .go last named (phase_of .comparingDecimals rfl) (by have := small (decimal := one) (by omega); simp; omega) .nothing nofun rfl (by decide)
         (.cons ⟨rfl, (by decide : 0 < 7), small (by omega)⟩ (.cons ⟨by rw [same]; rfl, (by decide : 1 < 7), small (by omega)⟩ .nil)) rfl rfl rfl
-  refine .go (numbers' := [one.numerator, other.numerator]) (name' := nameFor one.scale 161 162) ?_ named (phase_of rfl) nofun .nothing nofun rfl (by decide)
+  refine .go (numbers' := [one.numerator, other.numerator]) (name' := nameFor one.scale 161 162) ?_ named (phase_of .comparingDecimals rfl) nofun .nothing nofun rfl (by decide)
     (.cons ⟨rfl, (by simp : 1 ∈ [1, 2, 3, 4]), fits.1⟩ (.cons ⟨rfl, (by simp : 2 ∈ [1, 2, 3, 4]), fits.2⟩ .nil)) ⟨by decide, by decide, by decide, afterPoint one.scale, rfl, by cases one.scale <;> decide⟩ rfl rfl
   cases scale : one.scale with
   | tenths =>

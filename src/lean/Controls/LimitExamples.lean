@@ -46,25 +46,46 @@ theorem early_ties : effort [] [.limit stop] + effort [.limit stop] (steps [noti
 
 /-! The flaw. Now the article also depends on a sign beside the noun: 10 says that it is definite, 11 that it is not. A fact goes by both, but "not *le* with *table*" goes by the noun alone. So
 teaching all four articles for everything, and then where not to write them, takes less than the facts. In truth the learner has all four in mind at each noun and holds three of them back. Nothing
-counts that. It pays if the skills are cut this small. With everything in one skill it doesn't, because there are more limits than facts. -/
+counts that. A second sign makes it eight words. -/
 
-def signed (noun sign : Nat) : Step Nat := ⟨[([], some (.mark (100 + noun))), ([.beside .on .level], some (.mark (10 + sign)))], [], .write front (.mark (2 * sign + noun % 2))⟩
+/-- The first sign is to the right of the noun and the second one below it. -/
+def beside (sign : Nat) : Path := [if sign = 0 then .beside .on .level else .beside .level .on]
 
-def signedFacts (count : Nat) : List (Entry Nat) := steps ((List.range count).flatMap fun noun => (List.range 2).map (signed noun))
+/-- Which of two values a sign has in this case. The cases are numbered. -/
+def value (case sign : Nat) : Nat := case / 2 ^ sign % 2
 
-/-- All four articles with everything. Then not with an article or a sign, not beside the wrong sign, and not with the wrong noun. -/
-def signedLies (count : Nat) : List (Entry Nat) :=
-  steps ((List.range 4).map anything) ++ (List.range 4).flatMap (fun article => [0, 1, 2, 3, 10, 11].map (notAt article)) ++
-    (List.range 4).map (fun article => .limit ⟨anything article, [([.beside .on .level], some (.mark (11 - article / 2)))]⟩) ++
-    (List.range count).flatMap fun noun => [0, 2].map fun article => notAt (article + 1 - noun % 2) (100 + noun)
+def signed (signs noun case : Nat) : Step Nat :=
+  ⟨([], some (.mark (100 + noun))) :: (List.range signs).map fun sign => (beside sign, some (.mark (10 + 2 * sign + value case sign))), [], .write front (.mark (2 * case + noun % 2))⟩
 
-/-- The articles that a learner of all this can write first at a noun with its sign. -/
-def writes (all : List (Entry Nat)) (noun sign : Nat) : List (Doing Nat) := (choices all ⟨[((0, 0), 100 + noun), ((1, 0), 10 + sign)], []⟩).map (·.step.does)
+def signedFacts (signs count : Nat) : List (Entry Nat) := steps ((List.range count).flatMap fun noun => (List.range (2 ^ signs)).map (signed signs noun))
 
-#guard (List.range 4).all fun noun => (List.range 2).all fun sign => writes (signedLies 4) noun sign = [(signed noun sign).does] ∧ writes (signedFacts 4) noun sign = [(signed noun sign).does]
+/-- All the words with everything. Then not with a word or a sign, not beside the wrong sign, and not with the wrong noun. -/
+def signedLies (signs count : Nat) : List (Entry Nat) :=
+  let words := List.range (2 * 2 ^ signs)
+  steps (words.map anything) ++ words.flatMap (fun word => (words ++ (List.range (2 * signs)).map (10 + ·)).map (notAt word)) ++
+    words.flatMap (fun word => (List.range signs).map fun sign => .limit ⟨anything word, [(beside sign, some (.mark (10 + 2 * sign + (1 - value (word / 2) sign))))]⟩) ++
+    (List.range count).flatMap fun noun => (List.range (2 ^ signs)).map fun case => notAt (2 * case + 1 - noun % 2) (100 + noun)
 
-#guard apart (signedFacts 18) = 432 ∧ apart (signedLies 18) = 432
-#guard apart (signedFacts 100) = 2400 ∧ apart (signedLies 100) = 1416
-#guard effort [] (signedFacts 100) = 42200 ∧ effort [] (signedLies 100) = 55008
+/-- What a learner of all this can write first at a noun with its signs. -/
+def writes (all : List (Entry Nat)) (signs noun case : Nat) : List (Doing Nat) :=
+  (choices all ⟨((0, 0), 100 + noun) :: (List.range signs).map (fun (sign : Nat) => (if sign = 0 then (1, 0) else (0, 1), 10 + 2 * sign + value case sign)), []⟩).map (·.step.does)
+
+def alike (signs : Nat) : Bool := (List.range 4).all fun noun => (List.range (2 ^ signs)).all fun case =>
+  writes (signedLies signs 4) signs noun case = [(signed signs noun case).does] ∧ writes (signedFacts signs 4) signs noun case = [(signed signs noun case).does]
+
+#guard alike 1 ∧ alike 2
+
+/-! It pays if each thing is a skill of its own, and pays more with two signs. With everything in one skill it doesn't, because there are more limits than facts. -/
+
+#guard apart (signedFacts 1 18) = 432 ∧ apart (signedLies 1 18) = 432
+#guard apart (signedFacts 1 100) = 2400 ∧ apart (signedLies 1 100) = 1416 ∧ apart (signedFacts 2 100) = 8000 ∧ apart (signedLies 2 100) = 3216
+#guard effort [] (signedFacts 1 100) = 42200 ∧ effort [] (signedLies 1 100) = 55008
+
+/-! The further away the sign is, the more a fact takes. The limit for the noun stays the same. -/
+
+/-- See *table* and a sign this far to its right, and write *la*. -/
+def farFact (squares : Nat) : Step Nat := ⟨[([], some (.mark 101)), (List.replicate squares (.beside .on .level), some (.mark 10))], [], .write front (.mark 1)⟩
+
+#guard (Entry.step (farFact 1)).use = 12 ∧ (Entry.step (farFact 2)).use = 15 ∧ (Entry.step (farFact 3)).use = 18 ∧ (notAt 0 101).use = 6
 
 end Ink.LimitExamples

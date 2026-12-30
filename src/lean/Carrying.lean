@@ -1,18 +1,87 @@
-import FillingEffort
+import Learner
+import Filling
 
-/-! When an edge that was judged in a small DAG still helps in a larger one.
+/-! When a learner who knows more still does a question in the same way.
 
-In the larger DAG the learner knows more before the later skill, and what they know could take the place of the earlier skill. That can't
-happen when each of the extra rules looks for a mark that never comes up in the later skill's questions. Then the edge helps in the larger
-DAG exactly when it helps in the small one (`helps_carries`). The extra rules may come from any number of skills, and are listed
-after the ones known before. Extra limits are not covered. This is about `Helps` alone: that no skill comes between the two, which `EdgeHelps`
-also asks for, has to be checked again in the larger DAG. -/
+What was proved about a skill in a small DAG has to be proved again in a larger one, because the learner knows more there. That isn't needed when each of the
+extra rules looks for a mark that never comes up in the question. Then the learner can do exactly what they could do before, gets the question right
+exactly when they did before, and thinks about the same at every step. The extra rules may come from any number of skills. Extra limits
+are not covered. -/
 
 set_option autoImplicit false
 
 namespace Ink
 
-variable {Mark : Type} [DecidableEq Mark] {Question : Type}
+variable {Mark : Type} [DecidableEq Mark]
+
+theorem options_of_moves (all : List (Step Mark)) (work : Work Mark) : options all work = ((moves all work).map (·.act)).eraseDups := by
+  simp only [options, moves, Step.acts, List.map_flatMap, List.map_map]
+  congr 1
+  refine congrArg (fun value => List.flatMap value all) (funext fun step => congrArg (fun value => List.flatMap value _) (funext fun place => ?_))
+  exact (List.map_id _).symm
+
+/-! Two learners who always have the same moves do the same. -/
+
+omit [DecidableEq Mark] in
+/-- What only concerns limits is the same for the same limits. -/
+theorem entries_limits : ∀ {one other : List (Entry Mark)}, limits one = limits other → ∀ keep : Entry Mark → Bool, (∀ rule, keep (.step rule) = false) →
+    one.filter keep = other.filter keep := by
+  have only : ∀ (keep : Entry Mark → Bool), (∀ rule, keep (.step rule) = false) → ∀ all : List (Entry Mark), all.filter keep = ((limits all).map Entry.limit).filter keep := by
+    intro keep none_ all
+    induction all with
+    | nil => rfl
+    | cons entry rest ih =>
+      cases entry with
+      | step rule => rw [List.filter_cons, none_, ih]; rfl
+      | limit this => rw [show limits (.limit this :: rest) = this :: limits rest from rfl, List.map_cons, List.filter_cons, List.filter_cons, ih]
+  intro one other alike keep none_
+  rw [only keep none_ one, only keep none_ other, alike]
+
+section Same
+
+variable {one other : List (Entry Mark)} {fine : Work Mark → Prop} (limits_ : limits one = limits other)
+  (same : ∀ work, fine work → moves (rules one) work = moves (rules other) work)
+  (stays : ∀ work, fine work → ∀ move ∈ choices one work, fine (work.after move.act))
+
+section
+include same
+
+theorem stops_alike {work : Work Mark} (here : fine work) (entry : Entry Mark) : entry.stopsSome one work = entry.stopsSome other work := by
+  cases entry with
+  | step => rfl
+  | limit => simp only [Entry.stopsSome, same work here]
+
+include limits_ in
+theorem choices_alike {work : Work Mark} (here : fine work) : choices one work = choices other work := by
+  unfold choices; rw [same work here, limits_]
+end
+
+include limits_ same stays
+
+theorem ends_alike (right : Page Mark → Bool) : ∀ (count : Nat) {work : Work Mark}, fine work → (EndsRight one right count work ↔ EndsRight other right count work)
+  | 0, work, here => by rw [EndsRight, EndsRight, choices_alike limits_ same here]
+  | count + 1, work, here => by
+    unfold EndsRight
+    rw [← choices_alike limits_ same here]
+    exact and_congr_right fun _ => forall_congr' fun move => imp_congr_right fun can => ends_alike right count (stays _ here _ can)
+
+theorem timeline_alike : ∀ {way : List (Move Mark)} {seen : List (Entry Mark)} {work : Work Mark}, fine work → Way one work way →
+    timeline one seen work way = timeline other seen work way := by
+  have noticed_ : ∀ {seen : List (Entry Mark)} {work : Work Mark}, fine work → noticed one seen work = noticed other seen work := by
+    intro seen work here
+    unfold noticed; simp only [stops_alike same here]
+    exact entries_limits limits_ _ fun _ => rfl
+  intro way
+  induction way with
+  | nil => intro seen work here _; rw [timeline, timeline, noticed_ here]
+  | cons move later ih =>
+    intro seen work here can
+    have after_ := stays _ here _ can.1
+    have busy_ : busy one work move = busy other work move := by
+      unfold busy; rw [options_of_moves, options_of_moves, same _ here, choices_alike limits_ same after_, choices_alike limits_ same here]
+    rw [timeline, timeline, busy_, noticed_ here, ih after_ can.2]
+
+end Same
 
 /-! Marks that never come up. -/
 
@@ -134,127 +203,39 @@ end Clean
 
 section More
 
-variable (subject : Subject Mark Question) {strange : Mark → Prop} {extra : List (Step Mark)} {before between after : List (Entry Mark)} {weights : Weights Question}
-  (silent : ∀ step ∈ extra, Looks strange step) (plain : ∀ step, .step step ∈ before ++ between ++ after → Plain strange step)
-  (clean : ∀ pair ∈ weights, ∀ item ∈ subject.page pair.1, ¬ strange item.2)
-include silent plain clean
+variable {strange : Mark → Prop} {extra : List (Step Mark)} {known : List (Entry Mark)} (silent : ∀ step ∈ extra, Looks strange step)
+  (plain : ∀ step, .step step ∈ known → Plain strange step) {work : Work Mark} (clean : Clean strange work)
+include silent plain
 
-theorem more_alike : (limits (before ++ steps extra ++ between ++ after) = limits (before ++ between ++ after)) ∧
-    (∀ work, Clean strange work → moves (rules (before ++ steps extra ++ between ++ after)) work = moves (rules (before ++ between ++ after)) work) ∧
-    (∀ work, Clean strange work → ∀ move ∈ choices (before ++ steps extra ++ between ++ after) work, Clean strange (work.after move.act)) ∧
-    ∀ pair ∈ weights, Clean strange (subject.start pair.1) := by
-  have same : ∀ work, Clean strange work → moves (rules (before ++ steps extra ++ between ++ after)) work = moves (rules (before ++ between ++ after)) work := fun work here => by
+theorem more_alike : (limits (known ++ steps extra) = limits known) ∧
+    (∀ work, Clean strange work → moves (rules (known ++ steps extra)) work = moves (rules known) work) ∧
+    ∀ work, Clean strange work → ∀ move ∈ choices (known ++ steps extra) work, Clean strange (work.after move.act) := by
+  have same : ∀ work, Clean strange work → moves (rules (known ++ steps extra)) work = moves (rules known) work := fun work here => by
     have gone := moves_silent silent here
-    simp only [rules, List.filterMap_append] at *
-    have : List.filterMap _ (steps extra) = extra := rules_steps
-    simp only [moves, List.flatMap_append] at gone ⊢
-    rw [this, gone, List.append_nil]
-  refine ⟨?_, same, fun work here move can => ?_, fun pair member => ⟨clean pair member, by simp [Subject.start]⟩⟩
-  · have : limits (steps extra) = [] := limits_steps
-    simp only [limits, List.filterMap_append] at this ⊢; rw [this, List.append_nil]
+    have only : rules (steps extra) = extra := rules_steps
+    have both : rules (known ++ steps extra) = rules known ++ rules (steps extra) := by simp only [rules, List.filterMap_append]
+    simp only [moves] at gone ⊢
+    rw [both, only, List.flatMap_append, gone, List.append_nil]
+  refine ⟨?_, same, fun work here move can => ?_⟩
+  · have none_ : limits (steps extra) = [] := by simp [limits, steps, List.filterMap_map, Function.comp_def]
+    simp only [limits, List.filterMap_append] at none_ ⊢; rw [none_, List.append_nil]
   · have can := choices_sub can
     rw [same work here] at can
     exact clean_after (fun step member => plain step (mem_rules.mp member)) here can
 
-theorem answers_more (count : Nat) : Answers subject (before ++ steps extra ++ between ++ after) count weights ↔ Answers subject (before ++ between ++ after) count weights := by
-  obtain ⟨limits_, same, stays, start⟩ := more_alike subject silent plain clean
-  exact forall_congr' fun pair => imp_congr_right fun member => ends_alike limits_ same stays _ count (start pair member)
+include clean
 
-theorem waysWith_more (entry : Entry Mark) (count : Nat) {pair : Question × Rat} (member : pair ∈ weights) :
-    waysWith subject (before ++ steps extra ++ between ++ after) entry count pair.1 = waysWith subject (before ++ between ++ after) entry count pair.1 := by
-  obtain ⟨limits_, same, stays, start⟩ := more_alike subject silent plain clean
-  unfold waysWith
-  rw [← ways_alike limits_ same stays count (start pair member)]
-  exact List.filter_congr fun way there => comes_alike same stays entry (start pair member) (mem_ways there).1
+/-- The learner always gets it right with the extra rules exactly when they do without them. -/
+theorem right_more (right : Page Mark → Bool) (count : Nat) : EndsRight (known ++ steps extra) right count work ↔ EndsRight known right count work := by
+  obtain ⟨limits_, same, stays⟩ := more_alike silent plain
+  exact ends_alike limits_ same stays right count clean
 
-theorem masters_more (count : Nat) : Masters subject (before ++ steps extra ++ between) after count weights ↔ Masters subject (before ++ between) after count weights := by
-  have used : (∀ entry ∈ after, ∃ pair ∈ weights, waysWith subject (before ++ steps extra ++ between ++ after) entry count pair.1 ≠ []) ↔
-      ∀ entry ∈ after, ∃ pair ∈ weights, waysWith subject (before ++ between ++ after) entry count pair.1 ≠ [] :=
-    forall_congr' fun entry => imp_congr_right fun _ => exists_congr fun pair => and_congr_right fun member => by
-      rw [waysWith_more subject silent plain clean entry count member]
-  exact ⟨fun ⟨fair, ends, uses⟩ => ⟨fair, (answers_more subject silent plain clean count).mp ends, used.mp uses⟩,
-    fun ⟨fair, ends, uses⟩ => ⟨fair, (answers_more subject silent plain clean count).mpr ends, used.mpr uses⟩⟩
-
-omit silent plain clean in
-theorem fresh_more (apart : ∀ step ∈ extra, .step step ∉ after) : fresh (before ++ steps extra ++ between) after = fresh (before ++ between) after := by
-  unfold fresh
-  refine congrArg List.eraseDups (List.filter_congr fun entry member => ?_)
-  have : entry ∉ steps extra := fun there => by obtain ⟨step, known, rfl⟩ := List.mem_map.mp there; exact apart step known member
-  simp [this]
-
-theorem practises_more (entry : Entry Mark) {pair : Question × Rat} (member : pair ∈ weights) {way : List (Move Mark)} :
-    Practises subject (before ++ steps extra ++ between ++ after) entry pair.1 way ↔ Practises subject (before ++ between ++ after) entry pair.1 way := by
-  obtain ⟨limits_, same, stays, start⟩ := more_alike subject silent plain clean
-  exact practises_alike limits_ same stays (start pair member)
-
-theorem effort_more {new : List (Entry Mark)} {pair : Question × Rat} (member : pair ∈ weights) {way : List (Move Mark)}
-    (can : Way (before ++ steps extra ++ between ++ after) (subject.start pair.1) way) :
-    effort (before ++ steps extra ++ between ++ after) new (subject.start pair.1) way = effort (before ++ between ++ after) new (subject.start pair.1) way := by
-  obtain ⟨limits_, same, stays, start⟩ := more_alike subject silent plain clean
-  exact effort_alike limits_ same stays (start pair member) can
+/-- And at every step they think about the same. -/
+theorem timeline_more {seen : List (Entry Mark)} {way : List (Move Mark)} (can : Way (known ++ steps extra) work way) :
+    timeline (known ++ steps extra) seen work way = timeline known seen work way := by
+  obtain ⟨limits_, same, stays⟩ := more_alike silent plain
+  exact timeline_alike limits_ same stays clean can
 
 end More
-
-/-- An edge judged in a small DAG helps in a larger one just as well, when each rule that the learner knows in addition looks for a mark that is
-neither in the questions nor written by any of the other rules. None of the extra rules may be taught again by the later skill (`apart`). -/
-theorem helps_carries (subject : Subject Mark Question) {strange : Mark → Prop} {extra : List (Step Mark)} {known first second : List (Entry Mark)} {weights : Weights Question}
-    (silent : ∀ step ∈ extra, Looks strange step) (plain : ∀ step, .step step ∈ known ++ first ++ second → Plain strange step)
-    (clean : ∀ pair ∈ weights, ∀ item ∈ subject.page pair.1, ¬ strange item.2) (apart : ∀ step ∈ extra, .step step ∉ second) :
-    Helps subject (known ++ steps extra) first second weights ↔ Helps subject known first second weights := by
-  have plain_ : ∀ step, .step step ∈ known ++ [] ++ second → Plain strange step := fun step member => plain step (by
-    simp only [List.append_nil, List.mem_append] at member ⊢; rcases member with member | member <;> simp [member])
-  have new := fresh_more (before := known) (between := []) apart
-  have practises := fun entry {pair} member {way} => practises_more subject (between := []) silent plain_ clean entry (pair := pair) member (way := way)
-  have efforts := fun {new_ pair} member {way} => effort_more subject (between := []) silent plain_ clean (new := new_) (pair := pair) member (way := way)
-  simp only [List.append_nil] at new practises efforts
-  refine and_congr (exists_congr fun count => masters_more subject silent plain clean count) ?_
-  refine exists_congr fun entry => and_congr_right fun _ => exists_congr fun pair => and_congr_right fun member => exists_congr fun way => ?_
-  rw [practises_more subject silent plain clean entry member, new, fresh_more apart]
-  refine and_congr_right fun does => forall_congr' fun other => ?_
-  rw [practises entry member]
-  refine imp_congr_right fun does' => ?_
-  rw [effort_more subject silent plain clean member ((practises_more subject silent plain clean entry member).mpr does).can, efforts member ((practises entry member).mpr does').can]
-
-/-- A skill doesn't help if each of its rules looks for a mark that never comes up in the questions, because the learner never gets to use it. -/
-theorem no_help (subject : Subject Mark Question) {strange : Mark → Prop} {extra first : List (Step Mark)} {known second : List (Entry Mark)} {weights : Weights Question}
-    (silent : ∀ step ∈ extra ++ first, Looks strange step) (plain : ∀ step, .step step ∈ known ++ second → Plain strange step)
-    (clean : ∀ pair ∈ weights, ∀ item ∈ subject.page pair.1, ¬ strange item.2) (apart : ∀ step ∈ extra ++ first, .step step ∉ second) :
-    ¬ Helps subject (known ++ steps extra) (steps first) second weights := by
-  have plain_ : ∀ step, .step step ∈ known ++ [] ++ second → Plain strange step := by simpa using plain
-  have one : ∀ step ∈ extra, Looks strange step := fun step member => silent step (List.mem_append_left _ member)
-  have near : ∀ step ∈ extra, .step step ∉ second := fun step member => apart step (List.mem_append_left _ member)
-  obtain ⟨limits_, same, stays, start⟩ := more_alike subject (between := []) silent plain_ clean
-  obtain ⟨limits', same', _, _⟩ := more_alike subject (between := []) one plain_ clean
-  have new := (fresh_more (before := known) (between := []) apart).trans (fresh_more (before := known) (between := []) near).symm
-  simp only [List.append_nil, steps_append, ← List.append_assoc] at limits_ same stays limits' same' new
-  exact not_helps_of subject fun pair member entry _ =>
-    not_eases_alike (limits_.trans limits'.symm) (fun work here => (same work here).trans (same' work here).symm) stays (start pair member) new entry
-
-/-- It doesn't matter if the subject has other questions as well. -/
-theorem helps_among {Other : Type} (subject : Subject Mark Question) (larger : Subject Mark Other) (as : Question → Other) (page : ∀ question, larger.page (as question) = subject.page question)
-    (right : ∀ question, larger.right (as question) = subject.right question) {known first second : List (Entry Mark)} {weights : Weights Question} :
-    Helps larger known first second (weights.map fun pair => (as pair.1, pair.2)) ↔ Helps subject known first second weights := by
-  have start : ∀ question, larger.start (as question) = subject.start question := fun question => by unfold Subject.start; rw [page]
-  have practises : ∀ {all entry question way}, Practises larger all entry (as question) way ↔ Practises subject all entry question way := fun {all entry question way} =>
-    ⟨fun ⟨⟨count, sure⟩, can, over, up⟩ => ⟨⟨count, by rw [← right, ← start]; exact sure⟩, start question ▸ can, start question ▸ over, start question ▸ up⟩,
-      fun ⟨⟨count, sure⟩, can, over, up⟩ => ⟨⟨count, by rw [right, start]; exact sure⟩, (start question).symm ▸ can, (start question).symm ▸ over, (start question).symm ▸ up⟩⟩
-  have eases : ∀ {entry question}, Eases larger known first second entry (as question) ↔ Eases subject known first second entry question := by
-    intro entry question; unfold Eases; simp only [practises, start]
-  refine and_congr (exists_congr fun count => ⟨fun masters => ⟨?_, ?_, ?_⟩, fun masters => ⟨?_, ?_, ?_⟩⟩)
-    (exists_congr fun entry => and_congr_right fun _ => ⟨fun ⟨_, there, ease⟩ => ?_, fun ⟨pair, there, ease⟩ => ⟨_, List.mem_map_of_mem there, eases.mpr ease⟩⟩)
-  · exact fun pair member => masters.fair _ (List.mem_map_of_mem member)
-  · exact fun pair member => by have := masters.ends _ (List.mem_map_of_mem member); simpa only [start, right] using this
-  · intro entry member
-    obtain ⟨_, there, comes⟩ := masters.used entry member
-    obtain ⟨pair, inside, rfl⟩ := List.mem_map.mp there
-    exact ⟨pair, inside, by simpa only [waysWith, start] using comes⟩
-  · exact List.forall_mem_map.mpr masters.fair
-  · exact List.forall_mem_map.mpr fun pair member => by simpa only [start, right] using masters.ends pair member
-  · intro entry member
-    obtain ⟨pair, there, comes⟩ := masters.used entry member
-    exact ⟨_, List.mem_map_of_mem there, by simpa only [waysWith, start] using comes⟩
-  · obtain ⟨pair, inside, rfl⟩ := List.mem_map.mp there
-    exact ⟨pair, inside, eases.mp ease⟩
-
 
 end Ink

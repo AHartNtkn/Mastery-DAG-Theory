@@ -17,7 +17,7 @@ Three DAGs are shown to cover this task. All of them teach the times tables firs
 - `whole` also teaches the rest at once, and the learner forms the sum 63 first.
 - `gradual` has the same rules as `whole`, split into adding the carry, multiplying without carrying, and multiplying with carrying.
 
-That says nothing about which of them is better, and `MultiplyingEffort.lean` compares them. A comparison of `short` with
+That says nothing about which of them is better. A comparison of `short` with
 `gradual` mixes two changes, and one of `whole` with `gradual` shows what the split does. -/
 
 set_option autoImplicit false

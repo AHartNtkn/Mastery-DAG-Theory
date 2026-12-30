@@ -1,5 +1,5 @@
 import Verbs
-import Helping
+import Effort
 import Filling
 
 /-! Skills for writing French verbs in the present tense, with a rule and its exception.
@@ -85,60 +85,40 @@ def irregular (verb : Verb) : Entry Mark :=
 
 /-! The rule and its exception. -/
 
-def forms (verb : Verb) : Weights Question := learned.map fun person => ((person, verb), 1)
-
 def before : List (Entry Mark) := steps subjects
 def regular : List (Entry Mark) := steps rule
 def aller : List (Entry Mark) := steps (byHeart .aller)
 
-/-- The rule can be mastered on a regular verb. -/
-theorem rule_masters : Masters subject before regular 14 (forms tuer) := ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
+/-- With these rules and limits, the learner always writes the right form of this verb after “je”, whatever they choose along the way. -/
+def Right (all : List (Entry Mark)) (count : Nat) (verb : Verb) : Prop := EndsRight all (subject.right (.je, verb)) count (subject.start (.je, verb))
+
+instance (all : List (Entry Mark)) (count : Nat) (verb : Verb) : Decidable (Right all count verb) := inferInstanceAs (Decidable (EndsRight ..))
+
+/-- The regular rule gives “je tue”. -/
+theorem rule_right : Right (before ++ regular) 14 tuer := by decide +kernel
 
 /-- With the regular rule alone, the learner doesn't get “je vais” right. -/
-theorem rule_alone (count : Nat) : ¬ Masters subject before regular count (forms .aller) :=
-  not_masters subject ((.je, .aller), 1) (List.mem_map.mpr ⟨.je, by decide, rfl⟩) (List.replicate 14 0) (by decide +kernel) (by decide +kernel) count
+theorem rule_alone (count : Nat) : ¬ Right (before ++ regular) count .aller :=
+  not_right (List.replicate 14 0) (by decide +kernel) (by decide +kernel) count
 
-/-- After the regular rule, it isn't enough to know “aller” by heart. The learner may still take it for a regular verb. -/
-theorem forms_fail (count : Nat) : ¬ Masters subject (before ++ regular) aller count (forms .aller) :=
-  not_masters subject ((.je, .aller), 1) (List.mem_map.mpr ⟨.je, by decide, rfl⟩) (1 :: List.replicate 13 0) (by decide +kernel) (by decide +kernel) count
+/-- “Aller” is right for a learner who doesn't know the rule. -/
+theorem forms_right : Right (before ++ aller) 14 .aller := by decide +kernel
 
-/-- “Aller” can be mastered after the regular rule when the skill also teaches that it isn't regular. -/
-theorem exception_masters : Masters subject (before ++ regular) (aller ++ [irregular .aller]) 14 (forms .aller) :=
-  ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
+/-- With the regular rule, it isn't enough to know “aller” by heart. The learner may still take it for a regular verb. This doesn't depend on which of the two
+was learned first. -/
+theorem forms_fail (count : Nat) : ¬ Right (before ++ regular ++ aller) count .aller :=
+  not_right (1 :: List.replicate 13 0) (by decide +kernel) (by decide +kernel) count
 
-/-- The rule helps with that skill. That “aller” isn't regular can only come up for a learner who knows the rule. -/
-theorem rule_helps : Helps subject before regular (aller ++ [irregular .aller]) (forms .aller) :=
-  .of_limit subject exception_masters (List.mem_append_right _ List.mem_cons_self) (by decide +kernel)
-
-/-- Learning “aller” after the rule doesn't spoil “je tue”. -/
-theorem rule_stays : ∀ pair ∈ forms tuer, EndsRight (before ++ regular ++ (aller ++ [irregular .aller])) (subject.right pair.1) 14 (subject.start pair.1) := by
+/-- When the learner also knows that “aller” isn't regular, it comes out right, and so does “je tue”. -/
+theorem exception_right : Right (before ++ regular ++ aller ++ [irregular .aller]) 14 .aller ∧ Right (before ++ regular ++ aller ++ [irregular .aller]) 14 tuer := by
   decide +kernel
-
-/-- The other order works too. Then “aller” is learned as it is, and the rule comes with its exception. -/
-theorem exception_first : Masters subject before aller 14 (forms .aller) := ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
-theorem rule_after : Masters subject (before ++ aller) (regular ++ [irregular .aller]) 14 (forms tuer ++ forms .aller) :=
-  ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
-
-/-- If “aller” is among the questions, the rule can't be learned after it without its exception. -/
-theorem rule_after_fails (count : Nat) : ¬ Masters subject (before ++ aller) regular count (forms .aller) :=
-  not_masters subject ((.je, .aller), 1) (List.mem_map.mpr ⟨.je, by decide, rfl⟩) (0 :: 1 :: List.replicate 12 0) (by decide +kernel) (by decide +kernel) count
-
-/-- Learned apart, they need a skill after both that teaches the exception. -/
-theorem joined : Masters subject (before ++ regular ++ aller) [irregular .aller] 14 (forms .aller) := ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
 
 /-- Like `aller`, but the learner notices the verb only with the subject already in mind. -/
 def late : List (Entry Mark) := steps <| match byHeart .aller with
   | notice :: forms => (learned.map fun person => { notice with recalls := [keep person] }) ++ forms
   | [] => []
 
-/-- This can be mastered after the rule too. The learner first sees that the verb isn't regular, and later which forms it has. -/
-theorem late_masters : Masters subject (before ++ regular) (late ++ [irregular .aller]) 14 (forms .aller) :=
-  ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
-
-/-- Learning cost and maximum load: the rule and then “aller”, the other order, and “aller” noticed late. -/
-theorem costs : [(before, regular, forms tuer), (before ++ regular, aller ++ [irregular .aller], forms .aller), (before, aller, forms .aller),
-    (before ++ aller, regular ++ [irregular .aller], forms tuer ++ forms .aller), (before ++ regular, late ++ [irregular .aller], forms .aller)].map (fun part =>
-      (learning subject part.1 part.2.1 14 part.2.2, load subject part.1 part.2.1 14 part.2.2)) = [(12091 / 432, 9), (69 / 2, 17), (59 / 2, 13), (14251 / 432, 9), (36, 14)] := by
-  decide +kernel
+/-- This works too. The learner first sees that the verb isn't regular, and later which forms it has. -/
+theorem late_right : Right (before ++ regular ++ late ++ [irregular .aller]) 14 .aller := by decide +kernel
 
 end French

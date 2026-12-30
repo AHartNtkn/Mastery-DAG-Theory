@@ -85,7 +85,7 @@ def byHeart (verb : Verb) : List (Step Mark) :=
     learned.flatMap fun person => (verb.form person).zipIdx.map fun (char, place) =>
       write [((0, 0), some (.mark (known verb.infinitive)))] (start + place, 2) (.mark (letter char)) [keep person]
 
-/-- “It isn't regular if it is this verb.” The learner has already seen the -er, so what counts is the letters before it. -/
+/-- “It isn't regular if it is this verb.” The limit only lists what has to be seen besides the -er: the letters before it. -/
 def irregular (verb : Verb) : Entry Mark :=
   let start : Int := 2 - verb.infinitive.length
   .limit ⟨noticeEr, near (reads (verb.infinitive.take (verb.infinitive.length - 2)) start ++ [((start - 1, 0), none)])⟩

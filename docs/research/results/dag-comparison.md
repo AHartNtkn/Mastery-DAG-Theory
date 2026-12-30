@@ -30,7 +30,7 @@ How to prove that an edge is beneficial is an [open question](../questions.md#pr
 - **Unrelated prerequisites must not win by letting new, unrelated problems be solved.** Ideally a prerequisite solves no more than the skill that it leads to. When it does, that points to an undiscovered smaller skill that both share.
 - **What is said about prerequisites has to be true of real learning.** If it is plainly false of real students, it is the wrong description.
 
-A tentative argument is that counting how much a skill contains cannot measure the effort of learning it by itself. The count is the same whatever comes before the skill, so a DAG with no edges would tie with the same skills in a good order. The [draft below](#what-it-takes-to-learn-a-dag) depends on what is new at the same time, so it can tell learning two things together from learning them apart. But it has this tie, and says nothing yet about whether an edge is beneficial.
+Counting how much a skill contains cannot measure the effort of learning it by itself. The count is the same whatever comes before the skill, so a DAG with no edges would tie with the same skills in a good order. The [draft below](#what-it-takes-to-learn-a-dag) counts what is still new when the skill is learned. So an edge helps there if it puts something before a skill that teaches a part of it. That is the first of these readings:
 
 **What stays the same when an edge is judged?** An edge from A to B helps when learning A first can reduce the effort of learning B. This can be read in more than one way.
 
@@ -82,52 +82,80 @@ Known limits:
 
 ## What it takes to learn a DAG
 
-This is a draft, and it can change. It is written in Lean in [Better.lean](../../../src/lean/Better.lean).
+This is a draft, and it can change. Everything new in a skill counts once, and it counts for more the more else is new in the same skill. It is written in Lean in [Better.lean](../../../src/lean/Better.lean).
 
-1. Using a new rule takes 1 for each square that the learner looks at or mark that they recall, and 1 for the mark that the rule leaves.
-2. For each mark that the rule goes by, add what the learner looks at for another new rule of the same skill that can leave such a mark, because they may have only just worked it out. If several can leave it, take the one that looks at the most. A rule goes by a mark if it looks for it, starts at it, or gets to a square by it, as in "the next mark in this row" (`Entry.takes`).
-3. The effort of a DAG is the sum of this over all its new rules, and its load is the highest of them. A rule counts once in each skill that teaches it, unless a skill before that one teaches it too.
-4. The least effort is the same sum without the second point.
-5. One DAG is better than another for the same tasks if it is no worse in the least effort, the effort, the load, and the load and work in any problem of the tasks once everything is mastered, and is better in something (`Better`).
+A rule or limit is *new* in a skill if nothing before the skill teaches it.
 
-Limits, such as "not where this is seen as well", are learned like rules. A limit takes what a rule for that case would: 1 for each thing that the limited rule or the limit looks at, and 1 for holding back (`Entry.case`). So dropping a rule for good takes as much as learning it.
+1. **Using something new takes its time × its load.** Its time is 1 for each square that the learner looks at or mark that they recall, and 1 more for the mark that it leaves. Its load is 1, and 1 more for each mark that the learner goes by, on the page or recalled. They go by a mark if they look for it, start at it, or get to a square by it, as in "the next mark in this row".
+2. **Finding something new takes 1 for each other new thing in the same skill.** What is mastered comes to mind by itself when its cue is there. What is new doesn't, so the learner has to tell which of the new things applies.
+3. **The effort of a DAG** is the sum of both over everything new in its skills.
+4. **The load of a DAG while learning** is the highest load of anything new in it.
+5. **One DAG is better than another** for the same tasks if it is no worse in any of these, and better in something: the effort, the load while learning, and the load and the work in any problem of the tasks once everything is mastered (`Better`). The two DAGs can use different notations.
 
-The two DAGs can use different notations.
+For example, "7 over 8, with a note that they are to be added: write 15" looks at five squares and goes by three marks. Using it takes 6 × 4 = 24. In a skill with 100 new sums, finding it takes 99. If the 89 other rules of column addition are new too, it takes 188.
 
-**The numbers come from the rules alone.** They don't depend on the tasks, so a skill that no task shows is judged like any other. They are also tied to what a learner does. Take any page and any way of working on it. If the marks count that the learner has just worked out there with another new rule, nothing new ever takes more than its number (`takes_most` in [OnPages.lean](../../../src/lean/OnPages.lean)). It can take less, because the rules may never come together like that.
+**A skill is meant in full.** Column addition contains all the digit sums, also when another skill teaches them first. What was taught first is only no longer new. So an author should write out everything that a skill needs. If column addition is written without its sums, no edge shows any benefit, and a forgotten edge costs nothing.
 
-Properties proved for every DAG, chosen because an author would be misled without them:
+**Limits** such as "not where this is seen as well" are learned like rules. A limit takes what a rule for that case would (`Entry.case`), so dropping a rule for good takes as much as learning it.
 
-- **Nothing that an author declares changes the result.** What a skill takes depends only on its rules and limits and on those of the skills before it (`learning_local`), and not on the order in which they are listed (`skill_same`).
-- **Splitting a skill in two never takes more** (`effort_split`, `load_split`). It takes less if something in the second part goes by marks that the first part leaves and no rule of the second part looks at as much for them (`effort_builds`).
-- **What comes before a skill makes no difference** to what the skill takes, unless the skill repeats some of it (`skill_alone`). So an exception taught before its rule doesn't make the rule easier.
-- **Checking that a square is blank never pays.** It changes nothing if the learner goes through that square anyway (`skill_blank`). No other check that is added to a rule lowers the effort or the load of its skill either, unless it says which mark is meant where the rule already goes by one (`skill_checking`).
+**Finding could take another amount.** That it takes exactly 1 for each other new thing is a choice. It could also grow more slowly in a large skill. So one DAG takes less effort than another only if it does so for every amount that is 0 when nothing else is new and never falls when more is new (`Finding`). The numbers on this page use 1.
+
+**Marks held in mind are left out on purpose.** How much a method holds in mind is the space that it needs when it is carried out, like a second sheet of paper. It counts there: each held mark adds 1 to [every step](#what-the-learner-thinks-about-at-a-step) while it is held, and so to the work and to the load while doing a task. Recalling a mark is part of using a rule, so it counts here too. Someone who moves notes from the page into the head can save a few looks while learning, but the tasks then take more work.
+
+### What is proved
+
+These hold for every DAG and for every amount that finding may take, unless the point says otherwise.
+
+- **Nothing that an author declares changes the result.** What a skill takes depends only on its rules and limits and on those of the skills before it (`learning_local`), and not on the order in which they are listed or how often (`skill_same`). No problems come into it.
+- **Mastering something first never makes a skill harder** (`edge_no_worse`). It makes the skill easier exactly if it teaches a part of the skill that nothing else before it teaches (`edge_helps`).
+- **So an edge helps exactly in that case.** Take the same skills with more edges. That is better exactly if some skill contains something that is now taught before it and wasn't before ([`edges_better`](../../../src/lean/Splitting.lean)).
+- **Teaching a skill in two parts never takes more effort and never has a higher load** (`effort_split`, `load_split`). With 1 for each other new thing, it takes less if there is something new in both parts (`effort_builds`).
+- **A part goes before the whole.** If everything in A is also in B, then a DAG that teaches A and then B is better than one that teaches B and then A, and better than B alone, as long as there is something new in both A and the rest of B (`part_first`, `split_better`). This is about DAGs with only these skills.
+- **Fewer and easier things take less.** A skill takes no more than another if each new thing in it can be matched with a different one in the other that takes at least as much to use and has at least the same load (`skill_fewer`). So replacing ten copying rules by one general rule that looks at no more pays.
+- **Adding a check to a rule never pays** (`skill_checking`). Checking that a square is blank changes nothing if the learner goes through that square anyway (`skill_blank`).
+- **An exception taught before its rule doesn't make the rule easier** (`skill_alone`).
 - **The same rules take the same work** and have the same load in every problem (`work_same`, `doing_same`).
 - **Improvements add up** (`Better.trans`), and no DAG is better than itself (`Better.irrefl`).
 
-**Digit sums before column addition is better than both as one skill**, for numbers of any length ([`sumsFirst_better`](../../../examples/grade4-arithmetic/SumsFirst.lean)). The rules are those that can be used together with [subtracting, multiplying and dividing](../../../examples/grade4-arithmetic/Together.lean), where the learner first sees that this is an addition and which digits are to be added. In 47 + 38, whoever learns everything at once comes to the tens having only just worked out both the sum 7 and the carried 1. Writing the 8 then takes 16, and 11 with the sums mastered. In total, sums first takes 1,600 and everything as one skill 3,400. The highest load is 16 against 22. The least effort and the work are the same. The size of the gap isn't to be trusted. More than half of it, 1,020, and the 22 come from [connections that never occur](#known-limits-of-the-count): a digit sum counts the digits of the answer as if they could be added again. The 16 for writing the 8 does occur (`tens_there`), and that is enough for the result.
+These are only argued:
 
-**False rules and then what not to do don't look cheaper than facts that each need only one look**, such as the noun. Suppose that a learner is taught to write *le* in front of any noun, then to write *la* in front of any noun, and then for each noun which of the two not to write. For twelve nouns this takes 54 at the least, and learning each noun with its article takes 36. "*Le* with everything" and a few exceptions still take much less than the facts: 15 with one exception ([LimitExamples.lean](../../../src/lean/Controls/LimitExamples.lean)).
+- **Moving notes into the head is at best a tradeoff.** Holding a note where it could be written adds at least 1 to the work of any task that uses it, if the steps and the options stay the same. This protects nothing in a skill that no task uses.
+- **Finding should count towards effort and not towards load.** The learner thinks about the new things one after another. If every other new thing counted towards the load, the load would be the size of the largest skill, about 1,700 in [Grade 4 arithmetic](../../../examples/grade4-arithmetic/DAG.md), and nobody has that much in mind at once.
 
-[`split_better`](../../../src/lean/Splitting.lean) gives the general reason. Teaching something in two parts is better than teaching it as one skill if something in the second part takes more while the first part is still new.
+**Digit sums before column addition** is better than column addition alone, than teaching the sums afterwards, and than teaching both with no edge between them. This is proved for numbers of any length ([`better_alone`, `better_last` and `better_edge`](../../../examples/grade4-arithmetic/SumsFirst.lean)). The rules are those that can be used together with [subtracting, multiplying and dividing](../../../examples/grade4-arithmetic/Together.lean), where the learner first sees that this is an addition and which digits are to be added. The work is the same in all four, and the load while learning is 4.
 
-### Known limits of the count
+| DAG | Learning effort |
+| --- | --- |
+| Digit sums, then column addition | 21,685 |
+| Column addition alone | 39,485 |
+| Column addition, then digit sums | 39,485 |
+| Both, with no edge | 51,785 |
 
-- **It rewards separating skills, not the edge between them.** Learning to work in columns before the sums ties with learning the sums first (`order_ties`), because what a skill takes doesn't depend on what comes before it. So it is also better than learning both as one skill. The two skills without any edge do as well too, if a last skill that teaches nothing comes after both. So the author has to choose the order of such skills for other reasons.
-- **Cutting skills finer never costs anything.** Unrelated things can also be taught in one skill at no cost. How many skills there are and how large they get is for the author to limit.
-- **Connections that never occur count too.** A rule counts towards another one of the same skill if it can leave a mark that the other goes by, even if the two never meet in any calculation. For example, a times table counts its own answers as if they were factors, wherever the same digits can be both. It can mislead in two ways:
-  - *The worse of two groupings can be called better.* Take place value, digit sums and column addition. Digit sums learned together with place value don't get in each other's way, because no sum goes by a digit that place value has written. Learned together with the columns they do: in 47 + 38, the learner writes the 8 with the sum 7 only just worked out. Counting only the connections that occur in an addition, the first grouping takes 2,088 and the second 2,868, both with a load of 16. A program found these numbers, and they aren't proved. But rules for place value write digits, and digit sums go by digits. So both groupings take 4,560, but the first has a load of 24 and the second one of 22, and the second is called better. Teaching the three parts separately takes 2,760 with a load of 19 and is better than both ([SumsFirst.lean](../../../examples/grade4-arithmetic/SumsFirst.lean)).
-  - *A change that leaves less to learn can be refused.* In a skill with two kinds of question, an author replaces many narrow copying rules by one general rule for each kind. The learner has fewer rules to learn and writes the same marks in the same steps. But the two general rules then count towards each other, although they never meet, and the load goes up.
+### Why this replaced the earlier count
 
-  Neither the least effort nor the work is affected, so a DAG that needs more of these can't win this way. And cutting a skill finer removes such connections. But it removes the real ones too, and with them the reason to group skills in one way and not another.
-- **False rules can still pay when a fact needs more looks than the limit that replaces it.** *Le*, *la*, *un* or *une* depends on the noun and on whether it is definite. The facts are "definite, *table*: *la*" and "indefinite, *table*: *une*". A learner who was taught to write any of the four can learn "not *le* with *table*" and "not *un* with *table*" instead. Each of these is one look less, because it holds whether the noun is definite or not. So there really is less to look at. What the count leaves out is that all four articles come to mind at every noun, and the learner has to hold back three of them. Holding back takes effort while a limit is new and [counts as nothing once it is mastered](#what-the-learner-thinks-about-at-a-step). The false rules and what goes with them take about 100, so this pays with more than 50 nouns. For 100 nouns it takes 700, and the facts take 800, with the same load and work. An author who starts from the facts is then told that the false rules are better. The same happens with two answers if every fact also has to look at a sign that says what to do, and the more things an answer depends on, the more it pays. Noting the gender first and then writing the article takes only 320, but it is one step more for each noun, so neither it nor the false rules are better than the other.
+Before, a new rule counted for more only if another new rule of the same skill could leave a mark that it goes by. That went wrong in two ways:
+
+- **One giant skill of unrelated things cost nothing extra.** Reading notes, finding the keys and clapping rhythms don't lead to each other, so teaching all of it as one skill tied with teaching three. An author who relied on that got no warning. Now three skills of twenty signs each take 1,500, and one skill of all sixty takes 3,900 ([LearningExamples.lean](../../../src/lean/Controls/LearningExamples.lean)).
+- **Rules that never meet counted towards each other.** So the worse of two groupings could be called better, and replacing many narrow rules by a few general ones could be refused. To count only rules that do meet, somebody would have to say which pages can come up.
+
+What was lost with it:
+
+- **It doesn't see one new thing resting on another.** In 47 + 38, someone who learns everything at once has only just worked out the 7 when they write the 8. The earlier count saw this. Now the sum and the rule for the 8 count towards each other only as any two new things do.
+- **It can't tell a sensible cut from a random one.** The digit sums and the rest are 100 and 89 rules. If column addition comes after any other 100 of its rules, that takes the same effort. The earlier count preferred the sums.
+- **It isn't tied to real pages.** For the earlier count, it was proved that nothing new ever takes more on a page than its number.
+
+### Known flaws
+
+- **False rules can pay.** *Le*, *la*, *un* or *une* depends on the noun and on whether it is definite. The facts are "definite, *table*: *la*" and "indefinite, *table*: *une*". An author can instead teach the learner to write any of the four with everything, and then "not *le* with *table*" and "not *un* with *table*". Each of these goes by the noun alone, so it takes less than a fact. For 100 nouns the facts take 2,400 and the false rules with their limits 1,416, and this pays with more than 18 nouns ([LimitExamples.lean](../../../src/lean/Controls/LimitExamples.lean)). In truth all four articles come to mind at every noun, and the learner has to hold back three of them. Nothing counts that. An author who starts from the facts is told that the false rules are better. If each fact goes by the noun alone, they don't pay: for twelve nouns with *le* or *la*, the facts take 72 and the false rules 108.
+- **The smallest skills always do best.** Cutting a skill finer never costs anything, wherever it is cut. How many skills there are and how large they get is for the author to limit.
+- **Related and unrelated things count the same.** Two new rules that are easy to confuse count no more than two that aren't. Teaching a part together with something that has nothing to do with it costs no more than teaching it with something that belongs to it.
+- **An edge between skills that share nothing shows no benefit.** If knowing 7 + 8 = 15 helps to find 15 − 8, the DAG only shows it if something that both use is written out.
+- **The load is often the same for good and bad groupings.** It is 4 in every DAG for addition above. It says how much the hardest new thing asks for, and not how much is new at once. That shows only in the effort.
+- **Facts can be hidden in places, or in made-up marks for progress.** These [tricks](#tricks-that-a-measure-has-to-withstand) can still look easier to learn. Only the extra work counts against them, so in a skill that no task uses, nothing does.
 - **Finding the right place on a page is free.** A rule can start at any mark, and nothing counts how the learner gets there. "Where the word in the list is the one at the top, copy its translation" takes the same for a list of 5 words and for one of 60. So a method for finding the place, such as using alphabetical order, looks like wasted effort.
-- **One rule back.** Only the rule that left a mark counts, not the rules before it. So a rule looks easier if it goes by a later mark, and the rule behind that one isn't seen. Copying a mark for this purpose adds work. But if a later mark is needed anyway, going by it costs nothing.
-- **An open mark counts more than a named one.** "Go to the next mark" goes by any mark that a new rule can leave, and "go to the next mark, a 3" only by a 3. If the next mark is always a 3, both do the same, but the first can take more. In the same way, marks that look different to the learner make rules look easier. The author has to justify the difference.
 - **What a mark packs together.** A mark counts 1, whatever it stands for. An author could write a whole word or result as one mark, or [put facts into the notation](writing-tasks.md). The author has to justify that the learner takes in and writes each mark as one piece.
-- **Choices and marks in mind while learning.** What a new rule takes doesn't include the options that the learner decides against, or marks that they only keep in mind. Two new rules that are easy to confuse count no more than two that aren't. Both count only later, with everything mastered.
 - **Small differences.** A difference of a few points between DAGs with different rules says little about real learners, but the comparison counts it.
-- **How well something is learned** isn't measured, and neither is help with memorizing or understanding.
+- **How well something is learned** isn't measured, and neither are forgetting, help with memorizing, or understanding.
 
 ## What a DAG says
 

@@ -28,7 +28,7 @@ structure Partway (shown final : Site → Option Mark) (needs : Site → Site �
   after : ∀ site, now site ≠ none → shown site = none → ∀ other, needs site other → now other ≠ none
 
 /-- On the way to the finished page, the rule only writes marks that belong there, and none before what it needs. -/
-def Step.Fits (step : Step Mark) (page : Page Mark) (final : Site → Option Mark) (needs : Site → Site → Prop) : Prop :=
+def Step.StaysRight (step : Step Mark) (page : Page Mark) (final : Site → Option Mark) (needs : Site → Site → Prop) : Prop :=
   ∀ now : Page Mark, Partway page.at final needs now.at → ∀ act ∈ step.acts ⟨now, []⟩, ∃ site mark, act = ⟨[], .written site mark⟩ ∧ now.at site = none ∧
     final site = some mark ∧ ∀ other, needs site other → now.at other ≠ none
 
@@ -45,7 +45,7 @@ def CanGo (all : List (Step Mark)) (page : Page Mark) (final : Site → Option M
 /-- These rules lead from the question to the finished page. -/
 structure Settles (all : List (Step Mark)) (page : Page Mark) (final : Site → Option Mark) (needs : Site → Site → Prop) : Prop where
   start : page.Becomes final
-  fits : ∀ step ∈ all, step.Fits page final needs
+  fits : ∀ step ∈ all, step.StaysRight page final needs
   goes : ∃ sites, (∀ site, final site ≠ none → page.at site ≠ none ∨ site ∈ sites) ∧ InOrder (CanGo all page final needs) (page.at · ≠ none) sites
 
 section InOrder
@@ -252,7 +252,7 @@ theorem ends (settles : Settles all page final needs) {right : Page Mark → Boo
   exact ⟨_, ends_of_over this.1 fun last reaches over => good _ (this.2 last reaches over)⟩
 
 /-- Nothing changes when more is known, as long as the new rules fit. -/
-theorem more {extra : List (Step Mark)} (settles : Settles all page final needs) (fits : ∀ step ∈ extra, step.Fits page final needs) : Settles (all ++ extra) page final needs where
+theorem more {extra : List (Step Mark)} (settles : Settles all page final needs) (fits : ∀ step ∈ extra, step.StaysRight page final needs) : Settles (all ++ extra) page final needs where
   start := settles.start
   fits step member := (List.mem_append.mp member).elim (settles.fits step) (fits step)
   goes := by
@@ -281,7 +281,7 @@ theorem looks_there {page : Page Mark} {place : Site} : ∀ {sees : List (Path �
 
 /-- A rule that looks for a mark that this work never has can't be used, so it fits. -/
 theorem Looks.fits {step : Step Mark} {strange : Mark → Prop} (looks_ : Looks strange step) {page : Page Mark} {final : Site → Option Mark} {needs : Site → Site → Prop}
-    (missing : ∀ site mark, final site = some mark → ¬ strange mark) : step.Fits page final needs := by
+    (missing : ∀ site mark, final site = some mark → ¬ strange mark) : step.StaysRight page final needs := by
   intro now partway act can
   obtain ⟨place, _, can⟩ := List.mem_flatMap.mp can
   obtain ⟨found, fits, _⟩ := List.mem_filterMap.mp can
@@ -300,7 +300,7 @@ def Belongs (shown final : Site → Option Mark) (needs : Site → Site → Prop
     final (shift place target) = some mark ∧ ∀ other, needs (shift place target) other → now other ≠ none
 
 theorem Belongs.fits {page : Page Mark} {final : Site → Option Mark} {needs : Site → Site → Prop} {sees : List (Site × Option Mark)} {target : Site} {mark : Mark}
-    (belongs : Belongs page.at final needs sees target mark) (rooted : Rooted sees) : (see sees target mark).Fits page final needs := by
+    (belongs : Belongs page.at final needs sees target mark) (rooted : Rooted sees) : (see sees target mark).StaysRight page final needs := by
   intro now partway act can
   obtain ⟨place, seen, empty, rfl⟩ := (see_acts rooted).mp can
   have := belongs now.at partway place seen empty

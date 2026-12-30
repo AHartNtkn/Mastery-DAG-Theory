@@ -820,7 +820,7 @@ theorem moveFront_right : Right (problem := problem) [((0, 0), some going), ((-1
 theorem along_fits {page : Page Mark} (question : page.at = shown problem) {sees : List (Path × Option Mark)} {target : Path} {mark first : Mark} (rooted : ([], some first) ∈ sees)
     (right : ∀ now : Page Mark, Going problem now.at → ∀ place, (∀ look ∈ sees, look.1.mark now place = look.2) → now.at (target.to now place) = none →
       finished problem (target.to now place) = some mark ∧ ∀ other, needs problem (target.to now place) other → now.at other ≠ none) :
-    (along sees target mark).Fits page (finished problem) (needs problem) := by
+    (along sees target mark).StaysRight page (finished problem) (needs problem) := by
   intro now going_ act can
   obtain ⟨place, seen, empty, rfl⟩ := (along_acts rooted).mp can
   rw [question] at going_
@@ -886,7 +886,7 @@ theorem no_fit {now : Page Mark} (going_ : Going problem now.at) {place : Site} 
 variable {page : Page Mark} (question : page.at = shown problem)
 include question
 
-theorem quotientDigit_fits (value : Nat) : (quotientDigit value).Fits page (finished problem) (needs problem) := by
+theorem quotientDigit_fits (value : Nat) : (quotientDigit value).StaysRight page (finished problem) (needs problem) := by
   refine along_fits question (first := count value) (by simp) ?_
   intro now going_ place seen empty
   simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at seen
@@ -907,7 +907,7 @@ theorem quotientDigit_fits (value : Nat) : (quotientDigit value).Fits page (fini
     · exact brought going_ made (by omega) there (fun x one two => noted_digits going_ note one (by omega) (.inl rfl)) (by simpa using need)
     · omega
 
-theorem bringDown_fits (value new : Nat) : (bringDown value new).Fits page (finished problem) (needs problem) := by
+theorem bringDown_fits (value new : Nat) : (bringDown value new).StaysRight page (finished problem) (needs problem) := by
   refine along_fits question (first := count value) (by simp) ?_
   intro now going_ place seen empty
   simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at seen
@@ -930,7 +930,7 @@ theorem bringDown_fits (value new : Nat) : (bringDown value new).Fits page (fini
   have := next_lt (problem := problem) (stage problem (turn + 1))
   simp [digitOf]; omega
 
-theorem countAgain_fits (value : Nat) : (countAgain value).Fits page (finished problem) (needs problem) := by
+theorem countAgain_fits (value : Nat) : (countAgain value).StaysRight page (finished problem) (needs problem) := by
   refine along_fits question (first := count value) (by simp) ?_
   intro now going_ place seen empty
   simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at seen
@@ -940,7 +940,7 @@ theorem countAgain_fits (value : Nat) : (countAgain value).Fits page (finished p
   rw [Path.to_far now (path := walk 7 (1, 7)) (far := (1, 7)) (walk_far rfl), shift_spot]
   exact writes_brings takes (by omega) (.inr (by omega)) (count_at.trans (by rw [(next_brings problem takes).2])) (by omega) (by omega)
 
-theorem goOn_fits (value : Nat) : (goOn value).Fits page (finished problem) (needs problem) := by
+theorem goOn_fits (value : Nat) : (goOn value).StaysRight page (finished problem) (needs problem) := by
   refine along_fits question (first := count value) (by simp) ?_
   intro now going_ place seen empty
   simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at seen
@@ -952,7 +952,7 @@ theorem goOn_fits (value : Nat) : (goOn value).Fits page (finished problem) (nee
   rintro other (need | need | need | need | need)
   all_goals omega
 
-theorem finish_fits (value : Nat) : (finish value).Fits page (finished problem) (needs problem) := by
+theorem finish_fits (value : Nat) : (finish value).StaysRight page (finished problem) (needs problem) := by
   refine along_fits question (first := count value) (by simp) ?_
   intro now going_ place seen empty
   simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at seen
@@ -964,7 +964,7 @@ theorem finish_fits (value : Nat) : (finish value).Fits page (finished problem) 
   rintro other (need | need | need | need | need)
   all_goals omega
 
-theorem writeRest_fits (value : Nat) : (writeRest value).Fits page (finished problem) (needs problem) := by
+theorem writeRest_fits (value : Nat) : (writeRest value).StaysRight page (finished problem) (needs problem) := by
   refine along_fits question (first := finishing) (by simp) ?_
   intro now going_ place seen empty
   simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at seen
@@ -1297,8 +1297,8 @@ theorem subtracting_right {sees : List (Site × Option Mark)} {target : Site} {m
 def all : List (Step Mark) := dividing ++ Subtracting.inSteps
 
 include question in
-theorem all_fit : ∀ step ∈ all, step.Fits page (finished problem) (needs problem) := by
-  have use : ∀ {sees target mark}, Right (problem := problem) sees target mark → Rooted sees → (see sees target mark).Fits page (finished problem) (needs problem) :=
+theorem all_fit : ∀ step ∈ all, step.StaysRight page (finished problem) (needs problem) := by
+  have use : ∀ {sees target mark}, Right (problem := problem) sees target mark → Rooted sees → (see sees target mark).StaysRight page (finished problem) (needs problem) :=
     fun right rooted => Belongs.fits (by rw [question]; exact right) rooted
   intro step member
   rcases List.mem_append.mp member with member | member
@@ -2146,7 +2146,8 @@ theorem places_shown {one other : Problem} (same : (page one).at = (page other).
     simp only [Prod.mk.injEq] at this; omega
   · cases here
 
-/-- A long division has a line over each digit of the dividend. The quotient goes on it, and what is left goes over the quotient. -/
+/-- A long division has a line over each digit of the dividend. The quotient goes on it, and what is left goes over the quotient.
+The shorter number has zeros in front, the last line is marked, and the note to start is printed. Another notation could leave these to the learner. -/
 def dividingNotation : Notation (Nat × {divisor : Nat // 0 < divisor}) (Nat × Nat) Mark where
   question numbers := page (ordinary numbers)
   words result := [number digit result.1, number digit result.2]

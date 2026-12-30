@@ -2,7 +2,7 @@ import Together
 import ColumnAddition
 import Settling
 
-/-! Column addition comes out right when a learner also knows how to subtract and to multiply, for numbers of any length. -/
+/-! Column addition comes out right for numbers of any length, whatever else the learner knows that looks for other marks. -/
 
 set_option autoImplicit false
 set_option maxRecDepth 100000

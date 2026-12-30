@@ -7,8 +7,8 @@ doesn't, whatever else the learner knows. Nothing says which step comes next. Th
 holds, and the work is over when none does. Attention is read off the work: it is the number of things that each step makes the
 learner attend to.
 
-Marks say nothing here. A step may write any mark in a blank place, right or wrong, so nothing makes a step sound, and a page
-that fills up does not narrow down the right answers. -/
+What a step means is what it does. An author who wants to say it more naturally can prove that the steps do it. Whether the work ends with a right
+answer is a question for a task. -/
 
 set_option autoImplicit false
 

@@ -89,13 +89,13 @@ theorem busy_same (work : Work Mark) (move : Move Mark) : busy one work move = b
   refine congrArg (1 + work.mind.length + ·) (((options_.filter _).length_eq).trans (congrArg List.length (List.filter_congr fun act _ => ?_)))
   exact decide_eq_decide.mpr (by simp only [(choices_perm same _).mem_iff])
 
-omit same in
-theorem works_same {one other : List (Entry Mark)} (same : ∀ entry, entry ∈ one ↔ entry ∈ other) : ∀ (way : List (Move Mark)) (seen seen' : List (Entry Mark)) (work : Work Mark),
-    (timeline one seen work way).map (·.busy) = (timeline other seen' work way).map (·.busy)
-  | [], _, _, _ => rfl
-  | move :: later, _, _, work => by
-    simp only [timeline, List.map_cons, busy_same same]
-    exact congrArg _ (works_same same later _ _ _)
+theorem busys_same : ∀ (way : List (Move Mark)) (work : Work Mark), busys one work way = busys other work way
+  | [], _ => rfl
+  | move :: later, work => by simp only [busys, busy_same same, busys_same later]
+
+theorem way_same : ∀ {way : List (Move Mark)} {work : Work Mark}, Way one work way → Way other work way
+  | [], _, _ => trivial
+  | _ :: _, work, can => ⟨(choices_perm same work).mem_iff.mp can.1, way_same can.2⟩
 
 end SameRules
 

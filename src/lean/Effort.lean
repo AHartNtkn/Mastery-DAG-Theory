@@ -1,17 +1,13 @@
 import Machine
 
-/-! Draft: what the learner may do while working, and how much they have to think about at each step.
+/-! Draft: what the learner may do while working, and how much they think about at each step once everything is mastered.
 
 A skill can contribute new rules, and it can limit rules that are already known: from now on, a rule isn't used where something else is
 seen too. That is how an exception, or a quicker method, takes over.
 
-Everything rests on one count: how much the learner has to think about at a step. That is the act, the marks held in mind, the other
-options that are ruled out, and what comes from being new. Something new that is used at this step takes one look for each square that
-its cue goes through, because the learner can't yet see the cue as one thing. Something new that is still needed later in the question takes one, because the
-learner can't yet count on it to come to mind. Something mastered takes nothing of its own. That each of these takes exactly one is an
-assumption, and not a measurement.
-
-This is about one way of doing one question. It doesn't say what it takes to learn a skill, or how hard a skill is. -/
+The count at a step is what the learner thinks about there when everything is mastered: the act, the marks held in mind, and the other
+options that are ruled out. That each of these takes exactly one is an assumption, and not a measurement. What it takes to learn something new
+is counted in `Better.lean`. -/
 
 set_option autoImplicit false
 
@@ -74,11 +70,6 @@ def Entry.parts : Entry Mark → Nat
   | .step rule => rule.parts
   | .limit this => looked (this.sees.map (·.1))
 
-/-- There is something now that the learner would do if it weren't for this limit. -/
-def Entry.stopsSome (all : List (Entry Mark)) (work : Work Mark) : Entry Mark → Bool
-  | .step _ => false
-  | .limit this => (moves (rules all) work).any (this.stops work ·)
-
 /-- What the learner thinks about at a step when everything is mastered: the act, the marks held in mind, and the options that the move
 rules out, which are those that the learner can choose before it and not after it.
 
@@ -90,36 +81,10 @@ def busy (all : List (Entry Mark)) (work : Work Mark) (move : Move Mark) : Nat :
   1 + work.mind.length + ((options (rules all) work).filter fun act => act ≠ move.act ∧ (∃ other ∈ choices all work, other.act = act) ∧
     ∀ other ∈ choices all (work.after move.act), other.act ≠ act).length
 
-/-- Limits that stop something now for the first time in the question. -/
-def noticed (all seen : List (Entry Mark)) (work : Work Mark) : List (Entry Mark) :=
-  all.filter fun entry => entry.stopsSome all work && entry ∉ seen
-
-/-- A step of the learner. -/
-structure Moment (Mark : Type) where
-  /-- The rule that is used, and the limits that are noticed just before. -/
-  uses : List (Entry Mark)
-  /-- What the learner thinks about apart from anything new. -/
-  busy : Nat
-
-/-- The steps of the learner, in order. Limits can also be noticed at the end, when the learner sees that nothing is left to do. -/
-def timeline (all : List (Entry Mark)) : List (Entry Mark) → Work Mark → List (Move Mark) → List (Moment Mark)
-  | seen, work, [] => [⟨noticed all seen work, 0⟩]
-  | seen, work, move :: later =>
-      ⟨.step move.step :: noticed all seen work, busy all work move⟩ :: timeline all (noticed all seen work ++ seen) (work.after move.act) later
-
-/-- What the learner has to think about in addition at a step because this entry is new. If it is used now, they look at each square
-that its cue goes through. If it is only needed later, they have to keep in mind that it is. -/
-def newness (entry : Entry Mark) (item : Moment Mark) (later : List (Moment Mark)) : Nat :=
-  if entry ∈ item.uses then entry.parts else if later.any (entry ∈ ·.uses) then 1 else 0
-
-/-- All that the learner has to think about at a step while these entries are new. -/
-def demand (new : List (Entry Mark)) (item : Moment Mark) (later : List (Moment Mark)) : Nat :=
-  item.busy + (new.map (newness · item later)).sum
-
-/-- The most that the learner has to think about at any step. -/
-def peak (new : List (Entry Mark)) : List (Moment Mark) → Nat
-  | [] => 0
-  | item :: later => max (demand new item later) (peak new later)
+/-- What the learner thinks about at each step of this work when everything is mastered. -/
+def busys (all : List (Entry Mark)) : Work Mark → List (Move Mark) → List Nat
+  | _, [] => []
+  | work, move :: later => busy all work move :: busys all (work.after move.act) later
 
 /-- The learner can work in this way. -/
 def Way (all : List (Entry Mark)) : Work Mark → List (Move Mark) → Prop
@@ -199,8 +164,9 @@ theorem ends_of_over {all : List (Step Mark)} {right : Page Mark → Bool} : ∀
       ends_of_over (over _ can) fun last reaches => ends last (.step can reaches)⟩
 
 /-- A limit stops nothing for a learner who doesn't know its rule. So the skill that teaches where a rule doesn't hold needs the rule. -/
-theorem limit_idle {all : List (Entry Mark)} {limit : Limit Mark} (unknown : limit.rule ∉ rules all) (work : Work Mark) : Entry.stopsSome all work (.limit limit) = false :=
-  List.any_eq_false.mpr fun move there stops => by
+theorem limit_idle {all : List (Entry Mark)} {limit : Limit Mark} (unknown : limit.rule ∉ rules all) {work : Work Mark} {move : Move Mark}
+    (there : move ∈ moves (rules all) work) : limit.stops work move = false :=
+  Bool.eq_false_iff.mpr fun stops => by
     simp only [Limit.stops, Bool.and_eq_true, decide_eq_true_eq] at stops
     exact unknown (stops.1 ▸ (mem_moves there).1)
 

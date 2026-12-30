@@ -110,9 +110,9 @@ theorem subtraction_right (problem : Subtracting.Problem) :
 /-- Knowing addition and multiplication as well changes nothing about how a subtraction goes: at every step the learner thinks about the same. -/
 theorem subtraction_same (problem : Subtracting.Problem) {way : List (Move Mark)}
     (can : Way (steps Subtracting.inSteps ++ steps (extra ++ Multiplying.inSteps)) ⟨Subtracting.page problem, []⟩ way) :
-    timeline (steps Subtracting.inSteps ++ steps (extra ++ Multiplying.inSteps)) [] ⟨Subtracting.page problem, []⟩ way =
-      timeline (steps Subtracting.inSteps) [] ⟨Subtracting.page problem, []⟩ way :=
-  timeline_more subtraction_apart.1 (fun step member => subtraction_apart.2 step (by simpa [steps] using member)) ⟨subtraction_clean problem, by simp⟩ can
+    busys (steps Subtracting.inSteps ++ steps (extra ++ Multiplying.inSteps)) ⟨Subtracting.page problem, []⟩ way =
+      busys (steps Subtracting.inSteps) ⟨Subtracting.page problem, []⟩ way :=
+  busys_more subtraction_apart.1 (fun step member => subtraction_apart.2 step (by simpa [steps] using member)) ⟨subtraction_clean problem, by simp⟩ can
 
 section Multiplication
 

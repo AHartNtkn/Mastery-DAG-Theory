@@ -31,8 +31,16 @@ def lies (count : Nat) : List (Entry Nat) := steps [anything 0, anything 1] ++ (
 /-- "Not *le* with *table*" takes more than "*table*: *la*", because the learner also has to notice that *le* has come to mind. So false rules and what not to do take more than the facts. -/
 theorem not_cheaper : apart [notAt 0 101] = 12 ∧ apart [.step (fact 1)] = 6 ∧ apart (facts 12) = 72 ∧ apart (lies 12) = 204 := by decide +kernel
 
-/-- "*le* with everything" and one exception take less than the facts for twelve nouns. -/
+/-- "*le* with everything" and one exception take less effort than the facts for twelve nouns. -/
 theorem default_pays : apart (steps [anything 0, fact 1] ++ [notAt 0 0, notAt 0 1, notAt 0 101]) = 48 := by decide +kernel
+
+/-- "*le* with everything" and this many exceptions among the nouns. -/
+def exceptions (count : Nat) : List (Entry Nat) := steps [anything 0] ++ [notAt 0 0, notAt 0 1] ++ (List.range count).flatMap fun noun => [notAt 0 (101 + 2 * noun), .step (fact (2 * noun + 1))]
+
+/-! It takes less effort than 100 facts up to 31 exceptions. But an exception has a higher load than a fact, so it is no longer better if nothing else has that load. -/
+
+#guard apart (facts 100) = 600 ∧ apart (exceptions 31) = 588 ∧ apart (exceptions 32) = 606
+#guard load [] (facts 100) = 2 ∧ load [] (exceptions 1) = 3
 
 /-! An exception before its rule. The learner recognizes an irregular verb by its letters 1 to 5 and notes 6 under it. Next to any note goes the ending 7, but not next to a 6. -/
 
@@ -82,5 +90,12 @@ def alike (signs : Nat) : Bool := (List.range 4).all fun noun => (List.range (2 
 /-! With two signs a flaw remains. If each thing is a skill of its own, the false rules still take less. -/
 
 #guard apart (signedFacts 2 100) = 8000 ∧ apart (signedLies 2 100) = 6320
+#guard effort [] (signedFacts 2 100) = 167600 ∧ effort [] (signedLies 2 100) = 276200
+
+/-! It also remains with one sign that is two squares away. A fact then takes 15 to use and "not *le* with *table*" still 12, although it has a load of 3 like the fact. -/
+
+def farFact : Step Nat := ⟨[([], some (.mark 101)), ([.beside .on .level, .beside .on .level], some (.mark 10))], [], .write front (.mark 1)⟩
+
+#guard (Entry.step farFact).use = 15 ∧ (Entry.step farFact).load = 3 ∧ (notAt 0 101).use = 12 ∧ (notAt 0 101).load = 3
 
 end Ink.LimitExamples

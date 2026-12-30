@@ -6,7 +6,7 @@ import Carrying
 
 A learner who knows the digit places, the digit sums and the rules for all three gets every column subtraction right, and every multiplication by one
 digit (`subtraction_right`, `multiplication_right`). They do every addition just as they did before learning to subtract and to multiply (`additions_still`). That holds
-for numbers of any length. That additions come out right with these rules isn't proved here. `ColumnAddition.lean` proves it for slightly different rules.
+for numbers of any length, on the question sheets of `Subtracting.lean` and `Multiplying.lean`. That additions come out right with these rules isn't proved here. `ColumnAddition.lean` proves it for slightly different rules.
 
 Knowing addition doesn't change how a subtraction goes, either (`subtraction_same`). So with these rules, column addition doesn't help with subtraction.
 
@@ -34,11 +34,11 @@ def sums : List (Step Mark) := (List.range 10).flatMap fun first => (List.range 
 The last carried 1 is written in front only if the column before it was added. A multiplication can end with a carried 1 too. -/
 def columns : List (Step Mark) :=
   [see [((0, 0), some plus)] (-1, -2) adding, see [((0, 0), some plus)] (-1, -1) (carry 0),
-    see [((0, -1), some (carry 1)), ((0, 0), none), ((1, -2), some adding)] (0, 3) (digit 1)] ++
+    see [((0, 0), some (carry 1)), ((0, 1), none), ((1, -1), some adding)] (0, 4) (digit 1)] ++
   (List.range 10).map (fun value => see [((0, 0), some adding), ((-1, 2), some (digit value))] (-1, 0) adding) ++
   (List.range 19).flatMap fun value => (List.range 2).flatMap fun carried =>
-    [see [((0, 2), some (both value)), ((0, -1), some (carry carried))] (0, 3) (digit ((value + carried) % 10)),
-      see [((0, 2), some (both value)), ((0, -1), some (carry carried))] (-1, -1) (carry ((value + carried) / 10))]
+    [see [((0, 0), some (both value)), ((0, -3), some (carry carried))] (0, 1) (digit ((value + carried) % 10)),
+      see [((0, 0), some (both value)), ((0, -3), some (carry carried))] (-1, -3) (carry ((value + carried) / 10))]
 
 /-- What the learner knows in addition. -/
 def extra : List (Step Mark) := places ++ sums ++ columns
@@ -101,17 +101,11 @@ theorem multiplication_clean (problem : Multiplying.Problem) : ∀ item ∈ Mult
 
 /-! Every problem still comes out right. -/
 
-/-- The digits of the difference are in the answer row. -/
-def subtracted (problem : Subtracting.Problem) (page : Page Mark) : Bool := (List.range (Subtracting.size problem)).all fun column =>
-  page.at (Subtracting.site column 3) = some (digit (digitOf (problem.val.1 - problem.val.2) column))
-
 theorem subtraction_right (problem : Subtracting.Problem) :
-    EndsRight (steps Subtracting.inSteps ++ steps (extra ++ Multiplying.inSteps)) (subtracted problem) (Subtracting.blanks problem).length ⟨Subtracting.page problem, []⟩ := by
+    EndsRight (steps Subtracting.inSteps ++ steps (extra ++ Multiplying.inSteps)) (Subtracting.subject.right problem) (Subtracting.blanks problem).length ⟨Subtracting.page problem, []⟩ := by
   refine (right_more subtraction_apart.1 (fun step member => subtraction_apart.2 step (by simpa [steps] using member)) ⟨subtraction_clean problem, by simp⟩ _ _).mpr ?_
   refine ends_of_over (Subtracting.all_fill problem).over_within fun _ reaches over => ?_
-  have ends := (Subtracting.all_fill problem).ends reaches over
-  simp only [subtracted, List.all_eq_true, List.mem_range, decide_eq_true_eq, ends]
-  exact fun column few => Subtracting.answer_right problem few
+  exact Subtracting.finished_right ((Subtracting.all_fill problem).ends reaches over)
 
 /-- Knowing addition and multiplication as well changes nothing about how a subtraction goes: at every step the learner thinks about the same. -/
 theorem subtraction_same (problem : Subtracting.Problem) {way : List (Move Mark)}
@@ -124,45 +118,10 @@ section Multiplication
 
 open Multiplying
 
-/-- The digits of the product are in the answer row, without a 0 in front. -/
-def multiplied (problem : Problem) (page : Page Mark) : Bool :=
-  let answer := problem.1 * problem.2.val
-  (List.range (size problem + 1)).all fun column => page.at (site column 5) =
-    if column < size problem ∨ answer / 10 ^ column ≠ 0 then some (digit (answer / 10 ^ column % 10)) else none
-
-theorem carry_is (problem : Problem) (count : Nat) : carryInto problem count = problem.1 % 10 ^ count * problem.2.val / 10 ^ count := by
-  have small : value (answerDigits problem count) < 10 ^ count := by
-    have := value_lt (digits := answerDigits problem count) (by intro digit member; obtain ⟨_, _, rfl⟩ := List.mem_map.mp member; exact Nat.mod_lt _ (by decide))
-    simpa [answerDigits] using this
-  rw [← value_answer, Nat.add_mul_div_left _ _ (Nat.pow_pos (by decide)), Nat.div_eq_of_lt small, Nat.zero_add]
-
-theorem digit_is (problem : Problem) (column : Nat) : columnSum problem column % 10 = problem.1 * problem.2.val / 10 ^ column % 10 := by
-  have power : 0 < 10 ^ column := Nat.pow_pos (by decide)
-  have whole : problem.1 * problem.2.val = problem.1 % 10 ^ column * problem.2.val + 10 ^ column * (problem.1 / 10 ^ column * problem.2.val) := by
-    conv => lhs; rw [← Nat.mod_add_div problem.1 (10 ^ column)]
-    rw [Nat.add_mul, Nat.mul_assoc]
-  rw [whole, Nat.add_mul_div_left _ _ power, ← carry_is, columnSum, digitOf, Nat.add_comm, Nat.add_mod, Nat.add_mod (carryInto _ _), Nat.mul_mod, Nat.mod_mod, ← Nat.mul_mod]
-
-theorem multiplied_right {sums : Bool} {problem : Problem} {page : Page Mark} (ends : page.at = finished sums problem) :
-    multiplied problem page = true := by
-  simp only [multiplied, List.all_eq_true, List.mem_range, decide_eq_true_eq, ends]
-  intro column few
-  by_cases inside : column < size problem
-  · rw [ite_eq_left (.inl inside), ← digit_is]
-    exact (at_answer (by omega) (by omega)).trans (by rw [show (-1 - (-1 - (column : Int))).toNat = column by omega])
-  · obtain rfl : column = size problem := by omega
-    have over := carry_is problem (size problem)
-    rw [show problem.1 % 10 ^ size problem = problem.1 from Nat.mod_eq_of_lt (lt_width problem.1)] at over
-    have := carry_lt problem (size problem)
-    have := (multiplier_bounds problem).2
-    refine (at_last (by omega) (by omega)).trans ?_
-    rw [← over, Nat.mod_eq_of_lt (by omega)]
-    simp
-
 theorem multiplication_right (problem : Problem) :
-    EndsRight (steps inSteps ++ steps (extra ++ Subtracting.inSteps)) (multiplied problem) (blanks true problem).length ⟨page problem, []⟩ := by
+    EndsRight (steps inSteps ++ steps (extra ++ Subtracting.inSteps)) (subject.right problem) (blanks true problem).length ⟨page problem, []⟩ := by
   refine (right_more multiplication_apart.1 (fun step member => multiplication_apart.2 step (by simpa [steps] using member)) ⟨multiplication_clean problem, by simp⟩ _ _).mpr ?_
-  exact ends_of_over (fills inSteps_enough problem).over_within fun _ reaches over => multiplied_right ((fills inSteps_enough problem).ends reaches over)
+  exact ends_of_over (fills inSteps_enough problem).over_within fun _ reaches over => finished_right ((fills inSteps_enough problem).ends reaches over)
 
 end Multiplication
 
@@ -196,7 +155,7 @@ def loose : List (Step Mark) := (List.range 10).flatMap fun first => (List.range
   see [((0, 0), some (digit first)), ((0, 1), some (digit second))] (0, 2) (both (first + second))
 
 /-- With those, a learner who sees 8 − 3 can write 11 under it. -/
-theorem loose_adds : ∃ move ∈ choices (steps (loose ++ Subtracting.inSteps)) ⟨Subtracting.page ⟨(8, 3), by decide⟩, []⟩,
+theorem loose_adds : ∃ move ∈ choices (steps (loose ++ Subtracting.inSteps)) ⟨Subtracting.page (Subtracting.shortest ⟨(8, 3), by decide⟩), []⟩,
     move.act = ⟨[], .written (-1, 2) (both 11)⟩ := by decide +kernel
 
 

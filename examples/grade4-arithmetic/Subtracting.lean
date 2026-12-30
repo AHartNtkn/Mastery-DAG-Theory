@@ -2,8 +2,8 @@ import Decimal
 import ColumnMarks
 import Filling
 
-/-! Column subtraction with borrowing, for numbers of any length. The top number is at least as large as the bottom one, which has zeros in
-front if it is shorter.
+/-! Column subtraction with borrowing, for numbers of any length. The top number is at least as large as the bottom one. Both are written with the
+same number of digits, so there can be zeros in front.
 
 A learner works from the right. A small 1 over a column says that a ten was borrowed from it, and a small 0 that none was. The learner first
 notes what is left of the top digit after that. If this is less than the bottom digit, they borrow from the next column. Then they write
@@ -50,11 +50,27 @@ def inSteps : List (Step Mark) := differences ++ withoutBorrowing ++ borrowing +
 
 /-! The question, and the finished page. -/
 
-abbrev Problem := {numbers : Nat × Nat // numbers.2 ≤ numbers.1}
+/-- Two numbers, both written with this many digits. The first is at least as large as the second. -/
+structure Problem where
+  first : Nat
+  second : Nat
+  less : second ≤ first
+  places : Nat
+  fits : width first ≤ places
+deriving DecidableEq
 
-def top (problem : Problem) (column : Nat) : Nat := digitOf problem.val.1 column
-def bottom (problem : Problem) (column : Nat) : Nat := digitOf problem.val.2 column
-def size (problem : Problem) : Nat := width problem.val.1
+/-- Two numbers that can be subtracted. -/
+abbrev Numbers := {numbers : Nat × Nat // numbers.2 ≤ numbers.1}
+
+/-- The problem without zeros in front of the first number. -/
+def shortest (numbers : Numbers) : Problem := ⟨numbers.val.1, numbers.val.2, numbers.property, width numbers.val.1, Nat.le_refl _⟩
+
+def top (problem : Problem) (column : Nat) : Nat := digitOf problem.first column
+def bottom (problem : Problem) (column : Nat) : Nat := digitOf problem.second column
+def size (problem : Problem) : Nat := problem.places
+
+theorem lt_size (problem : Problem) : problem.first < 10 ^ size problem := Nat.lt_of_lt_of_le (lt_width _) (Nat.pow_le_pow_right (by decide) problem.fits)
+theorem size_pos (problem : Problem) : 0 < size problem := Nat.lt_of_lt_of_le (width_pos _) problem.fits
 
 /-- Whether a ten is borrowed from this column. -/
 def borrowed (problem : Problem) : Nat → Nat
@@ -308,7 +324,7 @@ theorem fit {problem : Problem} {sees : List (Site × Option Mark)} {target : Si
     exact ⟨answer_cell few, rule_answer⟩
 
 theorem seeing {step : Step Mark} (rule : Rule step) : Seeing step := by
-  rcases rule with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl | ⟨_, _, rfl⟩ | rfl | ⟨_, _, rfl⟩ | rfl | ⟨_, _, rfl⟩ <;> exact ⟨_, _, _, _, _, rfl⟩
+  rcases rule with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl | ⟨_, _, rfl⟩ | rfl | ⟨_, _, rfl⟩ | rfl | ⟨_, _, rfl⟩ <;> first | exact ⟨_, _, _, rfl, _, .head _⟩ | exact ⟨_, _, _, rfl, _, .tail _ (.head _)⟩
 
 /-! Every way of working fills in the page. -/
 
@@ -425,7 +441,7 @@ theorem fills {all : List (Step Mark)} (rules : ∀ step ∈ all, Rule step) {pr
 /-! The answer is right. -/
 
 theorem borrowed_is (problem : Problem) (count : Nat) :
-    problem.val.1 % 10 ^ count + 10 ^ count * borrowed problem count = problem.val.2 % 10 ^ count + value ((List.range count).map fun column => taken problem column - bottom problem column) ∧
+    problem.first % 10 ^ count + 10 ^ count * borrowed problem count = problem.second % 10 ^ count + value ((List.range count).map fun column => taken problem column - bottom problem column) ∧
       ∀ column < count, taken problem column - bottom problem column < 10 := by
   induction count with
   | zero => simp [borrowed, value, Nat.mod_one]
@@ -434,13 +450,13 @@ theorem borrowed_is (problem : Problem) (count : Nat) :
     have here : taken problem count - bottom problem count < 10 ∧
         top problem count + 10 * borrowed problem (count + 1) = bottom problem count + borrowed problem count + (taken problem count - bottom problem count) := by
       have := borrowed_le problem count
-      have := digit_lt problem.val.1 count
-      have := digit_lt problem.val.2 count
+      have := digit_lt problem.first count
+      have := digit_lt problem.second count
       unfold taken; rw [borrowed]; unfold top bottom at *; split <;> omega
     refine ⟨?_, fun column few => ?_⟩
     · rw [List.range_succ, List.map_append, value_append, List.length_map, List.length_range, Nat.pow_succ, Nat.mod_mul, Nat.mod_mul]
       simp only [List.map_cons, List.map_nil, value, Nat.mul_zero, Nat.add_zero]
-      change problem.val.1 % 10 ^ count + 10 ^ count * top problem count + _ = problem.val.2 % 10 ^ count + 10 ^ count * bottom problem count + _
+      change problem.first % 10 ^ count + 10 ^ count * top problem count + _ = problem.second % 10 ^ count + 10 ^ count * bottom problem count + _
       have := congrArg (10 ^ count * ·) here.2
       simp only [Nat.mul_add] at this
       grind
@@ -450,27 +466,27 @@ theorem borrowed_is (problem : Problem) (count : Nat) :
 
 theorem borrowed_last (problem : Problem) : borrowed problem (size problem) = 0 := by
   have := (borrowed_is problem (size problem)).1
-  have fits := lt_width problem.val.1
-  have less := problem.property
+  have fits := lt_size problem
+  have less := problem.less
   have digits := value_lt (digits := (List.range (size problem)).map fun column => taken problem column - bottom problem column) (by
     intro digit member; obtain ⟨column, few, rfl⟩ := List.mem_map.mp member; exact (borrowed_is problem (size problem)).2 _ (List.mem_range.mp few))
   rw [List.length_map, List.length_range] at digits
-  rw [Nat.mod_eq_of_lt (show problem.val.1 < 10 ^ size problem from fits), Nat.mod_eq_of_lt (show problem.val.2 < 10 ^ size problem from Nat.lt_of_le_of_lt less fits)] at this
+  rw [Nat.mod_eq_of_lt (show problem.first < 10 ^ size problem from fits), Nat.mod_eq_of_lt (show problem.second < 10 ^ size problem from Nat.lt_of_le_of_lt less fits)] at this
   rcases borrowed_le problem (size problem) with none_ | one
   · exact none_
   · rw [one] at this; omega
 
 /-- The digits in the answer row are those of the difference. -/
 theorem answer_right (problem : Problem) {column : Nat} (few : column < size problem) :
-    finished problem (site column 3) = some (digit (digitOf (problem.val.1 - problem.val.2) column)) := by
+    finished problem (site column 3) = some (digit (digitOf (problem.first - problem.second) column)) := by
   have total := (borrowed_is problem (size problem)).1
   have small := (borrowed_is problem (size problem)).2
-  have fits := lt_width problem.val.1
-  have less := problem.property
-  rw [borrowed_last, Nat.mod_eq_of_lt (show problem.val.1 < 10 ^ size problem from fits), Nat.mod_eq_of_lt (show problem.val.2 < 10 ^ size problem from Nat.lt_of_le_of_lt less fits)] at total
+  have fits := lt_size problem
+  have less := problem.less
+  rw [borrowed_last, Nat.mod_eq_of_lt (show problem.first < 10 ^ size problem from fits), Nat.mod_eq_of_lt (show problem.second < 10 ^ size problem from Nat.lt_of_le_of_lt less fits)] at total
   have := value_get (digits := (List.range (size problem)).map fun column => taken problem column - bottom problem column)
     (by intro digit member; obtain ⟨column, few, rfl⟩ := List.mem_map.mp member; exact small _ (List.mem_range.mp few)) column (by simpa using few)
-  rw [show value _ = problem.val.1 - problem.val.2 by omega] at this
+  rw [show value _ = problem.first - problem.second by omega] at this
   rw [answer_cell few]
   simpa [few] using this
 
@@ -548,7 +564,7 @@ theorem from_zero {problem : Problem} {place : Site} (due : place ∈ blanks pro
 
 /-- A number below 100 never calls for borrowing from a 0, so the other skills are enough. When a divisor below 10 is fitted into a number, and the
 quotient is a single digit, the number is below 90, and this is how to find what is left over. -/
-theorem below_hundred {problem : Problem} (small : problem.val.1 < 100) :
+theorem below_hundred {problem : Problem} (small : problem.first < 100) (tight : problem.places = width problem.first) :
     Completes (differences ++ withoutBorrowing ++ borrowing) (page problem) (finished problem) (blanks problem) := by
   refine fills (fun step member => inSteps_rule step (List.mem_append_left _ member)) fun place due => ?_
   refine (List.mem_append.mp (all_enough place due)).resolve_right fun rule => ?_
@@ -556,11 +572,102 @@ theorem below_hundred {problem : Problem} (small : problem.val.1 < 100) :
   cases column with
   | zero => cases one
   | succ column =>
-    rw [size, width] at few
+    rw [size, tight, width] at few
     split at few
     · omega
     · rw [width, ite_eq_left (by omega)] at few
       obtain rfl : column = 0 := by omega
       simp [top, digitOf] at zero; omega
+
+/-! The question sheet of the task. -/
+
+
+/-- The digits of the difference have to be in the answer row, with nothing on either side of them. -/
+def subject : Subject Mark Problem where
+  page := page
+  right problem page := page.at (0, 3) = none ∧ (List.range (size problem + 1)).all fun column =>
+    page.at (site column 3) = if column < size problem then some (digit (digitOf (problem.first - problem.second) column)) else none
+
+theorem finished_right {problem : Problem} {page : Page Mark} (ends : page.at = finished problem) : subject.right problem page = true := by
+  simp only [subject, List.all_eq_true, List.mem_range, decide_eq_true_eq, ends]
+  refine ⟨rfl, fun column _ => ?_⟩
+  split
+  · exact answer_right problem ‹_›
+  · rw [finished_site]; simp [cell, *]
+
+/-- The task is to subtract a number of any length from one that is at least as large. -/
+def subtraction (_ : Unit) : Contracts.Task Numbers Nat := ⟨⟨⟨(0, 0), by decide⟩⟩, fun numbers answer => answer = numbers.val.1 - numbers.val.2, fun _ => ⟨_, rfl⟩⟩
+
+/-- The question gives two numbers and the answer is one. -/
+def content : Content (fun _ : Unit => Numbers) (fun _ => Nat) where
+  Kind := Unit
+  Value _ := Nat
+  question _ numbers := [⟨(), numbers.val.1⟩, ⟨(), numbers.val.2⟩]
+  answer _ rest := [⟨(), rest⟩]
+
+/-- Every problem belongs to the task, whatever the number of zeros in front. -/
+def tasks : Unit → Problem → Prop := fun _ _ => True
+
+/-- The numbers go under each other, left of the minus sign, and the answer goes in row 3. -/
+def sheet : Sheet Mark where
+  sign := some ({ first := (0, 0) }, minus)
+  value index := { first := (-1, index), step := (-1, 0) }
+  answer index := { first := if index = 0 then (-1, 3) else (0, 3), step := (-1, 0) }
+
+theorem drawn (problem : Problem) (site : Site) : (page problem).at site =
+    (sheet.page problem.places [(List.range problem.places).map fun place => digit (digitOf problem.first place), (List.range problem.places).map fun place => digit (digitOf problem.second place)]).at site := by
+  obtain ⟨x, y⟩ := site
+  rw [at_two_rows digit rfl (fun _ => rfl) fun _ => rfl]
+  by_cases left : x < 0
+  · rw [site_of left y, given_at, ite_eq_right (show ¬ (x = 0 ∧ y = 0) by omega)]
+    unfold cell top bottom size
+    grind
+  · rw [page_right problem x y (by omega)]
+    unfold finished
+    grind
+
+abbrev written_ : ∀ kind : content.Kind, Notation Mark (content.Value kind) := fun _ => padded digit fun same => by injection same
+
+theorem fits_iff {numbers : Numbers} {room : Nat} : Fits written_ room (content.question () numbers) ↔ width numbers.val.1 ≤ room ∧ width numbers.val.2 ≤ room := by
+  have least : ∀ number : Nat, (written_ ()).least number = width number := padded_least digit (fun same => by injection same)
+  refine ⟨fun fits => ⟨least _ ▸ fits _ (.head _), least _ ▸ fits _ (.tail _ (.head _))⟩, fun ⟨one, two⟩ value member => ?_⟩
+  cases member with
+  | head => exact Nat.le_trans (Nat.le_of_eq (least _)) one
+  | tail _ member => cases member with
+    | head => exact Nat.le_trans (Nat.le_of_eq (least _)) two
+    | tail _ member => cases member
+
+theorem shorter {one other room : Nat} (less : other ≤ one) (fits : width one ≤ room) : width other ≤ room :=
+  width_le (Nat.lt_of_lt_of_le (width_pos _) fits) (Nat.lt_of_le_of_lt less (Nat.lt_of_lt_of_le (lt_width one) (Nat.pow_le_pow_right (by decide) fits)))
+
+theorem written_two {numbers : Numbers} {room : Nat} (enough : width numbers.val.1 ≤ room ∧ width numbers.val.2 ≤ room) : write written_ room (content.question () numbers) =
+    [(List.range room).map fun place => digit (digitOf numbers.val.1 place), (List.range room).map fun place => digit (digitOf numbers.val.2 place)] := by
+  have each : ∀ number : Nat, width number ≤ room → (written_ ()).writes room number = (List.range room).map fun place => digit (digitOf number place) := fun _ => padded_writes digit (fun same => by injection same)
+  exact congr (congrArg List.cons (each _ enough.1)) (congrArg (· :: []) (each _ enough.2))
+
+/-- The numbers are written with as many digits as there is room for, and so is the answer. -/
+def asks : Asks subtraction content subject tasks where
+  style := written_
+  sheet _ := sheet
+  ask _ numbers room fits := ⟨numbers.val.1, numbers.val.2, numbers.property, room, (fits_iff.mp fits).1⟩
+  every _ question := ⟨fun _ => ⟨⟨(question.first, question.second), question.less⟩, question.places, fits_iff.mpr ⟨question.fits, shorter question.less question.fits⟩, rfl⟩, fun _ => trivial⟩
+  drawn _ numbers room fits site := by
+    rw [written_two (fits_iff.mp fits)]; exact drawn ⟨numbers.val.1, numbers.val.2, numbers.property, room, (fits_iff.mp fits).1⟩ site
+  apart _ _ room _ := two_rows_apart (fun _ => rfl) (fun _ => rfl) room _
+  right _ numbers room fits last fine := by
+    simp only [subject, decide_eq_true_eq, List.all_eq_true, List.mem_range] at fine
+    obtain ⟨after, fine⟩ := fine
+    have enough := shorter (Nat.sub_le numbers.val.1 numbers.val.2) (fits_iff.mp fits).1
+    have positive := width_pos (numbers.val.1 - numbers.val.2)
+    refine ⟨_, rfl, Sheet.shows_one written_ (places := room) (Nat.le_trans (Nat.le_of_eq (padded_least digit (fun same => by injection same) _)) enough)
+      ⟨?_, reads_padded enough (fun place => by simp only [sheet, Track.at, Place.site]; ext <;> simp; omega) fun column few => fine column (Nat.lt_succ_of_le few),
+        fun place _ => ?_, by decide, fun _ mark here => ?_⟩ (by simpa [sheet, Track.at, Place.site] using after)⟩
+    · intro none_
+      rw [show (written_ ()).writes room (numbers.val.1 - numbers.val.2) = _ from padded_writes digit (fun same => by injection same) enough] at none_
+      have := congrArg List.length none_
+      simp at this; omega
+    · rw [written_two (fits_iff.mp fits)]
+      exact two_rows_blank digit rfl (fun _ => rfl) (fun _ => rfl) (fun index place => by simp only [sheet, Track.at, Place.site]; try split <;> simp) 0 place
+    · rw [show (sheet.answer 0).front room = (0, 3) by simp [sheet, Track.front, Place.site], after] at here; cases here
 
 end Ink.Subtracting

@@ -17,27 +17,22 @@ namespace Mastery
 
 open SkillModel
 
-universe u
-
 /-- What a model supplies. A program is a set of entries, so their order doesn't matter, and nothing counts twice. -/
 structure Model {Tag : Type} (Problem : Tag → Type) (Entry : Type) where
-  /-- The ways of writing the problems and their answers. -/
-  Writing : Type u
   /-- With this program, the work on the problem ends with a right answer, whatever the learner chooses along the way. -/
-  solves : Writing → (Entry → Prop) → ∀ tag, Problem tag → Prop
+  solves : (Entry → Prop) → ∀ tag, Problem tag → Prop
 
 variable {Tag Entry : Type} {Problem : Tag → Type}
 
-/-- A mastery DAG for some tasks, with what each skill contributes and how the problems are written. -/
-structure Course (model : Model.{u} Problem Entry) (Skill : Type) extends SkillDAG (List Entry) Skill where
+/-- A mastery DAG for some tasks, with what each skill contributes. -/
+structure Course (model : Model Problem Entry) (Skill : Type) extends SkillDAG (List Entry) Skill where
   /-- The skill that each task is about. It is only used to say whether the DAG covers the task. -/
   anchor : Tag → Skill
   taught : ∀ tag, anchor tag ∈ dag.vertices
-  writing : model.Writing
 
 namespace Course
 
-variable {model : Model.{u} Problem Entry} {Skill : Type} (course : Course model Skill)
+variable {model : Model Problem Entry} {Skill : Type} (course : Course model Skill)
 
 /-- The skills that make up the program of a learner who has just learned this one: the skill, and everything before it. -/
 def program (skill : Skill) : Skill → Prop := fun other => other = skill ∨ course.dag.before other skill
@@ -49,7 +44,7 @@ def all : Skill → Prop := (· ∈ course.dag.vertices)
 def parts (skills : Skill → Prop) : Entry → Prop := fun entry => ∃ skill, skills skill ∧ entry ∈ course.part skill
 
 /-- With these skills mastered, every problem of this task is solved. -/
-def Solves (skills : Skill → Prop) (tag : Tag) : Prop := ∀ problem, model.solves course.writing (course.parts skills) tag problem
+def Solves (skills : Skill → Prop) (tag : Tag) : Prop := ∀ problem, model.solves (course.parts skills) tag problem
 
 /-- The DAG covers the tasks. Every task is solved by the program of its own skill, and still solved with everything mastered. -/
 def Valid : Prop := ∀ tag, course.Solves (course.program (course.anchor tag)) tag ∧ course.Solves course.all tag

@@ -42,14 +42,12 @@ def notice : Step Nat := ⟨(List.range 5).map fun place => (List.replicate plac
 def ending : Step Nat := ⟨[([], some (.name 0))], [], .write [.beside .on .level] (.mark 7)⟩
 def stop : Limit Nat := ⟨ending, [([], some (.mark 6))]⟩
 
-def start : Work Nat := ⟨[((0, 0), 1), ((1, 0), 2), ((2, 0), 3), ((3, 0), 4), ((4, 0), 5)], []⟩
-def way : List (Move Nat) := [⟨notice, (0, 0), ⟨[], .written (0, 1) 6⟩⟩]
+/-- The exception makes the ending no easier, whether it is taught before the rule or together with it. -/
+theorem ending_same : (Entry.step ending).takes (fresh [.limit stop] (steps [notice, ending])) = 9 ∧ (Entry.step ending).takes (fresh [] (steps [notice, ending] ++ [.limit stop])) = 9 := by
+  decide +kernel
 
-/-- Taught first, the exception doesn't help while the rule is learned: the ending can take 9, as without the exception. -/
-theorem early_no_help : (Entry.step ending).Takes (usable [.limit stop] ++ steps [notice, ending]) (fresh [.limit stop] (steps [notice, ending])) 9 :=
-  ⟨start, way, _, _, Way.proceeds (by decide +kernel), uses_move (move := ⟨ending, (0, 1), ⟨[], .written (1, 1) 7⟩⟩) (by decide +kernel) rfl, by decide +kernel⟩
-
-/-- And teaching it again with the rule isn't free. -/
-theorem again_new : .limit stop ∈ fresh [.limit stop] (steps [notice, ending] ++ [.limit stop]) := by decide +kernel
+/-- An exception that is taught first ties with one that is taught last. -/
+theorem early_ties : effort [] [.limit stop] + effort [.limit stop] (steps [notice, ending]) = effort [] (steps [notice, ending]) + effort (steps [notice, ending]) [.limit stop] := by
+  decide +kernel
 
 end Ink.LimitExamples

@@ -1,5 +1,6 @@
 import Adding
 import Splitting
+import OnPages
 
 /-! Digit sums before column addition is better than learning both as one skill.
 
@@ -80,7 +81,15 @@ def togetherPlan : Plan ColumnAddition.adding := ⟨together, ⟨asks, together_
 def sumsFirstPlan : Plan ColumnAddition.adding := ⟨sumsFirst, ⟨asks, sumsFirst_valid⟩⟩
 def columnsFirstPlan : Plan ColumnAddition.adding := ⟨columnsFirst, ⟨asks, columnsFirst_valid⟩⟩
 
-/-! What the learner works on in 47 + 38. -/
+/-! What it takes. -/
+
+/-- See 7 under the tens and a 1 over them, and write 8. -/
+def tens : Step Mark := see [((0, 0), some (both 7)), ((0, -3), some (carry 1))] (0, 1) (digit 8)
+
+/-- For whoever learns everything at once, this takes 16. With the sums mastered, it takes 11. -/
+theorem tens_takes : (Entry.step tens).takes (fresh [] (steps sums ++ steps columns)) = 16 ∧ (Entry.step tens).takes (fresh (steps sums) (steps columns)) = 11 := by decide +kernel
+
+/-! It really comes to 16 in 47 + 38. -/
 
 def start : Work Mark := subject.start (ordinary (47, 38))
 
@@ -94,31 +103,30 @@ def writing (all : List (Entry Mark)) : List Site → Work Mark → List (Move M
 /-- The learner notes that the ones are to be added, writes the first carry of 0, notes the same over the tens, adds 7 and 8, carries the 1, and adds 4 and 3. -/
 def way : List (Move Mark) := writing (steps sums ++ steps columns) [(-1, -2), (-1, -1), (-2, -2), (-1, 2), (-2, -1), (-2, 2)] start
 
-/-- See 7 under the tens and a 1 over them, and write 8. -/
-def tens : Move Mark := ⟨see [((0, 0), some (both 7)), ((0, -3), some (carry 1))] (0, 1) (digit 8), (-2, 2), ⟨[], .written (-2, 3) (digit 8)⟩⟩
+theorem tens_there : (Entry.step tens).TakesOnPage (steps sums ++ steps columns) (steps sums ++ steps columns) 16 :=
+  ⟨start, way, _, by decide +kernel, uses_move (move := ⟨tens, (-2, 2), ⟨[], .written (-2, 3) (digit 8)⟩⟩) (by decide +kernel) rfl, by decide +kernel⟩
 
-/-- For whoever learns everything at once, this takes 16. -/
-theorem tens_together : (Entry.step tens.step).Takes (steps sums ++ steps columns) (fresh [] (steps sums ++ steps columns)) 16 :=
-  ⟨start, way, _, _, Way.proceeds (by decide +kernel), uses_move (move := tens) (by decide +kernel) rfl, by decide +kernel⟩
-
-/-- With the sums mastered, it never takes more than 11, on any page. -/
-theorem tens_apart {cost : Nat} (takes : (Entry.step tens.step).Takes (usable (steps sums) ++ steps columns) (fresh (steps sums) (steps columns)) cost) : cost ≤ 11 :=
-  Nat.le_trans (takes_most takes) (by decide +kernel)
-
-theorem no_limits {all : List (Step Mark)} {stop : Limit Mark} : .limit stop ∉ steps all := by simp [steps]
+theorem together_takes : effort [] (steps sums ++ steps columns) = 3400 ∧ load [] (steps sums ++ steps columns) = 22 := by decide +kernel
+theorem apart_takes : effort [] (steps sums) + effort (steps sums) (steps columns) = 1600 ∧ max (load [] (steps sums)) (load (steps sums) (steps columns)) = 16 := by decide +kernel
 
 theorem in_turn : InTurn sumsFirst (steps sums) (steps columns) := ⟨.digitSums, .columns, rfl, ⟨rfl, rfl⟩, rfl, rfl⟩
 
 /-- Mastering the digit sums first and then column addition is better than mastering all of it as one skill, for numbers of any length. -/
 theorem sumsFirst_better : Better sumsFirstPlan togetherPlan :=
-  split_better _ _ rfl in_turn ⟨(), rfl, rfl⟩ (fun _ there => absurd there no_limits) (fun _ there => absurd there no_limits) (mem_fresh.mpr ⟨by decide +kernel, by decide +kernel⟩) (by decide) tens_together (by decide +kernel)
-    fun _ => tens_apart
+  split_better _ _ rfl in_turn ⟨(), rfl, rfl⟩ (entry := .step tens) (mem_fresh.mpr ⟨by decide +kernel, by decide +kernel⟩) (by rw [tens_takes.1, tens_takes.2]; decide)
+
+/-! Some connections that count never occur. Digit places write digits and digit sums go by digits, but a sum never goes by a digit that says which place was asked for. So with place value as a third
+part, it looks better to teach the sums with the columns than with the places. Teaching all three separately is better than both. -/
+
+#guard effort [] (steps places ++ steps sums) + effort [] (steps columns) = 4560 ∧ max (load [] (steps places ++ steps sums)) (load [] (steps columns)) = 24
+#guard effort [] (steps places) + effort [] (steps sums ++ steps columns) = 4560 ∧ max (load [] (steps places)) (load [] (steps sums ++ steps columns)) = 22
+#guard effort [] (steps places) + effort [] (steps sums) + effort [] (steps columns) = 2760 ∧ max (load [] (steps places)) (max (load [] (steps sums)) (load [] (steps columns))) = 19
 
 theorem sums_apart : ∀ entry ∈ steps sums, entry ∉ steps columns := by decide +kernel
 
-/-- The order of the two makes no difference. The learner can practice the columns first, while someone else writes in the sums. -/
+/-- The order of the two makes no difference. What a skill takes doesn't depend on what comes before it. -/
 theorem order_ties : NoWorse columnsFirstPlan sumsFirstPlan ∧ NoWorse sumsFirstPlan columnsFirstPlan := by
   have last : InTurn columnsFirst (steps columns) (steps sums) := ⟨.columns, .digitSums, rfl, ⟨rfl, rfl⟩, rfl, rfl⟩
-  exact ⟨turn_around _ _ rfl in_turn last (by simp [steps]) sums_apart, turn_around _ _ rfl last in_turn (by simp [steps]) fun entry here there => sums_apart entry there here⟩
+  exact ⟨turn_around _ _ rfl in_turn last sums_apart, turn_around _ _ rfl last in_turn fun entry here there => sums_apart entry there here⟩
 
 end Ink.SumsFirst

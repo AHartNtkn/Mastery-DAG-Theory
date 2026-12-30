@@ -115,6 +115,16 @@ def newness (entry : Entry Mark) (item : Moment Mark) (later : List (Moment Mark
 def demand (new : List (Entry Mark)) (item : Moment Mark) (later : List (Moment Mark)) : Nat :=
   item.busy + (new.map (newness · item later)).sum
 
+/-- The most that the learner has to think about at any step. -/
+def peak (new : List (Entry Mark)) : List (Moment Mark) → Nat
+  | [] => 0
+  | item :: later => max (demand new item later) (peak new later)
+
+/-- The learner can work in this way. -/
+def Way (all : List (Entry Mark)) : Work Mark → List (Move Mark) → Prop
+  | _, [] => True
+  | work, move :: later => move ∈ choices all work ∧ Way all (work.after move.act) later
+
 /-! Getting a question right. -/
 
 /-- Whatever the learner chooses, the work is over within this many steps and leaves a right answer. -/

@@ -1,0 +1,740 @@
+import Ledger
+
+/-! The work follows the phases. See `Ledger.lean` for the rules and the finished page. -/
+
+set_option autoImplicit false
+set_option maxRecDepth 100000
+
+namespace Ink.Ledger
+
+open Decimal Columns Columns.Mark Together
+
+namespace Run
+
+variable {run : Run} {phases : List (Nat × Phase)} (follows : run.Follows phases)
+
+theorem top_site {turn : Nat} {x far : Int} {row : Nat} : Place.site (spot turn x 0) (.top far row) = (x + far, (row : Int)) := rfl
+
+/-- What the line at the top says about a column. -/
+theorem of_line {x : Int} {mark : Mark} (here : run.final (x, 0) = some mark) :
+    x = 0 ∧ mark = edge ∨ x ≠ 0 ∧ x = -run.places - 1 ∧ mark = corner ∨ x ≠ 0 ∧ x ≠ -run.places - 1 ∧ run.Wide x ∧ mark = line := by
+  obtain ⟨wide, _⟩ := final_some here
+  have wide : run.Wide x := wide
+  have here := (final_top (run := run) (row := 0) wide (by omega)).symm.trans here
+  rcases top_cases here with ⟨_, is_ | is_ | is_⟩ | ⟨some_, _⟩
+  · exact .inl is_
+  · exact .inr (.inl is_)
+  · exact .inr (.inr ⟨is_.1, is_.2.1, wide, is_.2.2⟩)
+  · omega
+
+theorem line_edge : run.final (0, 0) = some edge := by
+  have := final_top (run := run) (x := 0) (row := 0) (by omega) (by omega)
+  exact this.trans (by simp [top])
+theorem line_corner : run.final (-run.places - 1, 0) = some corner := by
+  have := final_top (run := run) (x := -run.places - 1) (row := 0) (by omega) (by omega)
+  exact this.trans (by simp [top]; omega)
+theorem line_inside {x : Int} (inside : run.Inside x) : run.final (x, 0) = some line := by
+  have := final_top (run := run) (x := x) (row := 0) (by omega) (by omega)
+  exact this.trans (by simp only [top, ite_true]; rw [ite_eq_right (by omega), ite_eq_right (by omega)])
+
+theorem Inside.of_line {x : Int} (here : run.final (x, 0) = some line) : run.Inside x := by
+  rcases Run.of_line here with ⟨_, is_⟩ | ⟨_, _, is_⟩ | ⟨one, two, wide, _⟩
+  · cases is_
+  · cases is_
+  · omega
+
+theorem of_edge {x : Int} (here : run.final (x, 0) = some edge) : x = 0 := by
+  rcases Run.of_line here with ⟨is_, _⟩ | ⟨_, _, is_⟩ | ⟨_, _, _, is_⟩ <;> first | exact is_ | cases is_
+theorem of_corner {x : Int} (here : run.final (x, 0) = some corner) : x = -run.places - 1 := by
+  rcases Run.of_line here with ⟨_, is_⟩ | ⟨_, is_, _⟩ | ⟨_, _, _, is_⟩ <;> first | exact is_ | cases is_
+
+/-! What has to be there before a square can be filled. -/
+
+theorem needs_top {x : Int} {row : Nat} (few : row < 8) (other : Site) : ¬ run.needs (x, (row : Int)) other := by
+  rintro ⟨turn, _, _, ⟨_, _, _, same, _⟩ | ⟨_, _, same, _⟩⟩ <;> simp only [spot, Prod.mk.injEq] at same <;> omega
+
+theorem needs_spot {turn : Nat} {x row : Int} (low : 0 ≤ row) (high : row < 16) {other : Site} (need : run.needs (spot turn x row) other) :
+    (row = 15 ∧ ∃ x' row', other = spot turn x' row' ∧ run.Inside x' ∧ x' ≤ x ∧ (row' = 11 ∨ row' = 12)) ∨
+    (8 ≤ row ∧ row ≤ 14 ∧ ¬ (run.Inside x ∧ (row = 11 ∨ row = 12)) ∧ (run.Number turn other ∨ ¬ (x = 0 ∧ row = 11) ∧ other = spot turn 0 11)) := by
+  obtain ⟨turn', _, _, ⟨x', x'', row', same, is_, rest⟩ | ⟨x', row', same, low', high', rest⟩⟩ := need
+  · obtain ⟨rfl, rfl, rfl⟩ := spot_same low high (by omega) (by omega) same
+    exact .inl ⟨rfl, x'', row', is_, rest⟩
+  · obtain ⟨rfl, rfl, rfl⟩ := spot_same low high (by omega) (by omega) same
+    exact .inr ⟨low', high', rest⟩
+
+/-- Most squares need nothing. -/
+theorem needs_nothing {turn : Nat} {x row : Int} (low : 0 ≤ row) (high : row < 32) (free : row < 8 ∨ 16 ≤ row ∧ row < 24 ∨ (run.Inside x ∧ (row = 11 ∨ row = 12))) (other : Site) :
+    ¬ run.needs (spot turn x row) other := by
+  intro need
+  by_cases more : row < 16
+  · rcases needs_spot low more need with ⟨_, _⟩ | ⟨_, _, _⟩ <;> omega
+  · have : spot turn x row = spot (turn + 1) x (row - 16) := Prod.ext rfl (by simp only [spot]; omega)
+    rw [this] at need
+    rcases needs_spot (by omega) (by omega) need with ⟨_, _⟩ | ⟨_, _, _⟩ <;> omega
+
+theorem next_spot {turn : Nat} {x row : Int} : spot turn x (16 + row) = spot (turn + 1) x row := Prod.ext rfl (by simp only [spot]; omega)
+
+theorem shown_spot {turn : Nat} {x row : Int} (some_ : 0 < row) : run.shown (spot turn x row) = none := by
+  unfold shown; refine ite_eq_right fun printed => ?_
+  rcases printed with ⟨here, _⟩ | ⟨_, here, _⟩ | same
+  · simp only [spot] at here; omega
+  · simp only [spot] at here; omega
+  · simp only [spot, Prod.mk.injEq] at same; omega
+
+section Right
+
+variable {page : Page Mark} (question : page.at = run.shown)
+include follows question
+
+/-- Each phase only writes what belongs. -/
+theorem copy_right {name : Nat} {source : Source} {target : Place}
+    (right : ∀ turn ≤ run.last, ∀ x, run.Inside x → name = run.name turn → ∃ number, run.Finds turn source number ∧ (∀ far row, target = .top far row → run.Wide (x + far)) ∧
+      run.final (target.site (spot turn x 0)) = write x number ∧ ∀ other, ¬ run.needs (target.site (spot turn x 0)) other) :
+    ∀ step ∈ copy name source target, step.StaysRight page run.final run.needs := by
+  intro step member
+  obtain ⟨⟨looks, value⟩, listed, rfl⟩ := List.mem_map.mp member
+  refine anchored_right question fun now going_ turn made x wide same seen => ?_
+  have above := going_.right _ _ (seen _ (.head _))
+  rw [top_site, Int.add_zero] at above
+  have inside := Inside.of_line above
+  obtain ⟨number, finds, good, belongs, free⟩ := right turn made x inside same
+  refine ⟨good, belongs.trans ?_, fun other need => absurd need (free other)⟩
+  rw [write, source_right follows made inside finds listed fun look inside => going_.right _ _ (seen look (.tail _ inside))]
+
+theorem phaseRules_right {name : Nat} {what : Phase} (known : (name, what) ∈ phases) : ∀ step ∈ phaseRules name what, step.StaysRight page run.final run.needs := by
+  have only : ∀ {turn : Nat}, turn ≤ run.last → name = run.name turn → what = run.what turn := fun made same => follows.only _ made _ (same ▸ known)
+  have more : ∀ {turn : Nat}, turn ≤ run.last → what = run.what turn → (what.goes ≠ .stop ∨ what.next ≠ []) → turn < run.last := by
+    rintro turn made rfl some_
+    refine Nat.lt_of_le_of_ne made fun last => ?_
+    subst last; rcases some_ with some_ | some_
+    · exact some_ follows.stops.1
+    · exact some_ follows.stops.2
+  intro step member
+  simp only [phaseRules, List.mem_append] at member
+  rcases member with ((((member | member) | member) | member) | member) | member
+  · simp only [begin_, List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with rfl | rfl | rfl <;> refine anchored_right question fun now going_ turn made x wide same seen => ?_ <;>
+      have above := going_.right _ _ (seen _ (.head _)) <;> rw [top_site] at above
+    · have := Inside.of_line above
+      refine ⟨nofun, ?_, fun other need => ?_⟩
+      · rw [near_site, phase_at made (by omega), same]
+      · rw [near_site] at need; exact absurd need (needs_nothing (by omega) (by omega) (by omega) _)
+    · have := of_corner above
+      refine ⟨nofun, ?_, fun other need => ?_⟩
+      · rw [near_site, phase_at made (by omega), same]
+      · rw [near_site] at need; exact absurd need (needs_nothing (by omega) (by omega) (by omega) _)
+    · have := of_corner above
+      refine ⟨nofun, ?_, fun other need => ?_⟩
+      · rw [near_site, this]; exact front_at made
+      · rw [near_site] at need; exact absurd need (needs_nothing (by omega) (by omega) (by omega) _)
+  · cases is_ : what.op with
+    | none => rw [is_] at member; cases member
+    | some op =>
+      obtain ⟨adds, first, second⟩ := op
+      have found : ∀ {turn : Nat}, turn ≤ run.last → name = run.name turn → ∃ calculation, run.calculation turn = some calculation ∧ calculation.adds = adds ∧
+          calculation.places = run.places ∧ run.Finds turn first calculation.first ∧ run.Finds turn second calculation.second := by
+        intro turn made same
+        have := follows.op turn made
+        rw [← only made same, is_] at this
+        cases here : run.calculation turn with
+        | none => rw [here] at this; exact this.elim
+        | some calculation => rw [here] at this; exact ⟨calculation, rfl, this.1, this.2.1, this.2.2.2.2.1, this.2.2.2.2.2.1⟩
+      rw [is_] at member
+      simp only [setUp, List.mem_cons, List.mem_append] at member
+      rcases member with rfl | rfl | member | member
+      · refine anchored_right question fun now going_ turn made x wide same seen => ?_
+        have above := going_.right _ _ (seen _ (.head _))
+        rw [top_site] at above
+        have := of_corner above
+        obtain ⟨calculation, some_, _⟩ := found made same
+        refine ⟨nofun, ?_, fun other need => ?_⟩
+        · rw [near_site]; exact ready_at made (by simp [some_]) (by omega) (by omega)
+        · rw [near_site] at need
+          rcases needs_spot (by omega) (by omega) need with ⟨_, _, _, _, _, _, _⟩ | ⟨_, _, _⟩ <;> omega
+      · refine anchored_right question fun now going_ turn made x wide same seen => ?_
+        have above := going_.right _ _ (seen _ (.head _))
+        rw [top_site] at above
+        have := of_edge above
+        obtain rfl : x = 0 := by omega
+        obtain ⟨calculation, some_, rfl, places, _⟩ := found made same
+        have over := seen _ (.tail _ (.head _))
+        rw [near_site] at over ⊢
+        refine ⟨nofun, ?_, fun other need => ?_⟩
+        · have := calculation_at (site := (0, 0)) made some_ places (by simp only; omega)
+          rw [shift_zero, calculation.sign_at] at this; exact this
+        · rcases needs_spot (by omega) (by omega) need with ⟨_, _⟩ | ⟨_, _, _, ⟨x', row', rfl, inside, row⟩ | ⟨off, _⟩⟩
+          · omega
+          · refine going_.after _ (by rw [over]; simp) (shown_spot (by omega)) _ ⟨turn, made, by simp [some_], .inl ⟨_, x', row', rfl, rfl, inside, by omega, row⟩⟩
+          · exact absurd ⟨rfl, rfl⟩ off
+      · refine copy_right follows question (fun turn made x inside same => ?_) step member
+        obtain ⟨calculation, some_, _, places, finds, _⟩ := found made same
+        refine ⟨_, finds, nofun, ?_, fun other need => ?_⟩
+        · have := calculation_at (site := (x, 0)) made some_ places (by simp only; omega)
+          rw [calculation.first_at (by omega) (by omega)] at this
+          rw [near_site]; refine Eq.trans (congrArg _ ?_) this
+          simp only [shift, spot, Prod.mk.injEq]; omega
+        · rw [near_site] at need; exact needs_nothing (by omega) (by omega) (.inr (.inr ⟨by omega, .inl rfl⟩)) _ need
+      · refine copy_right follows question (fun turn made x inside same => ?_) step member
+        obtain ⟨calculation, some_, _, places, _, finds⟩ := found made same
+        refine ⟨_, finds, nofun, ?_, fun other need => ?_⟩
+        · have := calculation_at (site := (x, 1)) made some_ places (by simp only; omega)
+          rw [calculation.second_at (by omega) (by omega)] at this
+          rw [near_site]; refine Eq.trans (congrArg _ ?_) this
+          simp only [shift, spot, Prod.mk.injEq]; omega
+        · rw [near_site] at need; exact needs_nothing (by omega) (by omega) (.inr (.inr ⟨by omega, .inr rfl⟩)) _ need
+  · cases is_ : what.goes with
+    | stop => rw [is_] at member; cases member
+    | on next =>
+      rw [is_] at member
+      cases List.mem_singleton.mp member
+      refine anchored_right question fun now going_ turn made x wide same seen => ?_
+      have less := more made (only made same) (.inl (by simp [is_]))
+      have goes := follows.goes turn less
+      rw [← only made same, is_] at goes
+      refine ⟨nofun, ?_, fun other need => ?_⟩
+      · rw [near_site, show (16 : Int) = 16 + 0 from rfl, next_spot, phase_at (by omega) (by omega), goes]
+      · rw [near_site] at need; exact absurd need (needs_nothing (by omega) (by omega) (by omega) _)
+    | compared next =>
+      rw [is_] at member
+      obtain ⟨which, _, rfl⟩ := List.mem_map.mp member
+      refine anchored_right question fun now going_ turn made x wide same seen => ?_
+      have less := more made (only made same) (.inl (by simp [is_]))
+      have goes := follows.goes turn less
+      rw [← only made same, is_] at goes
+      obtain ⟨first, second, one, two, goes⟩ := goes
+      have above := going_.right _ _ (seen _ (.head _))
+      rw [top_site] at above
+      have := of_edge above
+      have note := going_.right _ _ (seen _ (.tail _ (.head _)))
+      obtain rfl : x = 0 := by omega
+      rw [near_site, noted_at made (by have := follows.some_; omega) one two] at note
+      cases note
+      refine ⟨nofun, ?_, fun other need => ?_⟩
+      · rw [near_site, show (16 : Int) = 16 + 0 from rfl, next_spot, phase_at (by omega) (by omega), goes]; simp
+      · rw [near_site] at need; exact absurd need (needs_nothing (by omega) (by omega) (by omega) _)
+  · obtain ⟨⟨index, source⟩, inside_, member⟩ := List.mem_flatMap.mp member
+    refine copy_right follows question (fun turn made x inside same => ?_) step member
+    have is_ := only made same
+    have less := more made is_ (.inr (List.ne_nil_of_mem inside_))
+    obtain ⟨few, number, there, finds⟩ := follows.next turn less index source (is_ ▸ inside_)
+    have row : 1 ≤ rowOf index ∧ rowOf index < 8 := by simp only [rowOf]; split <;> omega
+    refine ⟨number, finds, nofun, ?_, fun other need => ?_⟩
+    · change run.final (Place.site (spot turn x 0) (.near 0 (16 + rowOf index))) = _
+      rw [near_site, next_spot, reg_at (by omega) (by omega) few (by omega), Int.add_zero, ite_eq_left inside, there, Option.bind_some]
+    · rw [near_site] at need
+      have need : run.needs (spot turn (x + 0) (16 + rowOf index)) other := need
+      exact needs_nothing (by omega) (by omega) (.inr (.inl (by omega))) _ need
+  · obtain ⟨⟨row, source⟩, inside_, member⟩ := List.mem_flatMap.mp member
+    refine copy_right follows question (fun turn made x inside same => ?_) step member
+    have is_ := only made same
+    obtain ⟨_, few, _, number, there, finds⟩ := follows.writes turn made row source (is_ ▸ inside_)
+    refine ⟨number, finds, fun far row same => by cases same; omega, ?_, fun other need => ?_⟩
+    · rw [top_site, Int.add_zero]; exact (form_at follows inside there).1
+    · rw [top_site] at need; exact needs_top few _ need
+  · obtain ⟨⟨row, value⟩, inside_, rfl⟩ := List.mem_map.mp member
+    refine anchored_right question fun now going_ turn made x wide same seen => ?_
+    have above := going_.right _ _ (seen _ (.head _))
+    rw [top_site] at above
+    have := of_edge above
+    obtain rfl : x = 0 := by omega
+    have is_ := only made same
+    have some_ := follows.some_
+    obtain ⟨_, few, none_, there⟩ := follows.says turn made row value (is_ ▸ inside_)
+    refine ⟨fun far row same => by cases same; omega, ?_, fun other need => ?_⟩
+    · rw [top_site, final_top (by omega) few, top, ite_eq_right (by omega), ite_eq_left (by omega), none_, there]; rfl
+    · rw [top_site] at need; exact absurd need (needs_top few _)
+
+omit follows question in
+theorem of_reg {turn index value : Nat} {x : Int} (made : turn ≤ run.last) (few : index < 5) (here : run.final (spot turn x (rowOf index)) = some (digit value)) :
+    run.Inside x ∧ ∃ number, run.regs turn index = some number ∧ value = digitOf number (-1 - x).toNat := by
+  have wide : run.Wide x := (final_some here).1
+  by_cases off : index = 1 ∧ x = -run.places - 1
+  · obtain ⟨rfl, rfl⟩ := off
+    have := (front_at made).symm.trans here; cases this
+  · rw [reg_at made wide few off] at here
+    split at here
+    · obtain ⟨number, is_, here⟩ := Option.bind_eq_some_iff.mp here
+      cases here; exact ⟨by assumption, number, is_, rfl⟩
+    · cases here
+
+omit follows question in
+theorem from_spot {turn : Nat} {x row far down : Int} : shift (spot turn x row) (far, down) = spot turn (x + far) (row + down) :=
+  Prod.ext rfl (by simp only [shift, spot]; omega)
+
+theorem goingOver_right : ∀ step ∈ goingOver, step.StaysRight page run.final run.needs := by
+  intro step member
+  obtain ⟨first, _, member⟩ := List.mem_flatMap.mp member
+  obtain ⟨second, _, rfl⟩ := List.mem_map.mp member
+  refine Belongs.fits ?_ ⟨_, .head _⟩
+  rw [question]
+  intro now going_ place seen empty
+  simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, shift_zero] at seen
+  obtain ⟨here, one, two⟩ := seen
+  obtain ⟨turn, made, at_, wide, left_, some_⟩ := of_ready (going_.right _ _ here)
+  obtain ⟨x, y⟩ := place
+  simp only at at_ wide left_
+  rw [at_] at here one two empty ⊢
+  rw [from_spot] at one two ⊢
+  obtain ⟨calculation, is_⟩ := Option.isSome_iff_exists.mp some_
+  have same := follows.places_same made is_
+  have inside : run.Inside (x + 1) := by
+    refine ⟨by omega, Classical.byContradiction fun more => ?_⟩
+    have zero : x + 1 = 0 := by omega
+    have := calculation_at (site := (0, 0)) made is_ same (by simp only; omega)
+    rw [shift_zero, calculation.sign_at, ← zero, show (11 : Int) = 15 + -4 from rfl, going_.right _ _ one] at this
+    cases calculation <;> cases this
+  refine ⟨ready_at made some_ (by omega) (by omega), fun other need => ?_⟩
+  rcases needs_spot (by omega) (by omega) need with ⟨_, x', row', rfl, inside', before, row⟩ | ⟨_, _, _⟩
+  · by_cases old : x' ≤ x
+    · exact going_.after _ (by rw [here]; simp) (shown_spot (by omega)) _ ⟨turn, made, some_, .inl ⟨_, x', row', rfl, rfl, inside', old, row⟩⟩
+    · obtain rfl : x' = x + 1 := by omega
+      rcases row with rfl | rfl
+      · rw [show (11 : Int) = 15 + -4 from rfl, one]; simp
+      · rw [show (12 : Int) = 15 + -3 from rfl, two]; simp
+  · omega
+
+theorem comparing_right : ∀ step ∈ Dividing.comparing, step.StaysRight page run.final run.needs := by
+  intro step member
+  obtain ⟨first, _, member⟩ := List.mem_flatMap.mp member
+  obtain ⟨second, _, member⟩ := List.mem_flatMap.mp member
+  have free : ∀ {turn : Nat} {x : Int} {now : Site → Option Mark} (other : Site), run.needs (spot turn x 3) other → now other ≠ none := fun other need =>
+    absurd need (needs_nothing (by omega) (by omega) (by omega) _)
+  rcases List.mem_cons.mp member with rfl | member
+  · refine Belongs.fits ?_ ⟨_, .head _⟩
+    rw [question]
+    intro now going_ place seen empty
+    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, shift_zero] at seen
+    obtain ⟨here, one, two⟩ := seen
+    obtain ⟨turn, made, rfl⟩ := of_front (going_.right _ _ here)
+    rw [from_spot] at one two ⊢
+    obtain ⟨inside, number, is_, rfl⟩ := of_reg (index := 0) made (by omega) (going_.right _ _ one)
+    obtain ⟨_, other, is', rfl⟩ := of_reg (index := 1) made (by omega) (going_.right _ _ two)
+    refine ⟨(noted_at made inside is_ is').trans ?_, free⟩
+    have small := follows.regs_small made is_
+    have small' := follows.regs_small made is'
+    have place : (-1 - (-(run.places : Int) - 1 + 1)).toNat + 1 = run.places := by have := follows.some_; omega
+    rw [Dividing.compare_step, place, Nat.div_eq_of_lt small, Nat.div_eq_of_lt small']
+    rfl
+  · obtain ⟨which, _, rfl⟩ := List.mem_map.mp member
+    refine Belongs.fits ?_ ⟨_, .head _⟩
+    rw [question]
+    intro now going_ place seen empty
+    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, shift_zero] at seen
+    obtain ⟨here, one, two⟩ := seen
+    obtain ⟨turn, made, at_, _, first', second', _, _, same⟩ := of_noted (going_.right _ _ here)
+    obtain ⟨x, y⟩ := place
+    simp only at at_ same
+    rw [at_, from_spot] at one two
+    rw [at_, from_spot]
+    obtain ⟨inside, number, is_, rfl⟩ := of_reg (index := 0) made (by omega) (going_.right _ _ one)
+    obtain ⟨_, other, is', rfl⟩ := of_reg (index := 1) made (by omega) (going_.right _ _ two)
+    simp_all only [Option.some.injEq]
+    refine ⟨(noted_at made inside is_ is').trans ?_, free⟩
+    rw [Dividing.compare_step, show (-1 - (x + 1)).toNat + 1 = (-1 - x).toNat by omega]
+
+omit question in
+/-- In its frame, a calculation looks as on a page of its own. -/
+theorem alike {turn : Nat} {calculation : Calculation} (made : turn ≤ run.last) (is_ : run.calculation turn = some calculation) : Alike calculation.block (spot turn 0 11) run.final :=
+  fun _ inside => calculation_at made is_ (follows.places_same made is_) inside
+
+theorem calculating_right : ∀ step ∈ calculating, step.StaysRight page run.final run.needs := by
+  intro step member
+  /- All blocks have the same rules. -/
+  have any : Block calculating Calculation.own := (Calculation.take ⟨0, 0, Nat.le_refl _, 1, width_le (by decide) (by decide)⟩).block
+  obtain ⟨sees, target, mark, rfl, rooted⟩ := any.seeing step member
+  obtain ⟨far, first, row, looked, own, looks_, writes_⟩ := staysIn_see (any.stays _ member)
+  intro now going_ act can
+  rw [question] at going_
+  obtain ⟨place, seen, empty, rfl⟩ := (see_acts rooted).mp can
+  obtain ⟨turn, made, row', at_, low, high, calculation, is_, here⟩ := of_own own (going_.right (shift place far) _ (seen _ looked))
+  have same := follows.places_same made is_
+  have some_ : (run.calculation turn).isSome := by simp [is_]
+  have marked : now.at (shift place far) = some first := seen _ looked
+  /- The sign and both numbers are there, because this mark needs them. -/
+  have not_number : ¬ (run.Inside (shift place far).1 ∧ (row' = 11 ∨ row' = 12)) := by
+    rintro ⟨inside, rfl | rfl⟩
+    · rw [show (11 : Int) - 11 = 0 from rfl, calculation.first_at (by omega) (by omega)] at here; rw [← Option.some.inj here] at own; cases own
+    · rw [show (12 : Int) - 11 = 1 from rfl, calculation.second_at (by omega) (by omega)] at here; rw [← Option.some.inj here] at own; cases own
+  have before : ∀ other, run.Number turn other ∨ other = spot turn 0 11 → now.at other ≠ none := by
+    intro other due
+    by_cases sign : (shift place far).1 = 0 ∧ row' = 11 ∧ other = spot turn 0 11
+    · rw [sign.2.2, ← sign.2.1, ← sign.1, ← at_, marked]; simp
+    · refine going_.after _ (by rw [marked]; simp) (by rw [at_]; exact shown_spot (by omega)) _ ⟨turn, made, some_, .inr ⟨_, row', at_, low, high, not_number, ?_⟩⟩
+      rcases due with due | due
+      · exact .inl due
+      · exact .inr ⟨fun both => sign ⟨both.1, both.2, due⟩, due⟩
+  have there : ∀ site, calculation.block.page.at site ≠ none → now.at (shift (spot turn 0 11) site) ≠ none := by
+    rintro ⟨x, y⟩ here
+    rcases Calculation.page_there here with ⟨rfl, rfl⟩ | ⟨left_, right_, row⟩
+    · exact before _ (.inr rfl)
+    · refine before _ (.inl ⟨x, 11 + y, ?_, by omega, by omega⟩)
+      rw [from_spot, Int.zero_add]
+  obtain ⟨belongs, inside⟩ := calculation.block.sound (alike follows made is_) going_.right there member seen empty looked own looks_ writes_ (by
+    rw [at_]; simp only [spot]; omega)
+  refine ⟨_, _, rfl, empty, belongs, fun other need => ?_⟩
+  have at_target : shift place target = spot turn (shift place target).1 ((shift place target).2 - (spot turn 0 11).2 + 11) := Prod.ext rfl (by simp only [spot]; omega)
+  rw [at_target] at need
+  rcases needs_spot (by omega) (by omega) need with ⟨_, _⟩ | ⟨_, _, _, need | ⟨_, need⟩⟩
+  · omega
+  · exact before _ (.inl need)
+  · exact before _ (.inr need)
+
+theorem rules_right : ∀ step ∈ rules phases, step.StaysRight page run.final run.needs := by
+  intro step member
+  simp only [rules, List.mem_append] at member
+  rcases member with ((member | member) | member) | member
+  · obtain ⟨⟨name, what⟩, known, member⟩ := List.mem_flatMap.mp member
+    exact phaseRules_right follows question known step member
+  · exact goingOver_right follows question step member
+  · exact comparing_right follows question step member
+  · exact calculating_right follows question step member
+
+end Right
+
+/-! Something can always be done. -/
+
+section Goes
+
+include follows
+
+/-- The marks from which a number is copied are on the finished page, and they come early. -/
+theorem source_there {turn number : Nat} {x : Int} {source : Source} (made : turn ≤ run.last) (inside : run.Inside x) (finds : run.Finds turn source number) :
+    ∃ looks, (looks, digitOf number (-1 - x).toNat) ∈ source.looks ∧ ∀ look ∈ looks, run.final (look.1.site (spot turn x 0)) = some look.2 ∧
+      run.rank (look.1.site (spot turn x 0)) ≤ run.base turn + if source = .result then 4 * run.wide else run.wide := by
+  obtain ⟨is_, ready, _⟩ := finds
+  have small := digit_lt
+  have row_ : ∀ {index : Nat}, index < 5 → 1 ≤ rowOf index ∧ rowOf index < 8 ∧ rowOf index ≠ 3 := fun few => by simp only [rowOf]; split <;> omega
+  have reg_ : ∀ {index other : Nat} {far : Int}, index < 5 → run.Inside (x + far) → run.regs turn index = some other →
+      run.final (spot turn (x + far) (rowOf index)) = some (digit (digitOf other (-1 - (x + far)).toNat)) ∧ run.rank (spot turn (x + far) (rowOf index)) ≤ run.base turn + run.wide := by
+    intro index other far few inside is_
+    have row := row_ few
+    refine ⟨by rw [reg_at made (by omega) few (by omega), ite_eq_left inside, is_]; rfl, ?_⟩
+    rw [rank_spot _ _ _ _ (by omega) (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega)]
+    exact Nat.le_refl _
+  have line_ : ∀ {far : Int}, run.rank (Place.site (spot turn x 0) (.top far 0)) ≤ run.base turn + run.wide := fun {far} => by
+    have : run.rank (x + far, 0) = 0 := run.rank_line _
+    rw [top_site, Int.natCast_zero, this]; exact Nat.zero_le _
+  cases source with
+  | reg index =>
+    refine ⟨_, List.mem_map.mpr ⟨_, List.mem_range.mpr (small number _), rfl⟩, ?_⟩
+    simp only [List.mem_singleton, forall_eq, near_site, reduceCtorEq, ite_false]
+    have := reg_ (far := 0) ready (by rwa [Int.add_zero]) is_
+    rw [Int.add_zero] at this ⊢
+    exact this
+  | result =>
+    refine ⟨_, List.mem_map.mpr ⟨_, List.mem_range.mpr (small number _), rfl⟩, ?_⟩
+    simp only [List.mem_singleton, forall_eq, near_site, ite_true, Int.add_zero]
+    obtain ⟨calculation, is', rfl⟩ := Option.map_eq_some_iff.mp is_
+    have same := follows.places_same made is'
+    have := calculation_at (site := (x, 3)) made is' same (by simp only; omega)
+    rw [calculation.answer (by omega) (by omega), from_spot, Int.zero_add] at this
+    refine ⟨this, ?_⟩
+    rw [rank_spot _ _ _ _ (by omega) (by omega)]
+    repeat rw [ite_eq_right (by omega)]
+    exact Nat.le_refl _
+  | form row =>
+    refine ⟨_, List.mem_map.mpr ⟨_, List.mem_range.mpr (small number _), rfl⟩, ?_⟩
+    simp only [List.mem_singleton, forall_eq, top_site, reduceCtorEq, ite_false, Int.add_zero]
+    obtain ⟨belongs, few⟩ := form_at follows inside is_
+    exact ⟨belongs, Nat.le_trans (run.rank_form few ready) (Nat.le_add_right _ _)⟩
+  | tenfold index =>
+    obtain ⟨other, is', rfl⟩ := Option.map_eq_some_iff.mp is_
+    by_cases end_ : x = -1
+    · subst end_
+      rw [show digitOf (10 * other) (-1 - -1 : Int).toNat = 0 by simp [digitOf]]
+      refine ⟨_, .head _, ?_⟩
+      simp only [List.mem_singleton, forall_eq, reduceCtorEq, ite_false]
+      exact ⟨line_edge, line_⟩
+    · have place : (-1 - x).toNat = (-1 - (x + 1)).toNat + 1 := by omega
+      rw [place, digit_tenfold]
+      refine ⟨_, .tail _ (List.mem_map.mpr ⟨_, List.mem_range.mpr (small other _), rfl⟩), ?_⟩
+      simp only [List.mem_singleton, forall_eq, near_site, reduceCtorEq, ite_false]
+      exact reg_ ready (by omega) is'
+  | tenth index =>
+    obtain ⟨other, is', rfl⟩ := Option.map_eq_some_iff.mp is_
+    by_cases end_ : x = -run.places
+    · have : digitOf (other / 10) (-1 - x).toNat = 0 := by
+        rw [digit_tenth, show (-1 - x).toNat + 1 = run.places by omega, digitOf, Nat.div_eq_of_lt (follows.regs_small made is')]
+      rw [this]
+      refine ⟨_, .head _, ?_⟩
+      simp only [List.mem_singleton, forall_eq, reduceCtorEq, ite_false]
+      refine ⟨?_, line_⟩
+      rw [top_site, show x + -1 = -run.places - 1 by omega]; exact line_corner
+    · have place : (-1 - (x + -1)).toNat = (-1 - x).toNat + 1 := by omega
+      rw [digit_tenth, ← place]
+      refine ⟨_, .tail _ (List.mem_map.mpr ⟨_, List.mem_range.mpr (small other _), rfl⟩), ?_⟩
+      simp only [List.mem_singleton, forall_eq, near_site, reduceCtorEq, ite_false]
+      exact reg_ ready (by omega) is'
+  | zero =>
+    cases is_
+    exact ⟨[], by simp [Source.looks, digitOf], nofun⟩
+  | unit =>
+    cases is_
+    by_cases end_ : x = -1
+    · subst end_
+      refine ⟨_, .head _, ?_⟩
+      simp only [List.mem_singleton, forall_eq, reduceCtorEq, ite_false]
+      exact ⟨line_edge, line_⟩
+    · have place : (-1 - x).toNat = (-1 - (x + 1)).toNat + 1 := by omega
+      rw [place, digit_unit]
+      refine ⟨_, .tail _ (.head _), ?_⟩
+      simp only [List.mem_singleton, forall_eq, reduceCtorEq, ite_false]
+      exact ⟨line_inside (x := x + 1) (by omega), line_⟩
+
+variable {now : Page Mark} (going_ : run.Going now.at)
+include going_
+
+/-- A number can be copied as soon as it is there. -/
+theorem copy_goes {turn number bound : Nat} {x : Int} {source : Source} {target : Place} (known : ∀ step ∈ copy (run.name turn) source target, step ∈ rules phases) (made : turn ≤ run.last)
+    (inside : run.Inside x) (finds : run.Finds turn source number) (there : ∀ other mark, run.final other = some mark → run.rank other < bound → now.at other = some mark)
+    (enough : run.base turn + (if source = .result then 4 * run.wide else run.wide) < bound) (good : ∀ far row, target = .top far row → run.Wide (x + far))
+    (empty : now.at (target.site (spot turn x 0)) = none) : ∃ step ∈ rules phases, step.acts ⟨now, []⟩ ≠ [] := by
+  obtain ⟨looks, listed, seen⟩ := source_there follows made inside finds
+  have wide_ : run.wide = run.places + 2 := rfl
+  refine anchored_goes going_ (known _ (List.mem_map.mpr ⟨_, listed, rfl⟩)) (there _ _ (phase_at made (by omega)) ?_) (List.forall_mem_cons.mpr ⟨?_, fun look member => ?_⟩) good empty
+  · rw [rank_spot _ _ _ _ (by omega) (by omega), ite_eq_left rfl]
+    split at enough <;> omega
+  · refine there _ _ ?_ ?_
+    · have := line_inside inside
+      rw [top_site, Int.add_zero]; exact this
+    · rw [top_site, Int.natCast_zero, rank_line]; omega
+  · exact there _ _ (seen look member).1 (Nat.lt_of_le_of_lt (seen look member).2 enough)
+
+omit follows in
+/-- What is missing at the end can't be on the question. -/
+theorem not_printed {site : Site} (belongs : run.final site ≠ none) (missing : now.at site = none) : ¬ run.Printed site := fun printed => by
+  obtain ⟨mark, here⟩ := Option.ne_none_iff_exists'.mp belongs
+  rw [is_there going_ printed here] at missing; cases missing
+
+/-- As long as something is missing and everything before it is there, some rule can go on. -/
+theorem rules_goes (site : Site) (belongs : run.final site ≠ none) (missing : now.at site = none)
+    (before : ∀ other, run.rank other < run.rank site → run.final other ≠ none → now.at other ≠ none) : ∃ step ∈ rules phases, step.acts ⟨now, []⟩ ≠ [] := by
+  have there : ∀ other mark, run.final other = some mark → run.rank other < run.rank site → now.at other = some mark := fun other mark is_ less => by
+    cases here : now.at other with
+    | none => exact absurd here (before other less (by simp [is_]))
+    | some mark' => exact (going_.right _ _ here).symm.trans is_
+  have new := not_printed going_ belongs missing
+  have wide_ : run.wide = run.places + 2 := rfl
+  have some_ := follows.some_
+  have phase_there : ∀ {turn : Nat} {x : Int}, turn ≤ run.last → run.Wide x → run.base turn + (-x).toNat < run.rank site → now.at (spot turn x 0) = some (phase (run.name turn)) :=
+    fun {turn x} made wide less => there _ _ (phase_at made wide) (by rw [rank_spot _ _ _ _ (by omega) (by omega), ite_eq_left rfl]; exact less)
+  have line_there : ∀ {x : Int} {mark : Mark}, run.final (x, 0) = some mark → now.at (x, 0) = some mark := fun {x mark} is_ => is_there going_ (.inl ⟨rfl, (final_some is_).1⟩) is_
+  have edge_ : ∀ {turn : Nat}, now.at (Place.site (spot turn 0 0) (.top 0 0)) = some edge := fun {_} => line_there line_edge
+  have known : ∀ {turn : Nat}, turn ≤ run.last → ∀ step ∈ phaseRules (run.name turn) (run.what turn), step ∈ rules phases := fun {turn} made step member => by
+    simp only [rules, List.mem_append]
+    exact .inl (.inl (.inl (List.mem_flatMap.mpr ⟨_, follows.known turn made, member⟩)))
+  obtain ⟨mark, final_⟩ := Option.ne_none_iff_exists'.mp belongs
+  obtain ⟨wide, ⟨row, few, at_, here⟩ | ⟨turn, row, made, at_, low, high, here⟩⟩ := final_some final_
+  · obtain ⟨x, y⟩ := site
+    simp only at at_ here wide
+    subst at_
+    have late : 0 < row → ¬ run.given row → run.rank (x, (row : Int)) = run.base (run.when row) + 5 * run.wide := fun pos free => by
+      unfold rank; simp only [Int.toNat_natCast]
+      rw [ite_eq_left (by omega), ite_eq_right (by rintro (_ | _) <;> first | omega | contradiction)]
+    rcases top_cases here with ⟨rfl, _⟩ | ⟨pos, inside, ⟨number, is_, _⟩ | ⟨rfl, _, value, is_, _⟩⟩
+    · exact absurd (.inl ⟨rfl, wide⟩) new
+    · have free : ¬ run.given row := fun given => new (.inr (.inl ⟨by simp only; omega, by simp only; omega, given⟩))
+      obtain ⟨_, _, given | ⟨made, source, member⟩⟩ := follows.written row (by simp [is_])
+      · exact absurd given free
+      obtain ⟨_, _, _, _, is', finds⟩ := follows.writes _ made row source member
+      cases is_.symm.trans is'
+      refine copy_goes follows going_ (target := .top 0 row) (fun step inside_ => known made step ?_) made inside finds there ?_ ?_ (by rw [top_site, Int.add_zero]; exact missing)
+      · simp only [phaseRules, List.mem_append]; exact .inl (.inr (List.mem_flatMap.mpr ⟨_, member, inside_⟩))
+      · rw [late pos free]; split <;> omega
+      · intro far row same; cases same; omega
+    · have free : ¬ run.given row := fun given => new (.inr (.inl ⟨by simp only; omega, by simp only; omega, given⟩))
+      obtain ⟨_, _, none_, made, member⟩ := follows.said row value is_
+      refine anchored_goes going_ (x := 0) (target := .top (-1) row) (known made _ (by simp only [phaseRules, List.mem_append]; exact .inr (List.mem_map.mpr ⟨_, member, rfl⟩)))
+        (phase_there made (by omega) (by rw [late pos free]; omega)) (List.forall_mem_singleton.mpr edge_) ?_ (by rw [top_site, Int.zero_add]; exact missing)
+      intro far row same; cases same; omega
+  · obtain ⟨x, y⟩ := site
+    simp only at at_ here wide
+    rw [at_] at missing new there phase_there
+    clear at_ belongs before final_
+    rcases frame_cases low high here with ⟨rfl, _⟩ | ⟨rfl, rfl, _⟩ | ⟨index, few, rfl, inside, number, is_, _⟩ | ⟨rfl, inside, first, second, one, two, _⟩ | ⟨rfl, right_, is_, _⟩ | ⟨low, high, calculation, is_, here⟩
+    · by_cases right_ : x = 0
+      · subst right_
+        cases turn with
+        | zero => exact absurd (.inr (.inr rfl)) new
+        | succ turn =>
+          have less : turn < run.last := by omega
+          have goes := follows.goes turn less
+          have rank_ : run.rank (spot (turn + 1) 0 0) = run.base (turn + 1) := by rw [rank_spot _ _ _ _ (by omega) (by omega), ite_eq_left rfl]; rfl
+          have more : run.base turn + 6 * run.wide ≤ run.base (turn + 1) := run.base_less (Nat.lt_succ_self turn)
+          have use : ∀ {step}, step ∈ goOn (run.name turn) (run.what turn).goes → step ∈ rules phases := fun member =>
+            known (turn := turn) (by omega) _ (by simp only [phaseRules, List.mem_append]; exact .inl (.inl (.inl (.inr member))))
+          have missing' : now.at (Place.site (spot turn 0 0) (.near 0 16)) = none := by
+            rw [near_site, show (16 : Int) = 16 + 0 from rfl, next_spot]; exact missing
+          cases is_ : (run.what turn).goes with
+          | stop => rw [is_] at goes; exact goes.elim
+          | on next =>
+            rw [is_] at use
+            exact anchored_goes going_ (use (List.mem_singleton.mpr rfl)) (phase_there (by omega) (by omega) (by omega)) (List.forall_mem_singleton.mpr edge_) nofun missing'
+          | compared next =>
+            rw [is_] at use goes
+            obtain ⟨first, second, one, two, _⟩ := goes
+            refine anchored_goes going_ (use (List.mem_map.mpr ⟨compare first second, by cases compare first second <;> simp, rfl⟩)) (phase_there (by omega) (by omega) (by omega))
+              (List.forall_mem_cons.mpr ⟨edge_, List.forall_mem_singleton.mpr ?_⟩) nofun missing'
+            rw [near_site]
+            refine there _ _ ((noted_at (by omega) (by omega) one two).trans (by simp)) ?_
+            rw [rank_, rank_spot _ _ _ _ (by omega) (by omega), ite_eq_right (by omega), ite_eq_left (by omega)]; omega
+      · have use : ∀ {step}, step ∈ begin_ (run.name turn) → step ∈ rules phases := fun member =>
+          known made _ (by simp only [phaseRules, List.mem_append]; exact .inl (.inl (.inl (.inl (.inl member)))))
+        have here := phase_there made (x := x + 1) (by omega) (by rw [rank_spot _ _ _ _ (by omega) (by omega), ite_eq_left rfl]; omega)
+        have missing' : now.at (Place.site (spot turn (x + 1) 0) (.near (-1) 0)) = none := by rw [near_site, show x + 1 + -1 = x by omega]; exact missing
+        by_cases left_ : x = -run.places - 1
+        · refine anchored_goes going_ (use (.tail _ (.head _))) here (List.forall_mem_singleton.mpr ?_) nofun missing'
+          rw [top_site, show x + 1 + -1 = -run.places - 1 by omega]; exact line_there line_corner
+        · refine anchored_goes going_ (use (.head _)) here (List.forall_mem_singleton.mpr ?_) nofun missing'
+          rw [top_site, show x + 1 + -1 = x by omega]; exact line_there (line_inside (by omega))
+    · refine anchored_goes going_ (target := .near 0 2) (known made _ (by simp only [phaseRules, List.mem_append]; exact .inl (.inl (.inl (.inl (.inl (.tail _ (.tail _ (.head _))))))))) 
+        (phase_there made wide ?_) (List.forall_mem_singleton.mpr ?_) nofun (by rw [near_site, Int.add_zero]; exact missing)
+      · rw [rank_spot _ _ _ _ (by omega) (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega)]; omega
+      · rw [top_site, Int.add_zero]; exact line_there line_corner
+    · cases turn with
+      | zero => rw [follows.first] at is_; cases is_
+      | succ turn =>
+        obtain ⟨source, member⟩ := follows.from_ turn (by omega) index number is_
+        obtain ⟨_, _, is', finds⟩ := follows.next turn (by omega) index source member
+        cases is_.symm.trans is'
+        refine copy_goes follows going_ (target := .near 0 (16 + rowOf index)) (fun step inside_ => known (turn := turn) (by omega) step ?_) (by omega) inside finds there ?_ nofun
+          (by rw [near_site, next_spot, Int.add_zero]; exact missing)
+        · simp only [phaseRules, List.mem_append]; exact .inl (.inl (.inr (List.mem_flatMap.mpr ⟨_, member, inside_⟩)))
+        · have more : run.base turn + 6 * run.wide ≤ run.base (turn + 1) := run.base_less (Nat.lt_succ_self turn)
+          rw [rank_spot _ _ _ _ low high]; split <;> omega
+    · have rank_ : run.rank (spot turn x 3) = run.base turn + (2 * run.wide + (x + run.places + 1).toNat) := by
+        rw [rank_spot _ _ _ _ (by omega) (by omega), ite_eq_right (by omega), ite_eq_left (by omega)]
+      have number_ : ∀ {index number : Nat} {x' : Int}, index < 2 → run.Inside x' → run.regs turn index = some number →
+          now.at (spot turn x' (rowOf index)) = some (digit (digitOf number (-1 - x').toNat)) := by
+        intro index number x' few inside is_
+        refine there _ _ (by rw [reg_at made (by omega) (by omega) (by omega), ite_eq_left inside, is_]; rfl) ?_
+        rw [rank_, rank_spot _ _ _ _ (by simp only [rowOf]; split <;> omega) (by simp only [rowOf]; split <;> omega), ite_eq_right (by simp only [rowOf]; split <;> omega),
+          ite_eq_right (by simp only [rowOf]; split <;> omega), ite_eq_left (by simp only [rowOf]; split <;> omega)]
+        omega
+      have one := number_ (by omega) inside one
+      have two := number_ (by omega) inside two
+      have use : ∀ {step}, step ∈ Dividing.comparing → step ∈ rules phases := fun member => by simp only [rules, List.mem_append]; exact .inl (.inr member)
+      have listed : ∀ {step}, step ∈ (Dividing.compareFirst (digitOf first (-1 - x).toNat) (digitOf second (-1 - x).toNat) ::
+          [.lt, .eq, .gt].map fun which => Dividing.compareNext which (digitOf first (-1 - x).toNat) (digitOf second (-1 - x).toNat)) → step ∈ rules phases := fun member =>
+        use (List.mem_flatMap.mpr ⟨_, List.mem_range.mpr (digit_lt _ _), List.mem_flatMap.mpr ⟨_, List.mem_range.mpr (digit_lt _ _), member⟩⟩)
+      by_cases left_ : x = -run.places
+      · refine ⟨_, listed (.head _), List.ne_nil_of_mem ((see_acts ⟨_, .head _⟩).mpr ⟨spot turn (-run.places - 1) 2, ?_, ?_, rfl⟩)⟩
+        · simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, shift_zero, from_spot]
+          refine ⟨there _ _ (front_at made) ?_, ?_, ?_⟩
+          · rw [rank_, rank_spot _ _ _ _ (by omega) (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega)]; omega
+          · rw [show -(run.places : Int) - 1 + 1 = x by omega]; exact one
+          · rw [show -(run.places : Int) - 1 + 1 = x by omega]; exact two
+        · rw [from_spot, show -(run.places : Int) - 1 + 1 = x by omega]; exact missing
+      · refine ⟨_, listed (.tail _ (List.mem_map.mpr ⟨compare (first / 10 ^ (-1 - (x - 1)).toNat) (second / 10 ^ (-1 - (x - 1)).toNat), ?_, rfl⟩)),
+          List.ne_nil_of_mem ((see_acts ⟨_, .head _⟩).mpr ⟨spot turn (x - 1) 3, ?_, ?_, rfl⟩)⟩
+        · cases compare (first / 10 ^ (-1 - (x - 1)).toNat) (second / 10 ^ (-1 - (x - 1)).toNat) <;> simp
+        · simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, shift_zero, from_spot]
+          refine ⟨there _ _ (noted_at made (by omega) (by assumption) (by assumption)) ?_, ?_, ?_⟩
+          · rw [rank_, rank_spot _ _ _ _ (by omega) (by omega), ite_eq_right (by omega), ite_eq_left (by omega)]; omega
+          · rw [Int.sub_add_cancel]; exact one
+          · rw [Int.sub_add_cancel]; exact two
+        · rw [from_spot, Int.sub_add_cancel]; exact missing
+    all_goals
+      have op := follows.op turn made
+      obtain ⟨calculation, is'⟩ : ∃ calculation, run.calculation turn = some calculation := by first | exact Option.isSome_iff_exists.mp is_ | exact ⟨_, is_⟩
+      rw [is'] at op
+      obtain ⟨⟨adds, one, two⟩, what⟩ : ∃ all, (run.what turn).op = some all := by
+        cases what : (run.what turn).op with
+        | none => rw [what] at op; exact op.elim
+        | some all => exact ⟨all, rfl⟩
+      rw [what] at op
+      obtain ⟨signs, places_, noOne, noTwo, one_, two_, _⟩ := op
+      have use : ∀ {step}, step ∈ setUp (run.name turn) (some (adds, one, two)) → step ∈ rules phases := fun member =>
+        known made _ (by simp only [phaseRules, List.mem_append, what]; exact .inl (.inl (.inl (.inl (.inr member)))))
+      have number_ : ∀ {x' row' : Int}, run.Inside x' → row' = 11 ∨ row' = 12 → run.rank (spot turn x' row') = run.base turn + (run.wide + 1) := fun inside or_ => by
+        rw [rank_spot _ _ _ _ (by omega) (by omega)]
+        repeat rw [ite_eq_right (by omega)]
+        exact congrArg _ (ite_eq_left ⟨inside, or_⟩)
+      have first_ : ∀ {x' : Int}, run.Inside x' → run.final (spot turn x' 11) = some (digit (digitOf calculation.first (-1 - x').toNat)) := fun {x'} inside => by
+        have := calculation_at (site := (x', 0)) made is' places_ (by simp only; omega)
+        rw [calculation.first_at (by omega) (by omega), from_spot, Int.zero_add] at this; exact this
+      have second_ : ∀ {x' : Int}, run.Inside x' → run.final (spot turn x' 12) = some (digit (digitOf calculation.second (-1 - x').toNat)) := fun {x'} inside => by
+        have := calculation_at (site := (x', 1)) made is' places_ (by simp only; omega)
+        rw [calculation.second_at (by omega) (by omega), from_spot, Int.zero_add] at this; exact this
+    · have rank_ : run.rank (spot turn x 15) = run.base turn + (2 * run.wide + (x + run.places + 1).toNat) := by
+        rw [rank_spot _ _ _ _ (by omega) (by omega), ite_eq_right (by omega), ite_eq_left (by omega)]
+      by_cases left_ : x = -run.places - 1
+      · refine anchored_goes going_ (use (.head _)) (phase_there made wide (by omega)) (List.forall_mem_singleton.mpr ?_) nofun (by rw [near_site, Int.add_zero]; exact missing)
+        rw [top_site, Int.add_zero, left_]; exact line_there line_corner
+      · have inside : run.Inside x := by omega
+        refine ⟨_, ?_, List.ne_nil_of_mem ((see_acts (sees := [((0, 0), some ready), ((1, -4), some (digit (digitOf calculation.first (-1 - x).toNat))), ((1, -3), some (digit (digitOf calculation.second (-1 - x).toNat)))])
+          (target := (1, 0)) (mark := ready) ⟨_, .head _⟩).mpr ⟨spot turn (x - 1) 15, ?_, ?_, rfl⟩)⟩
+        · simp only [rules, List.mem_append]
+          exact .inl (.inl (.inr (List.mem_flatMap.mpr ⟨_, List.mem_range.mpr (digit_lt _ _), List.mem_map.mpr ⟨_, List.mem_range.mpr (digit_lt _ _), rfl⟩⟩)))
+        · simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, shift_zero, from_spot, Int.sub_add_cancel]
+          refine ⟨there _ _ (ready_at made (by simp [is']) (by omega) (by omega)) ?_, there _ _ (first_ inside) ?_, there _ _ (second_ inside) ?_⟩
+          · rw [rank_, rank_spot _ _ _ _ (by omega) (by omega), ite_eq_right (by omega), ite_eq_left (by omega)]; omega
+          · rw [rank_]; exact Nat.lt_of_le_of_lt (Nat.le_of_eq (number_ inside (.inl rfl))) (by omega)
+          · rw [rank_]; exact Nat.lt_of_le_of_lt (Nat.le_of_eq (number_ inside (.inr rfl))) (by omega)
+        · rw [from_spot, Int.sub_add_cancel]; exact missing
+    · by_cases number : run.Inside x ∧ (row = 11 ∨ row = 12)
+      · obtain ⟨inside, at_⟩ := number
+        have rank_ := number_ inside at_
+        rcases at_ with rfl | rfl
+        · refine copy_goes follows going_ (target := .near 0 11) (fun step member => use (.tail _ (.tail _ (List.mem_append_left _ member)))) made inside one_ there ?_ nofun
+            (by rw [near_site, Int.add_zero]; exact missing)
+          rw [rank_, ite_eq_right noOne]; omega
+        · refine copy_goes follows going_ (target := .near 0 12) (fun step member => use (.tail _ (.tail _ (List.mem_append_right _ member)))) made inside two_ there ?_ nofun
+            (by rw [near_site, Int.add_zero]; exact missing)
+          rw [rank_, ite_eq_right noTwo]; omega
+      · by_cases sign : x = 0 ∧ row = 11
+        · obtain ⟨rfl, rfl⟩ := sign
+          have rank_ : run.rank (spot turn 0 11) = run.base turn + 3 * run.wide := by
+            rw [rank_spot _ _ _ _ (by omega) (by omega)]
+            repeat rw [ite_eq_right (by omega)]
+            exact congrArg _ (ite_eq_left ⟨rfl, rfl⟩)
+          refine anchored_goes going_ (use (.tail _ (.head _))) (phase_there made wide (by omega)) (List.forall_mem_cons.mpr ⟨edge_, List.forall_mem_singleton.mpr ?_⟩) nofun
+            (by rw [near_site]; exact missing)
+          rw [near_site]
+          refine there _ _ (ready_at made (by simp [is']) (by omega) (by omega)) ?_
+          rw [rank_, rank_spot _ _ _ _ (by omega) (by omega), ite_eq_right (by omega), ite_eq_left (by omega)]; omega
+        · have rank_ : run.rank (spot turn x row) = run.base turn + 4 * run.wide := by
+            rw [rank_spot _ _ _ _ (by omega) (by omega)]
+            repeat rw [ite_eq_right (by omega)]
+          have at_ : shift (spot turn 0 11) (x, row - 11) = spot turn x row := by rw [from_spot, Int.zero_add, show 11 + (row - 11) = row by omega]
+          cases is_.symm.trans is'
+          have page_ : ∀ site, calculation.block.page.at site ≠ none → now.at (shift (spot turn 0 11) site) ≠ none := by
+            intro site page_
+            obtain ⟨x', y'⟩ := site
+            rw [from_spot, Int.zero_add]
+            rcases calculation.page_there page_ with ⟨rfl, rfl⟩ | ⟨left_, right_, rfl | rfl⟩
+            · have := calculation_at (site := (0, 0)) made is_ places_ (by simp only; omega)
+              rw [calculation.sign_at, from_spot] at this
+              refine fun none_ => absurd ((there _ _ this ?_).symm.trans none_) (by simp)
+              rw [rank_, rank_spot _ _ _ _ (by omega) (by omega)]
+              repeat rw [ite_eq_right (by omega)]
+              rw [ite_eq_left (by omega)]; omega
+            · exact fun none_ => absurd ((there _ _ (first_ (by omega)) (by rw [rank_]; exact Nat.lt_of_le_of_lt (Nat.le_of_eq (number_ (by omega) (.inl rfl))) (by omega))).symm.trans none_) (by simp)
+            · exact fun none_ => absurd ((there _ _ (second_ (by omega)) (by rw [rank_]; exact Nat.lt_of_le_of_lt (Nat.le_of_eq (number_ (by omega) (.inr rfl))) (by omega))).symm.trans none_) (by simp)
+          obtain ⟨step, member, can⟩ := calculation.block.goes (alike follows made is_) going_.right (site := (x, row - 11)) page_
+            (by rw [show calculation.block.final = calculation.final from rfl, here]; simp) (by rw [at_]; exact missing)
+          exact ⟨step, by simp only [rules, List.mem_append]; exact .inr member, can⟩
+
+end Goes
+
+/-- The whole work can be done with these rules, whatever its phases are. -/
+theorem settles {page : Page Mark} (follows : run.Follows phases) (question : page.at = run.shown) : Settles (rules phases) page run.final run.needs := by
+  refine .of_least run.rank ?_ ?_ (rules_right follows question) fun now partway site belongs missing before => ?_
+  · intro site mark here
+    rw [question] at here
+    unfold shown at here; split at here
+    · exact here
+    · cases here
+  · refine ⟨(List.range (run.places + 2)).flatMap fun (x : Nat) => (List.range (24 + 16 * run.last)).map fun (y : Nat) => (-(x : Int), (y : Int)), fun ⟨x, y⟩ there => ?_⟩
+    obtain ⟨mark, here⟩ := Option.ne_none_iff_exists'.mp there
+    have : run.Wide x ∧ 0 ≤ y ∧ y < 24 + 16 * run.last := by
+      obtain ⟨wide, ⟨row, few, at_, _⟩ | ⟨turn, row, made, at_, low, high, _⟩⟩ := final_some here
+      · simp only at wide at_; omega
+      · simp only [spot, Prod.mk.injEq] at wide at_; omega
+    refine List.mem_flatMap.mpr ⟨(-x).toNat, List.mem_range.mpr (by omega), List.mem_map.mpr ⟨y.toNat, List.mem_range.mpr (by omega), Prod.ext ?_ ?_⟩⟩ <;> simp only <;> omega
+  · rw [question] at partway
+    exact rules_goes follows partway site belongs missing before
+
+end Run
+
+end Ink.Ledger

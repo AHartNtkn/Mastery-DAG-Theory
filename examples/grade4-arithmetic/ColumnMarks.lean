@@ -44,6 +44,15 @@ inductive Mark where
   | closing
   | going
   | finishing
+  /-- For calculations one below the other: what to do next, written over every column. -/
+  | phase (name : Nat)
+  /-- Both numbers of a calculation are written down up to here, from the left. -/
+  | ready
+  /-- The line over the whole page ends here, on the left and on the right. -/
+  | corner
+  | edge
+  /-- An answer that is not a number, such as yes or no. -/
+  | verdict (value : Nat)
 deriving DecidableEq
 
 end Ink.Columns

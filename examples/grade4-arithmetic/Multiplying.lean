@@ -922,4 +922,10 @@ theorem gradual_valid : gradual.Valid := by
   rintro ⟨⟩
   exact ⟨solves (by intro skill; cases skill <;> simp [Course.program, gradual]), solves (by intro skill; cases skill <;> simp [Course.all, gradual])⟩
 
+/-! All three cover the same task, on the same sheets. -/
+
+def short_covers : Covers multiplication content short := ⟨asks, short_valid⟩
+def whole_covers : Covers multiplication content whole := ⟨asks, whole_valid⟩
+def gradual_covers : Covers multiplication content gradual := ⟨asks, gradual_valid⟩
+
 end Ink.Multiplying

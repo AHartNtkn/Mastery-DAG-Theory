@@ -1,4 +1,4 @@
-import Effort
+import Learner
 import TaskContract
 
 /-! How a mastery DAG asks its tasks on a page.
@@ -178,6 +178,32 @@ theorem Asks.untouched {tag : Tag} (input : Input tag) (says : ∀ output, (task
 
 end Asking
 
+/-- A DAG covers these tasks: it asks them on its own sheets, and its skills solve every question that can come up there. Two DAGs that cover the same
+tasks can be compared, whatever notations they use. -/
+structure Covers {Tag Question Skill : Type} {Input Output : Tag → Type} [DecidableEq Mark] (tasks : ∀ tag, Task (Input tag) (Output tag)) (content : Content Input Output)
+    {subject : Subject Mark Question} {asked : Tag → Question → Prop} (course : Mastery.Course (learner subject asked) Skill) where
+  asks : Asks tasks content subject asked
+  valid : course.Valid
+
+/-- A DAG that covers a task teaches something, unless the task accepts an answer that has no values at all. -/
+theorem Covers.teaches {Tag Question Skill : Type} {Input Output : Tag → Type} [DecidableEq Mark] {tasks : ∀ tag, Task (Input tag) (Output tag)}
+    {content : Content Input Output} {subject : Subject Mark Question} {asked : Tag → Question → Prop} {course : Mastery.Course (learner subject asked) Skill}
+    (covers : Covers tasks content course) {tag : Tag} (input : Input tag) (says : ∀ output, (tasks tag).accepts input output → content.answer tag output ≠ []) :
+    ∃ skill ∈ course.dag.vertices, course.part skill ≠ [] := by
+  let question := covers.asks.ask tag input _ (roomFor_fits covers.asks.style _)
+  have there : asked tag question := (covers.asks.every tag question).mpr ⟨input, _, _, rfl⟩
+  obtain ⟨all, count, is, ends⟩ := (covers.valid tag).2 ⟨question, there⟩
+  cases all with
+  | cons entry rest =>
+    obtain ⟨skill, member, inside⟩ := (is entry).mp (.head _)
+    exact ⟨skill, member, List.ne_nil_of_mem inside⟩
+  | nil =>
+    have fine : subject.right question (subject.page question) = true := by
+      cases count with
+      | zero => exact ends.2
+      | succ count => exact ends.1 rfl
+    exact absurd fine (by rw [covers.asks.untouched input says]; decide)
+
 /-- A notation that writes each value in one way, whatever the room. -/
 def Notation.plain {Value : Type} (word : Value → List Mark) (apart : ∀ value other, word value = word other → value = other) : Notation Mark Value where
   word := word
@@ -263,19 +289,6 @@ theorem Sheet.apart_still [DecidableEq Mark] {sheet : Sheet Mark} (still : sheet
     simp only [Sheet.draw, Track.at_still (still.2 index).1 room]
   intro one other first second site
   rw [draw, draw]; exact apart one other first second site
-
-/-- Values of one mark each are apart if they go to different squares. -/
-theorem Sheet.apart_marks [DecidableEq Mark] {sheet : Sheet Mark} {room : Nat} {marks : List Mark} (plain : ∀ index, sheet.beside index = none)
-    (different : ∀ one other : Nat, one < other → other < marks.length → (sheet.value one).at room 0 ≠ (sheet.value other).at room 0) : sheet.Apart room (marks.map fun mark => [mark]) := by
-  intro one other first second site here there less
-  obtain ⟨_, _, rfl⟩ := List.mem_map.mp (List.mem_of_getElem? here)
-  obtain ⟨inside, _⟩ := List.getElem?_eq_some_iff.mp there
-  obtain ⟨_, _, rfl⟩ := List.mem_map.mp (List.mem_of_getElem? there)
-  have := different one other less (by simpa using inside)
-  simp only [Sheet.draw, plain, List.zipIdx_cons, List.zipIdx_nil, List.flatMap_cons, List.flatMap_nil, Option.map_none, Option.toList_none, List.append_nil, Page.at, List.find?]
-  by_cases same : (sheet.value one).at room 0 = site
-  · right; subst same; simp [Ne.symm this]
-  · left; simp [same]
 
 /-- With such notations and such sheets, a DAG has one question for each problem. -/
 def Asks.plain {Tag Question : Type} {Input Output : Tag → Type} [DecidableEq Mark] {tasks : ∀ tag, Task (Input tag) (Output tag)}

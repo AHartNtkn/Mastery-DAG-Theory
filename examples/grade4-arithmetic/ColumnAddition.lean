@@ -824,4 +824,11 @@ theorem withoutSums_valid : withoutSums.Valid := by
   rintro ⟨⟩
   exact ⟨direct_solves (.inl rfl), direct_solves (by simp [Course.all, withoutSums, oneSkill, alone])⟩
 
+/-! All four DAGs cover the same task, on the same sheets. -/
+
+def oneSkill_covers : Covers adding content oneSkill := ⟨asks, oneSkill_valid⟩
+def sumsFirst_covers : Covers adding content sumsFirst := ⟨asks, sumsFirst_valid⟩
+def sumsLast_covers : Covers adding content sumsLast := ⟨asks, sumsLast_valid⟩
+def withoutSums_covers : Covers adding content withoutSums := ⟨asks, withoutSums_valid⟩
+
 end Ink.ColumnAddition

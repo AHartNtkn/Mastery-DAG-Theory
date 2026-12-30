@@ -82,4 +82,11 @@ def trying : Steps :=
 def guessing : Steps := [1, 2].map fun guess => write [((0, 0), some 204), ((1, 0), none)] (1, 0) guess
 #guard ends guessing 2 ⟨[((0, 0), 204)], []⟩ = [[((1, 0), 1), ((0, 0), 204)], [((1, 0), 2), ((0, 0), 204)]]
 
+/-! Copying the next mark to the right, however far away it is. The rule takes the same three looks at every distance. A rule that names the square
+goes there square by square. -/
+
+def copyNext : Step Nat := { sees := [([], some (.mark 100)), ([.next .right], some (.name 0))], does := .write [.beside .level .on] (.name 0) }
+#guard copyNext.cue = 3 ∧ (write [((0, 0), some 100), ((7, 0), some 5)] (0, 1) 5).cue = 9
+#guard [1, 7, 40].all fun distance => copyNext.acts ⟨[((0, 0), 100), ((distance, 0), 5), ((distance + 2, 0), 6)], []⟩ = [⟨[], .written (0, 1) 5⟩]
+
 end Ink.AttentionExamples

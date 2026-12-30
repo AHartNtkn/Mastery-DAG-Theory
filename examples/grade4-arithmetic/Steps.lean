@@ -43,13 +43,13 @@ def multiplying (table : List (Nat × Nat)) : List (Nat × Phase) := [
 
 section Steps
 
-variable {phases : List (Nat × Phase)} {places : Nat} {filled : List Nat} {form : Nat → Option Nat} {verdict : Nat → Option (Nat × Nat)} {table : List (Nat × Nat)}
+variable {phases : List (Nat × Phase)} {places : Nat} {filled : List Nat} {form : Nat → Option Nat} {verdict : Nat → Option (Nat × Nat)} {tape : Tape} {table : List (Nat × Nat)}
 
 theorem multiply_does (named : Named phases) (known : ∀ entry ∈ multiplying table, entry ∈ phases) (once : (table.map (·.1)).Nodup) {goal next kept : Nat} (few : goal < 10) (some_ : 0 < places) (kept_ : kept < 10 ^ places) (goes : (goal, next) ∈ table) :
     ∀ {long left first total : Nat}, left < 10 ^ long → left < 10 ^ places → first * 10 ^ long < 10 ^ places → first * left + total < 10 ^ places →
-      Does phases places next [first * left + total, kept] filled form verdict → Does phases places mulCheck [left, 0, first, total, goal, kept] filled form verdict := by
+      Does phases places next [first * left + total, kept] filled form verdict tape → Does phases places mulCheck [left, 0, first, total, goal, kept] filled form verdict tape := by
   have ten : 10 ≤ 10 ^ places := Nat.pow_le_pow_right (n := 10) (i := 1) (by decide) some_
-  have done : ∀ {first total : Nat}, first < 10 ^ places → total < 10 ^ places → Does phases places next [total, kept] filled form verdict → Does phases places mulCheck [0, 0, first, total, goal, kept] filled form verdict := by
+  have done : ∀ {first total : Nat}, first < 10 ^ places → total < 10 ^ places → Does phases places next [total, kept] filled form verdict tape → Does phases places mulCheck [0, 0, first, total, goal, kept] filled form verdict tape := by
     intro first total fits fits' rest
     refine .go (name' := mulDone) (numbers' := [0, 0, first, total, goal, kept]) ?_ named (known _ (.head _)) (by room) .nothing nofun rfl (by decide) (by found) ⟨_, _, rfl, rfl, rfl⟩ rfl rfl
     exact .go rest named (known _ (.tail _ (.tail _ (.tail _ (.head _))))) (by room) .nothing nofun rfl (by decide) (by found) ⟨by decide, some_, once, _, rfl, by rw [digit_first few]; exact goes⟩ rfl rfl
@@ -108,11 +108,11 @@ def dividingSteps (table : List (Nat × Nat)) : List (Nat × Phase) := [
 
 theorem divide_does (named : Named phases) (known : ∀ entry ∈ dividingSteps table, entry ∈ phases) (once : (table.map (·.1)).Nodup) {goal next : Nat} (few : goal < 10) (some_ : 0 < places) (goes : (goal, next) ∈ table)
     {number divisor kept : Nat} (pos : 0 < divisor) (fits : 10 * number < 10 ^ places) (fits' : divisor < 10 ^ places) (kept_ : kept < 10 ^ places)
-    (rest : Does phases places next [number % divisor, 0, divisor, kept, number / divisor] filled form verdict) : Does phases places divUp [number, divisor, 0, divisor, goal, kept] filled form verdict := by
+    (rest : Does phases places next [number % divisor, 0, divisor, kept, number / divisor] filled form verdict tape) : Does phases places divUp [number, divisor, 0, divisor, goal, kept] filled form verdict tape := by
   have ten : 10 ≤ 10 ^ places := Nat.pow_le_pow_right (n := 10) (i := 1) (by decide) some_
   /- From the point where the divisor with its zeros doesn't fit any more. -/
   have down : ∀ {zeros count left : Nat}, left < divisor * 10 ^ zeros → divisor * 10 ^ zeros < 10 ^ places → count * (divisor * 10 ^ zeros) + left = number →
-      Does phases places divTurn [left, divisor * 10 ^ zeros, count, divisor, goal, kept] filled form verdict := by
+      Does phases places divTurn [left, divisor * 10 ^ zeros, count, divisor, goal, kept] filled form verdict tape := by
     intro zeros
     induction zeros with
     | zero =>
@@ -141,7 +141,7 @@ theorem divide_does (named : Named phases) (known : ∀ entry ∈ dividingSteps 
       refine .go (name' := divTry) (numbers' := [left, 10 * size / 10, 10 * count, divisor, goal, kept]) ?_ named (known _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _)))))) (by room) .nothing nofun rfl (by decide) (by found) rfl rfl rfl
       rw [Nat.mul_div_cancel_left size (by decide)]
       /- Take it away as often as it fits. -/
-      have away : ∀ {left count : Nat}, count * size + left = number → Does phases places divTry [left, size, count, divisor, goal, kept] filled form verdict := by
+      have away : ∀ {left count : Nat}, count * size + left = number → Does phases places divTry [left, size, count, divisor, goal, kept] filled form verdict tape := by
         intro left
         induction left using Nat.strongRecOn with
         | ind left again =>
@@ -161,7 +161,7 @@ theorem divide_does (named : Named phases) (known : ∀ entry ∈ dividingSteps 
             (.add nofun nofun find find) (by rintro _ ⟨⟩; omega) rfl (by decide) (by found) rfl rfl rfl
       exact away shifted
   /- Write zeros after the divisor until it doesn't fit. -/
-  have up : ∀ {far zeros : Nat}, number + 1 - divisor * 10 ^ zeros = far → divisor * 10 ^ zeros < 10 ^ places → Does phases places divUp [number, divisor * 10 ^ zeros, 0, divisor, goal, kept] filled form verdict := by
+  have up : ∀ {far zeros : Nat}, number + 1 - divisor * 10 ^ zeros = far → divisor * 10 ^ zeros < 10 ^ places → Does phases places divUp [number, divisor * 10 ^ zeros, 0, divisor, goal, kept] filled form verdict tape := by
     intro far
     induction far using Nat.strongRecOn with
     | ind far ih =>
@@ -191,8 +191,8 @@ def gcdSteps (table : List (Nat × Nat)) : List (Nat × Phase) := [
 
 theorem gcd_does {tableDiv : List (Nat × Nat)} (named : Named phases) (known : ∀ entry ∈ gcdSteps table, entry ∈ phases) (known' : ∀ entry ∈ dividingSteps tableDiv, entry ∈ phases)
     (once : (table.map (·.1)).Nodup) (once' : (tableDiv.map (·.1)).Nodup) {goal next : Nat} (few : goal < 10) (some_ : 0 < places) (goes : (goal, next) ∈ table) (goes' : (0, gcdLoop) ∈ tableDiv) :
-    ∀ {first second extra : Nat}, 10 * second < 10 ^ places → 10 * first < 10 ^ places → extra < 10 ^ places → Does phases places next [Nat.gcd first second] filled form verdict →
-      Does phases places gcdLoop [first, 0, second, goal, extra] filled form verdict := by
+    ∀ {first second extra : Nat}, 10 * second < 10 ^ places → 10 * first < 10 ^ places → extra < 10 ^ places → Does phases places next [Nat.gcd first second] filled form verdict tape →
+      Does phases places gcdLoop [first, 0, second, goal, extra] filled form verdict tape := by
   have ten : 10 ≤ 10 ^ places := Nat.pow_le_pow_right (n := 10) (i := 1) (by decide) some_
   intro first
   induction first using Nat.strongRecOn with
@@ -210,6 +210,88 @@ theorem gcd_does {tableDiv : List (Nat × Nat)} (named : Named phases) (known : 
     refine .go (name' := gcdDivide) (numbers' := [first, 0, second, goal]) ?_ named (known _ (.head _)) (by room) .nothing nofun rfl (by decide) (by found) ⟨_, _, rfl, rfl, by rw [compare_gt pos]⟩ rfl rfl
     refine .go (name' := divUp) (numbers' := [second, first, 0, first, 0, goal]) ?_ named (known _ (.tail _ (.head _))) (by room) .nothing nofun rfl (Nat.le_of_ble_eq_true rfl) (by found) rfl rfl rfl
     exact divide_does named known' once' (by decide) some_ goes' pos fits (by omega) (by omega) (ih _ less (by omega) (by omega) (by omega) rest)
+
+/-! Writing a number at the end of the text, from the left. The frame has ten times the marker, the number, the marker, where to go on, and one more number to keep for later. The learner makes the marker larger until its 1 is over
+the first digit of the number. Then the marker goes to the right, and each time they write the digit under its 1. -/
+
+abbrev wrRaise := 190
+abbrev wrMore := 191
+abbrev wrTurn := 192
+abbrev wrDigit := 193
+abbrev wrDone := 194
+
+def writingSteps (table : List (Nat × Nat)) : List (Nat × Phase) := [
+  (wrRaise, { next := keep [.reg 0, .reg 1, .reg 2, .reg 3, .reg 4], goes := .compared fun | .gt => wrTurn | _ => wrMore }),
+  (wrMore, { next := keep [.tenfold 0, .reg 1, .reg 0, .reg 3, .reg 4], goes := .on wrRaise }),
+  (wrTurn, { next := keep [.reg 2, .fixed 1, .reg 1, .reg 3, .reg 4], goes := .on wrDigit }),
+  (wrDigit, { puts := some (.digit 0 2), next := keep [.tenth 0, .fixed 1, .reg 2, .reg 3, .reg 4], goes := .compared fun | .eq => wrDone | _ => wrDigit }),
+  (wrDone, { next := keep [.reg 2, .reg 4], goes := .back 3 table })]
+
+/-- The digits of a number up to this place, from the left. -/
+def spelledTo (number : Nat) : Nat → List Letter
+  | 0 => []
+  | places + 1 => .digit (digitOf number places) :: spelledTo number places
+
+/-- A number as it is written in the text. -/
+def spelled (number : Nat) : List Letter := spelledTo number (width number)
+
+theorem write_does (named : Named phases) (known : ∀ entry ∈ writingSteps table, entry ∈ phases) (once : (table.map (·.1)).Nodup) {goal next number kept : Nat} (few : goal < 10) (some_ : 0 < places) (kept_ : kept < 10 ^ places)
+    (goes : (goal, next) ∈ table) (fits : 10 * number < 10 ^ places) (fits' : 10 < 10 ^ places) {past queue todo : List Letter} (started : past ≠ [] ∨ queue ≠ [])
+    (rest : Does phases places next [number, kept] filled form verdict ⟨past, queue ++ spelled number, todo⟩) :
+    Does phases places wrRaise [10, number, 1, goal, kept] filled form verdict ⟨past, queue, spelled number ++ todo⟩ := by
+  /- Writing the digits below a place. -/
+  have digits_ : ∀ {place : Nat} {queue : List Letter}, (past ≠ [] ∨ queue ≠ []) → 10 ^ place < 10 ^ places → Does phases places next [number, kept] filled form verdict ⟨past, queue ++ spelledTo number (place + 1), todo⟩ →
+      Does phases places wrDigit [10 ^ place, 1, number, goal, kept] filled form verdict ⟨past, queue, spelledTo number (place + 1) ++ todo⟩ := by
+    intro place
+    induction place with
+    | zero =>
+      intro queue started power rest
+      refine .tell (name' := wrDone) (numbers' := [0, 1, number, goal, kept]) (tape' := ⟨past, queue ++ spelledTo number 1, todo⟩) ?_ named (known _ (.tail _ (.tail _ (.tail _ (.head _))))) (by room) .nothing nofun rfl (by decide) (by found)
+        ⟨_, _, rfl, rfl, by rw [compare_eq (by simp)]⟩ rfl rfl (.put started ⟨by decide, by decide, 0, number, some_, rfl, rfl, rfl⟩)
+      exact .go rest named (known _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _)))))) (by room) .nothing nofun rfl (by decide) (by found) ⟨by decide, some_, once, _, rfl, by rw [digit_first few]; exact goes⟩ rfl rfl
+    | succ place ih =>
+      intro queue started power rest
+      have ten : 10 ^ (place + 1) = 10 * 10 ^ place := by rw [Nat.pow_succ, Nat.mul_comm]
+      have pos : 0 < 10 ^ place := Nat.pow_pos (by decide)
+      have room_ : place + 1 < places := (Nat.pow_lt_pow_iff_right (by decide)).mp power
+      refine .tell (name' := wrDigit) (numbers' := [10 ^ place, 1, number, goal, kept]) (tape' := ⟨past, queue ++ [.digit (digitOf number (place + 1))], spelledTo number (place + 1) ++ todo⟩) ?_ named (known _ (.tail _ (.tail _ (.tail _ (.head _)))))
+        (by room) .nothing nofun rfl (by decide) ?_ ⟨_, _, rfl, rfl, by rw [compare_gt (by omega)]⟩ rfl rfl (.put started ⟨by decide, by decide, place + 1, number, room_, rfl, rfl, rfl⟩)
+      · refine ih (.inr (List.append_ne_nil_of_right_ne_nil _ (List.cons_ne_nil _ _))) (by omega) ?_
+        rw [List.append_assoc]; exact rest
+      · refine .cons ⟨?_, show 0 < 7 by decide, by omega⟩ (by found)
+        show some (10 ^ (place + 1) / 10) = _
+        rw [ten, Nat.mul_div_cancel_left _ (by decide)]
+  /- Making the marker larger. -/
+  have raise : ∀ {more place : Nat}, place + more + 1 = width number → Does phases places wrRaise [10 * 10 ^ place, number, 10 ^ place, goal, kept] filled form verdict ⟨past, queue, spelled number ++ todo⟩ := by
+    intro more
+    induction more with
+    | zero =>
+      intro place is_
+      have over : number < 10 * 10 ^ place := by rw [Nat.mul_comm, ← Nat.pow_succ, Nat.succ_eq_add_one, show place + 1 = width number by omega]; exact lt_width number
+      have small : 10 * 10 ^ place < 10 ^ places := by
+        by_cases zero : place = 0
+        · subst zero; simpa using fits'
+        · have := (lt_width_iff (number := number) (place := place)).mp (by omega)
+          have : 10 ^ place ≤ number := Nat.le_of_not_lt fun less => this.elim zero fun no => no (Nat.div_eq_of_lt less)
+          omega
+      refine .go (name' := wrTurn) (numbers' := [10 * 10 ^ place, number, 10 ^ place, goal, kept]) ?_ named (known _ (.head _)) (by room) .nothing nofun rfl (by decide) (by found) ⟨_, _, rfl, rfl, by rw [compare_gt over]⟩ rfl rfl
+      refine .go (name' := wrDigit) (numbers' := [10 ^ place, 1, number, goal, kept]) ?_ named (known _ (.tail _ (.tail _ (.head _)))) (by room) .nothing nofun rfl (by decide) (by found) rfl rfl rfl
+      rw [spelled, ← is_] at rest ⊢
+      exact digits_ started (by omega) rest
+    | succ more ih =>
+      intro place is_
+      have least : 10 * 10 ^ place ≤ number := by
+        rw [Nat.mul_comm, ← Nat.pow_succ]
+        have := (lt_width_iff (number := number) (place := place + 1)).mp (by omega)
+        exact Nat.le_of_not_lt fun less => this.elim (by omega) fun no => no (Nat.div_eq_of_lt less)
+      refine .go (name' := wrMore) (numbers' := [10 * 10 ^ place, number, 10 ^ place, goal, kept]) ?_ named (known _ (.head _)) (by room) .nothing nofun rfl (by decide) (by found)
+        ⟨_, _, rfl, rfl, (Nat.lt_or_eq_of_le least).elim (fun less => by rw [compare_lt less]) fun same => by rw [compare_eq same]⟩ rfl rfl
+      refine .go (name' := wrRaise) (numbers' := [10 * (10 * 10 ^ place), number, 10 * 10 ^ place, goal, kept]) ?_ named (known _ (.tail _ (.head _))) (by room) .nothing nofun rfl (by decide) (by found) rfl rfl rfl
+      have := ih (place := place + 1) (by omega)
+      rw [show 10 ^ (place + 1) = 10 * 10 ^ place by rw [Nat.pow_succ, Nat.mul_comm]] at this
+      exact this
+  have pos := width_pos number
+  exact raise (more := width number - 1) (place := 0) (by omega)
 
 end Steps
 

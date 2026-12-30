@@ -87,7 +87,7 @@ theorem bottoms_do {a b c d goal next : Nat} (few : goal < 10) (goes : (goal, ne
   by_cases same : b = d
   · rw [commonOf, ite_eq_left same] at first second bottom
     refine .go (numbers' := [goal]) (name' := 111) ?_ named (phase_of rfl) (by room) .nothing nofun rfl (by decide) (by found) ⟨_, _, rfl, rfl, by rw [compare_eq same]⟩ rfl rfl
-    refine .step (numbers' := []) (sources := []) rest named (phase_of rfl) (by room) .nothing nofun rfl (by decide) .nil ⟨by decide, some_, by decide, _, rfl, by rw [Run.digit_first few]; exact goes⟩ ?_ rfl
+    refine .step (numbers' := []) (sources := []) rest named (phase_of rfl) (by room) .nothing nofun rfl (by decide) .nil ⟨by decide, some_, by decide, _, rfl, by rw [Run.digit_first few]; exact goes⟩ ?_ rfl .stay
     intro row source member
     simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at member
     rcases member with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
@@ -116,7 +116,7 @@ theorem bottoms_do {a b c d goal next : Nat} (few : goal < 10) (goes : (goal, ne
     · simp only [List.forall_mem_singleton]
       exact ⟨by decide, by decide, by decide, _, second, rfl, (by decide : 0 < 7), small₂⟩
     refine times_does (next := commonDone) (by decide) (by decide) some_ few_ d_small room₃ small₃ ?_
-    refine .step (numbers' := []) (sources := []) rest named (phase_of rfl) (by room) .nothing nofun rfl (by decide) .nil ⟨by decide, some_, by decide, _, rfl, by rw [Run.digit_first few]; exact goes⟩ ?_ rfl
+    refine .step (numbers' := []) (sources := []) rest named (phase_of rfl) (by room) .nothing nofun rfl (by decide) .nil ⟨by decide, some_, by decide, _, rfl, by rw [Run.digit_first few]; exact goes⟩ ?_ rfl .stay
     intro row source member
     cases List.mem_singleton.mp member
     exact ⟨by decide, by decide, by decide, _, bottom, rfl, (by decide : 0 < 7), small₃⟩
@@ -185,7 +185,7 @@ def fractionAnswer {Input : Type} (question : Question Input) : Notation Input F
 
 /-- The top and the bottom in the finished form are the answer. -/
 theorem ComesTo.fraction {Input : Type} {question : Question Input} {input : Input} {result : FractionForm} {form : Nat → Option Nat} {verdict : Nat → Option (Nat × Nat)}
-    (does : Does phases (question.places input) (question.name input) [] (question.filled input) form verdict) (asked : ∀ row number, atTop (question.inputs input) row = some number → form row = some number)
+    (does : Does phases (question.places input) (question.name input) [] (question.filled input) form verdict ⟨[], question.text input, []⟩) (asked : ∀ row number, atTop (question.inputs input) row = some number → form row = some number)
     (asked' : ∀ row mark, formOf (question.marks input) row = some mark → verdict row = some mark) (top : form 10 = some result.num) (bottom : form 11 = some result.den)
     (small : result.num < 10 ^ question.places input) (small' : result.den < 10 ^ question.places input) : ComesTo phases (fractionAnswer question) input result :=
   .numbers does asked asked' fun index number is_ => by

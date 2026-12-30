@@ -133,4 +133,31 @@ theorem up_last {now : Page Mark} {x y : Int} {site : Site} : (Goes.last .up).to
       have two : ¬ y - (far : Int) < top := fun more => listed.mp member (above _ more)
       congr 2; omega
 
+omit [DecidableEq Mark] in
+/-- The last mark to the right of here, if there is one. -/
+theorem right_last {now : Page Mark} {x y : Int} {site : Site} : (Goes.last .right).to now (x, y) = some site ↔
+    ∃ far > x, site = (far, y) ∧ now.at (far, y) ≠ none ∧ ∀ other > far, now.at (other, y) = none := by
+  have at_ : ∀ {x' y' : Int} {far : Nat}, Line.along .right (x, y) (x', y') = some far ↔ y' = y ∧ x' = x + far ∧ 0 < far := by
+    intro x' y' far; simp only [Line.along]; split <;> simp <;> omega
+  constructor
+  · intro found
+    obtain ⟨member, far, here, most⟩ := pick_last found
+    obtain ⟨x', y'⟩ := site
+    obtain ⟨rfl, rfl, pos⟩ := at_.mp here
+    refine ⟨_, by omega, rfl, listed.mp member, fun other less => ?_⟩
+    refine Classical.byContradiction fun there => ?_
+    have := most _ (listed.mpr there) (other - x).toNat (at_.mpr ⟨rfl, by omega, by omega⟩)
+    omega
+  · rintro ⟨far', less, rfl, there, beyond⟩
+    have here := (at_ (x' := far') (y' := y) (far := (far' - x).toNat)).mpr ⟨rfl, by omega, by omega⟩
+    cases found : (Goes.last .right).to now (x, y) with
+    | none => exact absurd found (pick_some (listed.mpr there) here)
+    | some site =>
+      obtain ⟨member, far, at_', most⟩ := pick_last found
+      obtain ⟨x', y'⟩ := site
+      obtain ⟨rfl, rfl, _⟩ := at_.mp at_'
+      have one := most _ (listed.mpr there) _ here
+      have two : ¬ x + (far : Int) > far' := fun more => listed.mp member (beyond _ more)
+      congr 2; omega
+
 end Ink

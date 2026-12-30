@@ -8,7 +8,10 @@ fitted over the line, and bring down the next digit. At the end they write what 
 `Subtracting.lean`, and those rules aren't proved again here.
 
 The dividend is in row 0, with a line over each digit. Every attempt takes seven rows below that. Both numbers have the same number of digits, so there can be
-zeros in front. In an attempt they have one place more, because what is left with the next digit brought down can be longer than the divisor. -/
+zeros in front. In an attempt they have one place more, because what is left with the next digit brought down can be longer than the divisor.
+
+Every division comes out right, whatever the learner does first (`division_right`). That also holds for a learner who can add and multiply. What each mark
+needs before it (`needs`) is a part of the proof and nothing that the learner has to know. -/
 
 set_option autoImplicit false
 set_option maxRecDepth 100000
@@ -2181,26 +2184,93 @@ theorem dividing_only {site : Site} {mark : Mark} (here : finished problem site 
     have := sub_only here
     cases mark <;> first | exact this.elim | exact id
 
+/-- A row with one square for each digit of the dividend, from the units on. -/
+def answerRow (places : Nat) (row : Int) (place : Nat) : Site := ((places : Int) - 1 - place, row)
+
+open Classical in
 /-- The quotient is over the dividend, and what is left is over the quotient. Both have as many digits as the dividend, so there can be zeros in front. -/
-def divided (problem : Problem) (page : Page Mark) : Bool := (List.range problem.places).all fun place =>
-  page.at ((problem.places : Int) - 1 - place, -2) = some (digit (digitOf (problem.number / problem.divisor) place)) ∧
-    page.at ((problem.places : Int) - 1 - place, -3) = some (digit (digitOf (problem.number % problem.divisor) place))
+noncomputable def divided (problem : Problem) (page : Page Mark) : Bool :=
+  decide (page.Shows (inRow digit (answerRow problem.places (-2)) problem.places (problem.number / problem.divisor)) ∧
+    page.Shows (inRow digit (answerRow problem.places (-3)) problem.places (problem.number % problem.divisor)))
 
 theorem divided_right {page : Page Mark} (ends : page.at = finished problem) : divided problem page := by
-  simp only [divided, List.all_eq_true, List.mem_range, decide_eq_true_eq, ends]
-  intro place few
-  have back : problem.places - 1 - ((problem.places : Int) - 1 - place).toNat = place := by omega
-  have inside : 0 ≤ (problem.places : Int) - 1 - place ∧ (problem.places : Int) - 1 - place < problem.places := by omega
+  simp only [divided, decide_eq_true_eq, shows_row, ends, answerRow]
   constructor
-  · rw [finished_head problem (by omega)]
+  all_goals
+    intro place few
+    rw [finished_head problem (by omega)]
     simp only [head]
-    rw [ite_eq_left inside, ite_eq_right (by omega), ite_eq_left trivial, times_is problem (by omega), back]
-  · rw [finished_head problem (by omega)]
-    simp only [head]
-    rw [ite_eq_left inside, ite_eq_left trivial, back]
+    split
+    · have inside : 0 ≤ (problem.places : Int) - 1 - place ∧ (problem.places : Int) - 1 - place < problem.places := by omega
+      have back : problem.places - 1 - ((problem.places : Int) - 1 - place).toNat = place := by omega
+      first
+        | rw [ite_eq_right (by omega), ite_eq_left trivial, times_is problem (by omega), back, ite_eq_left (by omega)]
+        | rw [ite_eq_left trivial, back, ite_eq_left (by omega)]
+    · rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]
 
 /-- A learner who can add, subtract, multiply and divide gets every long division right. -/
 theorem division_right (problem : Problem) : ∃ count, EndsRight (steps (all ++ (Together.extra ++ Multiplying.inSteps))) (divided problem) count ⟨page problem, []⟩ :=
   ((settles problem (page_shown problem)).more fun step member => (others_look step member).fits fun _ _ => dividing_only problem).ends fun _ => divided_right problem
+
+/-! How a division is asked. -/
+
+/-- A number and what it is divided by, written with as many digits as the longer one has. -/
+def ordinary (numbers : Nat × {divisor : Nat // 0 < divisor}) : Problem :=
+  ⟨numbers.1, numbers.2.val, max (width numbers.1) (width numbers.2.val), numbers.2.property, Nat.le_max_left _ _, Nat.le_max_right _ _⟩
+
+/-- The dividend and the divisor can be read from the page. -/
+theorem shows_numbers (problem : Problem) : (page problem).Shows (inRow digit (answerRow problem.places 0) problem.places problem.number) ∧
+    (page problem).Shows (inRow digit (fun place => (-(place : Int), 6)) problem.places problem.divisor) := by
+  constructor <;> refine shows_row.mpr fun place few => ?_ <;> rw [page_shown]
+  · unfold shown answerRow
+    split
+    · rw [ite_eq_left (by omega), finished_head problem (by omega)]
+      simp only [head]
+      rw [ite_eq_left (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left trivial, next, show problem.places - 1 - ((problem.places : Int) - 1 - place).toNat = place by omega]
+    · exact (ite_eq_right (by omega)).symm
+  · unfold shown
+    split
+    · rw [ite_eq_left (by omega), spot_zero (problem := problem), finished_spot problem (made_zero) (by omega) (by omega)]
+      exact (bottom_at (by omega) (by omega)).trans (by rw [show (-1 - (-(place : Int) - 1)).toNat = place by omega])
+    · exact (ite_eq_right (by omega)).symm
+
+theorem places_shown {one other : Problem} (same : (page one).at = (page other).at) : one.places = other.places := by
+  rw [page_shown, page_shown] at same
+  have here := (congrFun same ((one.places : Int), -1)).symm.trans shown_rest
+  unfold shown at here
+  split at here
+  · have := rest_at here
+    simp only [Prod.mk.injEq] at this; omega
+  · cases here
+
+/-- A long division has a line over each digit of the dividend. The quotient goes on it, and what is left goes over the quotient. -/
+def dividingNotation : Notation (Nat × {divisor : Nat // 0 < divisor}) (Nat × Nat) Mark where
+  question numbers := page (ordinary numbers)
+  words result := [number digit result.1, number digit result.2]
+  pad := some (digit 0)
+  line numbers index := answerRow (ordinary numbers).places (if index = 0 then -2 else -3)
+  places numbers _ := (ordinary numbers).places
+  questions_differ {one other} same := by
+    have apart : ∀ {one other}, digit one = digit other → one = other := fun same => by injection same
+    have first := shows_numbers (ordinary one)
+    have second := shows_numbers (ordinary other)
+    simp only [Page.Shows, same, places_shown same] at first
+    refine Prod.ext (row_once (stop := none) apart (fun _ => nofun) ?_ (ordinary other).fits.1 first.1 second.1).1
+      (Subtype.ext (row_once (stop := none) apart (fun _ => nofun) ?_ (ordinary other).fits.2 first.2 second.2).1)
+    · rw [← places_shown same]; exact (ordinary one).fits.1
+    · rw [← places_shown same]; exact (ordinary one).fits.2
+  answers_differ {numbers one other page} first second := by
+    simp only [Layout.answer, List.zipIdx, List.flatMap_cons, List.flatMap_nil, List.append_nil, Page.Shows, List.mem_append, or_imp, forall_and] at first second
+    exact Prod.ext (total_once (fun same => by injection same) first.1 second.1) (total_once (fun same => by injection same) first.2 second.2)
+
+/-- What counts as right shows the quotient and what is left. -/
+theorem divided_shows {numbers : Nat × {divisor : Nat // 0 < divisor}} {last : Page Mark} (right : divided (ordinary numbers) last = true) :
+    last.Shows (dividingNotation.toLayout.answer numbers (numbers.1 / numbers.2.val, numbers.1 % numbers.2.val)) := by
+  have small : ∀ {value}, value ≤ numbers.1 → max (ordinary numbers).places (width value) = (ordinary numbers).places := fun less =>
+    Nat.max_eq_left (Nat.le_trans (width_le (width_pos _) (Nat.lt_of_le_of_lt less (lt_width _))) (ordinary numbers).fits.1)
+  simp only [divided, decide_eq_true_eq] at right
+  simp only [Layout.answer, List.zipIdx, List.flatMap_cons, List.flatMap_nil, List.append_nil, Page.Shows, List.mem_append, or_imp, forall_and, dividingNotation]
+  rw [write_total, write_total, small (Nat.div_le_self _ _), small (Nat.mod_le _ _)]
+  exact right
 
 end Ink.Dividing

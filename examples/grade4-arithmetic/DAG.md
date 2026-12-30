@@ -61,7 +61,7 @@ Each row says that the first skill is mastered before the second is learned. A s
 
 The reasons are judgments about what plausibly helps a learner. None of them is proved. Two of them describe something that the learner can do only with a skill that isn't here yet.
 
-When the skills are written as rules, small choices decide whether they get in each other's way. In [Together.lean](Together.lean), the digit sums go by a note over each column that it is to be added. If they looked only at two digits, one above the other, a learner could start adding in the middle of a subtraction (`loose_adds`). A borrowed ten also looks different from a carried ten there. Additions come out right with this note, also for a learner who knows how to subtract and to multiply ([Adding.lean](Adding.lean)).
+When the skills are written as rules, small choices decide whether they get in each other's way. In [Together.lean](Together.lean), the digit sums go by a note over each column that it is to be added. If they looked only at two digits, one above the other, a learner could start adding in the middle of a subtraction (`loose_adds`). A borrowed ten also looks different from a carried ten there. Additions come out right with this note, also for a learner who knows how to subtract and to multiply ([Adding.lean](Adding.lean)). The rules for long division in [Dividing.lean](Dividing.lean) don't estimate the digits of the quotient. The learner takes the divisor away until it doesn't fit any more, and counts how often.
 
 With the rules written there, knowing column addition changes nothing about how a subtraction goes (`subtraction_same`). So the reason given below for that edge, that working in columns is familiar, doesn't show in these rules.
 

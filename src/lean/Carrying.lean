@@ -22,39 +22,15 @@ theorem options_of_moves (all : List (Step Mark)) (work : Work Mark) : options a
 
 /-! Two learners who always have the same moves do the same. -/
 
-omit [DecidableEq Mark] in
-/-- What only concerns limits is the same for the same limits. -/
-theorem entries_limits : ∀ {one other : List (Entry Mark)}, limits one = limits other → ∀ keep : Entry Mark → Bool, (∀ rule, keep (.step rule) = false) →
-    one.filter keep = other.filter keep := by
-  have only : ∀ (keep : Entry Mark → Bool), (∀ rule, keep (.step rule) = false) → ∀ all : List (Entry Mark), all.filter keep = ((limits all).map Entry.limit).filter keep := by
-    intro keep none_ all
-    induction all with
-    | nil => rfl
-    | cons entry rest ih =>
-      cases entry with
-      | step rule => rw [List.filter_cons, none_, ih]; rfl
-      | limit this => rw [show limits (.limit this :: rest) = this :: limits rest from rfl, List.map_cons, List.filter_cons, List.filter_cons, ih]
-  intro one other alike keep none_
-  rw [only keep none_ one, only keep none_ other, alike]
-
 section Same
 
 variable {one other : List (Entry Mark)} {fine : Work Mark → Prop} (limits_ : limits one = limits other)
   (same : ∀ work, fine work → moves (rules one) work = moves (rules other) work)
   (stays : ∀ work, fine work → ∀ move ∈ choices one work, fine (work.after move.act))
 
-section
-include same
-
-theorem stops_alike {work : Work Mark} (here : fine work) (entry : Entry Mark) : entry.stopsSome one work = entry.stopsSome other work := by
-  cases entry with
-  | step => rfl
-  | limit => simp only [Entry.stopsSome, same work here]
-
-include limits_ in
+include limits_ same in
 theorem choices_alike {work : Work Mark} (here : fine work) : choices one work = choices other work := by
   unfold choices; rw [same work here, limits_]
-end
 
 include limits_ same stays
 
@@ -65,21 +41,13 @@ theorem ends_alike (right : Page Mark → Bool) : ∀ (count : Nat) {work : Work
     rw [← choices_alike limits_ same here]
     exact and_congr_right fun _ => forall_congr' fun move => imp_congr_right fun can => ends_alike right count (stays _ here _ can)
 
-theorem timeline_alike : ∀ {way : List (Move Mark)} {seen : List (Entry Mark)} {work : Work Mark}, fine work → Way one work way →
-    timeline one seen work way = timeline other seen work way := by
-  have noticed_ : ∀ {seen : List (Entry Mark)} {work : Work Mark}, fine work → noticed one seen work = noticed other seen work := by
-    intro seen work here
-    unfold noticed; simp only [stops_alike same here]
-    exact entries_limits limits_ _ fun _ => rfl
-  intro way
-  induction way with
-  | nil => intro seen work here _; rw [timeline, timeline, noticed_ here]
-  | cons move later ih =>
-    intro seen work here can
+theorem busys_alike : ∀ {way : List (Move Mark)} {work : Work Mark}, fine work → Way one work way → busys one work way = busys other work way
+  | [], _, _, _ => rfl
+  | move :: later, work, here, can => by
     have after_ := stays _ here _ can.1
     have busy_ : busy one work move = busy other work move := by
-      unfold busy; rw [options_of_moves, options_of_moves, same _ here, choices_alike limits_ same after_, choices_alike limits_ same here]
-    rw [timeline, timeline, busy_, noticed_ here, ih after_ can.2]
+      unfold busy against; rw [choices_alike limits_ same after_, choices_alike limits_ same here]
+    rw [busys, busys, busy_, busys_alike after_ can.2]
 
 end Same
 
@@ -231,10 +199,9 @@ theorem right_more (right : Page Mark → Bool) (count : Nat) : EndsRight (known
   exact ends_alike limits_ same stays right count clean
 
 /-- And at every step they think about the same. -/
-theorem timeline_more {seen : List (Entry Mark)} {way : List (Move Mark)} (can : Way (known ++ steps extra) work way) :
-    timeline (known ++ steps extra) seen work way = timeline known seen work way := by
+theorem busys_more {way : List (Move Mark)} (can : Way (known ++ steps extra) work way) : busys (known ++ steps extra) work way = busys known work way := by
   obtain ⟨limits_, same, stays⟩ := more_alike silent plain
-  exact timeline_alike limits_ same stays clean can
+  exact busys_alike limits_ same stays clean can
 
 end More
 

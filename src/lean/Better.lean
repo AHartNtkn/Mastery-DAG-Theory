@@ -5,7 +5,7 @@ import Sheets
 A rule or limit is new in a skill if nothing before the skill in the DAG teaches it. Everything new counts once in each skill where it is new, and takes two things:
 
 - Using it takes its time × its load. The time is 1 for each square that the learner looks at or mark that they recall, and 1 more. The load is 1 for each
-  mark that they go by, on the page or recalled, and 1 more. A limit has 1 more in both, for the rule that is held back.
+  mark that they go by, on the page or recalled, and 1 more.
 - Finding it takes 1 for each other new thing in the same skill. What is mastered comes to mind by itself. What is new doesn't, so the learner has to tell which of the new things applies.
 
 The effort of a DAG is the sum of all this, and its load is the highest load of anything new in it. No problems, practice or tasks come into it, and nothing that an author declares.
@@ -46,15 +46,11 @@ def Step.sought (rule : Step Mark) (way : Path) : List (Sign Mark) := rule.sees.
 /-- The squares with a mark that the learner goes by: one that they look for, or one that they only start at or go to. Getting somewhere by a mark depends on it as much as looking for it does. -/
 def Step.goesBy (rule : Step Mark) : List Path := rule.passed.eraseDups.filter fun way => way.lands || rule.sought way ≠ []
 
-/-- To learn where not to use a rule, the learner has to notice that the rule has come to mind. That is one more thing, besides what is on the page. -/
-def Entry.stopped : Entry Mark → Nat | .step _ => 0 | .limit _ => 1
+/-- How long using something new takes: 1 for each thing to look at or recall, and 1 for the mark that a rule leaves, or for not leaving it. -/
+def Entry.time (entry : Entry Mark) : Nat := entry.parts + 1
 
-/-- How long using something new takes: 1 for each thing to look at or recall, 1 for a rule that is held back, and 1 for the mark that a rule leaves, or for not leaving it. -/
-def Entry.time (entry : Entry Mark) : Nat := entry.parts + entry.stopped + 1
-
-/-- What the learner has to think about at the moment of using something new: the act, and each mark that they go by, on the page or in mind, and a rule that
-is held back. -/
-def Entry.load (entry : Entry Mark) : Nat := 1 + entry.case.goesBy.length + entry.case.recalls.length + entry.stopped
+/-- What the learner has to think about at the moment of using something new: the act, and each mark that they go by, on the page or in mind. -/
+def Entry.load (entry : Entry Mark) : Nat := 1 + entry.case.goesBy.length + entry.case.recalls.length
 
 /-- What using something new takes: its load, for as long as it takes. -/
 def Entry.use (entry : Entry Mark) : Nat := entry.time * entry.load

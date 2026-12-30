@@ -50,11 +50,16 @@ def inSteps : List (Step Mark) := differences ++ withoutBorrowing ++ borrowing +
 
 /-! The question, and the finished page. -/
 
-abbrev Problem := {numbers : Nat × Nat // numbers.2 ≤ numbers.1}
+/-- Two numbers, and how many columns they are written in. There can be zeros in front, as in the 005 that is left of 103 − 98, when more is taken away. -/
+structure Problem where
+  first : Nat
+  second : Nat
+  size : Nat
+  less : second ≤ first
+  fits : first < 10 ^ size
 
-def top (problem : Problem) (column : Nat) : Nat := digitOf problem.val.1 column
-def bottom (problem : Problem) (column : Nat) : Nat := digitOf problem.val.2 column
-def size (problem : Problem) : Nat := width problem.val.1
+def top (problem : Problem) (column : Nat) : Nat := digitOf problem.first column
+def bottom (problem : Problem) (column : Nat) : Nat := digitOf problem.second column
 
 /-- Whether a ten is borrowed from this column. -/
 def borrowed (problem : Problem) : Nat → Nat
@@ -69,8 +74,8 @@ def site (column : Nat) (row : Int) : Site := (-1 - column, row)
 
 /-- What belongs in this row of a column. -/
 def cell (problem : Problem) (column : Nat) (row : Int) : Option Mark :=
-  if row = -1 then if column ≤ size problem then some (lent (borrowed problem column)) else none
-  else if column < size problem then
+  if row = -1 then if column ≤ problem.size then some (lent (borrowed problem column)) else none
+  else if column < problem.size then
     if row = 0 then some (digit (top problem column))
     else if row = 1 then some (digit (bottom problem column))
     else if row = -2 then some (if borrowed problem column = 0 then left (top problem column) else if top problem column = 0 then nine else left (top problem column - 1))
@@ -82,14 +87,14 @@ def cell (problem : Problem) (column : Nat) (row : Int) : Option Mark :=
 def finished (problem : Problem) (place : Site) : Option Mark :=
   if place = (0, 0) then some minus else if 0 ≤ place.1 then none else cell problem (-1 - place.1).toNat place.2
 
-def givenSites (problem : Problem) : List Site := (0, 0) :: (List.range (size problem)).flatMap fun column => [site column 0, site column 1]
+def givenSites (problem : Problem) : List Site := (0, 0) :: (List.range problem.size).flatMap fun column => [site column 0, site column 1]
 
 /-- The question as shown. -/
 def page (problem : Problem) : Page Mark := (givenSites problem).filterMap fun place => (finished problem place).map fun mark => (place, mark)
 
 /-- The places that are left to fill. -/
 def blanks (problem : Problem) : List Site :=
-  (List.range (size problem + 1)).map (site · (-1)) ++ ([-2, -3, 3] : List Int).flatMap fun row => (List.range (size problem)).map (site · row)
+  (List.range (problem.size + 1)).map (site · (-1)) ++ ([-2, -3, 3] : List Int).flatMap fun row => (List.range problem.size).map (site · row)
 
 /-- The rule that fills this place. -/
 def ruleAt (problem : Problem) (place : Site) : Step Mark :=
@@ -116,14 +121,14 @@ theorem finished_site (problem : Problem) (column : Nat) (row : Int) : finished 
 /-- Every place left of the minus sign is in some column. -/
 theorem site_of {x : Int} (left : x < 0) (y : Int) : (x, y) = site (-1 - x).toNat y := by simp only [site, Prod.mk.injEq, and_true]; omega
 
-theorem mem_given {problem : Problem} {column : Nat} {row : Int} : site column row ∈ givenSites problem ↔ column < size problem ∧ (row = 0 ∨ row = 1) := by
+theorem mem_given {problem : Problem} {column : Nat} {row : Int} : site column row ∈ givenSites problem ↔ column < problem.size ∧ (row = 0 ∨ row = 1) := by
   simp only [givenSites, List.mem_cons, List.mem_flatMap, List.mem_range, site, Prod.mk.injEq, List.not_mem_nil, or_false]
   constructor
   · rintro (first | ⟨other, few, first | first⟩) <;> omega
   · rintro ⟨few, row⟩; exact .inr ⟨column, few, by omega⟩
 
 theorem given_at (problem : Problem) (column : Nat) (row : Int) :
-    (page problem).at (site column row) = if column < size problem ∧ (row = 0 ∨ row = 1) then cell problem column row else none := by
+    (page problem).at (site column row) = if column < problem.size ∧ (row = 0 ∨ row = 1) then cell problem column row else none := by
   rw [page, Page.at_built]; simp only [mem_given, finished_site]
 
 theorem page_right (problem : Problem) (x y : Int) (right : 0 ≤ x) : (page problem).at (x, y) = finished problem (x, y) := by
@@ -135,7 +140,7 @@ theorem page_right (problem : Problem) (x y : Int) (right : 0 ≤ x) : (page pro
     rw [ite_eq_right (by rintro same; exact out (same ▸ List.mem_cons_self)), ite_eq_left right]
 
 theorem mem_blanks {problem : Problem} {x y : Int} : (x, y) ∈ blanks problem ↔ ∃ column : Nat, x = -1 - column ∧
-    ((y = -1 ∧ column ≤ size problem) ∨ ((y = -2 ∨ y = -3 ∨ y = 3) ∧ column < size problem)) := by
+    ((y = -1 ∧ column ≤ problem.size) ∨ ((y = -2 ∨ y = -3 ∨ y = 3) ∧ column < problem.size)) := by
   simp only [blanks, List.mem_append, List.mem_flatMap, List.mem_map, List.mem_range, List.mem_cons, List.not_mem_nil, or_false, site, Prod.mk.injEq]
   constructor
   · rintro (⟨column, few, rfl, rfl⟩ | ⟨row, which, column, few, rfl, rfl⟩)
@@ -146,7 +151,7 @@ theorem mem_blanks {problem : Problem} {x y : Int} : (x, y) ∈ blanks problem �
     · exact .inr ⟨y, which, column, few, rfl, rfl⟩
 
 theorem blank_site {problem : Problem} {column : Nat} {row : Int} : site column row ∈ blanks problem ↔
-    (row = -1 ∧ column ≤ size problem) ∨ ((row = -2 ∨ row = -3 ∨ row = 3) ∧ column < size problem) := by
+    (row = -1 ∧ column ≤ problem.size) ∨ ((row = -2 ∨ row = -3 ∨ row = 3) ∧ column < problem.size) := by
   rw [site, mem_blanks]
   exact ⟨fun ⟨other, same, here⟩ => by obtain rfl : column = other := by omega
                                        exact here, fun here => ⟨column, rfl, here⟩⟩
@@ -186,28 +191,28 @@ theorem of_minus (here : finished problem (x, y) = some minus) : x = 0 ∧ y = 0
   unfold finished cell at here; grind (splits := 25)
 
 theorem of_lent {value : Nat} (here : finished problem (x, y) = some (lent value)) :
-    ∃ column : Nat, x = -1 - column ∧ y = -1 ∧ column ≤ size problem ∧ value = borrowed problem column := by
+    ∃ column : Nat, x = -1 - column ∧ y = -1 ∧ column ≤ problem.size ∧ value = borrowed problem column := by
   unfold finished cell at here; exact ⟨(-1 - x).toNat, by grind (splits := 25)⟩
 
-theorem of_left {value : Nat} (here : finished problem (x, y) = some (left value)) : ∃ column : Nat, x = -1 - column ∧ y = -2 ∧ column < size problem ∧
+theorem of_left {value : Nat} (here : finished problem (x, y) = some (left value)) : ∃ column : Nat, x = -1 - column ∧ y = -2 ∧ column < problem.size ∧
     ¬ (borrowed problem column = 1 ∧ top problem column = 0) ∧ value = top problem column - borrowed problem column := by
   have := borrowed_le problem (-1 - x).toNat
   unfold finished cell at here; exact ⟨(-1 - x).toNat, by grind (splits := 25)⟩
 
-theorem of_nine (here : finished problem (x, y) = some nine) : ∃ column : Nat, x = -1 - column ∧ y = -2 ∧ column < size problem ∧
+theorem of_nine (here : finished problem (x, y) = some nine) : ∃ column : Nat, x = -1 - column ∧ y = -2 ∧ column < problem.size ∧
     borrowed problem column = 1 ∧ top problem column = 0 := by
   have := borrowed_le problem (-1 - x).toNat
   unfold finished cell at here; exact ⟨(-1 - x).toNat, by grind (splits := 25)⟩
 
 theorem of_now {value : Nat} (here : finished problem (x, y) = some (now value)) :
-    ∃ column : Nat, x = -1 - column ∧ y = -3 ∧ column < size problem ∧ value = taken problem column := by
+    ∃ column : Nat, x = -1 - column ∧ y = -3 ∧ column < problem.size ∧ value = taken problem column := by
   unfold finished cell at here; exact ⟨(-1 - x).toNat, by grind (splits := 25)⟩
 
 end Finished
 
 section Cells
 
-variable {problem : Problem} {column : Nat} (few : column < size problem)
+variable {problem : Problem} {column : Nat} (few : column < problem.size)
 include few
 
 theorem top_cell : finished problem (site column 0) = some (digit (top problem column)) := by rw [finished_site]; simp [cell, few]
@@ -226,11 +231,11 @@ theorem left_cell (zero : ¬ (borrowed problem column = 1 ∧ top problem column
 
 end Cells
 
-theorem top_inside {problem : Problem} {column : Nat} {mark : Mark} (here : finished problem (site column 0) = some mark) : column < size problem := by
+theorem top_inside {problem : Problem} {column : Nat} {mark : Mark} (here : finished problem (site column 0) = some mark) : column < problem.size := by
   refine Nat.lt_of_not_le fun past => ?_
   have := (finished_site problem column 0).symm.trans here; simp [cell, Nat.not_lt.mpr past] at this
 
-theorem lent_cell {problem : Problem} {column : Nat} (few : column ≤ size problem) :
+theorem lent_cell {problem : Problem} {column : Nat} (few : column ≤ problem.size) :
     finished problem (site column (-1)) = some (lent (borrowed problem column)) := by rw [finished_site]; simp [cell, few]
 
 /-- What is borrowed next, if the column isn't a 0 that something was borrowed from. -/
@@ -337,7 +342,7 @@ theorem cue {problem : Problem} {place : Site} (due : place ∈ blanks problem) 
   · cases column with
     | zero => exact ⟨(0, 0), _, _, _, rule_first, rfl, by simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq]; exact ⟨rfl, .inl List.mem_cons_self⟩⟩
     | succ column =>
-      have few : column < size problem := by omega
+      have few : column < problem.size := by omega
       rw [rule_lent]
       split
       · rename_i zero
@@ -425,7 +430,7 @@ theorem fills {all : List (Step Mark)} (rules : ∀ step ∈ all, Rule step) {pr
 /-! The answer is right. -/
 
 theorem borrowed_is (problem : Problem) (count : Nat) :
-    problem.val.1 % 10 ^ count + 10 ^ count * borrowed problem count = problem.val.2 % 10 ^ count + value ((List.range count).map fun column => taken problem column - bottom problem column) ∧
+    problem.first % 10 ^ count + 10 ^ count * borrowed problem count = problem.second % 10 ^ count + value ((List.range count).map fun column => taken problem column - bottom problem column) ∧
       ∀ column < count, taken problem column - bottom problem column < 10 := by
   induction count with
   | zero => simp [borrowed, value, Nat.mod_one]
@@ -434,13 +439,13 @@ theorem borrowed_is (problem : Problem) (count : Nat) :
     have here : taken problem count - bottom problem count < 10 ∧
         top problem count + 10 * borrowed problem (count + 1) = bottom problem count + borrowed problem count + (taken problem count - bottom problem count) := by
       have := borrowed_le problem count
-      have := digit_lt problem.val.1 count
-      have := digit_lt problem.val.2 count
+      have := digit_lt problem.first count
+      have := digit_lt problem.second count
       unfold taken; rw [borrowed]; unfold top bottom at *; split <;> omega
     refine ⟨?_, fun column few => ?_⟩
     · rw [List.range_succ, List.map_append, value_append, List.length_map, List.length_range, Nat.pow_succ, Nat.mod_mul, Nat.mod_mul]
       simp only [List.map_cons, List.map_nil, value, Nat.mul_zero, Nat.add_zero]
-      change problem.val.1 % 10 ^ count + 10 ^ count * top problem count + _ = problem.val.2 % 10 ^ count + 10 ^ count * bottom problem count + _
+      change problem.first % 10 ^ count + 10 ^ count * top problem count + _ = problem.second % 10 ^ count + 10 ^ count * bottom problem count + _
       have := congrArg (10 ^ count * ·) here.2
       simp only [Nat.mul_add] at this
       grind
@@ -448,29 +453,31 @@ theorem borrowed_is (problem : Problem) (count : Nat) :
       · exact last ▸ here.1
       · exact small column (by omega)
 
-theorem borrowed_last (problem : Problem) : borrowed problem (size problem) = 0 := by
-  have := (borrowed_is problem (size problem)).1
-  have fits := lt_width problem.val.1
-  have less := problem.property
-  have digits := value_lt (digits := (List.range (size problem)).map fun column => taken problem column - bottom problem column) (by
-    intro digit member; obtain ⟨column, few, rfl⟩ := List.mem_map.mp member; exact (borrowed_is problem (size problem)).2 _ (List.mem_range.mp few))
+/-- Nothing is borrowed from the zeros in front of the top number. -/
+theorem borrowed_none (problem : Problem) {count : Nat} (fits : problem.first < 10 ^ count) : borrowed problem count = 0 := by
+  have := (borrowed_is problem count).1
+  have less := problem.less
+  have digits := value_lt (digits := (List.range count).map fun column => taken problem column - bottom problem column) (by
+    intro digit member; obtain ⟨column, few, rfl⟩ := List.mem_map.mp member; exact (borrowed_is problem count).2 _ (List.mem_range.mp few))
   rw [List.length_map, List.length_range] at digits
-  rw [Nat.mod_eq_of_lt (show problem.val.1 < 10 ^ size problem from fits), Nat.mod_eq_of_lt (show problem.val.2 < 10 ^ size problem from Nat.lt_of_le_of_lt less fits)] at this
-  rcases borrowed_le problem (size problem) with none_ | one
+  rw [Nat.mod_eq_of_lt fits, Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt less fits)] at this
+  rcases borrowed_le problem count with none_ | one
   · exact none_
   · rw [one] at this; omega
 
+theorem borrowed_last (problem : Problem) : borrowed problem problem.size = 0 := borrowed_none problem problem.fits
+
 /-- The digits in the answer row are those of the difference. -/
-theorem answer_right (problem : Problem) {column : Nat} (few : column < size problem) :
-    finished problem (site column 3) = some (digit (digitOf (problem.val.1 - problem.val.2) column)) := by
-  have total := (borrowed_is problem (size problem)).1
-  have small := (borrowed_is problem (size problem)).2
-  have fits := lt_width problem.val.1
-  have less := problem.property
-  rw [borrowed_last, Nat.mod_eq_of_lt (show problem.val.1 < 10 ^ size problem from fits), Nat.mod_eq_of_lt (show problem.val.2 < 10 ^ size problem from Nat.lt_of_le_of_lt less fits)] at total
-  have := value_get (digits := (List.range (size problem)).map fun column => taken problem column - bottom problem column)
+theorem answer_right (problem : Problem) {column : Nat} (few : column < problem.size) :
+    finished problem (site column 3) = some (digit (digitOf (problem.first - problem.second) column)) := by
+  have total := (borrowed_is problem (problem.size)).1
+  have small := (borrowed_is problem (problem.size)).2
+  have fits := problem.fits
+  have less := problem.less
+  rw [borrowed_last, Nat.mod_eq_of_lt (show problem.first < 10 ^ problem.size from fits), Nat.mod_eq_of_lt (show problem.second < 10 ^ problem.size from Nat.lt_of_le_of_lt less fits)] at total
+  have := value_get (digits := (List.range problem.size).map fun column => taken problem column - bottom problem column)
     (by intro digit member; obtain ⟨column, few, rfl⟩ := List.mem_map.mp member; exact small _ (List.mem_range.mp few)) column (by simpa using few)
-  rw [show value _ = problem.val.1 - problem.val.2 by omega] at this
+  rw [show value _ = problem.first - problem.second by omega] at this
   rw [answer_cell few]
   simpa [few] using this
 
@@ -523,7 +530,7 @@ theorem all_fill (problem : Problem) : Completes inSteps (page problem) (finishe
 
 /-- The rules for borrowing from a 0 only come up if some column has a 0 that a ten was borrowed from. -/
 theorem from_zero {problem : Problem} {place : Site} (due : place ∈ blanks problem) (rule : ruleAt problem place ∈ borrowingFromZero) :
-    ∃ column < size problem, borrowed problem column = 1 ∧ top problem column = 0 := by
+    ∃ column < problem.size, borrowed problem column = 1 ∧ top problem column = 0 := by
   obtain ⟨x, y⟩ := place
   obtain ⟨column, rfl, here⟩ := mem_blanks.mp due
   change ruleAt problem (site column y) ∈ _ at rule
@@ -548,19 +555,15 @@ theorem from_zero {problem : Problem} {place : Site} (due : place ∈ blanks pro
 
 /-- A number below 100 never calls for borrowing from a 0, so the other skills are enough. When a divisor below 10 is fitted into a number, and the
 quotient is a single digit, the number is below 90, and this is how to find what is left over. -/
-theorem below_hundred {problem : Problem} (small : problem.val.1 < 100) :
+theorem below_hundred {problem : Problem} (small : problem.first < 100) :
     Completes (differences ++ withoutBorrowing ++ borrowing) (page problem) (finished problem) (blanks problem) := by
   refine fills (fun step member => inSteps_rule step (List.mem_append_left _ member)) fun place due => ?_
   refine (List.mem_append.mp (all_enough place due)).resolve_right fun rule => ?_
   obtain ⟨column, few, one, zero⟩ := from_zero due rule
-  cases column with
-  | zero => cases one
-  | succ column =>
-    rw [size, width] at few
-    split at few
-    · omega
-    · rw [width, ite_eq_left (by omega)] at few
-      obtain rfl : column = 0 := by omega
-      simp [top, digitOf] at zero; omega
+  refine absurd (borrowed_none problem (count := column) ?_) (by omega)
+  match column with
+  | 0 => cases one
+  | 1 => simp [top, digitOf] at zero; omega
+  | column + 2 => exact Nat.lt_of_lt_of_le small (Nat.pow_le_pow_right (by decide) (by omega) : 10 ^ 2 ≤ 10 ^ (column + 2))
 
 end Ink.Subtracting

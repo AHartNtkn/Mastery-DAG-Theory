@@ -102,8 +102,8 @@ theorem multiplication_clean (problem : Multiplying.Problem) : ∀ item ∈ Mult
 /-! Every problem still comes out right. -/
 
 /-- The digits of the difference are in the answer row. -/
-def subtracted (problem : Subtracting.Problem) (page : Page Mark) : Bool := (List.range (Subtracting.size problem)).all fun column =>
-  page.at (Subtracting.site column 3) = some (digit (digitOf (problem.val.1 - problem.val.2) column))
+def subtracted (problem : Subtracting.Problem) (page : Page Mark) : Bool := (List.range (problem.size)).all fun column =>
+  page.at (Subtracting.site column 3) = some (digit (digitOf (problem.first - problem.second) column))
 
 theorem subtraction_right (problem : Subtracting.Problem) :
     EndsRight (steps Subtracting.inSteps ++ steps (extra ++ Multiplying.inSteps)) (subtracted problem) (Subtracting.blanks problem).length ⟨Subtracting.page problem, []⟩ := by
@@ -196,7 +196,7 @@ def loose : List (Step Mark) := (List.range 10).flatMap fun first => (List.range
   see [((0, 0), some (digit first)), ((0, 1), some (digit second))] (0, 2) (both (first + second))
 
 /-- With those, a learner who sees 8 − 3 can write 11 under it. -/
-theorem loose_adds : ∃ move ∈ choices (steps (loose ++ Subtracting.inSteps)) ⟨Subtracting.page ⟨(8, 3), by decide⟩, []⟩,
+theorem loose_adds : ∃ move ∈ choices (steps (loose ++ Subtracting.inSteps)) ⟨Subtracting.page ⟨8, 3, 1, by decide, by decide⟩, []⟩,
     move.act = ⟨[], .written (-1, 2) (both 11)⟩ := by decide +kernel
 
 

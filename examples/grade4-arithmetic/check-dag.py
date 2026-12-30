@@ -24,15 +24,13 @@ def main():
     skills = {name: task.strip("`") for name, _, task in rows(text, "Skills")}
     if len(skills) != len(rows(text, "Skills")):
         raise SystemExit("Two skills have the same name.")
-    edges = {(first, then): status for first, then, _, status in rows(text, "Edges")}
-    if len(edges) != len(rows(text, "Edges")):
+    edges = [(first, then) for first, then, _ in rows(text, "Edges")]
+    if len(edges) != len(set(edges)):
         raise SystemExit("An edge is listed twice.")
 
     unknown = {skill for edge in edges for skill in edge} - skills.keys()
     if unknown:
         raise SystemExit(f"Not in the table of skills: {sorted(unknown)}")
-    if set(edges.values()) - {"draft", "proved"}:
-        raise SystemExit("The status of an edge is draft or proved.")
 
     direct = {skill: {first for first, then in edges if then == skill} for skill in skills}
     earlier = {}
@@ -58,16 +56,15 @@ def main():
     lines = [
         "digraph mastery {",
         'graph [rankdir=TB, bgcolor="#f8fafc", pad=0.3, nodesep=0.25, ranksep=0.6, labelloc=t, fontname="DejaVu Sans", '
-        'fontsize=16, label="Arrows point from a skill to one that is learned after it. Blue skills complete a task. '
-        'Dashed arrows are draft judgments, and solid ones are proved."];',
+        'fontsize=16, label="Arrows point from a skill to one that is learned after it. Blue skills complete a task."];',
         'node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=12, color="#94a3b8", '
         'fontcolor="#172554", fillcolor=white];',
         'edge [color="#64748b", arrowsize=0.65];',
     ]
     for skill, task in skills.items():
         lines.append(f"{quoted(skill)} [label={quoted(fill(skill, 20))}" + (', color="#1e3a8a", fillcolor="#dbeafe"];' if task else "];"))
-    for (first, then), status in edges.items():
-        lines.append(f"{quoted(first)} -> {quoted(then)} [style={'solid' if status == 'proved' else 'dashed'}];")
+    for first, then in edges:
+        lines.append(f"{quoted(first)} -> {quoted(then)};")
     subprocess.run(["dot", "-Tsvg", "-o", str(HERE / "dag.svg")], input="\n".join(lines + ["}"]), text=True, check=True)
 
 

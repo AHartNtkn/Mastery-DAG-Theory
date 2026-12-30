@@ -76,7 +76,7 @@ Known limits:
 
 This is a draft, and it can change. It is written in Lean in [Better.lean](../../../src/lean/Better.lean).
 
-1. While learning a skill, the learner uses its rules and those of the skills before it, on any page at all.
+1. While learning a skill, the learner uses its rules and those of the skills before it, on any page at all, where someone else can also fill in marks along the way.
 2. Using a new rule takes 1 for each square that the learner looks at or mark that they recall, and 1 for the mark that the rule leaves.
 3. If another new rule left a mark that they go by, the looks of that rule count too, because the learner has only just worked that mark out. They go by a mark if they look for it, start at it, or get to a square by it, as in "the next mark in this row". A mark that was printed or comes from a mastered rule takes only the look (`Entry.Takes`).
 4. The load of a rule is the most that using it can take.
@@ -85,7 +85,7 @@ This is a draft, and it can change. It is written in Lean in [Better.lean](../..
 
 Limits, such as "not where this is seen as well", are learned like rules, but leave no mark. The two DAGs can use different notations.
 
-**No page is picked.** A limit such as "this rule never takes more than 11" has to hold on every page and for every way of working on it. The rules alone give such a number: for each mark that a rule goes by, add the longest cue of another new rule that can leave it (`takes_most`). It can be too high. Then a proof has to look closer, but the comparison doesn't change.
+**No page is picked.** A limit such as "this rule never takes more than 11" has to hold on every page and for every way of working on it, whatever someone else fills in. The rules alone give such a number: for each mark that a rule goes by, add the longest cue of another new rule that can leave it (`takes_most`). It can be too high. Then a proof has to look closer, but the comparison doesn't change.
 
 Properties proved for every DAG, chosen because an author would be misled without them:
 
@@ -100,7 +100,7 @@ Properties proved for every DAG, chosen because an author would be misled withou
 
 Known limits:
 
-- **It rewards separating skills, not the edge between them.** Learning to work in columns before the sums is no worse than learning the sums first (`order_ties`), because the learner can practice columns on pages where the sums are already written. So it is also better than learning both as one skill. The two skills without any edge do as well too, if a last skill that teaches nothing comes after both. In general, taking away a prerequisite never makes a skill harder here, unless the prerequisite teaches a limit or something that the skill would otherwise have to teach itself.
+- **It rewards separating skills, not the edge between them.** Learning to work in columns before the sums is no worse than learning the sums first (`order_ties`), because the learner can practice columns while someone else writes in the sums. So it is also better than learning both as one skill. The two skills without any edge do as well too, if a last skill that teaches nothing comes after both. So the arrows are the author's choice. The measure doesn't choose between orders in which the same skills are learned separately. In general, taking away a prerequisite never makes a skill harder here, unless the prerequisite teaches a limit or something that the skill would otherwise have to teach itself.
 - **Cutting skills finer never costs anything.** Unrelated things can also be taught in one skill at no cost. How many skills there are and how large they get is for the author to limit.
 - **Unusual pages count.** A digit in an answer can be added to a third number below it, so while everything is new, the rule that wrote the digit counts towards the digit sum, even if no question in the tasks looks like that. A rule can escape this by also checking that a square on its way is blank. That adds no look and can rule out the hardest pages, so the rule looks easier. The author has to justify such a condition. For the same reason, a general rule for copying any mark can take more than ten rules that each copy one digit.
 - **One rule back.** Only the rule that left a mark counts, not the rules before it. If a rule copies each mark to another place in between, the rule before it isn't seen. If the copying is mastered, nothing is seen. The copying adds work.

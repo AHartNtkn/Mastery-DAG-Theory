@@ -2,7 +2,8 @@ import Sheets
 
 /-! Draft: what it takes to learn the skills of a mastery DAG, and when one DAG is better than another.
 
-While learning a skill, the learner uses its rules and those of the skills before it, on any page at all. Using a new rule takes 1 for each square that they look at or
+While learning a skill, the learner uses its rules and those of the skills before it, on any page at all. Marks can also be filled in by someone else along the way, as when a teacher writes in
+the sums while the learner practices only the columns. Using a new rule takes 1 for each square that they look at or
 mark that they recall, and 1 for the mark that the rule leaves. If another new rule left a mark that they go by, they have only just worked it out, so what that rule looks at is still on
 their mind and counts too. A mark that was printed, or that a mastered rule left, takes only the look.
 
@@ -59,8 +60,24 @@ def Entry.Uses (all : List (Entry Mark)) (work : Work Mark) (marks : List (Spot 
       marks = spots work.page move.place (cues rule.sees rule.does.ways) rule.recalls found.1
   | .limit this => ∃ move ∈ moves (rules all) work, this.stops work move ∧ marks = spots work.page move.place (cues this.sees []) [] fun _ => none
 
+/-- There is still room for this mark: the square is blank, or the mark isn't in mind yet. -/
+def Done.Open (work : Work Mark) : Done Mark → Prop
+  | .written site _ => work.page.at site = none
+  | .held mark => mark ∉ work.mind
+
+/-- The learner makes these moves, and ends up with this page and mind. Before and between them, marks can come from elsewhere: they are printed, or someone else writes or says them. -/
+inductive Proceeds (all : List (Entry Mark)) : Work Mark → List (Move Mark) → Work Mark → Prop where
+  | done {work} : Proceeds all work [] work
+  | move {work move later last} (can : move ∈ choices all work) (rest : Proceeds all (work.after move.act) later last) : Proceeds all work (move :: later) last
+  | given {work way last} (mark : Done Mark) (still : mark.Open work) (rest : Proceeds all (work.after ⟨[], mark⟩) way last) : Proceeds all work way last
+
 /-- The page and the mind after this work. -/
 def Work.afterAll (work : Work Mark) (way : List (Move Mark)) : Work Mark := way.foldl (fun now move => now.after move.act) work
+
+/-- Work without anything from elsewhere. -/
+theorem Way.proceeds {all : List (Entry Mark)} : ∀ {way : List (Move Mark)} {work : Work Mark}, Way all work way → Proceeds all work way (work.afterAll way)
+  | [], _, _ => .done
+  | _ :: _, _, can => .move can.1 (Way.proceeds can.2)
 
 instance decideWay (all : List (Entry Mark)) : ∀ work way, Decidable (Way all work way)
   | _, [] => .isTrue trivial
@@ -85,9 +102,9 @@ def behind (new : List (Entry Mark)) (entry : Entry Mark) (way : List (Move Mark
 /-- What something new takes at the least: 1 for each thing to look at, and 1 for the mark that a rule leaves. -/
 def Entry.least (entry : Entry Mark) : Nat := entry.parts + match entry with | .step _ => 1 | .limit _ => 0
 
-/-- Using this can take so much, for a learner who knows all of these rules and limits, some of them new: there is a page, and a way of working on it, after which it does. -/
+/-- Using this can take so much, for a learner who knows all of these rules and limits, some of them new: there is a page, and a way of working on it, maybe with marks from elsewhere, after which it does. -/
 def Entry.Takes (all new : List (Entry Mark)) (entry : Entry Mark) (cost : Nat) : Prop :=
-  ∃ start way marks, Way all start way ∧ entry.Uses all (start.afterAll way) marks ∧ cost = entry.least + (marks.map (behind new entry way)).sum
+  ∃ start way last marks, Proceeds all start way last ∧ entry.Uses all last marks ∧ cost = entry.least + (marks.map (behind new entry way)).sum
 
 /-- What a skill teaches that wasn't known before. -/
 def fresh (known part : List (Entry Mark)) : List (Entry Mark) := part.eraseDups.filter (· ∉ known)
@@ -158,17 +175,19 @@ theorem choices_grow {work : Work Mark} {move : Move Mark} (can : move ∈ choic
   simp only [choices, List.mem_eraseDups, List.mem_filter, Bool.not_eq_true', List.any_eq_false, mem_limits] at can ⊢
   exact ⟨moves_grow rules_ can.1, fun limit there => can.2 limit (limits_ limit there)⟩
 
-theorem way_grow : ∀ {way : List (Move Mark)} {work : Work Mark}, Way one work way → Way other work way
-  | [], _, _ => trivial
-  | _ :: _, _, can => ⟨choices_grow rules_ limits_ can.1, way_grow can.2⟩
+theorem proceeds_grow {way : List (Move Mark)} {work last : Work Mark} (goes : Proceeds one work way last) : Proceeds other work way last := by
+  induction goes with
+  | done => exact .done
+  | move can _ ih => exact .move (choices_grow rules_ limits_ can) ih
+  | given mark still _ ih => exact .given mark still ih
 
 theorem uses_grow {work : Work Mark} {marks : List (Spot Mark)} : ∀ {entry : Entry Mark}, entry.Uses one work marks → entry.Uses other work marks
   | .step _, ⟨move, can, rest⟩ => ⟨move, choices_grow rules_ limits_ can, rest⟩
   | .limit _, ⟨move, can, rest⟩ => ⟨move, moves_grow rules_ can, rest⟩
 
 theorem takes_grow (sub : ∀ entry ∈ new, entry ∈ more) {entry : Entry Mark} {cost : Nat} (takes : entry.Takes one new cost) : ∃ higher ≥ cost, entry.Takes other more higher := by
-  obtain ⟨start, way, marks, can, uses, rfl⟩ := takes
-  refine ⟨_, Nat.add_le_add_left (sum_le fun spot _ => ?_) _, start, way, marks, way_grow rules_ limits_ can, uses_grow rules_ limits_ uses, rfl⟩
+  obtain ⟨start, way, last, marks, can, uses, rfl⟩ := takes
+  refine ⟨_, Nat.add_le_add_left (sum_le fun spot _ => ?_) _, start, way, last, marks, proceeds_grow rules_ limits_ can, uses_grow rules_ limits_ uses, rfl⟩
   unfold behind
   split
   · split
@@ -341,33 +360,45 @@ omit [DecidableEq Mark] in
 theorem at_cons (page : Page Mark) (site other : Site) (mark : Mark) : Page.at ((site, mark) :: page) other = if site = other then some mark else page.at other := by
   unfold Page.at; rw [List.find?_cons]; by_cases same : site = other <;> simp [same]
 
-theorem after_at {all : List (Entry Mark)} {work : Work Mark} {move : Move Mark} (can : move ∈ choices all work) {site : Site} {mark : Mark} (there : work.page.at site = some mark) :
-    (work.after move.act).page.at site = some mark := by
-  have leaves := move_leaves can
+theorem after_at {work : Work Mark} {act : Act Mark} (still : act.done.Open work) {site : Site} {mark : Mark} (there : work.page.at site = some mark) :
+    (work.after act).page.at site = some mark := by
   unfold Work.after
-  cases done : move.act.done with
+  cases done : act.done with
   | held _ => exact there
   | written other made =>
-    rw [done] at leaves
+    rw [done] at still
     dsimp only
     rw [at_cons]; split
-    · rename_i same; rw [← same, leaves.1] at there; cases there
+    · rename_i same; subst same; exact absurd (still.symm.trans there) nofun
     · exact there
 
+theorem move_open {all : List (Entry Mark)} {work : Work Mark} {move : Move Mark} (can : move ∈ choices all work) {site : Site} {mark : Mark} (there : work.page.at site = some mark) :
+    (work.after move.act).page.at site = some mark := by
+  have leaves := move_leaves can
+  cases done : move.act.done with
+  | held _ => unfold Work.after; rw [done]; exact there
+  | written _ _ => rw [done] at leaves; exact after_at (by rw [done]; exact leaves.1) there
+
 /-- What was written stays. -/
-theorem stays {all : List (Entry Mark)} : ∀ {way : List (Move Mark)} {work : Work Mark}, Way all work way → ∀ {site : Site} {mark : Mark}, work.page.at site = some mark →
-    (work.afterAll way).page.at site = some mark
-  | [], _, _, _, _, there => there
-  | _ :: _, _, can, _, _, there => stays can.2 (after_at can.1 there)
+theorem stays {all : List (Entry Mark)} {way : List (Move Mark)} {work last : Work Mark} (goes : Proceeds all work way last) {site : Site} {mark : Mark}
+    (there : work.page.at site = some mark) : last.page.at site = some mark := by
+  induction goes with
+  | done => exact there
+  | move can _ ih => exact ih (move_open can there)
+  | given _ still _ ih => exact ih (after_at still there)
 
 /-- Every move on the way was possible, and what it wrote is still there. -/
-theorem way_wrote {all : List (Entry Mark)} : ∀ {way : List (Move Mark)} {work : Work Mark}, Way all work way → ∀ move ∈ way,
-    (∃ before, move ∈ choices all before) ∧ ∀ site mark, move.act.done = .written site mark → (work.afterAll way).page.at site = some mark
-  | first :: rest, work, can, move, member => by
+theorem way_wrote {all : List (Entry Mark)} {way : List (Move Mark)} {work last : Work Mark} (goes : Proceeds all work way last) : ∀ move ∈ way,
+    (∃ before, move ∈ choices all before) ∧ ∀ site mark, move.act.done = .written site mark → last.page.at site = some mark := by
+  induction goes with
+  | done => exact fun _ none_ => nomatch none_
+  | given _ _ _ ih => exact ih
+  | move can rest ih =>
+    intro move member
     rcases List.mem_cons.mp member with rfl | member
-    · refine ⟨⟨work, can.1⟩, fun site mark wrote => stays (way := rest) can.2 ?_⟩
+    · refine ⟨⟨_, can⟩, fun site mark wrote => stays rest ?_⟩
       unfold Work.after; rw [wrote]; dsimp only; rw [at_cons, ite_eq_left rfl]
-    · exact way_wrote can.2 move member
+    · exact ih move member
 
 omit [DecidableEq Mark] in
 theorem agrees_values {one other : Sign Mark} {names names' : Names Mark} {mark : Mark} [DecidableEq Mark] (first : one.value names = some mark) (second : other.value names' = some mark) :
@@ -375,9 +406,9 @@ theorem agrees_values {one other : Sign Mark} {names names' : Names Mark} {mark 
   cases one <;> cases other <;> simp_all [Sign.agrees, Sign.value]
 
 /-- What is behind a mark is no more than the estimate for it. -/
-theorem behind_le {all new : List (Entry Mark)} {entry : Entry Mark} {start : Work Mark} {way : List (Move Mark)} (can : Way all start way) {spot : Spot Mark} {item : Item Mark}
+theorem behind_le {all new : List (Entry Mark)} {entry : Entry Mark} {start last : Work Mark} {way : List (Move Mark)} (can : Proceeds all start way last) {spot : Spot Mark} {item : Item Mark}
     (reads : match spot with
-      | .square site => item.held = false ∧ ∀ mark, (start.afterAll way).page.at site = some mark → ∃ names after, item.sign.read names mark = some after
+      | .square site => item.held = false ∧ ∀ mark, last.page.at site = some mark → ∃ names after, item.sign.read names mark = some after
       | .mind mark => item.held = true ∧ ∃ names, item.sign.value names = some mark) : behind new entry way spot ≤ longest new entry item := by
   unfold behind
   split
@@ -439,10 +470,10 @@ theorem recalls_le {names : Names Mark} {value : Spot Mark → Nat} {limit : Ite
 
 /-- Nothing ever takes more than the estimate, on any page. -/
 theorem takes_most {all new : List (Entry Mark)} {entry : Entry Mark} {cost : Nat} (takes : entry.Takes all new cost) : cost ≤ entry.most new := by
-  obtain ⟨start, way, marks, can, uses, rfl⟩ := takes
+  obtain ⟨start, way, work, marks, can, uses, rfl⟩ := takes
   refine Nat.add_le_add_left ?_ _
-  have seen : ∀ {place : Site} {sees : List (Path × Option (Sign Mark))} {goes : List Path} {last : Names Mark}, looks (start.afterAll way).page place sees (fun _ => none) = some last →
-      ∀ cue ∈ cues sees goes, behind new entry way (.square (cue.1.to (start.afterAll way).page place)) ≤ longest new entry ⟨false, cue.2⟩ := by
+  have seen : ∀ {place : Site} {sees : List (Path × Option (Sign Mark))} {goes : List Path} {last : Names Mark}, looks work.page place sees (fun _ => none) = some last →
+      ∀ cue ∈ cues sees goes, behind new entry way (.square (cue.1.to work.page place)) ≤ longest new entry ⟨false, cue.2⟩ := by
     intro place sees goes last found cue member
     refine behind_le can ⟨rfl, fun mark here => ?_⟩
     rcases List.mem_append.mp member with member | member

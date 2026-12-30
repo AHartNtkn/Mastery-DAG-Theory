@@ -99,7 +99,7 @@ def tens : Move Mark := ⟨see [((0, 0), some (both 7)), ((0, -3), some (carry 1
 
 /-- For whoever learns everything at once, this takes 16. -/
 theorem tens_together : (Entry.step tens.step).Takes (steps sums ++ steps columns) (fresh [] (steps sums ++ steps columns)) 16 :=
-  ⟨start, way, _, by decide +kernel, uses_move (move := tens) (by decide +kernel) rfl, by decide +kernel⟩
+  ⟨start, way, _, _, Way.proceeds (by decide +kernel), uses_move (move := tens) (by decide +kernel) rfl, by decide +kernel⟩
 
 /-- With the sums mastered, it never takes more than 11, on any page. -/
 theorem tens_apart {cost : Nat} (takes : (Entry.step tens.step).Takes (steps sums ++ steps columns) (fresh (steps sums) (steps columns)) cost) : cost ≤ 11 :=
@@ -114,7 +114,7 @@ theorem sumsFirst_better : Better sumsFirstPlan togetherPlan :=
   split_better _ _ rfl in_turn ⟨(), rfl, rfl⟩ (fun _ there => absurd there no_limits) (mem_fresh.mpr ⟨by decide +kernel, by decide +kernel⟩) (by decide) tens_together (by decide +kernel)
     fun _ => tens_apart
 
-/-- With the columns first, nothing gets worse. The learner can practice them on pages where the sums are already written. -/
+/-- With the columns first, nothing gets worse. The learner can practice them while someone else writes in the sums. -/
 theorem order_ties : NoWorse columnsFirstPlan sumsFirstPlan :=
   turn_around _ _ rfl in_turn ⟨.columns, .digitSums, rfl, ⟨rfl, rfl⟩, rfl, rfl⟩ (by simp [steps]) (by decide +kernel) (by decide +kernel)
 

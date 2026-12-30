@@ -659,7 +659,7 @@ theorem value_answer (problem : Problem) (count : Nat) :
     generalize (here * problem.2.val + over) / 10 = moved at *
     grind
 
-/-! The question sheet of the task. -/
+/-! How the task is asked. -/
 
 /-- The digits of the product have to be in the answer row, with nothing on either side of them. -/
 def subject : Subject Mark Problem where
@@ -844,7 +844,7 @@ theorem gradual_valid : gradual.Valid := by
   rintro ⟨⟩
   exact ⟨solves (by intro skill; cases skill <;> simp [Course.program, gradual]), solves (by intro skill; cases skill <;> simp [Course.all, gradual])⟩
 
-/-! All three cover the same task, on the same sheets. -/
+/-! All three cover the same task, in the same notation. -/
 
 def short_covers : Covers multiplication short := ⟨asks, short_valid⟩
 def whole_covers : Covers multiplication whole := ⟨asks, whole_valid⟩

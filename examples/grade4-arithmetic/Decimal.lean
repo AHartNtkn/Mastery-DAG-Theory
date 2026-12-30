@@ -69,11 +69,6 @@ theorem value_append (one other : List Nat) : value (one ++ other) = value one +
     simp only [List.cons_append, value, ih, List.length_cons, Nat.pow_succ]
     rw [Nat.mul_add, Nat.add_assoc, ← Nat.mul_assoc, Nat.mul_comm 10 (10 ^ _)]
 
-theorem value_zeros (count : Nat) : value (List.replicate count 0) = 0 := by
-  induction count with
-  | zero => rfl
-  | succ count ih => simp [List.replicate_succ, value, ih]
-
 theorem value_lt : ∀ {digits : List Nat}, (∀ digit ∈ digits, digit < 10) → value digits < 10 ^ digits.length
   | [], _ => by simp [value]
   | first :: rest, small => by
@@ -106,26 +101,6 @@ theorem value_range (number count : Nat) : value ((List.range count).map (digitO
 
 theorem value_digits (number : Nat) : value (digits number) = number := by
   rw [digits, value_range, Nat.mod_eq_of_lt (lt_width number)]
-
-theorem digits_lt {number : Nat} : ∀ digit ∈ digits number, digit < 10 := by
-  intro digit member
-  obtain ⟨place, _, rfl⟩ := List.mem_map.mp member
-  exact digit_lt _ _
-
-/-- Any digits are those of the number that they stand for, and then zeros. -/
-theorem digits_padded {list : List Nat} (some_ : 0 < list.length) (small : ∀ digit ∈ list, digit < 10) :
-    list = digits (value list) ++ List.replicate (list.length - width (value list)) 0 := by
-  have fits := width_le some_ (value_lt small)
-  refine List.ext_getElem? fun place => ?_
-  by_cases inside : place < list.length
-  · rw [value_get small place inside, List.getElem?_append]
-    have length : (digits (value list)).length = width (value list) := by simp [digits]
-    rw [length]
-    split
-    · simp [digits, *]
-    · rename_i past
-      rw [List.getElem?_replicate, ite_eq_left (by omega), beyond (by omega)]
-  · rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by simp [digits]; omega)]
 
 /-! Writing numbers with ten marks for the digits. -/
 

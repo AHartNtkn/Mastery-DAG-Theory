@@ -6,7 +6,7 @@ import Carrying
 
 A learner who knows the digit places, the digit sums and the rules for all three gets every column subtraction right, and every multiplication by one
 digit (`subtraction_right`, `multiplication_right`). They do every addition just as they did before learning to subtract and to multiply (`additions_still`). That holds
-for numbers of any length, on the question sheets of `Subtracting.lean` and `Multiplying.lean`. That additions come out right with these rules isn't proved here. `ColumnAddition.lean` proves it for slightly different rules.
+for numbers of any length, in the notations of `Subtracting.lean` and `Multiplying.lean`. That additions come out right with these rules isn't proved here. `ColumnAddition.lean` proves it for slightly different rules.
 
 Knowing addition doesn't change how a subtraction goes, either (`subtraction_same`). So with these rules, column addition doesn't help with subtraction.
 

@@ -4,11 +4,11 @@ A task is about values and accepts certain answers. It says nothing about how an
 
 ## Notations
 
-**A notation represents values by what can be seen on a page, and different values look different.** For each input of a task it gives a page with the question. An answer is written as one or more words, always the same words for the same answer. The question decides only where each word stands and how many places it fills. So 5 is written 005 for 103 − 98 and 5 for 7 − 2, and a quotient can move with the dividend. No page may show two different answers to its question. [In Lean](../../../src/lean/Sheets.lean)
+**A notation represents values by what can be seen on a page, and different values look different.** For each input of a task it gives a page with the question. An answer is written as words, always the same words for the same answer. The question decides only where each word stands and how many places it fills. So 5 is written 005 for 103 − 98 and 5 for 7 − 2, and a quotient can move with the dividend. No page may show two different answers to its question. [In Lean](../../../src/lean/Sheets.lean)
 
 **When a DAG covers the tasks.** From the page of any input, the work always ends with a page that shows an accepted answer, whatever the learner chooses along the way (`Covers`). The rest of the page may hold anything, such as carries and other work.
 
-**Notations are judged on their own (decided).** Whether a notation is acceptable is settled before any DAG uses it, and not by comparing DAGs. Making a notation is a separate project. Once it is accepted, it doesn't change with the DAG. What gets accepted is the page for each question, the words for each answer and where they go. Every comparison of DAGs says which notations it takes as accepted.
+**Notations are judged on their own (decided).** Whether a notation is acceptable is settled before any DAG uses it, and not by comparing DAGs. Making a notation is a separate project. Once it is accepted, it doesn't change with the DAG. What gets accepted is the page for each question, the words for each answer and where they go. A comparison of DAGs should say which notations it takes as accepted. The notations for all of a DAG's tasks are best accepted together. Otherwise numbers could be prime factors in one task and digits in another, and nobody would have to learn to turn one into the other.
 
 This matters because the condition above is weak. A notation can write the answer beside the question, and then a DAG that teaches nothing covers the task. The comparison can't reject that notation, so whoever accepts notations has to.
 

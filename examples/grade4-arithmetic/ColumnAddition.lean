@@ -775,7 +775,7 @@ theorem withoutSums_valid : withoutSums.Valid := by
   rintro ⟨⟩
   exact ⟨direct_solves (.inl rfl), direct_solves (by simp [Course.all, withoutSums, oneSkill, alone])⟩
 
-/-! All four DAGs cover the same task, on the same sheets. -/
+/-! All four DAGs cover the same task, in the same notation. -/
 
 def oneSkill_covers : Covers adding oneSkill := ⟨asks, oneSkill_valid⟩
 def sumsFirst_covers : Covers adding sumsFirst := ⟨asks, sumsFirst_valid⟩

@@ -24,7 +24,7 @@ def write {Mark : Type} (line : Nat → Site) (word : List Mark) : Written Mark 
 /-- The word, with this mark after it until it fills these many places. A word can run from right to left, so 5 can be 005. -/
 def fill {Mark : Type} (pad : Option Mark) (places : Nat) (word : List Mark) : List Mark := word ++ (pad.map (List.replicate (places - word.length))).getD []
 
-/-- How the questions and answers of one task are written. An answer is one or more words, the same words in every question. The question only decides where each
+/-- How the questions and answers of one task are written. An answer is a list of words, the same words in every question. The question only decides where each
 word stands, and how many places it fills. -/
 structure Layout (Input Output Mark : Type) where
   question : Input → Page Mark

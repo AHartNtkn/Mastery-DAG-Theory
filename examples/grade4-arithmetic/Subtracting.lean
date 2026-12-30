@@ -579,7 +579,7 @@ theorem below_hundred {problem : Problem} (small : problem.first < 100) (tight :
       obtain rfl : column = 0 := by omega
       simp [top, digitOf] at zero; omega
 
-/-! The question sheet of the task. -/
+/-! How the task is asked. -/
 
 
 /-- The digits of the difference have to be in the answer row, with nothing on either side of them. -/

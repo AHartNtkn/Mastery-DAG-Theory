@@ -102,7 +102,7 @@ theorem tens_together : (Entry.step tens.step).Takes (steps sums ++ steps column
   ⟨start, way, _, _, Way.proceeds (by decide +kernel), uses_move (move := tens) (by decide +kernel) rfl, by decide +kernel⟩
 
 /-- With the sums mastered, it never takes more than 11, on any page. -/
-theorem tens_apart {cost : Nat} (takes : (Entry.step tens.step).Takes (steps sums ++ steps columns) (fresh (steps sums) (steps columns)) cost) : cost ≤ 11 :=
+theorem tens_apart {cost : Nat} (takes : (Entry.step tens.step).Takes (usable (steps sums) ++ steps columns) (fresh (steps sums) (steps columns)) cost) : cost ≤ 11 :=
   Nat.le_trans (takes_most takes) (by decide +kernel)
 
 theorem no_limits {all : List (Step Mark)} {stop : Limit Mark} : .limit stop ∉ steps all := by simp [steps]
@@ -111,7 +111,7 @@ theorem in_turn : InTurn sumsFirst (steps sums) (steps columns) := ⟨.digitSums
 
 /-- Mastering the digit sums first and then column addition is better than mastering all of it as one skill, for numbers of any length. -/
 theorem sumsFirst_better : Better sumsFirstPlan togetherPlan :=
-  split_better _ _ rfl in_turn ⟨(), rfl, rfl⟩ (fun _ there => absurd there no_limits) (mem_fresh.mpr ⟨by decide +kernel, by decide +kernel⟩) (by decide) tens_together (by decide +kernel)
+  split_better _ _ rfl in_turn ⟨(), rfl, rfl⟩ (fun _ there => absurd there no_limits) (fun _ there => absurd there no_limits) (mem_fresh.mpr ⟨by decide +kernel, by decide +kernel⟩) (by decide) tens_together (by decide +kernel)
     fun _ => tens_apart
 
 theorem sums_apart : ∀ entry ∈ steps sums, entry ∉ steps columns := by decide +kernel

@@ -97,10 +97,20 @@ theorem way_same : ∀ {way : List (Move Mark)} {work : Work Mark}, Way one work
 
 end SameRules
 
-/-- What the learner thinks about at a step doesn't depend on the rest of the page. It is the same on two pages, with as many marks in mind, if the learner decides against the same
-things there. The options elsewhere can differ in any way, and so can the number of places where the same thing could be done. -/
+/-- Options that the learner isn't dealing with don't count. What they think about at a step is the same on two pages, with as many marks in mind, if the same options start at this mark
+or go through the square that is written on, and the move takes away the same ones of these. All other options can differ in any way, also if the move takes them away. -/
 theorem busy_near {all : List (Entry Mark)} {one other : Work Mark} {move : Move Mark} (mind : one.mind.length = other.mind.length)
-    (same : ∀ pair, pair ∈ against all one move ↔ pair ∈ against all other move) : busy all one move = busy all other move := by
+    (before : ∀ rival, rival ∈ choices all one ∧ move.Against one.page rival ↔ rival ∈ choices all other ∧ move.Against other.page rival)
+    (after : ∀ rival ∈ choices all one, move.Against one.page rival →
+      ((∀ still ∈ choices all (one.after move.act), still.act ≠ rival.act) ↔ ∀ still ∈ choices all (other.after move.act), still.act ≠ rival.act)) :
+    busy all one move = busy all other move := by
+  have same : ∀ pair, pair ∈ against all one move ↔ pair ∈ against all other move := fun pair => by
+    simp only [against, List.mem_eraseDups, List.mem_map, List.mem_filter, decide_eq_true_eq]
+    refine exists_congr fun rival => and_congr_left fun _ => ⟨fun ⟨here, different, near, gone⟩ => ?_, fun ⟨here, different, near, gone⟩ => ?_⟩
+    · have there := (before rival).mp ⟨here, near⟩
+      exact ⟨there.1, different, there.2, (after rival here near).mp gone⟩
+    · have there := (before rival).mpr ⟨here, near⟩
+      exact ⟨there.1, different, there.2, (after rival there.1 there.2).mpr gone⟩
   have length := ((List.perm_ext_iff_of_nodup (nodup_eraseDups _) (nodup_eraseDups _)).mpr same).length_eq
   simp only [busy, mind]
   exact congrArg _ length

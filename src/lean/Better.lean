@@ -33,15 +33,31 @@ def Done.spot : Done Mark → Spot Mark
   | .written site _ => .square site
   | .held mark => .mind mark
 
-/-- The marks that the learner goes by at this place. Blanks aren't among them. -/
-def spots (page : Page Mark) (place : Site) (sees : List (Path × Option (Sign Mark))) (recalls : List (Sign Mark × Bool)) (names : Names Mark) : List (Spot Mark) :=
-  sees.filterMap (fun look => look.2.map fun _ => .square (look.1.to page place)) ++ recalls.filterMap fun need => (need.1.value names).map .mind
+/-- This way goes to a mark, or stays at the start. -/
+def Path.lands (path : Path) : Bool := match path.getLast? with
+  | none | some (.next _) | some (.last _) => true
+  | some (.beside _ _) => false
+
+/-- The marks that the learner goes by, and what each has to be: the marks that they look for, and any mark that they only start at or go to. Getting somewhere by a mark depends on it as
+much as looking for it does. -/
+def cues (sees : List (Path × Option (Sign Mark))) (goes : List Path) : List (Path × Sign Mark) :=
+  let sought := sees.filterMap fun look => look.2.map (look.1, ·)
+  sought ++ (((sees.map (·.1) ++ goes).flatMap prefixes).eraseDups.filter fun way => way.lands ∧ way ∉ sought.map (·.1)).map (·, .name 0)
+
+/-- The squares that a rule goes to on the page, besides those that it looks at. -/
+def Doing.ways : Doing Mark → List Path
+  | .write way _ => [way]
+  | .hold _ => []
+
+/-- Where the marks are that the learner goes by at this place. Blanks aren't among them. -/
+def spots (page : Page Mark) (place : Site) (cues : List (Path × Sign Mark)) (recalls : List (Sign Mark × Bool)) (names : Names Mark) : List (Spot Mark) :=
+  (cues.map fun cue => .square (cue.1.to page place)).eraseDups ++ recalls.filterMap fun need => (need.1.value names).map .mind
 
 /-- The learner uses this now, and goes by these marks. A rule is used by making a move with it, and a limit by not making a move that it stops. -/
 def Entry.Uses (all : List (Entry Mark)) (work : Work Mark) (marks : List (Spot Mark)) : Entry Mark → Prop
   | .step rule => ∃ move ∈ choices all work, move.step = rule ∧ ∃ found ∈ rule.fits work move.place, rule.does.here work move.place found.1 = some move.act.done ∧
-      marks = spots work.page move.place rule.sees rule.recalls found.1
-  | .limit this => ∃ move ∈ moves (rules all) work, this.stops work move ∧ marks = spots work.page move.place this.sees [] fun _ => none
+      marks = spots work.page move.place (cues rule.sees rule.does.ways) rule.recalls found.1
+  | .limit this => ∃ move ∈ moves (rules all) work, this.stops work move ∧ marks = spots work.page move.place (cues this.sees []) [] fun _ => none
 
 /-- The page and the mind after this work. -/
 def Work.afterAll (work : Work Mark) (way : List (Move Mark)) : Work Mark := way.foldl (fun now move => now.after move.act) work
@@ -52,7 +68,7 @@ instance decideWay (all : List (Entry Mark)) : ∀ work way, Decidable (Way all 
 
 /-- Making a move uses its rule. -/
 theorem uses_move {all : List (Entry Mark)} {work : Work Mark} {move : Move Mark} (can : move ∈ choices all work) (nothing : move.step.recalls = []) :
-    (Entry.step move.step).Uses all work (spots work.page move.place move.step.sees [] fun _ => none) := by
+    (Entry.step move.step).Uses all work (spots work.page move.place (cues move.step.sees move.step.does.ways) [] fun _ => none) := by
   have there := choices_sub can
   simp only [moves, List.mem_flatMap, List.mem_map] at there
   obtain ⟨_, _, _, _, act, offers, rfl⟩ := there
@@ -243,10 +259,10 @@ def Doing.leaves : Doing Mark → Item Mark
   | .write _ sign => ⟨false, sign⟩
   | .hold sign => ⟨true, sign⟩
 
-/-- The marks that the learner looks for. -/
+/-- The marks that the learner goes by. -/
 def Entry.items : Entry Mark → List (Item Mark)
-  | .step rule => rule.sees.filterMap (fun look => look.2.map (⟨false, ·⟩)) ++ rule.recalls.map (⟨true, ·.1⟩)
-  | .limit this => this.sees.filterMap fun look => look.2.map (⟨false, ·⟩)
+  | .step rule => (cues rule.sees rule.does.ways).map (⟨false, ·.2⟩) ++ rule.recalls.map (⟨true, ·.1⟩)
+  | .limit this => (cues this.sees []).map (⟨false, ·.2⟩)
 
 /-- What is looked for here can be what this rule leaves. -/
 def Entry.fills (writer : Entry Mark) (item : Item Mark) : Bool := match writer with
@@ -361,7 +377,7 @@ theorem agrees_values {one other : Sign Mark} {names names' : Names Mark} {mark 
 /-- What is behind a mark is no more than the estimate for it. -/
 theorem behind_le {all new : List (Entry Mark)} {entry : Entry Mark} {start : Work Mark} {way : List (Move Mark)} (can : Way all start way) {spot : Spot Mark} {item : Item Mark}
     (reads : match spot with
-      | .square site => item.held = false ∧ ∃ mark names after, (start.afterAll way).page.at site = some mark ∧ item.sign.read names mark = some after
+      | .square site => item.held = false ∧ ∀ mark, (start.afterAll way).page.at site = some mark → ∃ names after, item.sign.read names mark = some after
       | .mind mark => item.held = true ∧ ∃ names, item.sign.value names = some mark) : behind new entry way spot ≤ longest new entry item := by
   unfold behind
   split
@@ -377,9 +393,8 @@ theorem behind_le {all new : List (Entry Mark)} {entry : Entry Mark} {start : Wo
       cases done : move.act.done with
       | written site mark =>
         rw [done] at leaves reads
-        obtain ⟨held, mark', names, after, here, reads⟩ := reads
-        rw [wrote site mark done] at here
-        cases here
+        obtain ⟨held, reads⟩ := reads
+        obtain ⟨names, after, reads⟩ := reads mark (wrote site mark done)
         obtain ⟨_, held', made, value⟩ := leaves
         simp [both.2, Entry.fills, held, held', Sign.agrees_of value reads]
       | held mark =>
@@ -390,14 +405,26 @@ theorem behind_le {all new : List (Entry Mark)} {entry : Entry Mark} {start : Wo
     · exact Nat.zero_le _
   · exact Nat.zero_le _
 
-omit [DecidableEq Mark] in
-theorem sees_le {page : Page Mark} {place : Site} {value : Spot Mark → Nat} {limit : Item Mark → Nat} : ∀ {sees : List (Path × Option (Sign Mark))},
-    (∀ look ∈ sees, ∀ sign, look.2 = some sign → value (.square (look.1.to page place)) ≤ limit ⟨false, sign⟩) →
-    ((sees.filterMap fun look => look.2.map fun _ => Spot.square (look.1.to page place)).map value).sum ≤ ((sees.filterMap fun look => look.2.map (⟨false, ·⟩)).map limit).sum
-  | [], _ => Nat.le_refl _
-  | (way, none) :: rest, each => by simpa using sees_le fun look member => each look (.tail _ member)
-  | (way, some sign) :: rest, each => by
-    simpa using Nat.add_le_add (each _ (.head _) sign rfl) (sees_le fun look member => each look (.tail _ member))
+theorem sum_filter {Thing : Type} {value : Thing → Nat} {keeps : Thing → Bool} : ∀ all : List Thing, ((all.filter keeps).map value).sum ≤ (all.map value).sum
+  | [] => Nat.le_refl _
+  | first :: rest => by
+    have later := sum_filter (value := value) (keeps := keeps) rest
+    rw [List.filter_cons]; split <;> simp only [List.map_cons, List.sum_cons] <;> omega
+
+theorem sum_once {Thing : Type} [DecidableEq Thing] {value : Thing → Nat} : ∀ all : List Thing, (all.eraseDups.map value).sum ≤ (all.map value).sum
+  | [] => Nat.le_refl _
+  | first :: rest => by
+    rw [List.eraseDups_cons, List.map_cons, List.sum_cons, List.map_cons, List.sum_cons]
+    exact Nat.add_le_add_left (Nat.le_trans (sum_once _) (sum_filter _)) _
+termination_by all => all.length
+decreasing_by exact Nat.lt_succ_of_le (List.length_filter_le _ _)
+
+theorem cues_le {page : Page Mark} {place : Site} {value : Spot Mark → Nat} {limit : Item Mark → Nat} {all : List (Path × Sign Mark)}
+    (each : ∀ cue ∈ all, value (.square (cue.1.to page place)) ≤ limit ⟨false, cue.2⟩) :
+    ((all.map fun cue => Spot.square (cue.1.to page place)).eraseDups.map value).sum ≤ ((all.map fun cue => (⟨false, cue.2⟩ : Item Mark)).map limit).sum := by
+  refine Nat.le_trans (sum_once _) ?_
+  rw [List.map_map, List.map_map]
+  exact sum_le each
 
 omit [DecidableEq Mark] in
 theorem recalls_le {names : Names Mark} {value : Spot Mark → Nat} {limit : Item Mark → Nat} : ∀ {recalls : List (Sign Mark × Bool)},
@@ -414,11 +441,19 @@ theorem recalls_le {names : Names Mark} {value : Spot Mark → Nat} {limit : Ite
 theorem takes_most {all new : List (Entry Mark)} {entry : Entry Mark} {cost : Nat} (takes : entry.Takes all new cost) : cost ≤ entry.most new := by
   obtain ⟨start, way, marks, can, uses, rfl⟩ := takes
   refine Nat.add_le_add_left ?_ _
-  have seen : ∀ {place : Site} {sees : List (Path × Option (Sign Mark))} {last : Names Mark}, looks (start.afterAll way).page place sees (fun _ => none) = some last →
-      ∀ look ∈ sees, ∀ sign, look.2 = some sign → behind new entry way (.square (look.1.to (start.afterAll way).page place)) ≤ longest new entry ⟨false, sign⟩ :=
-    fun found look member sign is => by
-      obtain ⟨mark, names, after, here, reads⟩ := looks_reads found look member sign is
-      exact behind_le can ⟨rfl, mark, names, after, Path.mark_to here, reads⟩
+  have seen : ∀ {place : Site} {sees : List (Path × Option (Sign Mark))} {goes : List Path} {last : Names Mark}, looks (start.afterAll way).page place sees (fun _ => none) = some last →
+      ∀ cue ∈ cues sees goes, behind new entry way (.square (cue.1.to (start.afterAll way).page place)) ≤ longest new entry ⟨false, cue.2⟩ := by
+    intro place sees goes last found cue member
+    refine behind_le can ⟨rfl, fun mark here => ?_⟩
+    rcases List.mem_append.mp member with member | member
+    · obtain ⟨look, there, same⟩ := List.mem_filterMap.mp member
+      obtain ⟨sign, is, rfl⟩ := Option.map_eq_some_iff.mp same
+      obtain ⟨mark', names, after, seen, reads⟩ := looks_reads found look there sign is
+      rw [Path.mark_to seen] at here
+      cases here
+      exact ⟨names, after, reads⟩
+    · obtain ⟨_, _, rfl⟩ := List.mem_map.mp member
+      exact ⟨fun _ => none, _, rfl⟩
   cases entry with
   | step rule =>
     obtain ⟨move, _, _, found, fits, _, rfl⟩ := uses
@@ -427,12 +462,12 @@ theorem takes_most {all new : List (Entry Mark)} {entry : Entry Mark} {cost : Na
     · cases fits
     · rename_i names all_
       simp only [spots, Entry.items, List.map_append, List.sum_append]
-      exact Nat.add_le_add (sees_le (seen all_)) (recalls_le fun need _ mark is => behind_le can ⟨rfl, found.1, is⟩)
+      exact Nat.add_le_add (cues_le (seen all_)) (recalls_le fun need _ mark is => behind_le can ⟨rfl, found.1, is⟩)
   | limit this =>
     obtain ⟨move, _, stops, rfl⟩ := uses
     simp only [Limit.stops, Bool.and_eq_true, Option.isSome_iff_exists] at stops
     obtain ⟨_, last, all_⟩ := stops
-    simpa [spots, Entry.items] using sees_le (seen all_)
+    simpa only [spots, Entry.items, List.filterMap_nil, List.append_nil] using cues_le (seen all_)
 
 /-- So every skill stays within the estimate. -/
 theorem within_most (known part : List (Entry Mark)) : Within known part (Entry.most (fresh known part)) := fun _ _ => ⟨Nat.le_add_right _ _, fun _ => takes_most⟩

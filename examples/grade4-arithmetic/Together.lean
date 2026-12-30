@@ -7,7 +7,7 @@ import Carrying
 A learner who knows the digit places, the digit sums and the rules for all three gets every column subtraction right, and every multiplication by one
 digit (`subtraction_right` with `subtraction_apart`, and `multiplication_right` with `multiplication_apart`). The same holds with any other rules that look for marks
 of their own. The numbers can have any length, in the notations of `Subtracting.lean` and `Multiplying.lean`. `Adding.lean` proves the same for addition, and
-`Covering.lean` does this for a whole DAG with 32 skills. It has other rules for multiplying by one digit (`OneDigit.lean`).
+`Covering.lean` does this for a whole DAG with 35 skills. It has other rules for multiplying by one digit (`OneDigit.lean`).
 
 Knowing addition doesn't change how a subtraction goes, either (`subtraction_same`). So with these rules, column addition doesn't help with subtraction.
 
@@ -27,19 +27,28 @@ def places : List (Step Mark) := (List.range 7).flatMap fun place : Nat =>
   see [((0, 0), some (asked place)), ((-1 - (place : Int), 0), none)] (0, 1) (digit 0) ::
     (List.range 10).map fun value => see [((0, 0), some (asked place)), ((-1 - (place : Int), 0), some (digit value))] (0, 1) (digit value)
 
-/-- In a column with a note that it is to be added, 7 over 8 gives 15, and so on for every two digits. -/
-def sums : List (Step Mark) := (List.range 10).flatMap fun first => (List.range 10).map fun second =>
+/-- In a column with a note that it is to be added, 7 over 8 gives 15, and so on, for a lower digit below this limit. -/
+def sumsBelow (limit : Nat) : List (Step Mark) := (List.range 10).flatMap fun first => (List.range limit).map fun second =>
   see [((0, 0), some (digit first)), ((0, 1), some (digit second)), ((0, -2), some adding)] (0, 2) (both (first + second))
 
+/-- The sums of every two digits. -/
+def sums : List (Step Mark) := sumsBelow 10
+
 /-- The learner sees the plus sign and notes over each column that it is to be added. Then they work from the right, as in `ColumnAddition.lean`.
-The last carried 1 is written in front only if the column before it was added. A multiplication can end with a carried 1 too. -/
-def columns : List (Step Mark) :=
+The last carried 1 is written in front only if the column before it was added. A multiplication can end with a carried 1 too.
+These are the rules for sums of two digits below this limit. -/
+def columnsBelow (limit : Nat) : List (Step Mark) :=
   [see [((0, 0), some plus)] (-1, -2) adding, see [((0, 0), some plus)] (-1, -1) (carry 0),
     see [((0, 0), some (carry 1)), ((0, 1), none), ((1, -1), some adding)] (0, 4) (digit 1)] ++
   (List.range 10).map (fun value => see [((0, 0), some adding), ((-1, 2), some (digit value))] (-1, 0) adding) ++
-  (List.range 19).flatMap fun value => (List.range 2).flatMap fun carried =>
+  (List.range limit).flatMap fun value => (List.range 2).flatMap fun carried =>
     [see [((0, 0), some (both value)), ((0, -3), some (carry carried))] (0, 1) (digit ((value + carried) % 10)),
       see [((0, 0), some (both value)), ((0, -3), some (carry carried))] (-1, -3) (carry ((value + carried) / 10))]
+
+def columns : List (Step Mark) := columnsBelow 19
+
+/-- Adding a number that has only the digits 0 and 1, such as 1 or 100. No sum of two digits is more than 10. -/
+def addingOne : List (Step Mark) := sumsBelow 2 ++ columnsBelow 11
 
 /-- What the learner knows in addition. -/
 def extra : List (Step Mark) := places ++ sums ++ columns

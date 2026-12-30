@@ -33,10 +33,9 @@ theorem whole_before : ∀ skill ∈ allSkills, ∀ part ∈ whole skill, part =
 /-- The parts of a part of a skill are parts of that skill too. -/
 theorem parts_whole : ∀ skill ∈ allSkills, ∀ part ∈ whole skill, ∀ other ∈ parts part, other ∈ whole skill := by decide +kernel
 
-/-- These are the edges from a skill that isn't a part of the next one. Every other skill right before another one is a part of it. -/
+/-- Every skill right before another one is a part of it, with this exception. These two skills only share the sums with 0 and 1. -/
 theorem no_part : (allSkills.flatMap fun skill => ((direct skill).filter (· ∉ whole skill)).map fun first => (first, skill)) =
-    [(.digitSums, .digitDifferences), (.columnAddition, .withoutBorrowing), (.columnAddition, .timesTables), (.placeValue, .rounding), (.factors, .primes), (.placeValue, .fractionToDecimal),
-      (.placeValue, .decimalToFraction), (.placeValue, .comparingDecimals)] := by decide +kernel
+    [(.addingOne, .digitSums)] := by decide +kernel
 
 /-- No skill has a rule that goes on to something that the learner doesn't know. -/
 theorem goes_on_known : ∀ skill ∈ allSkills, ∀ step ∈ ownRules skill, ((leads step).all fun name => (skill :: earlier skill).any fun other => (phasesOf other).any (·.1 == name)) = true := by decide +kernel
@@ -92,8 +91,21 @@ theorem uses_taught {skill : Skill} {used : List Skill} (within : ∀ part ∈ u
     split
     · exact absurd ‹_› op
     · exact .head _
-  | @calculates _ _ kind _ _ _ member op there =>
-    have needed : ∀ other ∈ kindSkills kind, other ∈ whole skill := fun other needs => needed member other (List.mem_append_right _ (by rw [op]; exact .tail _ needs))
+  | @calculates _ _ op_ _ member op there =>
+    have needed : ∀ other ∈ opSkills op_, other ∈ whole skill := fun other needs => needed member other (List.mem_append_right _ (by rw [op]; exact .tail _ needs))
+    obtain ⟨kind, one, two⟩ := op_
+    unfold opRules at there
+    split at there
+    · exact in_whole (needed .addingOne (by rename_i same; cases same; exact .head _)) (in_plain there)
+    · exact in_whole (needed .addingOne (by rename_i same; cases same; exact .head _)) (in_plain there)
+    rename_i small power same
+    cases same
+    have needed : ∀ other ∈ kindSkills kind, other ∈ whole skill := by
+      unfold opSkills at needed
+      split at needed
+      · rename_i same; cases same; exact (small rfl rfl).elim
+      · rename_i same; cases same; exact (power _ rfl rfl).elim
+      · rename_i same; cases same; exact needed
     cases kind <;> simp only [kindRules, Subtracting.inSteps, OneDigit.all, List.mem_append] at there <;> simp only [kindSkills, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at needed
     · exact there.elim (fun there => in_whole needed.1 (in_plain there)) fun there => in_whole needed.2 (in_plain there)
     · rcases there with ((there | there) | there) | there
@@ -107,7 +119,10 @@ theorem uses_taught {skill : Skill} {used : List Skill} (within : ∀ part ∈ u
 theorem taught_rules {skill : Skill} {step : Step Mark} (member : step ∈ rulesOf skill) : step ∈ Ledger.rules (work allSkills) := by
   obtain ⟨part, _, member⟩ := List.mem_flatMap.mp member
   rcases List.mem_append.mp member with member | member
-  · cases part <;> simp only [plainRules, List.not_mem_nil] at member <;>
+  · by_cases one : part = .addingOne
+    · subst one; exact List.mem_append_right _ (List.mem_append_left _ (List.mem_append_left _ (Adding.one_adds step member)))
+    cases part <;> first | exact absurd rfl one | skip
+    all_goals simp only [plainRules, List.not_mem_nil] at member <;>
       simp only [Ledger.rules, working, calculating, Subtracting.inSteps, OneDigit.all, List.mem_append, member, true_or, or_true]
   · obtain ⟨other, _, member⟩ := List.mem_flatMap.mp member
     obtain ⟨⟨name, what⟩, known, member⟩ := List.mem_flatMap.mp member
@@ -209,7 +224,7 @@ theorem add_covered : Covered .add := fun input => ⟨_, rfl, fun _ _ has same =
   · exact ⟨_, has, (List.mem_append.mp member).elim (in_rules .digitSums (by decide +kernel)) (in_rules .columnAddition (by decide +kernel))⟩
   · obtain ⟨_, _, member⟩ := (same step).mp member
     rcases List.mem_append.mp (taught_rules member) with member | member
-    · exact (looks_of (strange := Adding.NotAdding) (all := working (work allSkills) ++ Dividing.comparing) (by decide +kernel) step member).fits (Adding.adding_only _)
+    · exact (looks_of (strange := Adding.NotAdding) (all := working (work allSkills) ++ Ledger.comparing) (by decide +kernel) step member).fits (Adding.adding_only _)
     · exact (Calculation.add (ColumnAddition.ordinary input)).block.settles.fits step member⟩
 
 theorem subtract_covered : Covered .subtract := fun input => ⟨input.val.1 - input.val.2, (Nat.add_sub_cancel' input.property).symm, fun _ _ has same => by
@@ -223,7 +238,7 @@ theorem subtract_covered : Covered .subtract := fun input => ⟨input.val.1 - in
     · exact in_rules .columnSubtraction (by decide +kernel) member
   · obtain ⟨_, _, member⟩ := (same step).mp member
     rcases List.mem_append.mp (taught_rules member) with member | member
-    · refine (looks_of (strange := NotSubtracting) (all := working (work allSkills) ++ Dividing.comparing) (by decide +kernel) step member).fits fun site mark here => ?_
+    · refine (looks_of (strange := NotSubtracting) (all := working (work allSkills) ++ Ledger.comparing) (by decide +kernel) step member).fits fun site mark here => ?_
       simp only [Subtracting.finished, Subtracting.cell] at here
       repeat' split at here
       all_goals first | (cases here; exact id) | cases here
@@ -239,9 +254,9 @@ theorem covered : ∀ tag, Covered tag
   | .divmod => .of [.longDivision] (by decide) (by decide +kernel) (.inl (no_text divmodQuestion fun _ => rfl)) fun input => ⟨_, divmod_correct input, divmod_right input⟩
   | .compare => .of [.comparing] (by decide) (by decide +kernel) (.inl (no_text compareQuestion fun _ => rfl)) fun input => ⟨_, compare_correct _ _, compare_right input⟩
   | .roundToPlace => .of [.rounding, .lookingOver] (by decide) (by decide +kernel) (.inl (no_text roundQuestion fun _ => rfl)) fun input => round_right input
-  | .evalExpr => .of [.textLine, .nextOperation, .longMultiplication, .longDivision, .expressions] (by decide) (by decide +kernel) (.inr (by decide)) fun input => ⟨_, input.property.choose_spec, expression_right input input.property.choose_spec⟩
-  | .isPrime => .of [.primes, .longDivision] (by decide) (by decide +kernel) (.inl (no_text primeQuestion fun _ => rfl)) fun input => prime_right input
-  | .factors => .of [.factors, .longDivision, .textLine] (by decide) (by decide +kernel) (.inr (by decide)) fun input => ⟨_, factorsOf_correct input, factors_right input⟩
+  | .evalExpr => .of [.textLine, .nextOperation, .longMultiplication, .longDivision, .keepingPlace, .expressions] (by decide) (by decide +kernel) (.inr (by decide)) fun input => ⟨_, input.property.choose_spec, expression_right input input.property.choose_spec⟩
+  | .isPrime => .of [.primes, .tryingDivisors, .longDivision] (by decide) (by decide +kernel) (.inl (no_text primeQuestion fun _ => rfl)) fun input => prime_right input
+  | .factors => .of [.factors, .tryingDivisors, .longDivision, .keepingPlace, .textLine] (by decide) (by decide +kernel) (.inr (by decide)) fun input => ⟨_, factorsOf_correct input, factors_right input⟩
   | .gcd => .of [.gcd, .longDivision, .lookingOver] (by decide) (by decide +kernel) (.inl (no_text gcdQuestion fun _ => rfl)) fun input => ⟨_, rfl, gcd_right input⟩
   | .lcm => .of [.lcm, .gcd, .longDivision, .longMultiplication, .lookingOver] (by decide) (by decide +kernel) (.inl (no_text lcmQuestion fun _ => rfl)) fun input => ⟨_, rfl, lcm_right input⟩
   | .reduceFraction => .of [.lowestTerms, .gcd, .longDivision] (by decide) (by decide +kernel) (.inl (no_text reduceQuestion fun _ => rfl)) fun input => ⟨_, reduce_correct input, reduce_right input⟩
@@ -268,7 +283,7 @@ def asked (tag : Suite.Tag) (question : Sigma Suite.Input) : Prop := ∃ input, 
 
 noncomputable def asks : Asks Suite.tasks subject asked := .of Suite.tasks notations
 
-/-- The 32 skills with their rules. Each task belongs to one of them. -/
+/-- The 35 skills with their rules. Each task belongs to one of them. -/
 noncomputable def grade4 : Course (learner subject asked) Skill := ⟨⟨dag, fun skill => steps (rulesOf skill)⟩, anchor, fun _ => every _⟩
 
 theorem solves {tag : Suite.Tag} {known : Skill → Prop} (has : known (anchor tag)) : grade4.Solves known tag := by
@@ -286,7 +301,7 @@ theorem solves {tag : Suite.Tag} {known : Skill → Prop} (has : known (anchor t
 /-- Each skill with a task is enough for it, even without the skills before it. So nothing that the task uses is left out of the skill. -/
 theorem skill_enough (tag : Suite.Tag) : grade4.Solves (· = anchor tag) tag := solves rfl
 
-/-- Every task comes out right with only its skill and the skills before it, and also with all 32 mastered. -/
+/-- Every task comes out right with only its skill and the skills before it, and also with all 35 mastered. -/
 theorem grade4_valid : grade4.Valid := fun _ => ⟨solves (.inl rfl), solves (every _)⟩
 
 /-- The DAG covers all 22 tasks. -/

@@ -104,22 +104,25 @@ def block (calculation : Calculation) : Block calculating own where
     intro step member
     rcases List.mem_append.mp member with member | member
     · rcases List.mem_append.mp member with member | member
-      · rcases Adding.mem_columns.mp member with ⟨_, _, _, _, rfl⟩ | rfl | rfl | rfl | ⟨_, _, rfl⟩ | ⟨_, _, _, _, rfl | rfl⟩ <;> exact ⟨_, _, _, rfl, _, .head _⟩
+      · rcases Adding.mem_below.mp member with ⟨_, _, _, _, rfl⟩ | rfl | rfl | rfl | ⟨_, _, rfl⟩ | ⟨_, _, _, _, rfl | rfl⟩ <;> exact ⟨_, _, _, rfl, _, .head _⟩
       · exact Subtracting.seeing (Subtracting.inSteps_rule step member)
     · rcases OneDigit.mem_all.mp member with ⟨_, _, _, _, rfl⟩ | rfl | ⟨_, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl | rfl⟩ <;> exact ⟨_, _, _, rfl, _, .head _⟩
 
-/-- The rules for its own kind are enough for a calculation. -/
-def alone (calculation : Calculation) : Block (kindRules calculation.kind) own where
+/-- A calculation with only some of the rules, if these are enough for it. -/
+def with_ (calculation : Calculation) {rules : List (Step Mark)} (known : ∀ step ∈ rules, step ∈ calculating) (settles : Settles rules calculation.page calculation.final fun _ _ => False) : Block rules own where
   page := calculation.page
   final := calculation.final
-  settles := match calculation with
-    | .add problem => Adding.settles problem
-    | .take problem => (Subtracting.all_fill problem).settles
-    | .scale problem => OneDigit.settles problem
+  settles := settles
   high := calculation.block.high
   row := calculation.block.row
-  stays := fun step member => calculation.block.stays step (kind_calculating _ step member)
-  seeing := fun step member => calculation.block.seeing step (kind_calculating _ step member)
+  stays := fun step member => calculation.block.stays step (known step member)
+  seeing := fun step member => calculation.block.seeing step (known step member)
+
+/-- The rules for its own kind are enough for a calculation. -/
+theorem alone (calculation : Calculation) : Settles (kindRules calculation.kind) calculation.page calculation.final fun _ _ => False := match calculation with
+  | .add problem => Adding.settles problem
+  | .take problem => (Subtracting.all_fill problem).settles
+  | .scale problem => OneDigit.settles problem
 
 theorem answer (calculation : Calculation) {x : Int} (left_ : -calculation.places ≤ x) (right_ : x < 0) :
     calculation.final (x, 3) = some (digit (digitOf calculation.result (-1 - x).toNat)) := by

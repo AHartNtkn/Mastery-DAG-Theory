@@ -289,7 +289,7 @@ def primeQuestion : Question PrimeInput where
 
 def primeNotation : Notation PrimeInput Bool Mark := primeQuestion.word 13 (fun result => if result then yes else no) (by decide)
 
-theorem prime_loop [Taught .primes phases] [Taught .longDivision phases] {number places : Nat} (two : 2 ≤ number) (some_ : 0 < places) (fits : 10 * number < 10 ^ places) : ∀ {left divisor : Nat}, number - divisor = left → 2 ≤ divisor → divisor ≤ number →
+theorem prime_loop [Taught .primes phases] [Taught .tryingDivisors phases] [Taught .longDivision phases] {number places : Nat} (two : 2 ≤ number) (some_ : 0 < places) (fits : 10 * number < 10 ^ places) : ∀ {left divisor : Nat}, number - divisor = left → 2 ≤ divisor → divisor ≤ number →
     (∀ other, 2 ≤ other → other < divisor → ¬ other ∣ number) → ∃ result : Bool, isPrimeCorrect ⟨number, two⟩ result ∧
       Does phases places divUp [number, divisor, 0, divisor, 5, 0] [1] (formOf [(1, number)]) (formOf [(13, 0, if result then yes else no)]) := by
   have ten := ten_le some_
@@ -306,11 +306,7 @@ theorem prime_loop [Taught .primes phases] [Taught .longDivision phases] {number
   have less := Nat.mod_lt number pos
   have quotient := Nat.div_le_self number divisor
   have split := Nat.div_add_mod number divisor
-  /- From the end of the division on. -/
-  suffices ∃ result : Bool, isPrimeCorrect ⟨number, two⟩ result ∧ Does phases places 62 [number / divisor, divisor, number % divisor] [1] (formOf [(1, number)]) (formOf [(13, 0, if result then yes else no)]) by
-    obtain ⟨result, correct, does⟩ := this
-    refine ⟨result, correct, divided_does (next := primeBack) (by decide) (by decide) some_ (by omega) pos fits (by omega) ?_⟩
-    exact .go does named (phase_of .primes rfl) (by room) .nothing nofun rfl (by decide) (by found) rfl rfl rfl
+  have tries := fun marks => tried_does (phases := phases) (places := places) (verdict := marks) (tape := {}) (code := 0) (done := 65) (found_ := 66) (by decide) (by decide) (by decide) some_ fits pos (show divisor < 10 ^ places by omega)
   by_cases small : number / divisor < divisor
   · refine ⟨true, ⟨fun _ other divides => ?_, fun _ => rfl⟩, ?_⟩
     · obtain ⟨times, same⟩ := divides
@@ -326,29 +322,21 @@ theorem prime_loop [Taught .primes phases] [Taught .longDivision phases] {number
       have := Nat.mul_le_mul large large'
       have := (Nat.div_lt_iff_lt_mul pos).mp small
       omega
-    · refine .go (numbers' := [number % divisor, 0, divisor]) (name' := 65) ?_ named (phase_of .primes rfl) (by room) .nothing nofun rfl (by decide) (by found) ⟨_, _, rfl, rfl, by rw [compare_lt small]⟩ rfl rfl
-      exact say 65 yes _ (by room) rfl
+    · exact tries _ (fun _ => say 65 yes _ (by room) rfl) (fun most => by omega) fun most => by omega
   · have large := Nat.le_of_not_lt small
     have more : divisor * 2 ≤ divisor * (number / divisor) := Nat.mul_le_mul_left _ (by omega)
-    have to63 : ∀ {marks}, Does phases places 63 [number % divisor, 0, divisor] [1] (formOf [(1, number)]) marks → Does phases places 62 [number / divisor, divisor, number % divisor] [1] (formOf [(1, number)]) marks := fun rest =>
-      .go rest named (phase_of .primes rfl) (by room) .nothing nofun rfl (by decide) (by found)
-        ⟨_, _, rfl, rfl, by rcases Nat.lt_or_eq_of_le large with more | same; rw [compare_gt more]; rw [compare_eq same.symm]⟩ rfl rfl
     by_cases over : number % divisor = 0
-    · refine ⟨false, ⟨nofun, fun only => ?_⟩, to63 ?_⟩
-      · rcases only divisor (Nat.dvd_of_mod_eq_zero over) with same | same
-        · omega
-        · simp only at same; omega
-      · refine .go (numbers' := [divisor]) (name' := 66) ?_ named (phase_of .primes rfl) (by room) .nothing nofun rfl (by decide) (by found) ⟨_, _, rfl, rfl, by rw [over]; rfl⟩ rfl rfl
-        exact say 66 no _ (by room) rfl
+    · refine ⟨false, ⟨nofun, fun only => ?_⟩, tries _ (fun under => absurd under small) (fun _ _ => say 66 no _ (by room) rfl) fun _ off => absurd over off⟩
+      rcases only divisor (Nat.dvd_of_mod_eq_zero over) with same | same
+      · omega
+      · simp only at same; omega
     · obtain ⟨result, correct, does⟩ := ih (number - (divisor + 1)) (by omega) rfl (by omega) (by omega) fun other low' less' divides => by
         by_cases same : other = divisor
         · subst same; exact over (Nat.mod_eq_zero_of_dvd divides)
         · exact none_ other low' (by omega) divides
-      refine ⟨result, correct, to63 ?_⟩
-      refine .go (numbers' := [divisor]) (name' := 64) ?_ named (phase_of .primes rfl) (by room) .nothing nofun rfl (by decide) (by found) ⟨_, _, rfl, rfl, by rw [compare_gt (Nat.pos_of_ne_zero over)]⟩ rfl rfl
-      exact .go does named (phase_of .primes rfl) (by room) (.add nofun nofun (first := divisor) (second := 1) find find) (by rintro _ ⟨⟩; omega) rfl (by decide) (by found) rfl rfl rfl
+      exact ⟨result, correct, tries _ (fun under => absurd under small) (fun _ divides => absurd divides over) fun _ _ => does⟩
 
-theorem prime_right [Taught .primes phases] [Taught .longDivision phases] (input : PrimeInput) : ∃ result, isPrimeCorrect input result ∧ ComesTo phases primeNotation input result := by
+theorem prime_right [Taught .primes phases] [Taught .tryingDivisors phases] [Taught .longDivision phases] (input : PrimeInput) : ∃ result, isPrimeCorrect input result ∧ ComesTo phases primeNotation input result := by
   obtain ⟨number, two⟩ := input
   have some_ : 0 < width number + 1 := Nat.succ_pos _
   have fits := ten_room (lt_width number)

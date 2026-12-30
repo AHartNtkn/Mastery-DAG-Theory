@@ -83,8 +83,6 @@ This is a draft, and it can change. It is written in Lean in [Better.lean](../..
 
 **No page is picked.** The most is for whatever page makes a rule hardest. It can be read off the rules, because no work on any page goes beyond it (`Step.fills`).
 
-**Every skill can be learned when its turn comes** (`Learnable`). A rule goes by certain marks. Each of them has to be shown in a question of the tasks, or a rule has to be known by then that can write it. Otherwise the learner has nothing to use the rule on. An author who wants to print such a mark for the learner has to make that a task.
-
 Properties proved for every DAG, chosen because an author would be misled without them:
 
 - **Nothing that an author declares changes the result.** What a skill takes depends only on its rules and limits and on those of the skills before it (`learning_local`), and not on their order (`least_same`, `mosts_same`, `load_same`).
@@ -93,13 +91,14 @@ Properties proved for every DAG, chosen because an author would be misled withou
 - **The same rules take the same work** and have the same load in every problem (`work_same`, `doing_same`).
 - **Improvements add up** (`Better.trans`), and no DAG is better than itself (`Better.irrefl`).
 
-**Digit sums before column addition is better than both as one skill**, for numbers of any length ([`sumsFirst_better`](../../../examples/grade4-arithmetic/SumsFirst.lean)). Both take 865 at the least. At the most, sums first takes 1,250 and one skill takes 2,478. The load is 11 against 14, and the work is the same. Columns before sums isn't possible, because no total can come up before the learner has the sums (`sumsLast_not_learnable`).
+**Digit sums before column addition is better than both as one skill**, for numbers of any length ([`sumsFirst_better`](../../../examples/grade4-arithmetic/SumsFirst.lean)). Both take 865 at the least. At the most, sums first takes 1,250 and one skill takes 2,478. The load is 11 against 14, and the work is the same.
 
 Known limits:
 
+- **The order of two skills can tie.** Learning columns before sums ties with learning sums before columns (`order_ties`), although nobody can practice columns before they can add. The definitions don't say that a skill has to be practiced when its turn comes.
+- **An upper estimate.** The most counts every new rule that can write such a mark, also if the two never meet on a page that makes sense. For example, a digit in an answer counts as a digit that may be added next. So a DAG can lose because of the estimate and not because of its rules.
 - **One rule back.** Only the rule that can have written what the learner looks at counts, not the rules before it. If a mastered rule copies each mark to another place in between, the connection isn't seen. The copying adds work.
 - **What a mark packs together.** A mark counts 1, whatever it stands for. An author could write a whole word or result as one mark, or [put facts into the notation](writing-tasks.md). The author has to justify that the learner takes in and writes each mark as one piece.
-- **The same mark for different things.** The most counts any new rule that can write such a mark, also if it writes it somewhere else on the page. So a digit in an answer counts as a digit that may be added next.
 - **Splitting looks good, however small the pieces get**, and unrelated things can be taught in one skill at no cost. The number of skills and the depth show how finely a DAG is cut.
 - **Small differences.** A difference of a few points between DAGs with different rules says little about real learners, but the comparison counts it.
 - **How well something is learned** isn't measured, and neither is help with memorizing or understanding.

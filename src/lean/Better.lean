@@ -315,35 +315,6 @@ theorem learning_local {Tag Skill Question Mark : Type} [DecidableEq Mark] {subj
       exact ⟨⟨(one.dag.ends _ _ here).1, here⟩, (alike.part earlier (.inr here)).symm ▸ there⟩
   exact ⟨least_same same, mosts_same same, load_same same⟩
 
-/-! A skill can only be learned if its rules can come up when its turn comes. A mark that no question shows and that nobody could have written yet can't be
-looked at. Someone who can't add yet never sees the total that column addition goes by, so columns can't come before sums there. An author who wants to print such a mark for the
-learner has to ask for it in a task. -/
-
-section Turn
-
-variable {Mark : Type}
-
-/-- The marks that can come up on a page: those that questions show, and those that some rule writes when it goes by marks that can come up. A rule that copies marks brings no new ones. -/
-inductive ComesUp (shown : Mark → Prop) (all : List (Entry Mark)) : Mark → Prop where
-  | shown {mark} (there : shown mark) : ComesUp shown all mark
-  | written {rule mark} (member : .step rule ∈ all) (goes : ∀ item ∈ (Entry.step rule).items, ∀ other, item.sign = .mark other → ComesUp shown all other)
-      (leaves : rule.does.leaves.sign = .mark mark) : ComesUp shown all mark
-
-/-- The learner can meet all that this goes by. For a limit, they also need to know its rule. -/
-def Entry.Ready (shown : Mark → Prop) (all : List (Entry Mark)) (entry : Entry Mark) : Prop :=
-  (∀ item ∈ entry.items, ∀ mark, item.sign = .mark mark → ComesUp shown all mark) ∧ ∀ this, entry = .limit this → .step this.rule ∈ all
-
-/-- A mark that some question of the tasks shows. -/
-def Shown {Tag Question : Type} [DecidableEq Mark] (subject : Subject Mark Question) (tasks : Tag → Question → Prop) (mark : Mark) : Prop :=
-  ∃ tag question site, tasks tag question ∧ (subject.page question).at site = some mark
-
-end Turn
-
-/-- Every skill can be learned when its turn comes: with what comes before it and the skill itself, everything that it teaches can come up. -/
-def Learnable {Tag Skill Question Mark : Type} [DecidableEq Mark] {subject : Subject Mark Question} {tasks : Tag → Question → Prop} (course : Course (learner subject tasks) Skill)
-    [∀ first second, Decidable (course.dag.before first second)] : Prop :=
-  ∀ skill ∈ course.dag.vertices, ∀ entry ∈ course.part skill, entry.Ready (Shown subject tasks) (known course skill ++ course.part skill)
-
 section Comparing
 
 open Contracts
@@ -359,7 +330,6 @@ structure Plan (tasks : ∀ tag, Task (Input tag) (Output tag)) (content : Conte
   course : Course (learner subject asked) Skill
   [order : ∀ first second, Decidable (course.dag.before first second)]
   covers : Covers tasks content course
-  learnable : Learnable course
 
 attribute [instance] Plan.marks Plan.order
 

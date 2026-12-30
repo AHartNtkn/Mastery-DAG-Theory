@@ -12,7 +12,7 @@ The methods are Lean functions. They show that the tasks can be solved, and they
 
 [ColumnAddition.lean](ColumnAddition.lean), [Multiplying.lean](Multiplying.lean) and [Divisibility.lean](Divisibility.lean) give small mastery DAGs and prove that each covers its task. They do not say which DAG is better.
 
-[Subtracting.lean](Subtracting.lean) gives the rules of column subtraction with borrowing, and proves that they lead to the right answer for numbers of any length. [Together.lean](Together.lean) proves that column addition, column subtraction and multiplying by one digit don't get in each other's way. A learner who knows the rules for all three gets every subtraction and every multiplication right, and [Adding.lean](Adding.lean) proves the same for every addition. [Repeating.lean](Repeating.lean) takes a number away again and again, one subtraction below the other. It uses the proof for column subtraction without going through its rules again.
+[Subtracting.lean](Subtracting.lean) gives the rules of column subtraction with borrowing, and proves that they lead to the right answer for numbers of any length. [Together.lean](Together.lean) proves that column addition, column subtraction and multiplying by one digit don't get in each other's way. A learner who knows the rules for all three gets every subtraction and every multiplication right, and [Adding.lean](Adding.lean) proves the same for every addition.
 
 ## Question sheets
 

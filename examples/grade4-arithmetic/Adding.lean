@@ -97,8 +97,10 @@ theorem settles (problem : Problem) : Settles (sums ++ columns) (page problem) (
     · intro sign _ _ _
       obtain ⟨rfl, rfl⟩ := of_plus sign
       simp [finished, cell, carryInto]
-    · refine ⟨?_, ?_⟩ <;> intro over _ _ blank _ _ _ _ <;> obtain ⟨left, row, few, held⟩ := of_carry over <;> obtain rfl : y = -1 := by omega
-      all_goals unfold finished cell at *; grind
+    · intro over _ _ blank _ _ _ _
+      obtain ⟨left, row, few, held⟩ := of_carry over
+      obtain rfl : y = -1 := by omega
+      unfold finished cell at *; grind
     · intro over next _ _ _
       obtain ⟨left, rfl, few⟩ := of_adding over
       unfold finished cell at *; grind

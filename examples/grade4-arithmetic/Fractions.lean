@@ -13,9 +13,6 @@ open Decimal Columns Columns.Mark Grade4
 
 /-! Lowest terms. -/
 
-/-- The top and the bottom divided by their greatest common divisor. -/
-def lowestOf (top bottom : Nat) : List Nat := [top / Nat.gcd top bottom, bottom / Nat.gcd top bottom]
-
 /-- A fraction in lowest terms. The bottom isn't 0. -/
 def reduced (top bottom : Nat) (pos : 0 < bottom) : FractionForm :=
   ⟨top / Nat.gcd top bottom, bottom / Nat.gcd top bottom, Nat.div_pos (Nat.le_of_dvd pos (Nat.gcd_dvd_right _ _)) (Nat.gcd_pos_of_pos_right _ pos)⟩

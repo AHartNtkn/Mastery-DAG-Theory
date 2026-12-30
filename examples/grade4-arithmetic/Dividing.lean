@@ -10,7 +10,8 @@ fitted over the line, and bring down the next digit. At the end they write what 
 The dividend is in row 0, with a line over each digit. Every attempt takes seven rows below that. Both numbers have the same number of digits, so there can be
 zeros in front. In an attempt they have one place more, because what is left with the next digit brought down can be longer than the divisor.
 
-Every division comes out right, whatever the learner does first (`division_right`). `Everything.lean` proves this for a learner who can add and multiply too. What each mark
+Every division comes out right, whatever the learner does first (`division_right`). It is a method of its own: the rules in
+`Steps.lean`, which other tasks use as a step, only take the comparing from here. What each mark
 needs before it (`needs`) is a part of the proof and nothing that the learner has to know. -/
 
 set_option autoImplicit false

@@ -1,7 +1,7 @@
 import Phases
 import Suite
 
-/-! Tasks with whole numbers that are made of several calculations: multiplying, the greatest common divisor, the least common multiple, comparing, primes, rounding and place value. -/
+/-! Tasks with whole numbers that are made of several calculations: multiplying, dividing, the greatest common divisor, the least common multiple, comparing, primes, rounding and place value. -/
 
 set_option autoImplicit false
 set_option maxRecDepth 100000
@@ -359,8 +359,6 @@ theorem prime_right (input : PrimeInput) : ∃ result, isPrimeCorrect input resu
 /-! Rounding. -/
 
 def zerosOf : RoundPlace → Nat | .tens => 1 | .hundreds => 2 | .thousands => 3
-
-theorem zeros_value (place : RoundPlace) : place.value = 10 ^ zerosOf place := by cases place <;> rfl
 
 /-- The note at the start says which place to round to. -/
 def roundQuestion : Question RoundToPlaceInput where

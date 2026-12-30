@@ -178,19 +178,19 @@ theorem divide_does (named : Named phases) (known : ∀ entry ∈ dividingSteps 
   have := up (zeros := 0) rfl (by simpa using fits')
   simpa using this
 
-/-! The greatest common divisor. The frame has both numbers, with 0 between them to compare the first one with, and where to go on. The learner divides the second by the first, and goes on with the first and what is left. -/
+/-! The greatest common divisor. The frame has both numbers, with 0 between them to compare the first one with, and where to go on. The learner divides the second by the first, and goes on with the first and what is left. In the table for dividing, 0 stands for going on with this. -/
 
 abbrev gcdLoop := 30
 abbrev gcdDivide := 31
 abbrev gcdDone := 32
 
-def gcdSteps (toLoop : Nat) (table : List (Nat × Nat)) : List (Nat × Phase) := [
+def gcdSteps (table : List (Nat × Nat)) : List (Nat × Phase) := [
   (gcdLoop, { next := keep [.reg 0, .reg 1, .reg 2, .reg 3], goes := .compared fun | .eq => gcdDone | _ => gcdDivide }),
-  (gcdDivide, { next := keep [.reg 2, .reg 0, .fixed 0, .reg 0, .fixed toLoop, .reg 3], goes := .on divUp }),
+  (gcdDivide, { next := keep [.reg 2, .reg 0, .fixed 0, .reg 0, .fixed 0, .reg 3], goes := .on divUp }),
   (gcdDone, { next := keep [.reg 2], goes := .back 3 table })]
 
-theorem gcd_does {tableDiv : List (Nat × Nat)} {toLoop : Nat} (named : Named phases) (known : ∀ entry ∈ gcdSteps toLoop table, entry ∈ phases) (known' : ∀ entry ∈ dividingSteps tableDiv, entry ∈ phases)
-    (once : (table.map (·.1)).Nodup) (once' : (tableDiv.map (·.1)).Nodup) {goal next : Nat} (few : goal < 10) (few' : toLoop < 10) (some_ : 0 < places) (goes : (goal, next) ∈ table) (goes' : (toLoop, gcdLoop) ∈ tableDiv) :
+theorem gcd_does {tableDiv : List (Nat × Nat)} (named : Named phases) (known : ∀ entry ∈ gcdSteps table, entry ∈ phases) (known' : ∀ entry ∈ dividingSteps tableDiv, entry ∈ phases)
+    (once : (table.map (·.1)).Nodup) (once' : (tableDiv.map (·.1)).Nodup) {goal next : Nat} (few : goal < 10) (some_ : 0 < places) (goes : (goal, next) ∈ table) (goes' : (0, gcdLoop) ∈ tableDiv) :
     ∀ {first second extra : Nat}, 10 * second < 10 ^ places → 10 * first < 10 ^ places → extra < 10 ^ places → Does phases places next [Nat.gcd first second] filled form verdict →
       Does phases places gcdLoop [first, 0, second, goal, extra] filled form verdict := by
   have ten : 10 ≤ 10 ^ places := Nat.pow_le_pow_right (n := 10) (i := 1) (by decide) some_
@@ -208,8 +208,8 @@ theorem gcd_does {tableDiv : List (Nat × Nat)} {toLoop : Nat} (named : Named ph
     have most := Nat.div_le_self second first
     rw [Nat.gcd_rec] at rest
     refine .go (name' := gcdDivide) (numbers' := [first, 0, second, goal]) ?_ named (known _ (.head _)) (by room) .nothing nofun rfl (by decide) (by found) ⟨_, _, rfl, rfl, by rw [compare_gt pos]⟩ rfl rfl
-    refine .go (name' := divUp) (numbers' := [second, first, 0, first, toLoop, goal]) ?_ named (known _ (.tail _ (.head _))) (by room) .nothing nofun rfl (Nat.le_of_ble_eq_true rfl) (by found) rfl rfl rfl
-    exact divide_does named known' once' few' some_ goes' pos fits (by omega) (by omega) (ih _ less (by omega) (by omega) (by omega) rest)
+    refine .go (name' := divUp) (numbers' := [second, first, 0, first, 0, goal]) ?_ named (known _ (.tail _ (.head _))) (by room) .nothing nofun rfl (Nat.le_of_ble_eq_true rfl) (by found) rfl rfl rfl
+    exact divide_does named known' once' (by decide) some_ goes' pos fits (by omega) (by omega) (ih _ less (by omega) (by omega) (by omega) rest)
 
 end Steps
 

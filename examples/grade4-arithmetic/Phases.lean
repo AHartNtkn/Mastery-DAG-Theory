@@ -3,7 +3,7 @@ import Steps
 /-! The phases of all tasks that are made of several calculations.
 
 The name of a phase is the number in its note. Some phases are steps that several tasks use: multiplying, dividing, finding the greatest common divisor, giving two fractions the same bottom, putting a
-fraction in lowest terms, and comparing two numbers. Each has a table that says where to go on afterwards. -/
+fraction in lowest terms, and comparing two numbers. The last two always end a task. The others each have a table that says where to go on afterwards. -/
 
 set_option autoImplicit false
 set_option maxRecDepth 100000
@@ -153,14 +153,14 @@ def compareDecimalTask : List (Nat × Phase) := [
   (162, { next := keep [.reg 0, .reg 1], goes := .seen 4 point [(1, 163), (2, cmpLook)] }),
   (163, { next := keep [.reg 0, .tenfold 1], goes := .on cmpLook })]
 
-def phases : List (Nat × Phase) := multiplying afterMultiplying ++ dividingSteps afterDividing ++ gcdSteps 0 afterGcd ++ answering ++ multiplyTask ++ divmodTask ++ gcdTask ++ lcmTask ++ comparingSteps ++ compareTask ++ primeTask ++
+def phases : List (Nat × Phase) := multiplying afterMultiplying ++ dividingSteps afterDividing ++ gcdSteps afterGcd ++ answering ++ multiplyTask ++ divmodTask ++ gcdTask ++ lcmTask ++ comparingSteps ++ compareTask ++ primeTask ++
   roundTask ++ worthTask ++ commonSteps ++ lowestSteps ++ fractionTasks ++ reduceTask ++ scaleTask ++ mixedTask ++ improperTask ++ toFractionTask ++ toDecimalTask ++ compareDecimalTask
 
 theorem named : Named phases := by unfold Named; decide +kernel
 
 theorem known_multiplying : ∀ entry ∈ multiplying afterMultiplying, entry ∈ phases := fun _ member => by simp only [phases, List.mem_append, member, true_or]
 theorem known_dividing : ∀ entry ∈ dividingSteps afterDividing, entry ∈ phases := fun _ member => by simp only [phases, List.mem_append, member, true_or, or_true]
-theorem known_gcd : ∀ entry ∈ gcdSteps 0 afterGcd, entry ∈ phases := fun _ member => by simp only [phases, List.mem_append, member, true_or, or_true]
+theorem known_gcd : ∀ entry ∈ gcdSteps afterGcd, entry ∈ phases := fun _ member => by simp only [phases, List.mem_append, member, true_or, or_true]
 
 /-- The phase with this name. -/
 theorem phase_of {name : Nat} {what : Phase} (is_ : phases.lookup name = some what) : (name, what) ∈ phases := mem_of_lookup is_
@@ -183,7 +183,7 @@ theorem divided_does {goal next kept : Nat} (few : goal < 10) (goes : (goal, nex
 theorem common_does {goal next extra : Nat} (few : goal < 10) (goes : (goal, next) ∈ afterGcd) {first second : Nat} (some_ : 0 < places) (extra_ : extra < 10 ^ places)
     (fits : 10 * second < 10 ^ places) (fits' : 10 * first < 10 ^ places)
     (rest : Does phases places next [Nat.gcd first second] filled form verdict) : Does phases places gcdLoop [first, 0, second, goal, extra] filled form verdict :=
-  gcd_does named known_gcd known_dividing (by decide) (by decide) few (by decide) some_ goes (by decide) fits fits' extra_ rest
+  gcd_does named known_gcd known_dividing (by decide) (by decide) few some_ goes (by decide) fits fits' extra_ rest
 
 end Used
 

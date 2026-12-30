@@ -1,52 +1,52 @@
 import Better
 import Filling
 
-/-! Small cases for what a new rule takes. Marks are numbers here. -/
+/-! Small cases for what something new takes. Marks are numbers here. -/
 
 set_option autoImplicit false
 
 namespace Ink.LearningExamples
 
-/-! Getting past a mark takes as much as looking for it. -/
+def counts (rule : Step Nat) : Nat × Nat := ((Entry.step rule).time, (Entry.step rule).load)
 
-/-- See 1, 2, 3 and 4 in a column, and write 5 beside the 1. -/
-def writer : Step Nat := see [((0, 0), some 1), ((0, 1), some 2), ((0, 2), some 3), ((0, 3), some 4)] (1, 0) 5
+/-! Getting past a mark counts as much as looking for it. Going to a square only to write there is something to look at, but nothing to go by. -/
 
-def under : Path := [.next .right, .beside .level .on]
+/-- Go to the next mark in the row, look for a 5 there, and write two squares below it. -/
+def looking : Step Nat := { sees := [([], some (.mark 1)), ([.next .right], some (.mark 5))], does := .write [.next .right, .beside .level .on, .beside .level .on] (.mark 6) }
 
-/-- Look for the 5 as the next mark in the row, and write two squares below it. -/
-def looking : Step Nat := { sees := [([], some (.mark 1)), ([.next .right], some (.mark 5))], does := .write (under ++ [.beside .level .on]) (.mark 6) }
+/-- Go to the next mark in the row, whatever it is, and write there. The learner still needs a mark there. -/
+def going : Step Nat := { sees := [([], some (.mark 1))], does := .write [.next .right, .beside .level .on, .beside .level .on] (.mark 6) }
 
-/-- Go to the next mark in the row, whatever it is, and look for an 8 below it. The learner still needs the 5 to get there. -/
-def passing : Step Nat := { sees := [([], some (.mark 1)), (under, some (.mark 8))], does := .write (under ++ [.beside .level .on]) (.mark 6) }
+/-- The same, and look for an 8 on the way. -/
+def passing : Step Nat := going.checking [.next .right, .beside .level .on] (some (.mark 8))
 
-/-- Going there only to write. -/
-def going : Step Nat := { sees := [([], some (.mark 1))], does := .write (under ++ [.beside .level .on]) (.mark 6) }
+#guard counts looking = (5, 3) ∧ counts going = (5, 3) ∧ counts passing = (5, 4)
 
-def takes (rule : Step Nat) : Nat := (Entry.step rule).takes (steps [writer, rule])
+/-! A distance takes time, but it is nothing more to think about at any one moment. -/
 
-#guard takes looking = 10 ∧ takes passing = 10 ∧ takes going = 10
+def far (squares : Nat) : Step Nat := { sees := [([], some (.mark 1))], does := .write (List.replicate squares (.beside .on .level)) (.mark 6) }
 
-/-! A check that a square is blank gains nothing. The first rule sees a word 2, 3, 4, 4 in a row with a 9 two squares below its start, and writes a 5 in between. The second goes from the 5 past one
-square and writes a 6. If that square has to be blank, the second rule never follows the first. It is still as much to learn. -/
+#guard counts (far 1) = (3, 2) ∧ counts (far 30) = (32, 2)
 
-def word : Step Nat := see [((0, 0), some 2), ((1, 0), some 3), ((2, 0), some 4), ((3, 0), some 4), ((0, 2), some 9)] (0, 1) 5
+/-! A check that a square is blank gains nothing if the learner goes through that square anyway. -/
+
 def after : Step Nat := { sees := [([], some (.mark 5))], does := .write [.beside .level .on, .beside .level .on] (.mark 6) }
-def careful : Step Nat := after.checking [.beside .level .on] none
 
-#guard (Entry.step after).takes (steps [word, after]) = 10 ∧ (Entry.step careful).takes (steps [word, careful]) = 10
+#guard counts after = (4, 2) ∧ counts (after.checking [.beside .level .on] none) = (4, 2)
 
-/-! Saying which mark is meant can make a difference where a rule left it open, and so can going by a later mark. A third rule writes a 7 beside the 5, and the rule after it can go by either. -/
+/-! Things that have nothing to do with each other. Reading notes, finding keys and clapping rhythms are twenty signs each, and no sign leads to another. All sixty in one skill take more than three
+skills, and the load is the same. -/
 
-def open_ : Step Nat := { sees := [([], some (.mark 1)), ([.next .right], some (.name 0))], does := .write [.beside .level .on] (.mark 6) }
-def named : Step Nat := { open_ with sees := [([], some (.mark 1)), ([.next .right], some (.mark 8))] }
+def signs (kind : Nat) : List (Entry Nat) := steps ((List.range 20).map fun sign => see [((0, 0), some (100 * kind + sign))] (1, 0) sign)
 
-#guard takes open_ = 9 ∧ takes named = 4
+#guard effort [] (signs 1) + effort (signs 1) (signs 2) + effort (signs 1 ++ signs 2) (signs 3) = 1500 ∧ effort [] (signs 1 ++ signs 2 ++ signs 3) = 3900
+#guard load [] (signs 1) = 2 ∧ load [] (signs 1 ++ signs 2 ++ signs 3) = 2
 
-def beside : Step Nat := see [((0, 0), some 5)] (1, 0) 7
-def early : Step Nat := see [((0, 0), some 5)] (0, 1) 6
-def late : Step Nat := see [((0, 0), some 7)] (0, 1) 6
+/-! One general rule instead of ten narrow ones: "copy the digit" against "copy the 0", "copy the 1", and so on. -/
 
-#guard (Entry.step early).takes (steps [writer, beside, early]) = 8 ∧ (Entry.step late).takes (steps [writer, beside, late]) = 5
+def copyOne (digit : Nat) : Step Nat := see [((0, 0), some digit)] (0, 1) digit
+def copyAny : Step Nat := { sees := [([], some (.name 0))], does := .write [.beside .level .on] (.name 0) }
+
+#guard effort [] (steps [copyAny]) = 6 ∧ effort [] (steps ((List.range 10).map copyOne)) = 150
 
 end Ink.LearningExamples

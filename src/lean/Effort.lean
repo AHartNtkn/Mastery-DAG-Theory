@@ -63,7 +63,7 @@ def Limit.stops (limit : Limit Mark) (work : Work Mark) (move : Move Mark) : Boo
 def choices (all : List (Entry Mark)) (work : Work Mark) : List (Move Mark) :=
   ((moves (rules all) work).filter fun move => !(limits all).any (·.stops work move)).eraseDups
 
-/-! What comes up while a question is done, and what it costs that something is new. -/
+/-! What comes up while a question is done, and how much the learner thinks about. -/
 
 /-- What the learner has to look at for a rule: the marks and blanks of its cue and the marks that it needs in mind. -/
 def Step.parts (rule : Step Mark) : Nat := rule.sees.length + rule.recalls.length
@@ -111,41 +111,10 @@ cue. If it is only needed later, they have to keep in mind that it is. -/
 def newness (entry : Entry Mark) (item : Moment Mark) (later : List (Moment Mark)) : Nat :=
   if entry ∈ item.uses then entry.parts else if later.any (entry ∈ ·.uses) then 1 else 0
 
-/-- What it costs in a question that this entry is new. It doesn't depend on what else is new. -/
-def charge (entry : Entry Mark) : List (Moment Mark) → Nat
-  | [] => 0
-  | item :: later => newness entry item later + charge entry later
-
 /-- All that the learner has to think about at a step while these entries are new. -/
 def demand (new : List (Entry Mark)) (item : Moment Mark) (later : List (Moment Mark)) : Nat :=
   item.busy + (new.map (newness · item later)).sum
 
-/-- The most that the learner has to think about at any step. -/
-def peak (new : List (Entry Mark)) : List (Moment Mark) → Nat
-  | [] => 0
-  | item :: later => max (demand new item later) (peak new later)
-
-/-- All that the learner has to think about in a question, step by step, added up. -/
-def total (new : List (Entry Mark)) : List (Moment Mark) → Nat
-  | [] => 0
-  | item :: later => demand new item later + total new later
-
-/-- With nothing new, only the work is left. -/
-theorem total_mastered : ∀ items : List (Moment Mark), total [] items = (items.map (·.busy)).sum
-  | [] => rfl
-  | item :: later => by simp [total, demand, total_mastered later]
-
-/-- What the new entries cost is what their newness adds to the work. -/
-theorem total_new (new : List (Entry Mark)) : ∀ items : List (Moment Mark), total new items = total [] items + (new.map (charge · items)).sum
-  | [] => by
-    have : ∀ new : List (Entry Mark), (new.map fun _ => 0).sum = 0 := fun new => by induction new <;> simp_all
-    simp [total, charge, this]
-  | item :: later => by
-    have apart : (new.map (charge · (item :: later))).sum = (new.map (newness · item later)).sum + (new.map (charge · later)).sum := by
-      induction new with
-      | nil => rfl
-      | cons entry rest ih => simp only [List.map_cons, List.sum_cons, charge] at ih ⊢; omega
-    rw [apart, total, total, total_new new later]; simp only [demand, List.map_nil, List.sum_nil]; omega
 /-! Getting a question right. -/
 
 /-- Whatever the learner chooses, the work is over within this many steps and leaves a right answer. -/
@@ -237,6 +206,7 @@ theorem right_of_ends {all : List (Entry Mark)} {right : Page Mark → Bool} : �
     split at over
     · exact ends.1 over
     · rename_i move some_; exact right_of_ends picks (ends.2 _ (List.mem_of_getElem? some_)) over
+
 /-- One way of doing a question that ends with a wrong answer is enough. -/
 theorem not_right {all : List (Entry Mark)} {right : Page Mark → Bool} {work : Work Mark} (picks : List Nat)
     (over : choices all (follow all picks work) = []) (wrong : ¬ right (follow all picks work).page) (count : Nat) : ¬ EndsRight all right count work :=

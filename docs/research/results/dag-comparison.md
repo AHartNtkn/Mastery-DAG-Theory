@@ -40,6 +40,15 @@ A tentative argument is that counting how much a skill contains cannot measure t
 
 A gain found under one reading may not be a gain under another.
 
+### Tricks that a measure has to withstand
+
+These attempts got past measures of effort that were tried. In each of them the effort goes down, but learning doesn't get easier.
+
+- **Practice on nearly finished pages.** If effort is measured on the problems that a skill is practiced on, short or easy ones make any skill look cheap.
+- **Facts hidden in places.** Someone who knows that 7 and 8 make 15 looks at two numbers. "See 8, write 15 in the 7th place of a list" looks at one, although it is the same fact. The learner then writes out whole lists, which takes far more work.
+- **Marks that stand for progress.** Recognizing eight letters at once takes a lot of attention. Doing it letter by letter, with a made-up mark after each, takes little at any one time, but somebody has to learn what the marks mean.
+- **Teaching something twice, or teaching something false and then dropping it.** Neither may make a DAG look better.
+
 ## What the learner thinks about at a step
 
 This is a draft, and it can change. It is about one way of doing one question, and it doesn't say how much effort a skill takes to learn. It is written in Lean in [Effort.lean](../../../src/lean/Effort.lean) and [Learner.lean](../../../src/lean/Learner.lean).
@@ -49,7 +58,7 @@ This is a draft, and it can change. It is about one way of doing one question, a
 - **The count at a step.** The act counts 1, and so does each mark held in mind and each other option that the learner rules out. An option is ruled out if it can't be chosen after the step any more, whether it no longer fits or a limit stops it. A move that a limit stops is no option. An option that stays open doesn't count yet. It counts later, as a step if the learner takes it, or as ruled out if another move takes it away. Each new thing adds to this. A new rule that is used at the step counts 1 for each look, which is a mark or a blank that its cue goes by, on the page or in mind. A new thing that isn't used at the step, but is still needed later in the question, counts 1. What has been mastered adds nothing.
 - **Limits are learned like rules.** The first look of a limit is noticing the rule that comes to mind, and the others are what else has to be seen. A limit comes up the first time in a question that it stops its rule, and its looks count at that step. Once a limit is mastered, it costs nothing, like everything mastered. In experiments, people are still a little slower after weeks of practice when they know [more facts about the same thing](https://www.gwern.net/doc/psychology/spaced-repetition/1985-pirolli.pdf) or have [an older habit to hold back](https://stanford.edu/%7Ejlmcc/papers/CohenDunbarMcC90.pdf), but much less than at first. The model rounds that to nothing. An exception that has to be worked out isn't a limit. It takes steps, and they count.
 - **A rule and its exception.** Nothing makes the exception win by itself. When two rules fit the same place, the learner may use either, so some skill has to teach where the rule doesn't hold. It can be the skill that is learned second or a later one. This is proved for [*je vais* and *je tue*](../../../examples/beginner-french/Skills.lean): with the regular rule and the forms of *aller*, the learner can still go wrong, and with the limit both come out right. Without limits, a program that always solves a problem by the [model below](#paper-and-mind) still does (`ends_of_over`).
-- **The same rules take the same work.** If two DAGs teach the same rules and limits, then with everything mastered each way of doing a question takes the same work in both (`works_same`). Splitting a skill differently or changing the order never costs work.
+- **The same rules take the same work.** If two DAGs teach the same rules and limits, then with everything mastered each way of doing a question takes the same work in both (`works_same`). So splitting a skill differently or changing the order adds no work.
 
 Known limits:
 
@@ -104,7 +113,7 @@ These are decisions about how to model mastery DAGs. The project's goal does not
 - **Choices that nothing distinguishes (tentative).** Remembering one of eight marks with no cue takes less attention as three arbitrary either-or choices, with more to learn. Mnemonics help in a similar way, so this is not ruled out, but it is unclear whether it is the same thing.
 - **Chunks (tentative).** A chunk is a mark that stands for several others, such as one mark for the shared start of five phone numbers. Learning the shared start once leaves less to learn than learning it five times, and each use costs one more mark. A chunk pays only when its structure is reused. There is no separate kind of thing for it in the model.
 - **No limits.** The core has no limit on the size of a step, on what can be held in mind or on attention. Limits can be stated separately as preferences.
-- **Tiny skills.** A skill has no minimum size, so a DAG cut into very small skills may do well on learning cost and load. The number of skills and the depth show how finely it is cut, and someone who prefers fewer, larger skills can compare DAGs on those.
+- **Tiny skills.** A skill has no minimum size, so a DAG cut into very small skills may look good on a measure of effort or load. The number of skills and the depth show how finely it is cut, and someone who prefers fewer, larger skills can compare DAGs on those.
 - **Recall.** Recalling that 7 times 8 is 56 works like the rest of what a skill contributes: a cue, and what to write when it appears. Knowing a multiplication table is knowing many of these. How they are arranged in a table is not part of the model.
 
 ## Who chooses and stops?

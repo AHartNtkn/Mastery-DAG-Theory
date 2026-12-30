@@ -2,7 +2,7 @@
 
 A small example outside arithmetic. The task is to write the right form of a verb, given the subject and the infinitive: *nous, parler* gives *parlons*. It covers *être*, *aller*, and the regular verbs in -er whose spelling never changes. [Tasks](Verbs.lean) · [Skills](Skills.lean)
 
-**A rule and its exception can be learned one after the other, in either order. Some skill also has to teach that the rule doesn't hold for the exception.** Knowing the forms of the exception by heart isn't enough.
+**After a rule, knowing the forms of an exception by heart isn't enough.** Some skill also has to teach that the rule doesn't hold for the exception. That is proved here for *aller* with the subject *je*.
 
 ## The skills
 

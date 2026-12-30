@@ -3,7 +3,7 @@ import Steps
 /-! The phases of all tasks that are made of several calculations.
 
 The name of a phase is the number in its note. Some phases are steps that several tasks use: multiplying, dividing, finding the greatest common divisor, giving two fractions the same bottom, putting a
-fraction in lowest terms, and comparing two numbers. The last two always end a task. The others each have a table that says where to go on afterwards. -/
+fraction in lowest terms, comparing two numbers, and writing a number in the text. Lowest terms and comparing always end a task. The others each have a table that says where to go on afterwards. -/
 
 set_option autoImplicit false
 set_option maxRecDepth 100000
@@ -192,7 +192,7 @@ def factorTask : List (Nat × Phase) := [
   (183, { op := some (.takes, .reg 1, .fixed 1), next := keep [.result, .fixed 0], goes := .on 178 }),
   (184, {})]
 
-/-- An expression is worked out from left to right, one operation at a time, and each time the learner writes the whole expression again behind an equals sign: 2+3×(6-4)=2+3×2=2+6=8.
+/-- An expression is worked out from left to right, one operation at a time, and each time the learner writes the whole expression again behind an equals sign: 2+3×(6-4)=2+3×2=2+6=8=. The answer then goes under the line at the top.
 
 They look for the first operation that has a number on both sides, but skip a plus or minus with × or ÷ after it. They write down what they pass. When they get to the operation, they write its result instead, without brackets around it, and copy
 the rest. When only a number is left, it is the answer.

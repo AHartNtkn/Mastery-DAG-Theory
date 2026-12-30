@@ -51,7 +51,7 @@ inductive Mark where
   /-- The line over the whole page ends here, on the left and on the right. -/
   | corner
   | edge
-  /-- An answer that is not a number, such as yes or no. -/
+  /-- An answer that is not a number, such as yes or no, or a sign in a line of text. A plus sign there is not the one of a column addition. -/
   | verdict (value : Nat)
   /-- Under the line of text, where the learner reads or writes next. -/
   | head

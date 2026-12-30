@@ -4,7 +4,7 @@ import Following
 
 `Does` says that from here on, a phase with these numbers in its frame leads to this finished form. A phase that stops shows it (`Does.stop`), and a phase that
 goes on needs it for the next one (`Does.step`). So a task that goes round in a loop is shown to come out right by an induction that is only about numbers.
-`Does.settles` then says that the learner gets there, whatever is done first. -/
+`Does.ends` then says that the learner gets there, whatever is done first. -/
 
 set_option autoImplicit false
 set_option maxRecDepth 100000

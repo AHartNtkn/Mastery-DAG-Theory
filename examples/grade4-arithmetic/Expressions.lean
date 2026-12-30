@@ -55,21 +55,21 @@ def level : Expr → Nat
 theorem level_make (op : Op) (one_ other_ : Expr) : level (op.make one_ other_) = op.level := by cases op <;> rfl
 
 /-- One operation is worked out. -/
-inductive Steps : Expr → Expr → Prop
-  | here (op : Op) (one other : Nat) : op.Fine one other → Steps (op.make (.literal one) (.literal other)) (.literal (op.apply one other))
-  | left (op : Op) {expression next : Expr} (other_ : Expr) : Steps expression next → Steps (op.make expression other_) (op.make next other_)
-  | right (op : Op) (one : Nat) {expression next : Expr} : Steps expression next → Steps (op.make (.literal one) expression) (op.make (.literal one) next)
+inductive WorksOut : Expr → Expr → Prop
+  | here (op : Op) (one other : Nat) : op.Fine one other → WorksOut (op.make (.literal one) (.literal other)) (.literal (op.apply one other))
+  | left (op : Op) {expression next : Expr} (other_ : Expr) : WorksOut expression next → WorksOut (op.make expression other_) (op.make next other_)
+  | right (op : Op) (one : Nat) {expression next : Expr} : WorksOut expression next → WorksOut (op.make (.literal one) expression) (op.make (.literal one) next)
 
 def size : Expr → Nat
   | .literal _ => 0
   | .add one_ other_ | .subtract one_ other_ | .multiply one_ other_ | .divide one_ other_ => size one_ + size other_ + 1
 
 /-- An expression that isn't a number has a first operation to do, and its value stays the same. -/
-theorem steps_on {expression : Expr} {value : Nat} (is_ : expression.Evaluates value) : expression = .literal value ∨ ∃ next, Steps expression next ∧ next.Evaluates value ∧ size next < size expression := by
+theorem steps_on {expression : Expr} {value : Nat} (is_ : expression.Evaluates value) : expression = .literal value ∨ ∃ next, WorksOut expression next ∧ next.Evaluates value ∧ size next < size expression := by
   have both : ∀ (op : Op) {one_ other_ : Expr} {one other value : Nat}, one_.Evaluates one → other_.Evaluates other → op.Fine one other → op.apply one other = value →
       (∀ {one_ other_ : Expr}, one_.Evaluates one → other_.Evaluates other → (op.make one_ other_).Evaluates value) →
-      (one_ = .literal one ∨ ∃ next, Steps one_ next ∧ next.Evaluates one ∧ size next < size one_) → (other_ = .literal other ∨ ∃ next, Steps other_ next ∧ next.Evaluates other ∧ size next < size other_) →
-      ∃ next, Steps (op.make one_ other_) next ∧ next.Evaluates value ∧ size next < size (op.make one_ other_) := by
+      (one_ = .literal one ∨ ∃ next, WorksOut one_ next ∧ next.Evaluates one ∧ size next < size one_) → (other_ = .literal other ∨ ∃ next, WorksOut other_ next ∧ next.Evaluates other ∧ size next < size other_) →
+      ∃ next, WorksOut (op.make one_ other_) next ∧ next.Evaluates value ∧ size next < size (op.make one_ other_) := by
     intro op one_ other_ one other value left_ right_ fine is_ make first second
     have size_ : ∀ one_ other_, size (op.make one_ other_) = size one_ + size other_ + 1 := fun _ _ => by cases op <;> rfl
     rcases first with rfl | ⟨next, steps, same, less⟩
@@ -101,13 +101,13 @@ theorem apply_bound (op : Op) (one other : Nat) : op.apply one other + 2 ≤ (on
   have := Nat.div_le_self one other
   cases op <;> simp only [Op.apply] <;> omega
 
-theorem steps_bound {expression next : Expr} (steps : Steps expression next) : bound next ≤ bound expression := by
+theorem steps_bound {expression next : Expr} (steps : WorksOut expression next) : bound next ≤ bound expression := by
   induction steps with
   | here op one other _ => rw [bound_make]; exact apply_bound op one other
   | left op other_ _ ih => rw [bound_make, bound_make]; exact Nat.mul_le_mul_right _ ih
   | right op one _ ih => rw [bound_make, bound_make]; exact Nat.mul_le_mul_left _ ih
 
-theorem steps_level {expression next : Expr} (steps : Steps expression next) : level expression < 2 ∧ (level next = level expression ∨ ∃ value, next = .literal value) := by
+theorem steps_level {expression next : Expr} (steps : WorksOut expression next) : level expression < 2 ∧ (level next = level expression ∨ ∃ value, next = .literal value) := by
   cases steps with
   | here op => rw [level_make]; exact ⟨by cases op <;> decide, .inr ⟨_, rfl⟩⟩
   | left op => rw [level_make, level_make]; exact ⟨by cases op <;> decide, .inl rfl⟩
@@ -192,13 +192,13 @@ theorem single_print {expression : Expr} (single : Single expression) (at_ : Nat
 
 theorem not_single (op : Op) (one other : Expr) : ¬ Single (op.make one other) := by rw [Single, level_make]; cases op <;> decide
 
-/-! The work. `Good` says that this phase gets to the answer from here, with these numbers and with this text still to read. -/
+/-! The work. `Leads` says that this phase gets to the answer from here, with these numbers and with this text still to read. -/
 
 section Work
 
 variable {places answer_ : Nat}
 
-def Good (places answer_ name : Nat) (numbers : List Nat) (queue : List Letter) : Prop :=
+def Leads (places answer_ name : Nat) (numbers : List Nat) (queue : List Letter) : Prop :=
   ∀ past, ∃ todo, Does phases places name numbers [] (formOf [(3, answer_)]) (formOf []) ⟨past, queue, todo⟩
 
 /-- Where a phase goes. -/
@@ -209,12 +209,12 @@ def Then.Goes (places : Nat) (numbers : List Nat) (letter : Letter) (name' : Nat
   | _ => False
 
 /-- One phase. The letter to read stays there or not, and maybe there is one more letter at the end. -/
-theorem Good.on {name name' : Nat} {what : Phase} {sources : List Source} {numbers numbers' : List Nat} {result : Option Nat} {letter : Letter} {queue : List Letter} (known : (name, what) ∈ phases) (out : Option Letter)
+theorem Leads.on {name name' : Nat} {what : Phase} {sources : List Source} {numbers numbers' : List Nat} {result : Option Nat} {letter : Letter} {queue : List Letter} (known : (name, what) ∈ phases) (out : Option Letter)
     (held_ : ∀ number ∈ numbers, number < 10 ^ places)
     (works : Works (Finds places [] (formOf [(3, answer_)]) numbers none) what.op result) (fits : ∀ number, result = some number → number < 10 ^ places)
     (next : what.next = keep sources) (few : sources.length ≤ 7) (found : Each (Finds places [] (formOf [(3, answer_)]) numbers result) sources numbers')
     (goes : what.goes.Goes places numbers letter name') (writes : what.writes = []) (says : what.says = []) (puts : what.puts = out.map .letter)
-    (rest : Good places answer_ name' numbers' ((if what.reads then queue else letter :: queue) ++ out.toList)) : Good places answer_ name numbers (letter :: queue) := by
+    (rest : Leads places answer_ name' numbers' ((if what.reads then queue else letter :: queue) ++ out.toList)) : Leads places answer_ name numbers (letter :: queue) := by
   intro past
   obtain ⟨todo, rest⟩ := rest (if what.reads then past ++ [letter] else past)
   refine ⟨out.toList ++ todo, .tell rest named known held_ works fits next few found ?_ writes says ?_⟩
@@ -228,15 +228,15 @@ theorem Good.on {name name' : Nat} {what : Phase} {sources : List Source} {numbe
     · exact .put (.inr (List.cons_ne_nil _ _)) (show Put.Says _ _ (.letter _) _ from rfl)
     · exact .both (show Put.Says _ _ (.letter _) _ from rfl)
 
-theorem Good.writes {goal next number kept : Nat} (few : goal < 10) (goes : (goal, next) ∈ afterWriting) (some_ : 0 < places) (kept_ : kept < 10 ^ places) (fits : 10 * number < 10 ^ places) (fits' : 10 < 10 ^ places) {letter : Letter} {queue : List Letter}
-    (rest : Good places answer_ next [number, kept] (letter :: queue ++ spelled number)) : Good places answer_ wrRaise [10, number, 1, goal, kept] (letter :: queue) := fun past =>
+theorem Leads.writes {goal next number kept : Nat} (few : goal < 10) (goes : (goal, next) ∈ afterWriting) (some_ : 0 < places) (kept_ : kept < 10 ^ places) (fits : 10 * number < 10 ^ places) (fits' : 10 < 10 ^ places) {letter : Letter} {queue : List Letter}
+    (rest : Leads places answer_ next [number, kept] (letter :: queue ++ spelled number)) : Leads places answer_ wrRaise [10, number, 1, goal, kept] (letter :: queue) := fun past =>
   let ⟨todo, rest⟩ := rest past
   ⟨spelled number ++ todo, written_does few goes some_ kept_ fits fits' (.inr (List.cons_ne_nil _ _)) rest⟩
 
 /-- Reading a number, digit by digit. -/
-theorem reads_number {name : Nat} {others : List Nat} (digits_ : ∀ {digit number : Nat} {queue : List Letter}, digit < 10 → 10 * number + digit < 10 ^ places → Good places answer_ name ((10 * number + digit) :: others) queue → Good places answer_ name (number :: others) (.digit digit :: queue))
-    {number : Nat} (small : number < 10 ^ places) {queue : List Letter} (rest : Good places answer_ name (number :: others) queue) : Good places answer_ name (0 :: others) (spelled number ++ queue) := by
-  have all : ∀ count, Good places answer_ name (number / 10 ^ count :: others) (spelledTo number count ++ queue) := by
+theorem reads_number {name : Nat} {others : List Nat} (digits_ : ∀ {digit number : Nat} {queue : List Letter}, digit < 10 → 10 * number + digit < 10 ^ places → Leads places answer_ name ((10 * number + digit) :: others) queue → Leads places answer_ name (number :: others) (.digit digit :: queue))
+    {number : Nat} (small : number < 10 ^ places) {queue : List Letter} (rest : Leads places answer_ name (number :: others) queue) : Leads places answer_ name (0 :: others) (spelled number ++ queue) := by
+  have all : ∀ count, Leads places answer_ name (number / 10 ^ count :: others) (spelledTo number count ++ queue) := by
     intro count
     induction count with
     | zero => simpa [spelledTo] using rest
@@ -252,7 +252,7 @@ theorem reads_number {name : Nat} {others : List Nat} (digits_ : ∀ {digit numb
 /-! Copying. -/
 
 /-- The learner is copying, and this is still to be read. -/
-def Copying (places answer_ : Nat) (queue : List Letter) : Prop := ∀ numbers : List Nat, (∀ number ∈ numbers, number < 10 ^ places) → Good places answer_ exCopy numbers queue
+def Copying (places answer_ : Nat) (queue : List Letter) : Prop := ∀ numbers : List Nat, (∀ number ∈ numbers, number < 10 ^ places) → Leads places answer_ exCopy numbers queue
 
 theorem copy_one {letter : Letter} (plain : Plain letter) {queue : List Letter} (rest : Copying places answer_ (queue ++ [letter])) : Copying places answer_ (letter :: queue) := by
   intro numbers small
@@ -296,8 +296,8 @@ theorem after_open {next : Nat} {queue result : List Letter} {single : Prop} [De
 variable (ten : 20 ≤ 10 ^ places)
 include ten
 
-theorem first_digit {bracket digit number : Nat} {queue : List Letter} (bracket_ : bracket < 2) (few : digit < 10) (small : 10 * number + digit < 10 ^ places) (rest : Good places answer_ exFirst [10 * number + digit, bracket] queue) :
-    Good places answer_ exFirst [number, bracket] (.digit digit :: queue) := by
+theorem first_digit {bracket digit number : Nat} {queue : List Letter} (bracket_ : bracket < 2) (few : digit < 10) (small : 10 * number + digit < 10 ^ places) (rest : Leads places answer_ exFirst [10 * number + digit, bracket] queue) :
+    Leads places answer_ exFirst [number, bracket] (.digit digit :: queue) := by
   refine .on (phase_of rfl) none (name' := 210 + digit) (numbers' := [number, bracket]) (by room) .nothing nofun rfl (by decide) (by found) ⟨by decide, ?_⟩ rfl rfl rfl ?_
   · exact List.mem_append_left _ (List.mem_map.mpr ⟨digit, List.mem_range.mpr few, rfl⟩)
   refine .on (what := { op := some (.adds, .tenfold 0, .fixed digit), next := keep [.result, .reg 1], reads := true, goes := .on exFirst }) (known_expression _ ?_) none (numbers' := [10 * number + digit, bracket])
@@ -306,7 +306,7 @@ theorem first_digit {bracket digit number : Nat} {queue : List Letter} (bracket_
   exact .inl (.inl (.inl (.inl (List.mem_map.mpr ⟨digit, List.mem_range.mpr few, rfl⟩))))
 
 theorem second_digit {one bracket code digit number : Nat} {queue : List Letter} (one_ : one < 10 ^ places) (bracket_ : bracket < 2) (code_ : code < 5) (few : digit < 10) (small : 10 * number + digit < 10 ^ places)
-    (rest : Good places answer_ exSecond [10 * number + digit, one, bracket, code] queue) : Good places answer_ exSecond [number, one, bracket, code] (.digit digit :: queue) := by
+    (rest : Leads places answer_ exSecond [10 * number + digit, one, bracket, code] queue) : Leads places answer_ exSecond [number, one, bracket, code] (.digit digit :: queue) := by
   refine .on (phase_of rfl) none (name' := 220 + digit) (numbers' := [number, one, bracket, code]) (by room) .nothing nofun rfl (by decide) (by found) ⟨by decide, ?_⟩ rfl rfl rfl ?_
   · exact List.mem_append_left _ (List.mem_map.mpr ⟨digit, List.mem_range.mpr few, rfl⟩)
   refine .on (what := { op := some (.adds, .tenfold 0, .fixed digit), next := keep [.result, .reg 1, .reg 2, .reg 3], reads := true, goes := .on exSecond }) (known_expression _ ?_) none (numbers' := [10 * number + digit, one, bracket, code])
@@ -314,7 +314,7 @@ theorem second_digit {one bracket code digit number : Nat} {queue : List Letter}
   simp only [expressionTask, List.mem_append]
   exact .inl (.inl (.inl (.inr (List.mem_map.mpr ⟨digit, List.mem_range.mpr few, rfl⟩))))
 
-theorem to_operation {op : Op} {one : Nat} {bracket : Bool} (one_ : one < 10 ^ places) {queue : List Letter} (rest : Good places answer_ exSecond [0, one, bracket.toNat, op.code] queue) : Good places answer_ exFirst [one, bracket.toNat] (.sign op.sign :: queue) := by
+theorem to_operation {op : Op} {one : Nat} {bracket : Bool} (one_ : one < 10 ^ places) {queue : List Letter} (rest : Leads places answer_ exSecond [0, one, bracket.toNat, op.code] queue) : Leads places answer_ exFirst [one, bracket.toNat] (.sign op.sign :: queue) := by
   have := Bool.toNat_lt bracket
   refine .on (phase_of rfl) none (name' := 230 + op.code) (numbers' := [one, bracket.toNat]) (by room) .nothing nofun rfl (by decide) (by found) ⟨by decide, by cases op <;> decide⟩ rfl rfl rfl ?_
   cases op <;> exact .on (phase_of rfl) none (numbers' := [0, one, bracket.toNat, _]) (by room) .nothing nofun rfl (by decide) (by found) rfl rfl rfl rfl (by simpa [Op.code] using rest)
@@ -328,7 +328,7 @@ include some_
 def Ends (sign : Nat) : Prop := sign ∈ [plus, minus, times, over, close, equals]
 
 /-- A bracket at the beginning. -/
-theorem to_bracket {bracket : Bool} {queue : List Letter} (rest : Good places answer_ exFirst [0, 1] (queue ++ opening bracket)) : Good places answer_ exFirst [0, bracket.toNat] (.sign open_ :: queue) := by
+theorem to_bracket {bracket : Bool} {queue : List Letter} (rest : Leads places answer_ exFirst [0, 1] (queue ++ opening bracket)) : Leads places answer_ exFirst [0, bracket.toNat] (.sign open_ :: queue) := by
   have := Bool.toNat_lt bracket
   refine .on (phase_of rfl) none (name' := 235) (numbers' := [0, bracket.toNat]) (by room) .nothing nofun rfl (by decide) (by found) ⟨by decide, by decide⟩ rfl rfl rfl ?_
   cases bracket
@@ -338,11 +338,11 @@ theorem to_bracket {bracket : Bool} {queue : List Letter} (rest : Good places an
     exact .on (phase_of rfl) (some (.sign open_)) (numbers' := [0, 1]) nofun .nothing nofun rfl (by decide) (by found) rfl rfl rfl rfl (by simpa [opening] using rest)
 
 /-- A bracket after the operation. What was passed is written. -/
-theorem second_bracket {op : Op} {one : Nat} {bracket : Bool} (one_ : 10 * one < 10 ^ places) {queue : List Letter} (rest : Good places answer_ exFirst [0, 1] (queue ++ (opening bracket ++ (spelled one ++ [.sign op.sign])))) :
-    Good places answer_ exSecond [0, one, bracket.toNat, op.code] (.sign open_ :: queue) := by
+theorem second_bracket {op : Op} {one : Nat} {bracket : Bool} (one_ : 10 * one < 10 ^ places) {queue : List Letter} (rest : Leads places answer_ exFirst [0, 1] (queue ++ (opening bracket ++ (spelled one ++ [.sign op.sign])))) :
+    Leads places answer_ exSecond [0, one, bracket.toNat, op.code] (.sign open_ :: queue) := by
   have := Bool.toNat_lt bracket
   have code_ : op.code < 5 := by cases op <;> decide
-  have written : Good places answer_ wrRaise [10, one, 1, op.code + 3, 0] (.sign open_ :: (queue ++ opening bracket)) := by
+  have written : Leads places answer_ wrRaise [10, one, 1, op.code + 3, 0] (.sign open_ :: (queue ++ opening bracket)) := by
     refine .writes (next := 254 + op.code) (by omega) (by cases op <;> decide) some_ (by omega) one_ (by omega) ?_
     cases op <;> exact .on (phase_of rfl) (some (.sign _)) (numbers' := [0, 1]) (by room) .nothing nofun rfl (by decide) (by found) rfl rfl rfl rfl (by simpa [Op.sign] using rest)
   refine .on (phase_of rfl) none (name' := 203) (numbers' := [0, one, bracket.toNat, op.code]) (by room) .nothing nofun rfl (by decide) (by found) ⟨by decide, by decide⟩ rfl rfl rfl ?_
@@ -354,10 +354,10 @@ theorem second_bracket {op : Op} {one : Nat} {bracket : Bool} (one_ : 10 * one <
 
 /-- After a plus or minus, × or ÷ has to wait for nothing, so it comes first. -/
 theorem pass_sum {op : Op} (sum : op.level = 0) {next one other : Nat} (next_ : next = times ∨ next = over) {bracket : Bool} (one_ : 10 * one < 10 ^ places) (other_ : other < 10 ^ places) {queue : List Letter}
-    (rest : Good places answer_ exFirst [other, 0] (.sign next :: (queue ++ (opening bracket ++ (spelled one ++ [.sign op.sign]))))) : Good places answer_ exSecond [other, one, bracket.toNat, op.code] (.sign next :: queue) := by
+    (rest : Leads places answer_ exFirst [other, 0] (.sign next :: (queue ++ (opening bracket ++ (spelled one ++ [.sign op.sign]))))) : Leads places answer_ exSecond [other, one, bracket.toNat, op.code] (.sign next :: queue) := by
   have := Bool.toNat_lt bracket
   have code_ : op.code < 5 := by cases op <;> decide
-  have written : Good places answer_ wrRaise [10, one, 1, op.code + 1, other] (.sign next :: (queue ++ opening bracket)) := by
+  have written : Leads places answer_ wrRaise [10, one, 1, op.code + 1, other] (.sign next :: (queue ++ opening bracket)) := by
     refine .writes (next := 252 + op.code) (by omega) (by cases op <;> decide) some_ other_ one_ (by omega) ?_
     cases op <;> first | cases sum; done | skip
     all_goals exact .on (phase_of rfl) (some (.sign _)) (numbers' := [other, 0]) (by room) .nothing nofun rfl (by decide) (by found) rfl rfl rfl rfl (by simpa [Op.sign] using rest)
@@ -370,11 +370,11 @@ theorem pass_sum {op : Op} (sum : op.level = 0) {next one other : Nat} (next_ : 
     exact .on (phase_of rfl) (some (.sign open_)) (numbers' := [10, one, 1, op.code + 1, other]) (by room) (.add nofun nofun find find) (by rintro _ ⟨⟩; omega) rfl (by decide) (by found) rfl rfl rfl rfl (by simpa [opening] using written)
 
 theorem result_written {result next : Nat} (next_ : Ends next) {bracket : Bool} (result_ : 10 * result < 10 ^ places) {queue : List Letter} (some_queue : next = close → queue ≠ [])
-    (rest : Copying places answer_ (after_ bracket next queue (spelled result) True)) : Good places answer_ exResult [result, bracket.toNat] (.sign next :: queue) := by
+    (rest : Copying places answer_ (after_ bracket next queue (spelled result) True)) : Leads places answer_ exResult [result, bracket.toNat] (.sign next :: queue) := by
   have := Bool.toNat_lt bracket
-  have writes : ∀ {letter : Letter} {queue : List Letter}, Copying places answer_ (letter :: queue ++ spelled result) → Good places answer_ wrRaise [10, result, 1, 8, 0] (letter :: queue) := fun rest =>
+  have writes : ∀ {letter : Letter} {queue : List Letter}, Copying places answer_ (letter :: queue ++ spelled result) → Leads places answer_ wrRaise [10, result, 1, 8, 0] (letter :: queue) := fun rest =>
     .writes (next := exCopy) (by decide) (by decide) some_ (by omega) result_ (by omega) (rest _ (by room))
-  have plain : Copying places answer_ (.sign next :: (queue ++ spelled result)) → Good places answer_ 250 [result, 0] (.sign next :: queue) := fun rest =>
+  have plain : Copying places answer_ (.sign next :: (queue ++ spelled result)) → Leads places answer_ 250 [result, 0] (.sign next :: queue) := fun rest =>
     .on (phase_of rfl) none (numbers' := [10, result, 1, 8, 0]) (by room) .nothing nofun rfl (by decide) (by found) rfl rfl rfl rfl (by simpa using writes rest)
   by_cases closes : next = close
   · subst closes
@@ -396,11 +396,11 @@ theorem result_written {result next : Nat} (next_ : Ends next) {bracket : Bool} 
 
 /-- The operation is worked out. -/
 theorem worked_out {op : Op} {one other next : Nat} (fine : op.Fine one other) (next_ : Ends next) (first : op.level = 0 → next ≠ times ∧ next ≠ over) {bracket : Bool} (fits : 10 * ((one + 2) * (other + 2)) < 10 ^ places) {queue : List Letter}
-    (rest : Good places answer_ exResult [op.apply one other, bracket.toNat] (.sign next :: queue)) : Good places answer_ exSecond [other, one, bracket.toNat, op.code] (.sign next :: queue) := by
+    (rest : Leads places answer_ exResult [op.apply one other, bracket.toNat] (.sign next :: queue)) : Leads places answer_ exSecond [other, one, bracket.toNat, op.code] (.sign next :: queue) := by
   have := Bool.toNat_lt bracket
   have code_ : op.code < 5 := by cases op <;> decide
   have product : (one + 2) * (other + 2) = one * other + 2 * one + 2 * other + 4 := by grind
-  have now_ : Good places answer_ 205 [other, one, bracket.toNat, op.code] (.sign next :: queue) := by
+  have now_ : Leads places answer_ 205 [other, one, bracket.toNat, op.code] (.sign next :: queue) := by
     refine .on (phase_of rfl) none (name' := 240 + op.code) (numbers' := [other, one, bracket.toNat, op.code]) (by room) .nothing nofun rfl (by decide) (by found) ⟨by decide, some_, by decide, _, rfl, by cases op <;> decide⟩ rfl rfl rfl ?_
     cases op with
     | add => exact .on (phase_of rfl) none (numbers' := [one + other, bracket.toNat]) (by room) (.add nofun nofun find find) (by rintro _ ⟨⟩; omega) rfl (by decide) (by found) rfl rfl rfl rfl (by simpa [Op.apply] using rest)
@@ -425,7 +425,7 @@ theorem worked_out {op : Op} {one other next : Nat} (fine : op.Fine one other) (
       have quotient := Nat.div_le_self one other
       have less := Nat.mod_lt one (show 0 < other from fine)
       refine .on (phase_of rfl) none (name' := divUp) (numbers' := [one, other, 0, other, 9, bracket.toNat]) (by room) .nothing nofun rfl (by decide) (by found) rfl rfl rfl rfl ?_
-      have back : Good places answer_ exDivided [one % other, 0, other, bracket.toNat, one / other] (.sign next :: queue) :=
+      have back : Leads places answer_ exDivided [one % other, 0, other, bracket.toNat, one / other] (.sign next :: queue) :=
         .on (phase_of rfl) none (numbers' := [one / other, bracket.toNat]) (by room) .nothing nofun rfl (by decide) (by found) rfl rfl rfl rfl (by simpa [Op.apply] using rest)
       intro past
       obtain ⟨todo, back⟩ := back past
@@ -443,18 +443,18 @@ theorem worked_out {op : Op} {one other next : Nat} (fine : op.Fine one other) (
 
 /-- The number at the beginning of an expression is read, or its first bracket is waiting. After the number comes the next operation, and at the beginning of a product or quotient that is × or ÷. -/
 def Begins (places answer_ : Nat) (expression : Expr) (bracket : Bool) (behind : List Letter) : Prop :=
-  (∃ inside, printed_ 0 expression = .sign open_ :: inside ∧ Good places answer_ exFirst [0, 1] (inside ++ (behind ++ opening bracket))) ∨
+  (∃ inside, printed_ 0 expression = .sign open_ :: inside ∧ Leads places answer_ exFirst [0, 1] (inside ++ (behind ++ opening bracket))) ∨
   ∃ number sign inside, number < 10 ^ places ∧ printed_ 0 expression = spelled number ++ .sign sign :: inside ∧ (level expression = 1 → sign = times ∨ sign = over) ∧
-    Good places answer_ exFirst [number, bracket.toNat] (.sign sign :: (inside ++ behind))
+    Leads places answer_ exFirst [number, bracket.toNat] (.sign sign :: (inside ++ behind))
 
-theorem Begins.good {expression : Expr} {bracket : Bool} {behind : List Letter} (begins : Begins places answer_ expression bracket behind) : Good places answer_ exFirst [0, bracket.toNat] (printed_ 0 expression ++ behind) := by
+theorem Begins.good {expression : Expr} {bracket : Bool} {behind : List Letter} (begins : Begins places answer_ expression bracket behind) : Leads places answer_ exFirst [0, bracket.toNat] (printed_ 0 expression ++ behind) := by
   rcases begins with ⟨inside, is_, good⟩ | ⟨number, sign, inside, small, is_, _, good⟩
   · rw [is_]; exact to_bracket ten some_ (by simpa using good)
   · rw [is_, List.append_assoc]
     exact reads_number (fun few small rest => first_digit ten (Bool.toNat_lt bracket) few small rest) small (by simpa using good)
 
 /-- One pass over the line. If the learner gets to the answer from the line with one operation less, then they get there from this line. -/
-theorem pass {expression next : Expr} (steps : Steps expression next) : 10 * bound expression < 10 ^ places → ∀ {bracket : Bool} {sign : Nat} {queue : List Letter}, Ends sign → (level expression = 0 → sign ≠ times ∧ sign ≠ over) → (sign = close → queue ≠ []) →
+theorem pass {expression next : Expr} (steps : WorksOut expression next) : 10 * bound expression < 10 ^ places → ∀ {bracket : Bool} {sign : Nat} {queue : List Letter}, Ends sign → (level expression = 0 → sign ≠ times ∧ sign ≠ over) → (sign = close → queue ≠ []) →
     Copying places answer_ (after_ bracket sign queue (printed_ 0 next) (Single next)) → Begins places answer_ expression bracket (.sign sign :: queue) := by
   have opens : ∀ bracket : Bool, ∀ letter ∈ opening bracket, Plain letter := by
     intro bracket letter member
@@ -569,7 +569,7 @@ theorem pass {expression next : Expr} (steps : Steps expression next) : 10 * bou
         exact pass_sum ten some_ sum (product high) (queue := inside ++ .sign sign :: queue) (by omega) small (by simpa using good)
 
 /-- The learner gets to the value of an expression. -/
-theorem expression_does : ∀ {steps : Nat} {expression : Expr}, size expression ≤ steps → expression.Evaluates answer_ → 10 * bound expression < 10 ^ places → Good places answer_ exFirst [0, 0] (printed_ 0 expression ++ [.sign equals]) := by
+theorem expression_does : ∀ {steps : Nat} {expression : Expr}, size expression ≤ steps → expression.Evaluates answer_ → 10 * bound expression < 10 ^ places → Leads places answer_ exFirst [0, 0] (printed_ 0 expression ++ [.sign equals]) := by
   intro steps
   induction steps with
   | zero =>

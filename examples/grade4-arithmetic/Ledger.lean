@@ -117,8 +117,10 @@ def goingOver : List (Step Mark) := (List.range 10).flatMap fun first => (List.r
 /-- The rules for adding and for taking away, as they are known. -/
 def calculating : List (Step Mark) := (sums ++ columns) ++ Subtracting.inSteps
 
-def rules (phases : List (Nat × Phase)) : List (Step Mark) :=
-  (phases.flatMap fun (name, what) => phaseRules name what) ++ goingOver ++ Dividing.comparing ++ calculating
+/-- What is new in work that goes through these phases. -/
+def working (phases : List (Nat × Phase)) : List (Step Mark) := (phases.flatMap fun (name, what) => phaseRules name what) ++ goingOver
+
+def rules (phases : List (Nat × Phase)) : List (Step Mark) := working phases ++ Dividing.comparing ++ calculating
 
 /-! The calculation in a frame. -/
 
@@ -253,15 +255,18 @@ namespace Run
 
 variable (run : Run)
 
-/-- The number that this stands for, in this frame. -/
-def value (turn : Nat) : Source → Option Nat
-  | .reg index => run.regs turn index
-  | .result => (run.calculation turn).map (·.result)
-  | .form row => run.form row
-  | .tenfold index => (run.regs turn index).map (10 * ·)
-  | .tenth index => (run.regs turn index).map (· / 10)
+/-- The number that this stands for in a frame with these numbers and this result. -/
+def _root_.Ink.Ledger.Source.value (regs : Nat → Option Nat) (result : Option Nat) (form : Nat → Option Nat) : Source → Option Nat
+  | .reg index => regs index
+  | .result => result
+  | .form row => form row
+  | .tenfold index => (regs index).map (10 * ·)
+  | .tenth index => (regs index).map (· / 10)
   | .zero => some 0
   | .unit => some 1
+
+/-- The number that this stands for, in this frame. -/
+def value (turn : Nat) (source : Source) : Option Nat := source.value (run.regs turn) ((run.calculation turn).map (·.result)) run.form
 
 /-- The number can be found while working on this frame. -/
 def Ready (turn : Nat) : Source → Prop
@@ -272,12 +277,19 @@ def Ready (turn : Nat) : Source → Prop
 /-- The number is there, and it can be found. -/
 def Finds (turn : Nat) (source : Source) (number : Nat) : Prop := run.value turn source = some number ∧ run.Ready turn source ∧ number < 10 ^ run.places
 
-/-- The work follows these phases. -/
+/-- The calculation in a frame is the one that its phase asks for. -/
+def _root_.Ink.Ledger.Asked (places : Nat) (finds : Source → Nat → Prop) : Option (Bool × Source × Source) → Option Calculation → Prop
+  | none, none => True
+  | some (adds, one, other), some calculation => calculation.adds = adds ∧ calculation.places = places ∧ one ≠ .result ∧ other ≠ .result ∧
+      finds one calculation.first ∧ finds other calculation.second ∧ calculation.result < 10 ^ places
+  | _, _ => False
+
+/-- From here on, the work follows these phases. -/
 structure Follows (phases : List (Nat × Phase)) : Prop where
   some_ : 0 < run.places
   known : ∀ turn ≤ run.last, (run.name turn, run.what turn) ∈ phases
   only : ∀ turn ≤ run.last, ∀ other, (run.name turn, other) ∈ phases → other = run.what turn
-  first : ∀ index, run.regs 0 index = none
+  fits : ∀ index number, run.regs 0 index = some number → number < 10 ^ run.places
   small : ∀ row number, run.form row = some number → number < 10 ^ run.places
   next : ∀ turn < run.last, ∀ index source, (index, source) ∈ (run.what turn).next → index < 5 ∧ ∃ number, run.regs (turn + 1) index = some number ∧ run.Finds turn source number
   from_ : ∀ turn < run.last, ∀ index number, run.regs (turn + 1) index = some number → ∃ source, (index, source) ∈ (run.what turn).next
@@ -286,11 +298,7 @@ structure Follows (phases : List (Nat × Phase)) : Prop where
     | .on next => run.name (turn + 1) = next
     | .compared next => ∃ one other, run.regs turn 0 = some one ∧ run.regs turn 1 = some other ∧ run.name (turn + 1) = next (compare one other)
   stops : (run.what run.last).goes = .stop ∧ (run.what run.last).next = []
-  op : ∀ turn ≤ run.last, match (run.what turn).op, run.calculation turn with
-    | none, none => True
-    | some (adds, one, other), some calculation => calculation.adds = adds ∧ calculation.places = run.places ∧ one ≠ .result ∧ other ≠ .result ∧
-        run.Finds turn one calculation.first ∧ run.Finds turn other calculation.second ∧ calculation.result < 10 ^ run.places
-    | _, _ => False
+  op : ∀ turn ≤ run.last, Asked run.places (run.Finds turn) (run.what turn).op (run.calculation turn)
   writes : ∀ turn ≤ run.last, ∀ row source, (row, source) ∈ (run.what turn).writes → 0 < row ∧ row < 8 ∧ ¬ run.given row ∧ ∃ number, run.form row = some number ∧ run.Finds turn source number
   says : ∀ turn ≤ run.last, ∀ row value, (row, value) ∈ (run.what turn).says → 0 < row ∧ row < 8 ∧ run.form row = none ∧ run.verdict row = some value
   written : ∀ row, run.form row ≠ none → 0 < row ∧ row < 8 ∧ (run.given row ∨ run.when row ≤ run.last ∧ ∃ source, (row, source) ∈ (run.what (run.when row)).writes)
@@ -743,7 +751,7 @@ include follows
 
 theorem Follows.regs_small {turn index number : Nat} (made : turn ≤ run.last) (is_ : run.regs turn index = some number) : number < 10 ^ run.places := by
   cases turn with
-  | zero => rw [follows.first] at is_; cases is_
+  | zero => exact follows.fits index number is_
   | succ turn =>
     obtain ⟨source, member⟩ := follows.from_ turn (by omega) index number is_
     obtain ⟨_, other, same, _, _, small⟩ := follows.next turn (by omega) index source member
@@ -752,6 +760,7 @@ theorem Follows.regs_small {turn index number : Nat} (made : turn ≤ run.last) 
 theorem Follows.places_same {turn : Nat} {calculation : Calculation} (made : turn ≤ run.last) (is_ : run.calculation turn = some calculation) : calculation.places = run.places := by
   have := follows.op turn made
   rw [is_] at this
+  unfold Asked at this
   split at this
   · simp_all
   · rename_i same; cases same; exact this.2.1

@@ -21,18 +21,19 @@ structure Problem where
   times : Nat
   size : Nat
   less : times * amount ≤ start
-  fits : start < 10 ^ size
+  fits : width start ≤ size
 
 /-- The subtraction that comes after `turn` others. -/
 def part (problem : Problem) (turn : Fin problem.times) : Subtracting.Problem where
   first := problem.start - turn * problem.amount
   second := problem.amount
-  size := problem.size
+  places := problem.size
   less := by
     have := Nat.mul_le_mul_right problem.amount (show turn.val + 1 ≤ problem.times from turn.isLt)
     have := problem.less
     rw [Nat.add_mul] at *; omega
-  fits := Nat.lt_of_le_of_lt (Nat.sub_le _ _) problem.fits
+  fits := width_le (Nat.lt_of_lt_of_le (width_pos _) problem.fits)
+    (Nat.lt_of_le_of_lt (Nat.sub_le _ _) (Nat.lt_of_lt_of_le (lt_width _) (Nat.pow_le_pow_right (by decide) problem.fits)))
 
 /-- Each subtraction takes up seven rows. -/
 def corner (problem : Problem) (turn : Fin problem.times) : Site := (0, 7 * (turn.val : Int))
@@ -57,9 +58,9 @@ def home : Mark → Option Int
   | now _ => some (-3)
   | _ => none
 
-theorem subtracting_keeps : ∀ step ∈ Subtracting.inSteps, Keeps home (-3) 3 step := by
+theorem subtracting_keeps {sees : List (Site × Option Mark)} {target : Site} {mark : Mark} (member : see sees target mark ∈ Subtracting.inSteps) : Keeps home (-3) 3 sees target := by
   have : ∀ step ∈ Subtracting.inSteps, keeps home (-3) 3 step := by decide +kernel
-  exact fun step member => keeps_of (this step member)
+  exact keeps_of (this _ member)
 
 theorem home_row {problem : Subtracting.Problem} {x y : Int} {mark : Mark} {row : Int} (here : Subtracting.finished problem (x, y) = some mark)
     (at_ : home mark = some row) : y = row := by
@@ -88,7 +89,7 @@ def copying : List (Step Mark) := (List.range 20).flatMap fun from_ => (List.ran
 
 theorem subtracting_sure {sees : List (Site × Option Mark)} {target : Site} {mark : Mark} (member : see sees target mark ∈ Subtracting.inSteps) (problem : Problem) :
     Sure (finished problem) sees target mark :=
-  (holds problem).sure (subtracting_keeps _ member) fun _ _ seen => (Subtracting.fit (Subtracting.inSteps_rule _ member) seen).1
+  (holds problem).sure (subtracting_keeps member) fun _ _ seen => (Subtracting.fit (Subtracting.inSteps_rule _ member) seen).1
 
 theorem turn_of {problem : Problem} {x y : Int} {mark : Mark} (here : finished problem (x, y) = some mark) :
     ∃ (turn : Fin problem.times) (row : Int), y = 7 * (turn.val : Int) + row ∧ -3 ≤ row ∧ row ≤ 3 ∧ Subtracting.finished (part problem turn) (x, row) = some mark := by
@@ -158,7 +159,7 @@ theorem fills (problem : Problem) : Fills (Subtracting.inSteps ++ copying) (page
     rcases List.mem_append.mp member with member | member
     · exact Subtracting.seeing (Subtracting.inSteps_rule _ member)
     · simp only [copying, List.mem_flatMap, List.mem_map] at member
-      obtain ⟨_, _, _, _, _, _, rfl⟩ := member; exact ⟨_, _, _, _, _, rfl⟩
+      obtain ⟨_, _, _, _, _, _, rfl⟩ := member; exact ⟨_, _, _, rfl, _, .head _⟩
   start place mark here := by rw [given_at] at here; split at here; exact here; cases here
   finite := by
     refine ⟨(List.finRange problem.times).flatMap fun turn => (Subtracting.givenSites (part problem turn) ++ Subtracting.blanks (part problem turn)).map
@@ -172,8 +173,8 @@ theorem fills (problem : Problem) : Fills (Subtracting.inSteps ++ copying) (page
     have sure : Sure (finished problem) sees target mark ∧ ∀ look ∈ sees, look.2 ≠ none := by
       rcases List.mem_append.mp member with member | member
       · refine ⟨subtracting_sure member problem, fun look there none_ => ?_⟩
-        obtain ⟨_, _, _, _, _, _, _, _, _, near, _⟩ := subtracting_keeps _ member
-        exact (near _ (List.mem_map.mpr ⟨look, there, rfl⟩)).1 (by simp [none_])
+        obtain ⟨_, _, _, _, _, near, _⟩ := subtracting_keeps member
+        exact (near _ there).1 none_
       · simp only [copying, List.mem_flatMap, List.mem_map] at member
         obtain ⟨from_, _, value, _, below, _, same⟩ := member
         obtain ⟨rfl, rfl, rfl⟩ := see_inj.mp same
@@ -228,7 +229,7 @@ theorem fills (problem : Problem) : Fills (Subtracting.inSteps ++ copying) (page
       · exact absurd ⟨turn, turn.isLt, .inr ⟨column, few, .inl rfl⟩⟩ hidden
     · obtain ⟨from_, sees, target, mark, rule, there, looks⟩ := Subtracting.cue due
       have member : see sees target mark ∈ Subtracting.inSteps := rule ▸ Subtracting.all_enough _ due
-      have cue := (holds problem).cue (subtracting_keeps _ member) (part := turn) (place := from_) fun look inside => (looks look inside).1
+      have cue := (holds problem).cue (subtracting_keeps member) (part := turn) (place := from_) fun look inside => (looks look inside).1
       refine ⟨sees, target, mark, shift (corner problem turn) from_, List.mem_append_left _ member, ?_, fun look inside => ⟨(cue look inside).1, ?_⟩⟩
       · simp only [shift, corner, Prod.mk.injEq] at there ⊢; omega
       · obtain ⟨_, low', high'⟩ := cue look inside
@@ -249,8 +250,8 @@ theorem fills (problem : Problem) : Fills (Subtracting.inSteps ++ copying) (page
           · refine .inr (.inl ?_)
             have seen := (cue look inside).1
             rw [given_at, ite_eq_left, seen]
-            · obtain ⟨_, _, _, _, _, _, _, _, _, near, _⟩ := subtracting_keeps _ member
-              intro none_; exact (near _ (List.mem_map.mpr ⟨look, inside, rfl⟩)).1 (by simp [none_])
+            · obtain ⟨_, _, _, _, _, near, _⟩ := subtracting_keeps member
+              intro none_; exact (near _ inside).1 none_
             · rw [where_]
               generalize shift from_ look.1 = spot at given top
               obtain ⟨x', y'⟩ := spot

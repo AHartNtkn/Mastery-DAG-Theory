@@ -131,20 +131,20 @@ theorem ends (settles : Settles all page final needs) {right : Page Mark → Boo
 
 end Settles
 
-/-- A rule can only be used where the particular marks that it looks for are. -/
-theorem looks_there {page : Page Mark} {place : Site} : ∀ {sees : List (Site × Option (Sign Mark))} {names after : Names Mark}, looks page place sees names = some after →
-    ∀ far mark, (far, some (.mark mark)) ∈ sees → page.at (shift place far) = some mark
+/-- A rule can only be used if the particular marks that it looks for are on the page. -/
+theorem looks_there {page : Page Mark} {place : Site} : ∀ {sees : List (Path × Option (Sign Mark))} {names after : Names Mark}, looks page place sees names = some after →
+    ∀ way mark, (way, some (.mark mark)) ∈ sees → way.mark page place = some mark
   | [], _, _, _, _, _, member => by cases member
-  | (one, sign) :: rest, names, after, found, far, mark, member => by
+  | (one, sign) :: rest, names, after, found, way, mark, member => by
     unfold looks at found; split at found
-    · exact looks_there found far mark ((List.mem_cons.mp member).resolve_left (by rintro ⟨⟩))
+    · exact looks_there found way mark ((List.mem_cons.mp member).resolve_left (by rintro ⟨⟩))
     · rename_i sign seen here
       obtain ⟨between, reads, found⟩ := Option.bind_eq_some_iff.mp found
       rcases List.mem_cons.mp member with same | member
       · cases same; simp only [Sign.read] at reads; split at reads
         · rename_i same; exact same ▸ here
         · cases reads
-      · exact looks_there found far mark member
+      · exact looks_there found way mark member
     · cases found
 
 /-- A rule that looks for a mark that this work never has can't be used, so it fits. -/
@@ -157,7 +157,8 @@ theorem Looks.fits {step : Step Mark} {strange : Mark → Prop} (looks_ : Looks 
   · cases fits
   · rename_i names seen
     obtain ⟨⟨far, _⟩, member, mark, rfl, is_⟩ := looks_
-    exact absurd is_ (missing _ _ (partway.right _ _ (looks_there seen far mark member)))
+    obtain ⟨site, there⟩ := Path.mark_at (looks_there seen far mark member)
+    exact absurd is_ (missing _ _ (partway.right _ _ there))
 
 namespace Settles
 
@@ -193,8 +194,8 @@ theorem Fills.settles {all : List (Step Mark)} {page : Page Mark} {final : Site 
   finite := fills.finite
   order := ⟨fun _ => 0, fun _ _ _ => False.elim⟩
   fits step member now partway act can := by
-    obtain ⟨far, first, rest, target, mark, rfl⟩ := fills.seeing step member
-    obtain ⟨place, seen, empty, rfl⟩ := see_acts.mp can
+    obtain ⟨sees, target, mark, rfl, rooted⟩ := fills.seeing step member
+    obtain ⟨place, seen, empty, rfl⟩ := (see_acts rooted).mp can
     have still : ∀ site, now.at site = none → page.at site = none := fun site blank => by
       cases here : page.at site with
       | none => rfl
@@ -213,9 +214,9 @@ theorem Fills.settles {all : List (Step Mark)} {page : Page Mark} {final : Site 
           | some mark => rw [partway.kept _ _ here] at blank; cases blank
         obtain ⟨sees, target, mark, place, member, rfl, cue⟩ := fills.cue site there given
         by_cases seen : ∀ look ∈ sees, now.at (shift place look.1) = look.2
-        · obtain ⟨far, first, rest, target', mark', same⟩ := fills.seeing _ member
+        · obtain ⟨_, _, _, same, rooted⟩ := fills.seeing _ member
           obtain ⟨rfl, rfl, rfl⟩ := see_inj.mp same
-          exact ⟨_, member, List.ne_nil_of_mem (see_acts.mpr ⟨place, seen, blank, rfl⟩)⟩
+          exact ⟨_, member, List.ne_nil_of_mem ((see_acts rooted).mpr ⟨place, seen, blank, rfl⟩)⟩
         · simp only [Classical.not_forall] at seen
           obtain ⟨look, inside, missing⟩ := seen
           obtain ⟨is_, when_⟩ := cue look inside
@@ -248,9 +249,9 @@ theorem Completes.settles {all : List (Step Mark)} {page : Page Mark} {final : S
       | none => rfl
       | some mark => rw [partway.kept _ _ here] at blank; cases blank
     obtain ⟨sees, target, mark, place, member, seen, empty⟩ := completes.goes now partway.toMidway ⟨site, (completes.listed site).mpr ⟨given, there⟩, blank⟩
-    obtain ⟨far, first, rest, target', mark', same⟩ := completes.seeing _ member
+    obtain ⟨_, _, _, same, rooted⟩ := completes.seeing _ member
     obtain ⟨rfl, rfl, rfl⟩ := see_inj.mp same
-    exact ⟨_, member, List.ne_nil_of_mem (see_acts.mpr ⟨place, seen, empty, rfl⟩)⟩
+    exact ⟨_, member, List.ne_nil_of_mem ((see_acts rooted).mpr ⟨place, seen, empty, rfl⟩)⟩
 
 /-! A skill used inside a longer calculation.
 
@@ -263,35 +264,59 @@ def Sure (final : Site → Option Mark) (sees : List (Site × Option Mark)) (tar
   ∀ place, (∀ look ∈ sees, final (shift place look.1) = look.2) → final (shift place target) = some mark
 
 /-- The rule looks for a mark that is always in the same row, and only looks and writes in the rows from `low` to `high`. -/
-def Keeps (home : Mark → Option Int) (low high : Int) (step : Step Mark) : Prop := ∃ look ∈ step.sees, ∃ mark row target sign,
-  look.2 = some (.mark mark) ∧ home mark = some row ∧ step.does = .write target sign ∧
-  (∀ other ∈ step.sees, other.2 ≠ none ∧ low ≤ row - look.1.2 + other.1.2 ∧ row - look.1.2 + other.1.2 ≤ high) ∧
-  low ≤ row - look.1.2 + target.2 ∧ row - look.1.2 + target.2 ≤ high
+def Keeps (home : Mark → Option Int) (low high : Int) (sees : List (Site × Option Mark)) (target : Site) : Prop := ∃ far mark row, (far, some mark) ∈ sees ∧
+  home mark = some row ∧ (∀ other ∈ sees, other.2 ≠ none ∧ low ≤ row - far.2 + other.1.2 ∧ row - far.2 + other.1.2 ≤ high) ∧
+  low ≤ row - far.2 + target.2 ∧ row - far.2 + target.2 ≤ high
 
 /-- The same, as something that can be checked by going through the cues. -/
-def keeps (home : Mark → Option Int) (low high : Int) (step : Step Mark) : Bool := match step.does with
-  | .write target _ => step.sees.any fun look => match look.2 with
-    | some (.mark mark) => match home mark with
-      | some row => (step.sees.all fun other => other.2.isSome && decide (low ≤ row - look.1.2 + other.1.2) && decide (row - look.1.2 + other.1.2 ≤ high)) &&
-        decide (low ≤ row - look.1.2 + target.2) && decide (row - look.1.2 + target.2 ≤ high)
+def keeps (home : Mark → Option Int) (low high : Int) (step : Step Mark) : Bool :=
+  let inside (way : Path) (top : Int) := match way.far with
+    | some far => decide (low ≤ top + far.2) && decide (top + far.2 ≤ high)
+    | none => false
+  step.sees.any fun look => match look.1.far, look.2, step.does with
+    | some far, some (.mark mark), .write target _ => match home mark with
+      | some row => (step.sees.all fun other => other.2.isSome && inside other.1 (row - far.2)) && inside target (row - far.2)
       | none => false
-    | _ => false
-  | _ => false
+    | _, _, _ => false
 
 omit [DecidableEq Mark] in
-theorem keeps_of {home : Mark → Option Int} {low high : Int} {step : Step Mark} (checked : keeps home low high step) : Keeps home low high step := by
-  unfold keeps at checked
+theorem near_mem {sees : List (Site × Option Mark)} {far : Site} {sign : Option (Sign Mark)} :
+    (∃ way, (way, sign) ∈ near (sees.map fun look => (look.1, look.2.map Sign.mark)) ∧ way.far = some far) ↔ ∃ mark, (far, mark) ∈ sees ∧ mark.map .mark = sign := by
+  have same : (some far, sign) ∈ _ ↔ (some far, sign) ∈ _ := iff_of_eq (congrArg (fun list => (some far, sign) ∈ list) (near_far (sees.map fun look => (look.1, look.2.map Sign.mark))))
+  rw [List.map_map, List.mem_map, List.mem_map] at same
+  constructor
+  · rintro ⟨way, member, far_⟩
+    obtain ⟨⟨far', mark⟩, there, is_⟩ := same.mp ⟨(way, sign), member, by rw [far_]⟩
+    simp only [Function.comp_apply, Prod.mk.injEq, Option.some.injEq] at is_
+    obtain ⟨rfl, rfl⟩ := is_
+    exact ⟨mark, there, rfl⟩
+  · rintro ⟨mark, member, rfl⟩
+    obtain ⟨⟨way, sign⟩, member, is_⟩ := same.mpr ⟨(far, mark), member, rfl⟩
+    simp only [Prod.mk.injEq] at is_
+    obtain ⟨far_, rfl⟩ := is_
+    exact ⟨way, member, far_⟩
+
+omit [DecidableEq Mark] in
+theorem keeps_of {home : Mark → Option Int} {low high : Int} {sees : List (Site × Option Mark)} {target : Site} {mark : Mark}
+    (checked : keeps home low high (see sees target mark)) : Keeps home low high sees target := by
+  obtain ⟨⟨way, sign⟩, member, checked⟩ := List.any_eq_true.mp checked
+  simp only [see] at checked member
   split at checked
-  · rename_i target sign does
-    obtain ⟨look, member, checked⟩ := List.any_eq_true.mp checked
+  · rename_i far own _ _ far_ does
+    cases does
     split at checked
-    · rename_i mark is_
-      split at checked
-      · rename_i row at_
-        simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at checked
-        exact ⟨look, member, mark, row, target, sign, is_, at_, does, fun other there =>
-          ⟨Option.isSome_iff_ne_none.mp (checked.1.1 other there).1.1, (checked.1.1 other there).1.2, (checked.1.1 other there).2⟩, checked.1.2, checked.2⟩
-      · cases checked
+    · rename_i row at_
+      obtain ⟨first, there, same⟩ := near_mem.mp ⟨way, member, far_⟩
+      cases first with
+      | none => cases same
+      | some first =>
+        cases same
+        simp only [Bool.and_eq_true, List.all_eq_true, nearTo_far, decide_eq_true_eq] at checked
+        refine ⟨far, _, row, there, at_, fun other inside => ?_, checked.2⟩
+        obtain ⟨way, member, far_⟩ := near_mem.mpr ⟨other.2, inside, rfl⟩
+        have := checked.1 _ member
+        simp only [far_, Bool.and_eq_true, decide_eq_true_eq, Option.isSome_map] at this
+        exact ⟨Option.isSome_iff_ne_none.mp this.1, this.2⟩
     · cases checked
   · cases checked
 
@@ -308,17 +333,11 @@ variable {Part : Type} {home : Mark → Option Int} {low high : Int} {final : Si
 
 omit [DecidableEq Mark] in
 /-- A rule that is right on each of the smaller pages is right on the larger one. -/
-theorem sure (holds : Holds home low high final corner small) {sees : List (Site × Option Mark)} {target : Site} {mark : Mark} (keeps : Keeps home low high (see sees target mark))
+theorem sure (holds : Holds home low high final corner small) {sees : List (Site × Option Mark)} {target : Site} {mark : Mark} (keeps : Keeps home low high sees target)
     (all : ∀ part, Sure (small part) sees target mark) : Sure final sees target mark := by
   rintro ⟨x, y⟩ seen
-  obtain ⟨look, member, own, row, target', sign, is_, at_, does, near, one, two⟩ := keeps
-  cases does
-  obtain ⟨⟨far, first⟩, there, rfl⟩ := List.mem_map.mp member
-  cases first with
-  | none => cases is_
-  | some first =>
-    cases is_
-    have first_ := seen _ there
+  obtain ⟨far, own, row, there, at_, near, one, two⟩ := keeps
+  · have first_ := seen _ there
     obtain ⟨part, here⟩ := holds.inside _ _ _ _ first_ at_
     have same : ∀ far' : Site, low ≤ row - far.2 + far'.2 → row - far.2 + far'.2 ≤ high →
         final (shift (x, y) far') = small part (shift (x - (corner part).1, y - (corner part).2) far') := by
@@ -328,24 +347,19 @@ theorem sure (holds : Holds home low high final corner small) {sees : List (Site
       simp only [shift]; congr 2 <;> omega
     rw [same _ one two]
     refine all part _ fun look member => ?_
-    have := (near _ (List.mem_map.mpr ⟨look, member, rfl⟩)).2
+    have := (near _ member).2
     rw [← same _ this.1 this.2]; exact seen _ member
 
 omit [DecidableEq Mark] in
 /-- And where a rule can be used on a smaller page, it can be used on the larger one. -/
-theorem cue (holds : Holds home low high final corner small) {sees : List (Site × Option Mark)} {target : Site} {mark : Mark} (keeps : Keeps home low high (see sees target mark))
+theorem cue (holds : Holds home low high final corner small) {sees : List (Site × Option Mark)} {target : Site} (keeps : Keeps home low high sees target)
     {part : Part} {place : Site} (seen : ∀ look ∈ sees, small part (shift place look.1) = look.2) :
     ∀ look ∈ sees, final (shift (shift (corner part) place) look.1) = look.2 ∧ low ≤ (shift place look.1).2 ∧ (shift place look.1).2 ≤ high := by
-  obtain ⟨look, member, own, row, target', sign, is_, at_, does, near, one, two⟩ := keeps
-  obtain ⟨⟨far, first⟩, there, rfl⟩ := List.mem_map.mp member
-  cases first with
-  | none => cases is_
-  | some first =>
-    cases is_
-    have first_ := seen _ there
+  obtain ⟨far, own, row, there, at_, near, one, two⟩ := keeps
+  · have first_ := seen _ there
     have here := holds.rows _ _ _ _ _ first_ at_
     intro look member
-    have := (near _ (List.mem_map.mpr ⟨look, member, rfl⟩)).2
+    have := (near _ member).2
     simp only [shift] at here this ⊢
     refine ⟨?_, by omega, by omega⟩
     rw [← seen _ member, ← holds.alike part _ _ (by simp only [shift]; omega) (by simp only [shift]; omega)]

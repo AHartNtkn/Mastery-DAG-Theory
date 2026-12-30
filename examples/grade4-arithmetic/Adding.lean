@@ -42,15 +42,15 @@ theorem given_at (problem : Problem) (place : Site) : (page problem).at place = 
 /-- An order in which the places can be filled. -/
 def rank (place : Site) : Nat := 10 * (-1 - place.1).toNat + if place.2 < 0 then 0 else if place.2 = 2 then 1 else 2
 
-theorem size_pos (problem : Problem) : 0 < size problem := Nat.lt_of_lt_of_le (width_pos problem.1) (Nat.le_max_left _ _)
+theorem size_pos (problem : Problem) : 0 < size problem := Nat.lt_of_lt_of_le (width_pos problem.1) problem.fits.1
 
 theorem mem_columns {step : Step Mark} : step ∈ sums ++ columns ↔
     (∃ first < 10, ∃ second < 10, step = see [((0, 0), some (digit first)), ((0, 1), some (digit second)), ((0, -2), some adding)] (0, 2) (both (first + second))) ∨
     step = see [((0, 0), some plus)] (-1, -2) adding ∨ step = see [((0, 0), some plus)] (-1, -1) (carry 0) ∨
-    step = see [((0, -1), some (carry 1)), ((0, 0), none), ((1, -2), some adding)] (0, 3) (digit 1) ∨
+    step = see [((0, 0), some (carry 1)), ((0, 1), none), ((1, -1), some adding)] (0, 4) (digit 1) ∨
     (∃ value < 10, step = see [((0, 0), some adding), ((-1, 2), some (digit value))] (-1, 0) adding) ∨
-    ∃ value < 19, ∃ carried < 2, step = see [((0, 2), some (both value)), ((0, -1), some (carry carried))] (0, 3) (digit ((value + carried) % 10)) ∨
-      step = see [((0, 2), some (both value)), ((0, -1), some (carry carried))] (-1, -1) (carry ((value + carried) / 10)) := by
+    ∃ value < 19, ∃ carried < 2, step = see [((0, 0), some (both value)), ((0, -3), some (carry carried))] (0, 1) (digit ((value + carried) % 10)) ∨
+      step = see [((0, 0), some (both value)), ((0, -3), some (carry carried))] (-1, -3) (carry ((value + carried) / 10)) := by
   simp [sums, columns, List.mem_flatMap, List.mem_map, eq_comm]
 
 section Finished
@@ -71,7 +71,7 @@ end Finished
 theorem fills (problem : Problem) : Fills (sums ++ columns) (page problem) (finished problem) (InvImage (· < ·) rank) where
   order := InvImage.wf _ Nat.lt_wfRel.wf
   seeing step member := by
-    rcases mem_columns.mp member with ⟨_, _, _, _, rfl⟩ | rfl | rfl | rfl | ⟨_, _, rfl⟩ | ⟨_, _, _, _, rfl | rfl⟩ <;> exact ⟨_, _, _, _, _, rfl⟩
+    rcases mem_columns.mp member with ⟨_, _, _, _, rfl⟩ | rfl | rfl | rfl | ⟨_, _, rfl⟩ | ⟨_, _, _, _, rfl | rfl⟩ <;> exact ⟨_, _, _, rfl, _, .head _⟩
   start place mark here := by rw [given_at] at here; split at here; exact here; cases here
   finite := by
     refine ⟨(0, 0) :: (List.range (size problem + 1)).flatMap fun column : Nat => [-2, -1, 0, 1, 2, 3].map fun row => (-1 - (column : Int), row), ?_⟩
@@ -96,7 +96,7 @@ theorem fills (problem : Problem) : Fills (sums ++ columns) (page problem) (fini
     · intro sign _ _ _
       obtain ⟨rfl, rfl⟩ := of_plus sign
       simp [finished, cell, carryInto]
-    · refine ⟨?_, ?_⟩ <;> intro over _ _ blank _ _ _ _ <;> obtain ⟨left, row, few, held⟩ := of_carry over <;> obtain rfl : y = 0 := by omega
+    · refine ⟨?_, ?_⟩ <;> intro over _ _ blank _ _ _ _ <;> obtain ⟨left, row, few, held⟩ := of_carry over <;> obtain rfl : y = -1 := by omega
       all_goals unfold finished cell at *; grind
     · intro over next _ _ _
       obtain ⟨left, rfl, few⟩ := of_adding over
@@ -104,12 +104,12 @@ theorem fills (problem : Problem) : Fills (sums ++ columns) (page problem) (fini
     · intro under over _ _ _
       obtain ⟨left, row, few, rfl⟩ := of_both under
       obtain ⟨_, _, _, rfl⟩ := of_carry over
-      obtain rfl : y = 0 := by omega
+      obtain rfl : y = 2 := by omega
       unfold finished cell; grind
     · intro under over _ _ _
       obtain ⟨left, row, few, rfl⟩ := of_both under
       obtain ⟨_, _, _, rfl⟩ := of_carry over
-      obtain rfl : y = 0 := by omega
+      obtain rfl : y = 2 := by omega
       have next : (-1 - (x + -1)).toNat = (-1 - x).toNat + 1 := by omega
       simp only [finished, cell, next, carryInto]; grind
   cue place there blank := by
@@ -136,7 +136,7 @@ theorem fills (problem : Problem) : Fills (sums ++ columns) (page problem) (fini
       | zero => exact use (mem_columns.mpr (.inr (.inr (.inl rfl)))) (0, 0) rfl (by simp [finished, shift, given_at, Given])
       | succ column =>
         refine use (mem_columns.mpr (.inr (.inr (.inr (.inr (.inr
-          ⟨digitOf problem.1 column + digitOf problem.2 column, ?_, carryInto problem.1 problem.2 column, ?_, .inr rfl⟩)))))) (-1 - column, 0) ?_ ?_
+          ⟨digitOf problem.1 column + digitOf problem.2 column, ?_, carryInto problem.1 problem.2 column, ?_, .inr rfl⟩)))))) (-1 - column, 2) ?_ ?_
         · have := one column; have := two column; omega
         · have := carried column; omega
         · simp [shift]; omega
@@ -150,11 +150,11 @@ theorem fills (problem : Problem) : Fills (sums ++ columns) (page problem) (fini
     · refine use (mem_columns.mpr (.inl ⟨_, one column, _, two column, rfl⟩)) (-1 - column, 0) (by simp [shift]) ?_
       simp [shift, finished, cell, InvImage, rank, given_at, Given]; grind
     · refine use (mem_columns.mpr (.inr (.inr (.inr (.inr (.inr
-        ⟨digitOf problem.1 column + digitOf problem.2 column, ?_, carryInto problem.1 problem.2 column, ?_, .inl rfl⟩)))))) (-1 - column, 0) (by simp [shift]) ?_
+        ⟨digitOf problem.1 column + digitOf problem.2 column, ?_, carryInto problem.1 problem.2 column, ?_, .inl rfl⟩)))))) (-1 - column, 2) (by simp [shift]) ?_
       · have := one column; have := two column; omega
       · have := carried column; omega
       · simp [shift, finished, cell, InvImage, rank]; grind
-    · refine use (mem_columns.mpr (.inr (.inr (.inr (.inl rfl))))) (-1 - size problem, 0) (by simp [shift]) ?_
+    · refine use (mem_columns.mpr (.inr (.inr (.inr (.inl rfl))))) (-1 - size problem, -1) (by simp [shift]) ?_
       have := size_pos problem
       simp [shift, finished, cell, InvImage, rank]; grind
 
@@ -208,7 +208,7 @@ theorem added_right {problem : Problem} {page : Page Mark} (ends : page.at = fin
     have over := carry_is problem (size problem)
     have grows : ∀ number, width number ≤ size problem → number % 10 ^ size problem = number := fun number small =>
       Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le (lt_width number) (Nat.pow_le_pow_right (by decide) small))
-    rw [grows _ (Nat.le_max_left _ _), grows _ (Nat.le_max_right _ _)] at over
+    rw [grows _ problem.fits.1, grows _ problem.fits.2] at over
     have := carry_le problem.1 problem.2 (size problem)
     simp only [finished, Subtracting.site, cell, back, left, digitOf, ← over]
     grind

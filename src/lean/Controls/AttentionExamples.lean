@@ -1,4 +1,4 @@
-import Machine
+import Filling
 
 /-! Small cases, worked out from the definitions. Marks are numbers here. -/
 
@@ -8,8 +8,7 @@ namespace Ink.AttentionExamples
 
 abbrev Steps := List (Step Nat)
 
-def write (sees : List (Site × Option Nat)) (place : Site) (mark : Nat) : Step Nat :=
-  { sees := sees.map fun look => (look.1, look.2.map .mark), does := .write place (.mark mark) }
+def write (sees : List (Site × Option Nat)) (place : Site) (mark : Nat) : Step Nat := see sees place mark
 
 /-- The attention that this page takes once all the steps are automatic, when the work is over within this many steps. -/
 def mastered (steps : Steps) (page : Page Nat) (mind : List Nat := []) (count := 24) : Rat :=
@@ -46,7 +45,7 @@ the other nineteen. If none does, the learner ends up doing all twenty. -/
 def noticing (count : Nat) : Steps := (List.range count).map fun way => write [((0, 0), some 100), ((1, 0), none)] (1, 0) way
 def careless (count : Nat) : Steps := (List.range count).map fun (way : Nat) => write [((0, 0), some 100)] (1, (way : Int)) way
 #guard mastered (noticing 1) [((0, 0), 100)] = 1 ∧ mastered (noticing 20) [((0, 0), 100)] = 20
-#guard mastered (careless 3) [((0, 0), 100)] = 3 ∧ learning (careless 3) [((0, 0), 100)] = 6
+#guard mastered (careless 3) [((0, 0), 100)] = 3 ∧ learning (careless 3) [((0, 0), 100)] = 10
 
 /-! Two ways to finish the same question, in 2 marks and in 8. With nothing to tell them apart, the learner picks either. If the
 short way looks for the mark 80, which shows that it applies, and the long way looks for its absence, the choice is gone. -/

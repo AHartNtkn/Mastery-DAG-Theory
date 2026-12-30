@@ -6,8 +6,8 @@ A skill can contribute new rules, and it can limit rules that are already known:
 seen too. That is how an exception, or a quicker method, takes over.
 
 Everything rests on one count: how much the learner has to think about at a step. That is the act, the marks held in mind, the other
-options that are ruled out, and what comes from being new. Something new that is used at this step takes one look at each part of its cue,
-because the learner can't yet see the cue as one thing. Something new that is still needed later in the question takes one, because the
+options that are ruled out, and what comes from being new. Something new that is used at this step takes one look for each square that
+its cue goes through, because the learner can't yet see the cue as one thing. Something new that is still needed later in the question takes one, because the
 learner can't yet count on it to come to mind. Something mastered takes nothing of its own. That each of these takes exactly one is an
 assumption, and not a measurement.
 
@@ -26,11 +26,11 @@ structure Subject (Mark Question : Type) where
 
 def Subject.start (subject : Subject Mark Question) (question : Question) : Work Mark := ⟨subject.page question, []⟩
 
-/-- “Don't use this rule where this is seen as well.” The places are relative to where the rule is used. If there is nothing to be seen,
+/-- “Don't use this rule where this is seen as well.” The ways start at the mark where the rule is used. If there is nothing to be seen,
 the rule isn't used any more at all. -/
 structure Limit (Mark : Type) where
   rule : Step Mark
-  sees : List (Site × Option (Sign Mark)) := []
+  sees : List (Path × Option (Sign Mark)) := []
 deriving DecidableEq
 
 /-- What a skill can contribute: a rule, or a limit on a rule. Nothing says in which order limits were learned, and all of them hold. -/
@@ -65,13 +65,14 @@ def choices (all : List (Entry Mark)) (work : Work Mark) : List (Move Mark) :=
 
 /-! What comes up while a question is done, and how much the learner thinks about. -/
 
-/-- What the learner has to look at for a rule: the marks and blanks of its cue and the marks that it needs in mind. -/
-def Step.parts (rule : Step Mark) : Nat := rule.sees.length + rule.recalls.length
+/-- What the learner has to look at for a rule: the squares that they go through on the page and the marks that it needs in mind. -/
+def Step.parts (rule : Step Mark) : Nat := rule.cue + rule.recalls.length
 
-/-- What the learner has to look at for something new. For a limit, that is that the rule comes to mind, and what else has to be seen. -/
+/-- What the learner has to look at for something new. For a limit, that is that the rule comes to mind at a mark, and the squares that they
+go through from there. -/
 def Entry.parts : Entry Mark → Nat
   | .step rule => rule.parts
-  | .limit this => 1 + this.sees.length
+  | .limit this => looked (this.sees.map (·.1))
 
 /-- There is something now that the learner would do if it weren't for this limit. -/
 def Entry.stopsSome (all : List (Entry Mark)) (work : Work Mark) : Entry Mark → Bool
@@ -106,8 +107,8 @@ def timeline (all : List (Entry Mark)) : List (Entry Mark) → Work Mark → Lis
   | seen, work, move :: later =>
       ⟨.step move.step :: noticed all seen work, busy all work move⟩ :: timeline all (noticed all seen work ++ seen) (work.after move.act) later
 
-/-- What the learner has to think about in addition at a step because this entry is new. If it is used now, they look at each part of its
-cue. If it is only needed later, they have to keep in mind that it is. -/
+/-- What the learner has to think about in addition at a step because this entry is new. If it is used now, they look at each square
+that its cue goes through. If it is only needed later, they have to keep in mind that it is. -/
 def newness (entry : Entry Mark) (item : Moment Mark) (later : List (Moment Mark)) : Nat :=
   if entry ∈ item.uses then entry.parts else if later.any (entry ∈ ·.uses) then 1 else 0
 
@@ -189,7 +190,7 @@ theorem choices_nil {all : List (Step Mark)} {work : Work Mark} : choices (steps
 omit [DecidableEq Mark] in
 theorem rules_steps {all : List (Step Mark)} : rules (steps all) = all := by simp [rules, steps, List.filterMap_map, Function.comp_def]
 
-/-- So a program without limits that always solves a problem by the model in `Paper.lean` always ends right here too. -/
+/-- Without limits, it is enough that the work is over at some point, and right whenever it is. -/
 theorem ends_of_over {all : List (Step Mark)} {right : Page Mark → Bool} : ∀ {count : Nat} {work : Work Mark}, OverWithin all count work →
     (∀ last, Reaches all work last → options all last = [] → right last.page) → EndsRight (steps all) right count work
   | 0, _, over, ends => ⟨choices_nil.mpr over, ends _ .refl over⟩

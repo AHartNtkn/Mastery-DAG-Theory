@@ -11,7 +11,7 @@ The dividend is in row 0, with a line over each digit. Every attempt takes seven
 zeros in front. In an attempt they have one place more, because what is left with the next digit brought down can be longer than the divisor.
 
 Every division comes out right, whatever the learner does first (`division_right`). It is a method of its own: the rules in
-`Steps.lean`, which other tasks use as a step, only take the comparing from here. What each mark
+`Steps.lean`, which other tasks use as a step, are different ones. What each mark
 needs before it (`needs`) is a part of the proof and nothing that the learner has to know. -/
 
 set_option autoImplicit false

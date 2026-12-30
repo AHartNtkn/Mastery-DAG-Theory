@@ -2,7 +2,7 @@
 
 This is a working draft of a mastery DAG for the 22 tasks in [Tasks.lean](Tasks.lean), for an author to revise. Every skill and every edge can be changed. [Diagram](dag.svg)
 
-It covers all 22 tasks, and that is proved ([Covering.lean](Covering.lean)). Every skill is written as rules in Lean, in full ([SkillRules.lean](SkillRules.lean)): column addition includes all digit sums, and long division includes the subtractions. What comes before a skill doesn't change what the skill is, only how much of it is still new. So each skill with a task is enough for it by itself (`skill_enough`). For the other ten, nothing proves that their parts are complete. A learner who also knows the skills before it gets every problem of the task right too, and so does one who knows all 32 skills (`grade4_valid`). The proof doesn't say that this is a good DAG. A learner is assumed to be able to count and to read and write numbers.
+It covers all 22 tasks, and that is proved ([Covering.lean](Covering.lean)). Every skill is written as rules in Lean, in full ([SkillRules.lean](SkillRules.lean)): column addition includes all digit sums, and long division includes the subtractions. What comes before a skill doesn't change what the skill is, only how much of it is still new. So each skill with a task is enough for it by itself (`skill_enough`). For the other thirteen, nothing proves that their parts are complete. A learner who also knows the skills before it gets every problem of the task right too, and so does one who knows all 35 skills (`grade4_valid`). The proof doesn't say that this is a good DAG. A learner is assumed to be able to count and to read and write numbers.
 
 ## Skills
 
@@ -10,8 +10,9 @@ A skill with a task named beside it is enough for that task. The descriptions sa
 
 | Skill | In Lean | What the learner does | Task |
 | --- | --- | --- | --- |
+| adding one | `addingOne` | Add 1 to a number, or 10, 100 or 1,000. When a 9 becomes 10, carry to the next column, as in 399 + 1. Go by the plus sign, and note over each column that it is to be added. |  |
 | digit sums | `digitSums` | When two digits are to be added, recall their sum, such as 7 + 8 = 15. |  |
-| column addition | `columnAddition` | Add column by column from the right, carrying a ten to the next column. Go by the plus sign, and note over each column that it is to be added. | `add` |
+| column addition | `columnAddition` | Add column by column from the right, carrying a ten to the next column. | `add` |
 | digit differences | `digitDifferences` | Take a digit away from a number up to 18, when the answer is a single digit, such as 15 − 8 = 7. |  |
 | subtracting without borrowing | `withoutBorrowing` | Subtract column by column from the right, when no top digit is too small, such as 58 − 23. Above each column, note that nothing was borrowed from it. |  |
 | borrowing | `borrowing` | When the top digit is too small, borrow a ten from the next column and note it there. That column then has one less, as in 53 − 28. |  |
@@ -26,9 +27,11 @@ A skill with a task named beside it is enough for that task. The descriptions sa
 | long division | `longDivision` | Write zeros after the divisor until it is too large, and then take the zeros away again one by one. Each time, take the divisor away until it doesn't fit any more, and count how often. The counts are the digits of the quotient, and what is left at the end is the remainder. | `divmod` |
 | greatest common divisor | `gcd` | Divide one number by the other. Then divide the divisor by what is left, and go on like this until nothing is left. The last divisor is the answer. For 18 and 48: 48 ÷ 18 leaves 12, 18 ÷ 12 leaves 6, and 12 ÷ 6 leaves 0, so it is 6. | `gcd` |
 | least common multiple | `lcm` | Divide the first number by the greatest common divisor, and multiply the result by the second number. | `lcm` |
-| writing in a line of text | `textLine` | Write a number at the end of a line of text, digit by digit, and keep the place in that line while doing something else. |  |
-| listing factors | `factors` | Write 1, then divide by 2, 3 and so on, and write each number that divides. Stop when the quotient is smaller than the number being tried. Then go back down to 1, divide by each number again, and when it divides, write the quotient, unless it is the same number. | `factors` |
-| recognizing primes | `primes` | Divide by 2, 3, 4 and so on. Stop when the quotient is smaller than the number being tried: it is prime. If a number divides it before then, it is not prime. | `is_prime` |
+| writing in a line of text | `textLine` | Write a number at the end of a line of text, digit by digit, and keep the place in that line meanwhile. |  |
+| keeping the place while dividing | `keepingPlace` | Do a division beside a line of text that isn't finished, and find the place in the line again afterwards. |  |
+| looking for divisors | `tryingDivisors` | Divide a number by 2, 3, 4 and so on. If nothing is left, the number that was tried is a divisor. Stop when the quotient is smaller than the number being tried: all the small divisors have been found. |  |
+| listing factors | `factors` | Write 1, then look for divisors, and write each one. Then go back down to 1, divide by each number again, and when it divides, write the quotient, unless it is the same number. | `factors` |
+| recognizing primes | `primes` | Look for a divisor. If there is one before the search stops, the number is not prime. Otherwise it is. | `is_prime` |
 | order of operations | `nextOperation` | Read an expression from the left until an operation has a number on both sides. Skip a + or − when × or ÷ comes next. Write down again what was passed. So 2 × 3 + (4 + 5) starts with 2 × 3, not with the parentheses. |  |
 | evaluating expressions | `expressions` | Do that operation, write its result in place of it, without parentheses around it, and copy the rest. Repeat until one number is left. | `eval_expr` |
 | common denominators | `commonBottoms` | If two fractions have different bottoms, multiply the top and bottom of each by the bottom of the other. |  |
@@ -47,36 +50,42 @@ A skill with a task named beside it is enough for that task. The descriptions sa
 
 Each row says that the first skill is mastered before the second is learned. A skill also comes after everything that comes before its own prerequisites, and those edges are not listed.
 
-For 34 of the 42 edges, the first skill is a part of the second. Then less of the second skill is new once the first is mastered ([`edges_better`](../../src/lean/Splitting.lean)). The table says what the second skill uses it for. The other eight are judgments about what plausibly helps a learner, and nothing here proves them (`no_part` in [Covering.lean](Covering.lean)). They are marked with *, and [looked at below](#edges-without-a-shared-part).
+For 44 of the 45 edges, the first skill is a part of the second (`no_part` in [Covering.lean](Covering.lean)). The other one, from adding one to digit sums, is between two skills that share 20 sums. Either way, less of the second skill is new once the first is mastered ([`edges_better`](../../src/lean/Splitting.lean)). The table says what the second skill uses it for. A skill counts as a part even if only some of it is used: order of operations never carries when it adds, so it doesn't need all of column addition.
 
 | Learn first | Then | Why |
 | --- | --- | --- |
+| adding one | digit sums | The sums with 0 and 1 are already known. |
 | digit sums | column addition | The digits of each column are added this way. |
-| digit sums | digit differences | * 15 − 8 can be found by asking what goes with 8 to make 15. That takes a skill that isn't here yet. |
-| column addition | subtracting without borrowing | * Working from the right in columns is familiar. |
 | digit differences | subtracting without borrowing | The digits of each column are taken away this way. |
 | subtracting without borrowing | borrowing | The learner already checks each digit and notes what was borrowed, so the only new thing is what to do when a digit is too small. |
 | borrowing | column subtraction | The learner already knows when to borrow, so the only new thing is what to do with a 0. |
-| column addition | times tables | * A product that is not yet known can be found from a known one: 6 × 7 is 5 × 7 plus 7. That takes a skill that isn't here yet. |
 | times tables | multiplying by one digit | The digit of each column is multiplied this way. |
-| place value | rounding | * The zeros in a rounded number keep the other digits worth what they were. |
-| column addition | rounding | Rounding 3,960 up to the nearest hundred adds one to 39, which carries. |
+| adding one | rounding | Rounding 3,960 up to the nearest hundred adds one to 39, which carries. |
 | looking over two numbers | rounding | The two numbers of that addition are looked over before the sign is written. |
 | multiplying by one digit | long multiplication | The number is multiplied by each digit this way. |
+| column addition | long multiplication | Each product is added to the total so far. |
 | comparing whole numbers | long multiplication | The learner compares what is left of the second number with 0, to see when to stop. |
 | looking over two numbers | long multiplication | The two numbers of each multiplication and addition are looked over before the sign is written. |
 | column subtraction | long division | The divisor is taken away again and again, and that can take borrowing from a 0. |
+| adding one | long division | The learner counts how often the divisor was taken away. |
 | comparing whole numbers | long division | The learner has to see whether the divisor still fits. |
 | looking over two numbers | long division | The two numbers of each subtraction and addition are looked over before the sign is written. |
 | long division | greatest common divisor | Every step is a division, so the learner can follow which two numbers come next. |
 | greatest common divisor | least common multiple | The product counts what both numbers share twice. Dividing one of them by it first takes that out once. |
 | long multiplication | least common multiple | The last step is a product, and both numbers can have several digits. |
-| long division | writing in a line of text | The tasks with a line of text divide, and the learner has to keep the place in the line meanwhile. |
-| writing in a line of text | listing factors | The factors are written one after the other. |
-| listing factors | recognizing primes | * It is nearly the same search, and one factor is enough to decide. |
+| comparing whole numbers | writing in a line of text | The learner compares the number with 10, 100 and so on, to see how many digits it has. |
+| writing in a line of text | keeping the place while dividing | The learner already knows how to keep the place while writing a number. |
+| long division | keeping the place while dividing | The division itself is done as usual. |
+| long division | looking for divisors | Each number is tried by dividing. |
+| looking for divisors | listing factors | The small factors are found this way. |
+| keeping the place while dividing | listing factors | The factors are written one after the other, with divisions in between. |
+| looking for divisors | recognizing primes | One divisor is enough to decide. |
 | writing in a line of text | order of operations | The learner writes the numbers that they pass. |
+| column addition | order of operations | A number is read digit by digit, and each digit is added to ten times the number so far. |
+| looking over two numbers | order of operations | The two numbers of that addition are looked over before the sign is written. |
 | order of operations | evaluating expressions | The learner can see which operation is next, and attention stays on doing it. |
 | long multiplication | evaluating expressions | An expression can have products. |
+| keeping the place while dividing | evaluating expressions | An expression can have quotients. |
 | long multiplication | common denominators | The bottoms can have two digits, as in 5/12 and 7/18. |
 | greatest common divisor | lowest terms | The top and bottom are divided by it. |
 | common denominators | comparing fractions | With the same bottom, only the tops matter. |
@@ -88,36 +97,29 @@ For 34 of the 42 edges, the first skill is a part of the second. Then less of th
 | lowest terms | multiplying a fraction by a whole number | Only the multiplying is new, and tidying up the answer is not. |
 | long multiplication | mixed number to improper fraction | The whole part is multiplied by the bottom. |
 | long division | improper fraction to mixed number | The whole part and the new top are the quotient and remainder of a division. |
-| place value | fraction to decimal | * A place is worth a tenth of the one to its left, and this goes on after the point. |
-| place value | decimal to fraction | * The places after the point are tenths and hundredths, and the last one gives the bottom. |
 | lowest terms | decimal to fraction | Only reading the decimal as a fraction is new, and tidying up the answer is not. |
-| place value | comparing decimals | * A zero at the end, after the point, does not change what the other digits are worth. |
 | comparing whole numbers | comparing decimals | Once both have two digits after the point, the digits are compared as whole numbers. |
 
-### Edges without a shared part
+### Edges that are not here
 
-In these eight edges, nothing that the first skill adds is a part of the second. So mastering that doesn't leave less to learn in the second skill. That can mean that a skill is missing, that the same thing is written in two ways, or that the edge should go.
+Some edges that an author may expect are missing, because the second skill has nothing in it that the first one teaches. That depends on how the skills are written here. It doesn't mean that the first skill can't help a real learner, and an author can still teach them in that order, or write a skill that connects them.
 
-- **A skill is missing.** Digit sums would help with digit differences if the learner had a way to find 15 − 8 from 7 + 8. Column addition would help with the times tables if they had a way to find 6 × 7 from 5 × 7. Neither way is a skill here.
-- **The same thing is written in two ways.** Listing factors and recognizing primes both divide by 2, 3, 4 and so on, and stop at the same point. But each has its own notes for that, so the learner of one learns nothing for the other. A skill for this search could come before both. In the same way, place value and rounding both find a place in a number and fill the places after it with zeros, each with its own rules.
-- **Nothing here says what the edge is for.** Subtracting has notes of its own over the columns, so knowing the notes for adding doesn't help. Place value teaches what a digit is worth in a whole number. The three decimal skills only place or remove a point, write a zero, or write 10 or 100. They never ask what a digit is worth.
-
-Some of these edges also carry what comes before the first skill. If the two from column addition were dropped, long division and long multiplication would need edges from it, because both add. Without the edge from listing factors, recognizing primes would need one from long division.
-
-In the other direction, a skill counts as a part even if only some of it is used. Rounding and long division only ever add 1 to a number, so they use few of the 100 digit sums. A learner who only wanted to round wouldn't need all of column addition. Order of operations writes numbers in a line of text, so keeping the place there during a division is a part of it too, although it never divides.
+- **Digit sums before digit differences, and column addition before times tables.** 15 − 8 can be found by asking what goes with 8 to make 15, and 6 × 7 is 5 × 7 plus 7. Here the learner just memorizes these facts. If they are to be found from known ones at first, that is a skill to add, and then the two edges belong here.
+- **Column addition before subtraction.** Both go from right to left, but each has notes of its own over the columns, so knowing the ones for adding doesn't help with subtracting.
+- **Place value before rounding and decimals.** Place value and rounding both fill the places after a digit with zeros, but each has its own rules for that. A skill for filling places with zeros could come before both. The decimal skills place or remove a point, write a zero, or write 10 or 100. They never ask what a digit is worth, because no skill here teaches [what decimals mean](#choices-to-reconsider).
 
 ## How the rules fit together
 
 Most tasks take several calculations, and the rules also say how to write these one below the other. A note over each calculation says what to do next, and the numbers are copied to the next one. [Phases.lean](Phases.lean) lists what to do after each note, skill by skill. Most of the rules are about copying numbers, and each note has its own. So every skill that calculates teaches how to copy its two numbers under each other and write the sign.
 
 - **A skill is used as it is.** Dividing is written once and is a part of thirteen other skills. What a later skill adds is where to go on afterwards: "when this division is done, go on with lowest terms" is new in lowest terms, and isn't a part of dividing.
-- **Expressions and lists of factors go in a line of text** beside the calculations, because they can have any length. A learner who only ever divides has no such line. So keeping the place in it during a division is new in *writing in a line of text*, which therefore includes dividing. Keeping it during a multiplication is new in *evaluating expressions*.
+- **Expressions and lists of factors go in a line of text** beside the calculations, because they can have any length. A learner who only ever divides has no such line. So keeping the place in it during a division is a small skill of its own. Keeping it during a multiplication is new in *evaluating expressions*.
 - **Small choices decide whether skills get in each other's way.** The digit sums go by a note over each column that it is to be added. If they looked only at two digits, one above the other, a learner could start adding in the middle of a subtraction (`loose_adds` in [Together.lean](Together.lean)). A borrowed ten also looks different from a carried ten.
 
 The proofs for the tasks are in [WholeNumbers.lean](WholeNumbers.lean), [Fractions.lean](Fractions.lean), [Decimals.lean](Decimals.lean), [Factors.lean](Factors.lean) and [Expressions.lean](Expressions.lean). Each one names the skills that it goes through, and holds whatever other skills there are, as long as those are written as phases too and use the calculations that are already here. So when such a skill is added, these proofs stay as they are. There are two limits:
 
 - A skill with a new kind of rule, such as another calculation in columns, takes more proof. It has to be shown that its rules and the ones here don't get in each other's way ([Following.lean](Following.lean)).
-- Where to go on after a division is noted with a single digit, and all ten are in use. A new skill that divides would need a second digit there.
+- Where to go on after a division is noted with a single digit, and nine are in use. After one more, that takes a second digit.
 
 ## Choices to reconsider
 
@@ -131,7 +133,8 @@ The proofs for the tasks are in [WholeNumbers.lean](WholeNumbers.lean), [Fractio
 - **Quick divisibility tests.** A divisor is always tested by dividing. Seeing from the last digit that 2 or 5 divides a number would save many divisions.
 - **What fractions and decimals mean.** The skills only say how to calculate. None of them teaches that 3/8 is 3 of 8 equal parts, or why 3/8 equals 6/16, because no task asks for it.
 - **Tables.** Digit sums and times tables are each one skill here, though each holds many separate facts. They could be split into smaller skills.
-- **Writing in a line of text.** This skill waits for long division only because it teaches how to keep the place in the line while dividing. Writing a number there takes no division.
+- **Order of operations.** This is by far the largest skill, with about 1,700 new rules. Most of them are for reading a number digit by digit and for copying what the learner keeps in mind to the next calculation. Reading a number could be a skill of its own.
+- **Multiplying by one digit.** The learner memorizes the result of each product with each carry, such as 56 + 5 = 61. They could add 6 + 5 instead and carry once more. That is far less to memorize, but it takes more steps whenever there is a carry to add.
 
 ## Checking a change
 

@@ -427,7 +427,7 @@ theorem worked_out [Taught .textLine phases] [Taught .nextOperation phases] [Tau
     | div =>
       have quotient := Nat.div_le_self one other
       have less := Nat.mod_lt one (show 0 < other from fine)
-      refine .on (phase_of .expressions rfl) none (name' := divUp) (numbers' := [one, other, 0, other, 9, bracket.toNat]) (by room) .nothing nofun rfl (by decide) (by found) rfl rfl rfl rfl ?_
+      refine .on (phase_of .expressions rfl) none (name' := divUp) (numbers' := [one, other, 0, other, 8, bracket.toNat]) (by room) .nothing nofun rfl (by decide) (by found) rfl rfl rfl rfl ?_
       have back : Leads phases places answer_ exDivided [one % other, 0, other, bracket.toNat, one / other] (.sign next :: queue) :=
         .on (phase_of .expressions rfl) none (numbers' := [one / other, bracket.toNat]) (by room) .nothing nofun rfl (by decide) (by found) rfl rfl rfl rfl (by simpa [Op.apply] using rest)
       intro past

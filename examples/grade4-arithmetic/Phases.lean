@@ -36,7 +36,7 @@ abbrev answer := 41
 abbrev lcmDivide := 45
 abbrev lcmMultiply := 46
 abbrev cmpLook := 51
-abbrev primeBack := 61
+abbrev tryBack := 186
 abbrev commonSecond := 113
 abbrev commonBottom := 114
 abbrev commonDone := 115
@@ -48,7 +48,6 @@ abbrev divmodAnswer := 148
 abbrev scaleTop := 141
 abbrev mixedAnswer := 144
 abbrev improperAnswer := 146
-abbrev factorBack := 172
 abbrev partnerBack := 179
 abbrev exFirst := 200
 abbrev exSecond := 202
@@ -57,7 +56,7 @@ abbrev exDivided := 246
 abbrev exCopy := 260
 
 def afterMultiplying : List (Nat × Nat) := [(0, answer), (2, commonSecond), (3, commonBottom), (4, commonDone), (5, scaleTop), (6, mixedAnswer), (7, exResult)]
-def afterDividing : List (Nat × Nat) := [(0, gcdLoop), (1, lcmMultiply), (2, lowestBottom), (3, lowestDone), (4, improperAnswer), (5, primeBack), (6, divmodAnswer), (7, factorBack), (8, partnerBack), (9, exDivided)]
+def afterDividing : List (Nat × Nat) := [(0, gcdLoop), (1, lcmMultiply), (2, lowestBottom), (3, lowestDone), (4, improperAnswer), (5, tryBack), (6, divmodAnswer), (7, partnerBack), (8, exDivided)]
 /-- Where to go on after writing a number in the text. -/
 def afterWriting : List (Nat × Nat) := [(0, 176), (1, 183), (2, 253), (3, 254), (4, 255), (5, 256), (6, 257), (7, 258), (8, exCopy)]
 def afterGcd : List (Nat × Nat) := [(0, answer), (1, lcmDivide), (2, lowestTop)]
@@ -87,13 +86,22 @@ def comparingSteps : List (Nat × Phase) := [
 
 def compareTask : List (Nat × Phase) := [(50, { next := keep [.form 1, .form 2], goes := .on cmpLook })]
 
-/-- Divide by 2, 3, 4 and so on. If the quotient is smaller than the divisor, the number is prime. Otherwise it isn't if nothing is left. -/
+/-- Look for a divisor of the number in row 1: divide by 2, 3, 4 and so on. If the quotient is smaller than the divisor, there is no other small one. Otherwise this is one if nothing is left.
+The number that is kept says what to do then: 0 for a prime, and 1 for a list of factors. -/
+def tryingSteps : List (Nat × Phase) := [
+  (tryBack, { next := keep [.reg 4, .reg 2, .reg 3], goes := .compared fun | .eq => 188 | _ => 187 }),
+  (187, { next := keep [.reg 1, .reg 2], goes := .compared fun | .lt => 189 | _ => 195 }),
+  (188, { next := keep [.reg 1, .reg 2], goes := .compared fun | .lt => 189 | _ => 196 }),
+  (189, { next := keep [.reg 0], goes := .back 1 afterTrying }),
+  (195, { op := some (.adds, .reg 0, .fixed 1), next := keep [.form 1, .result, .fixed 0, .result, .fixed 5, .reg 1], goes := .on divUp }),
+  (196, { next := keep [.reg 0], goes := .back 1 afterFinding })]
+where
+  afterTrying := [(0, 65), (1, 177)]
+  afterFinding := [(0, 66), (1, 175)]
+
+/-- A number is prime if it has no small divisor. -/
 def primeTask : List (Nat × Phase) := [
   (60, { next := keep [.form 1, .fixed 2, .fixed 0, .fixed 2, .fixed 5, .fixed 0], goes := .on divUp }),
-  (primeBack, { next := keep [.reg 4, .reg 2, .reg 0], goes := .on 62 }),
-  (62, { next := keep [.reg 2, .fixed 0, .reg 1], goes := .compared fun | .lt => 65 | _ => 63 }),
-  (63, { next := keep [.reg 2], goes := .compared fun | .eq => 66 | _ => 64 }),
-  (64, { op := some (.adds, .reg 0, .fixed 1), next := keep [.form 1, .result, .fixed 0, .result, .fixed 5, .fixed 0], goes := .on divUp }),
   (65, { says := [(13, 0, yes)] }), (66, { says := [(13, 0, no)] })]
 
 /-- Rounding to tens, hundreds or thousands. The digit after that place decides. -/
@@ -177,18 +185,14 @@ def compareDecimalTask : List (Nat × Phase) := [
   (162, { next := keep [.reg 0, .reg 1], goes := .seen 4 point [(1, 163), (2, cmpLook)] }),
   (163, { next := keep [.reg 0, .tenfold 1], goes := .on cmpLook })]
 
-/-- All factors of a number, in order. 1 always is one. Then divide by 2, 3, 4 and so on, and write down each number that leaves nothing over. When the quotient is smaller than the divisor, all the small factors are there.
+/-- All factors of a number, in order. 1 always is one. Then look for divisors from 2 on, and write down each one. When there is no other small one, all the small factors are there.
 Then go back down to 1. Each small factor has a partner, the quotient, and it is written down unless it is the same number. -/
 def factorTask : List (Nat × Phase) := [
-  (170, { puts := some (.letter (.digit 1)), next := keep [.fixed 2], goes := .on 171 }),
-  (171, { next := keep [.form 1, .reg 0, .fixed 0, .reg 0, .fixed 7, .fixed 0], goes := .on divUp }),
-  (factorBack, { next := keep [.reg 4, .reg 2, .reg 0], goes := .on 173 }),
-  (173, { next := keep [.reg 2, .fixed 0, .reg 1], goes := .compared fun | .lt => 177 | _ => 174 }),
-  (174, { next := keep [.reg 2], goes := .compared fun | .eq => 175 | _ => 176 }),
+  (170, { puts := some (.letter (.digit 1)), next := keep [.form 1, .fixed 2, .fixed 0, .fixed 2, .fixed 5, .fixed 1], goes := .on divUp }),
   (175, { puts := some (.letter (.sign comma)), next := keep [.power 1, .reg 0, .fixed 1, .fixed 0, .reg 0], goes := .on wrRaise }),
-  (176, { op := some (.adds, .reg 0, .fixed 1), next := keep [.result], goes := .on 171 }),
-  (177, { op := some (.takes, .reg 2, .fixed 1), next := keep [.result, .fixed 0], goes := .on 178 }),
-  (178, { next := keep [.form 1, .reg 0, .fixed 0, .reg 0, .fixed 8, .fixed 0], goes := .compared fun | .eq => 184 | _ => divUp }),
+  (176, { op := some (.adds, .reg 0, .fixed 1), next := keep [.form 1, .result, .fixed 0, .result, .fixed 5, .fixed 1], goes := .on divUp }),
+  (177, { op := some (.takes, .reg 0, .fixed 1), next := keep [.result, .fixed 0], goes := .on 178 }),
+  (178, { next := keep [.form 1, .reg 0, .fixed 0, .reg 0, .fixed 7, .fixed 0], goes := .compared fun | .eq => 184 | _ => divUp }),
   (partnerBack, { next := keep [.reg 4, .reg 2], goes := .compared fun | .eq => 180 | _ => 183 }),
   (180, { next := keep [.reg 0, .reg 1], goes := .compared fun | .eq => 183 | _ => 181 }),
   (181, { puts := some (.letter (.sign comma)), next := keep [.power 1, .reg 0, .fixed 1, .fixed 1, .reg 1], goes := .on wrRaise }),
@@ -247,7 +251,7 @@ def expressionTask : List (Nat × Phase) :=
   (241, { op := some (.adds, .reg 1, .reg 0), next := keep [.result, .reg 2], goes := .on exResult }),
   (242, { op := some (.takes, .reg 1, .reg 0), next := keep [.result, .reg 2], goes := .on exResult }),
   (243, { next := keep [.reg 0, .fixed 0, .reg 1, .fixed 0, .fixed 7, .reg 2], goes := .on mulCheck }),
-  (244, { next := keep [.reg 1, .reg 0, .fixed 0, .reg 0, .fixed 9, .reg 2], goes := .on divUp }),
+  (244, { next := keep [.reg 1, .reg 0, .fixed 0, .reg 0, .fixed 8, .reg 2], goes := .on divUp }),
   (exDivided, { next := keep [.reg 4, .reg 3], goes := .on exResult }),
   /- The result, and whether there is a bracket before it. If it also has one behind it, leave out both. -/
   (exResult, { next := keep [.reg 0, .reg 1], goes := .read [(.sign close, 247), (.sign plus, 248), (.sign minus, 248), (.sign times, 248), (.sign over, 248), (.sign equals, 248)] }),
@@ -260,18 +264,18 @@ def expressionTask : List (Nat × Phase) :=
   (exCopy, { goes := .read (readDigits 270 ++ (List.range 6).map (fun kind => (.sign (plus + kind), 280 + kind)) ++ [(.sign equals, 259)]) }),
   (259, { puts := some (.letter (.sign equals)), next := keep [.fixed 0, .fixed 0], reads := true, goes := .on exFirst })]
 
-/-! The skills. Each has its own phases, and the first few have none: their rules are those of the calculations. -/
+/-! The skills. Most have their own phases. The first few have none: their rules are those of the calculations. -/
 
 inductive Skill where
-  | digitSums | columnAddition | digitDifferences | withoutBorrowing | borrowing | columnSubtraction | timesTables | oneDigit
+  | addingOne | digitSums | columnAddition | digitDifferences | withoutBorrowing | borrowing | columnSubtraction | timesTables | oneDigit
   | comparing | placeValue | lookingOver | rounding | longMultiplication | longDivision
-  | gcd | lcm | textLine | factors | primes | nextOperation | expressions
+  | gcd | lcm | textLine | keepingPlace | tryingDivisors | factors | primes | nextOperation | expressions
   | commonBottoms | lowestTerms | comparingFractions | addingFractions | subtractingFractions | scaling | mixedToImproper | improperToMixed
   | fractionToDecimal | decimalToFraction | comparingDecimals
 deriving DecidableEq
 
 def phasesOf : Skill → List (Nat × Phase)
-  | .digitSums | .columnAddition | .digitDifferences | .withoutBorrowing | .borrowing | .columnSubtraction | .timesTables | .oneDigit => []
+  | .addingOne | .digitSums | .columnAddition | .digitDifferences | .withoutBorrowing | .borrowing | .columnSubtraction | .timesTables | .oneDigit | .keepingPlace => []
   | .comparing => compareTask ++ comparingSteps
   | .placeValue => worthTask
   | .lookingOver => answering
@@ -281,6 +285,7 @@ def phasesOf : Skill → List (Nat × Phase)
   | .gcd => gcdTask ++ gcdSteps afterGcd
   | .lcm => lcmTask
   | .textLine => writingSteps afterWriting
+  | .tryingDivisors => tryingSteps
   | .factors => factorTask
   | .primes => primeTask
   | .nextOperation => operationSteps
@@ -340,6 +345,35 @@ theorem common_does [Taught .gcd phases] [Taught .longDivision phases] {goal nex
     (fits : 10 * second < 10 ^ places) (fits' : 10 * first < 10 ^ places)
     (rest : Does phases places next [Nat.gcd first second] filled form verdict tape) : Does phases places gcdLoop [first, 0, second, goal, extra] filled form verdict tape :=
   gcd_does named known_gcd known_dividing (by decide) (by decide) few some_ goes (by decide) fits fits' extra_ rest
+
+/-- Trying one divisor. What follows depends on the quotient and on what is left. -/
+theorem tried_does [Taught .tryingDivisors phases] [Taught .longDivision phases] {code done found_ : Nat} (few : code < 10) (goes : (code, done) ∈ tryingSteps.afterTrying) (goes' : (code, found_) ∈ tryingSteps.afterFinding)
+    {number divisor : Nat} (some_ : 0 < places) (fits : 10 * number < 10 ^ places) (pos : 0 < divisor) (small : divisor < 10 ^ places) {verdict : Nat → Option (Nat × Nat)}
+    (over : number / divisor < divisor → Does phases places done [divisor] [1] (formOf [(1, number)]) verdict tape)
+    (divides : divisor ≤ number / divisor → number % divisor = 0 → Does phases places found_ [divisor] [1] (formOf [(1, number)]) verdict tape)
+    (later : divisor ≤ number / divisor → number % divisor ≠ 0 → Does phases places divUp [number, divisor + 1, 0, divisor + 1, 5, code] [1] (formOf [(1, number)]) verdict tape) :
+    Does phases places divUp [number, divisor, 0, divisor, 5, code] [1] (formOf [(1, number)]) verdict tape := by
+  have quotient := Nat.div_le_self number divisor
+  have less := Nat.mod_lt number pos
+  have ten : 10 ≤ 10 ^ places := Nat.pow_le_pow_right (n := 10) (i := 1) (by decide) some_
+  refine divided_does (next := tryBack) (by decide) (by decide) some_ (by omega) pos (by omega) (by omega) ?_
+  have ends : number / divisor < divisor → Does phases places 189 [divisor, code] [1] (formOf [(1, number)]) verdict tape := fun under =>
+    .go (name' := done) (numbers' := [divisor]) (over under) named (phase_of .tryingDivisors rfl) (by room) .nothing nofun rfl (by decide) (by found) ⟨by decide, some_, by decide, _, rfl, by rw [Run.digit_first few]; exact goes⟩ rfl rfl
+  by_cases nothing : number % divisor = 0
+  · refine .go (name' := 188) (numbers' := [number / divisor, divisor, code]) ?_ named (phase_of .tryingDivisors rfl) (by room) .nothing nofun rfl (by decide) (by found) ⟨_, _, rfl, rfl, by rw [compare_eq nothing]⟩ rfl rfl
+    by_cases under : number / divisor < divisor
+    · exact .go (name' := 189) (numbers' := [divisor, code]) (ends under) named (phase_of .tryingDivisors rfl) (by room) .nothing nofun rfl (by decide) (by found) ⟨_, _, rfl, rfl, by rw [compare_lt under]⟩ rfl rfl
+    · have most := Nat.le_of_not_lt under
+      refine .go (name' := 196) (numbers' := [divisor, code]) ?_ named (phase_of .tryingDivisors rfl) (by room) .nothing nofun rfl (by decide) (by found)
+        ⟨_, _, rfl, rfl, (Nat.lt_or_eq_of_le most).elim (fun less => by rw [compare_gt less]) fun same => by rw [compare_eq same.symm]⟩ rfl rfl
+      exact .go (name' := found_) (numbers' := [divisor]) (divides most nothing) named (phase_of .tryingDivisors rfl) (by room) .nothing nofun rfl (by decide) (by found) ⟨by decide, some_, by decide, _, rfl, by rw [Run.digit_first few]; exact goes'⟩ rfl rfl
+  · refine .go (name' := 187) (numbers' := [number / divisor, divisor, code]) ?_ named (phase_of .tryingDivisors rfl) (by room) .nothing nofun rfl (by decide) (by found) ⟨_, _, rfl, rfl, by rw [compare_gt (Nat.pos_of_ne_zero nothing)]⟩ rfl rfl
+    by_cases under : number / divisor < divisor
+    · exact .go (name' := 189) (numbers' := [divisor, code]) (ends under) named (phase_of .tryingDivisors rfl) (by room) .nothing nofun rfl (by decide) (by found) ⟨_, _, rfl, rfl, by rw [compare_lt under]⟩ rfl rfl
+    · have most := Nat.le_of_not_lt under
+      refine .go (name' := 195) (numbers' := [divisor, code]) ?_ named (phase_of .tryingDivisors rfl) (by room) .nothing nofun rfl (by decide) (by found)
+        ⟨_, _, rfl, rfl, (Nat.lt_or_eq_of_le most).elim (fun less => by rw [compare_gt less]) fun same => by rw [compare_eq same.symm]⟩ rfl rfl
+      exact .go (later most nothing) named (phase_of .tryingDivisors rfl) (by room) (.add nofun nofun (first := divisor) (second := 1) find find) (by rintro _ ⟨⟩; omega) rfl (by decide) (by found) rfl rfl rfl
 
 /-- Writing a number at the end of the text. -/
 theorem written_does [taught : Taught .textLine phases] {goal next number kept : Nat} (few : goal < 10) (goes : (goal, next) ∈ afterWriting) (some_ : 0 < places) (kept_ : kept < 10 ^ places) (fits : 10 * number < 10 ^ places) (fits' : 10 < 10 ^ places)

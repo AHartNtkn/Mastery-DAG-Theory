@@ -135,10 +135,10 @@ where
 def copy (name : Nat) (source : Source) (target : Place) : List (Step Mark) :=
   source.looks.map fun (looks, value) => anchored name ((.top 0 0, line) :: looks) target (digit value)
 
-/-- The note stands over every column, and the place in front of the numbers is marked for comparing. -/
+/-- The note stands over every column. In front of the numbers, the learner notes that nothing differs so far. -/
 def begin_ (name : Nat) : List (Step Mark) :=
   [anchored name [(.top (-1) 0, line)] (.near (-1) 0) (phase name), anchored name [(.top (-1) 0, corner)] (.near (-1) 0) (phase name),
-    anchored name [(.top 0 0, corner)] (.near 0 2) front]
+    anchored name [(.top 0 0, corner)] (.near 0 3) (noted .eq)]
 
 /-- Write down both numbers, go over them from the left, and then write the sign. -/
 def setUp (name : Nat) : Option (Kind × Source × Source) → List (Step Mark)
@@ -205,21 +205,34 @@ def phaseRules (name : Nat) (what : Phase) : List (Step Mark) := numberRules nam
 def goingOver : List (Step Mark) := (List.range 10).flatMap fun first => (List.range 10).map fun second =>
   see [((0, 0), some ready), ((1, -4), some (digit first)), ((1, -3), some (digit second))] (1, 0) ready
 
+/-- The first two numbers of a frame are compared from the left. As long as nothing differs, look at the next two digits. -/
+def compareDigits (top bottom : Nat) : Step Mark := see [((0, 0), some (noted .eq)), ((1, -2), some (digit top)), ((1, -1), some (digit bottom))] (1, 0) (noted (compare top bottom))
+/-- Once a digit differs, it stays decided. The other digits don't matter. -/
+def decided (which : Ordering) (top : Nat) : Step Mark := see [((0, 0), some (noted which)), ((1, -2), some (digit top))] (1, 0) (noted which)
+
+def comparing : List (Step Mark) := ((List.range 10).flatMap fun top => (List.range 10).map fun bottom => compareDigits top bottom) ++
+  [.lt, .gt].flatMap fun which => (List.range 10).map fun top => decided which top
+
 /-- What is new in work that goes through these phases. -/
 def working (phases : List (Nat × Phase)) : List (Step Mark) := (phases.flatMap fun (name, what) => phaseRules name what) ++ goingOver
 
-def rules (phases : List (Nat × Phase)) : List (Step Mark) := working phases ++ Dividing.comparing ++ calculating
+def rules (phases : List (Nat × Phase)) : List (Step Mark) := working phases ++ comparing ++ calculating
 
 /-- The phase whose note this rule writes, if it writes one. -/
 def leads (step : Step Mark) : Option Nat := match step.does with | .write _ (.mark (phase name)) => some name | _ => none
+
+/-- The rules for this calculation. Adding 1, 10, 100 and so on takes only a part of column addition. -/
+def opRules : Kind × Source × Source → List (Step Mark)
+  | (.adds, _, .fixed 1) | (.adds, _, .power _) => addingOne
+  | (kind, _, _) => kindRules kind
 
 /-- The rules that are really used in work that goes only through these phases. A rule that goes on to a phase that isn't listed is left out, and so are the rules for the text if there isn't any. -/
 inductive Uses (phases : List (Nat × Phase)) (text : Prop) : Step Mark → Prop
   | phase {name : Nat} {what : Phase} {step : Step Mark} : (name, what) ∈ phases → step ∈ numberRules name what → (∀ next, leads step = some next → ∃ other, (next, other) ∈ phases) → Uses phases text step
   | text {name : Nat} {what : Phase} {step : Step Mark} : text → (name, what) ∈ phases → step ∈ textRules name what → (∀ next, leads step = some next → ∃ other, (next, other) ∈ phases) → Uses phases text step
-  | compares {name : Nat} {what : Phase} {source : Source} {step : Step Mark} : (name, what) ∈ phases → (1, source) ∈ what.next → step ∈ Dividing.comparing → Uses phases text step
+  | compares {name : Nat} {what : Phase} {source : Source} {step : Step Mark} : (name, what) ∈ phases → (1, source) ∈ what.next → step ∈ comparing → Uses phases text step
   | goes_over {name : Nat} {what : Phase} {step : Step Mark} : (name, what) ∈ phases → what.op ≠ none → step ∈ goingOver → Uses phases text step
-  | calculates {name : Nat} {what : Phase} {kind : Kind} {one other : Source} {step : Step Mark} : (name, what) ∈ phases → what.op = some (kind, one, other) → step ∈ kindRules kind → Uses phases text step
+  | calculates {name : Nat} {what : Phase} {op : Kind × Source × Source} {step : Step Mark} : (name, what) ∈ phases → what.op = some op → step ∈ opRules op → Uses phases text step
 
 theorem Uses.more {phases : List (Nat × Phase)} {text text' : Prop} {step : Step Mark} (uses : Uses phases text step) (more : text → text') : Uses phases text' step := by
   cases uses with
@@ -346,7 +359,7 @@ def top (x : Int) (row : Nat) : Option Mark :=
 
 def frame (turn : Nat) (x row : Int) : Option Mark :=
   if row = 0 then some (phase (run.name turn))
-  else if row = 2 ∧ x = -run.places - 1 then some front
+  else if row = 3 ∧ x = -run.places - 1 then some (noted .eq)
   else if row = 1 ∨ row = 2 then if run.Inside x then (run.regs turn (row.toNat - 1)).bind (write x) else none
   else if 5 ≤ row ∧ row ≤ 9 then if run.Inside x then (run.regs turn (row.toNat - 3)).bind (write x) else none
   else if row = 3 then if run.Inside x then match run.regs turn 0, run.regs turn 1 with
@@ -474,7 +487,7 @@ theorem final_some {site : Site} {mark : Mark} (here : run.final site = some mar
       · cases here
 
 theorem frame_cases {mark : Mark} (low : 0 ≤ row) (high : row < 18) (here : run.frame turn x row = some mark) :
-    (row = 0 ∧ mark = phase (run.name turn)) ∨ (row = 2 ∧ x = -run.places - 1 ∧ mark = front) ∨
+    (row = 0 ∧ mark = phase (run.name turn)) ∨ (row = 3 ∧ x = -run.places - 1 ∧ mark = noted .eq) ∨
     (∃ index < 7, row = rowOf index ∧ run.Inside x ∧ ∃ number, run.regs turn index = some number ∧ mark = digit (digitOf number (-1 - x).toNat)) ∨
     (row = 3 ∧ run.Inside x ∧ ∃ first second, run.regs turn 0 = some first ∧ run.regs turn 1 = some second ∧
       mark = noted (compare (first / 10 ^ (-1 - x).toNat) (second / 10 ^ (-1 - x).toNat))) ∨
@@ -543,23 +556,16 @@ theorem of_phase {site : Site} {name : Nat} (here : run.final site = some (phase
     · cases is_; exact ⟨turn, made, at_, wide, rfl⟩
     all_goals first | cases is_ | exact (Calculation.only here).elim
 
-theorem of_front {site : Site} (here : run.final site = some front) : ∃ turn ≤ run.last, site = spot turn (-run.places - 1) 2 := by
-  obtain ⟨wide, ⟨row, _, _, here⟩ | ⟨turn, row, made, at_, low, high, here⟩⟩ := final_some here (near_of here no_letter)
-  · rcases top_cases here with ⟨_, ⟨_, is_⟩ | ⟨_, _, is_⟩ | ⟨_, _, is_⟩⟩ | ⟨_, _, ⟨_, _, is_⟩ | ⟨_, _, _, _, _, is_⟩⟩ <;> cases is_
-  · rcases frame_cases low high here with ⟨rfl, is_⟩ | ⟨rfl, left_, is_⟩ | ⟨_, _, _, _, _, _, is_⟩ | ⟨_, _, _, _, _, _, is_⟩ | ⟨_, _, _, is_⟩ | ⟨_, _, _, _, here⟩
-    · cases is_
-    · exact ⟨turn, made, by rw [← left_]; exact at_⟩
-    all_goals first | cases is_ | exact (Calculation.only here).elim
-
-theorem of_noted {site : Site} {which : Ordering} (here : run.final site = some (noted which)) : ∃ turn ≤ run.last, site = spot turn site.1 3 ∧ run.Inside site.1 ∧
-    ∃ first second, run.regs turn 0 = some first ∧ run.regs turn 1 = some second ∧ which = compare (first / 10 ^ (-1 - site.1).toNat) (second / 10 ^ (-1 - site.1).toNat) := by
+theorem of_noted {site : Site} {which : Ordering} (here : run.final site = some (noted which)) : ∃ turn ≤ run.last, site = spot turn site.1 3 ∧
+    (site.1 = -run.places - 1 ∧ which = .eq ∨ run.Inside site.1 ∧
+      ∃ first second, run.regs turn 0 = some first ∧ run.regs turn 1 = some second ∧ which = compare (first / 10 ^ (-1 - site.1).toNat) (second / 10 ^ (-1 - site.1).toNat)) := by
   obtain ⟨wide, ⟨row, _, _, here⟩ | ⟨turn, row, made, at_, low, high, here⟩⟩ := final_some here (near_of here no_letter)
   · rcases top_cases here with ⟨_, ⟨_, is_⟩ | ⟨_, _, is_⟩ | ⟨_, _, is_⟩⟩ | ⟨_, _, ⟨_, _, is_⟩ | ⟨_, _, _, _, _, is_⟩⟩ <;> cases is_
   · rcases frame_cases low high here with ⟨rfl, is_⟩ | ⟨rfl, left_, is_⟩ | ⟨_, _, _, _, _, _, is_⟩ | ⟨rfl, inside, first, second, one, two, is_⟩ | ⟨_, _, _, is_⟩ | ⟨_, _, _, _, here⟩
     · cases is_
+    · cases is_; exact ⟨turn, made, at_, .inl ⟨left_, rfl⟩⟩
     · cases is_
-    · cases is_
-    · cases is_; exact ⟨turn, made, at_, inside, first, second, one, two, rfl⟩
+    · cases is_; exact ⟨turn, made, at_, .inr ⟨inside, first, second, one, two, rfl⟩⟩
     all_goals first | cases is_ | exact (Calculation.only here).elim
 
 theorem of_ready {site : Site} (here : run.final site = some ready) : ∃ turn ≤ run.last, site = spot turn site.1 17 ∧ run.Wide site.1 ∧ site.1 < 0 ∧ (run.calculation turn).isSome := by
@@ -591,21 +597,20 @@ theorem of_own {site : Site} {mark : Mark} {row' : Int} (own : Calculation.own m
 theorem phase_at (made : turn ≤ run.last) (wide : run.Wide x) : run.final (spot turn x 0) = some (phase (run.name turn)) := by
   rw [final_spot made wide (by omega) (by omega)]; simp [frame]
 
-theorem reg_at {index : Nat} (made : turn ≤ run.last) (wide : run.Wide x) (few : index < 7) (off : ¬ (index = 1 ∧ x = -run.places - 1)) :
+theorem reg_at {index : Nat} (made : turn ≤ run.last) (wide : run.Wide x) (few : index < 7) :
     run.final (spot turn x (rowOf index)) = if run.Inside x then (run.regs turn index).bind (write x) else none := by
   rw [final_spot made wide (by simp only [rowOf]; split <;> omega) (by simp only [rowOf]; split <;> omega)]
   match index, few with
-  | 0, _ => simp [frame, rowOf]
-  | 1, _ => simp [frame, rowOf] at off ⊢; intro same; exact absurd same off
-  | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ => simp [frame, rowOf]
+  | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ => simp [frame, rowOf]
 
 theorem noted_at {first second : Nat} (made : turn ≤ run.last) (inside : run.Inside x) (one : run.regs turn 0 = some first) (two : run.regs turn 1 = some second) :
     run.final (spot turn x 3) = some (noted (compare (first / 10 ^ (-1 - x).toNat) (second / 10 ^ (-1 - x).toNat))) := by
   rw [final_spot made (by omega) (by omega) (by omega)]
-  have : -(run.places : Int) ≤ x ∧ x < 0 := inside
-  simp [frame, one, two, this]
+  have off : x ≠ -(run.places : Int) - 1 := by omega
+  simp [frame, one, two, off, inside]
 
-theorem front_at (made : turn ≤ run.last) : run.final (spot turn (-run.places - 1) 2) = some front := by
+/-- In front of the numbers, nothing differs. -/
+theorem front_at (made : turn ≤ run.last) : run.final (spot turn (-run.places - 1) 3) = some (noted .eq) := by
   rw [final_spot made (by omega) (by omega) (by omega)]; simp [frame]
 
 theorem ready_at (made : turn ≤ run.last) (some_ : (run.calculation turn).isSome) (left_ : -run.places - 1 ≤ x) (right_ : x < 0) : run.final (spot turn x 17) = some ready := by
@@ -1064,14 +1069,11 @@ theorem source_right {turn number value : Nat} {x : Int} {source : Source} {look
   have reg_ : ∀ {index other : Nat} {x' : Int}, index < 7 → run.final (spot turn x' (rowOf index)) = some (digit other) → run.Inside x' ∧ ∃ number, run.regs turn index = some number ∧ other = digitOf number (-1 - x').toNat := by
     intro index other x' few here
     have wide : run.Wide x' := (final_some here (near_spot here (by simp only [rowOf]; split <;> omega) (by simp only [rowOf]; split <;> omega) (by simp only [rowOf]; split <;> omega))).1
-    by_cases off : index = 1 ∧ x' = -run.places - 1
-    · obtain ⟨rfl, rfl⟩ := off
-      have := (front_at made).symm.trans here; cases this
-    · rw [reg_at made wide few off] at here
-      split at here
-      · obtain ⟨number, is_, here⟩ := Option.bind_eq_some_iff.mp here
-        exact ⟨by assumption, number, is_, read here⟩
-      · cases here
+    rw [reg_at made wide few] at here
+    split at here
+    · obtain ⟨number, is_, here⟩ := Option.bind_eq_some_iff.mp here
+      exact ⟨by assumption, number, is_, read here⟩
+    · cases here
   have below_ : ∀ {place : Nat}, (looks, value) ∈ Source.looks.below place → (∀ look ∈ looks, run.final (look.1.site (spot turn x 0)) = some look.2) → (-1 - x).toNat < place ∧ value = 0 := by
     intro place member seen
     obtain ⟨far, less, same⟩ := List.mem_map.mp member

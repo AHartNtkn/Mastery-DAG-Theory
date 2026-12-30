@@ -8,7 +8,7 @@ The methods are Lean functions. They show that the tasks can be solved, and they
 
 ## DAGs
 
-[DAG.md](DAG.md) describes a draft mastery DAG with 32 skills for all 22 tasks, for an author to revise. [SkillRules.lean](SkillRules.lean) gives the rules of each skill, and [Covering.lean](Covering.lean) proves that the DAG covers the tasks: each comes out right with only its skill and the skills before it, and also with everything mastered.
+[DAG.md](DAG.md) describes a draft mastery DAG with 35 skills for all 22 tasks, for an author to revise. [SkillRules.lean](SkillRules.lean) gives the rules of each skill, and [Covering.lean](Covering.lean) proves that the DAG covers the tasks: each comes out right with only its skill and the skills before it, and also with everything mastered.
 
 [ColumnAddition.lean](ColumnAddition.lean), [Multiplying.lean](Multiplying.lean) and [Divisibility.lean](Divisibility.lean) give small mastery DAGs and prove that each covers its task. They do not say which DAG is better.
 

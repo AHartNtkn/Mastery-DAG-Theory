@@ -17,29 +17,30 @@ namespace Ink.Ledger
 open Columns Columns.Mark Together SkillModel
 
 def allSkills : List Skill :=
-  [.digitSums, .columnAddition, .digitDifferences, .withoutBorrowing, .borrowing, .columnSubtraction, .timesTables, .oneDigit, .comparing, .placeValue, .lookingOver, .rounding, .longMultiplication,
-    .longDivision, .gcd, .lcm, .textLine, .factors, .primes, .nextOperation, .expressions, .commonBottoms, .lowestTerms, .comparingFractions, .addingFractions, .subtractingFractions, .scaling,
+  [.addingOne, .digitSums, .columnAddition, .digitDifferences, .withoutBorrowing, .borrowing, .columnSubtraction, .timesTables, .oneDigit, .comparing, .placeValue, .lookingOver, .rounding, .longMultiplication,
+    .longDivision, .gcd, .lcm, .textLine, .keepingPlace, .tryingDivisors, .factors, .primes, .nextOperation, .expressions, .commonBottoms, .lowestTerms, .comparingFractions, .addingFractions, .subtractingFractions, .scaling,
     .mixedToImproper, .improperToMixed, .fractionToDecimal, .decimalToFraction, .comparingDecimals]
 
 /-- The skills right before each skill. `DAG.md` gives the reasons. -/
 def direct : Skill → List Skill
-  | .digitSums | .comparing | .placeValue | .lookingOver => []
-  | .columnAddition | .digitDifferences => [.digitSums]
-  | .withoutBorrowing => [.columnAddition, .digitDifferences]
+  | .addingOne | .digitDifferences | .timesTables | .comparing | .placeValue | .lookingOver | .fractionToDecimal => []
+  | .digitSums => [.addingOne]
+  | .columnAddition => [.digitSums]
+  | .withoutBorrowing => [.digitDifferences]
   | .borrowing => [.withoutBorrowing]
   | .columnSubtraction => [.borrowing]
-  | .timesTables => [.columnAddition]
   | .oneDigit => [.timesTables]
-  | .rounding => [.placeValue, .columnAddition, .lookingOver]
-  | .longMultiplication => [.oneDigit, .comparing, .lookingOver]
-  | .longDivision => [.columnSubtraction, .comparing, .lookingOver]
-  | .gcd => [.longDivision]
+  | .rounding => [.addingOne, .lookingOver]
+  | .longMultiplication => [.columnAddition, .oneDigit, .comparing, .lookingOver]
+  | .longDivision => [.addingOne, .columnSubtraction, .comparing, .lookingOver]
+  | .gcd | .tryingDivisors => [.longDivision]
   | .lcm => [.gcd, .longMultiplication]
-  | .textLine => [.longDivision]
-  | .factors => [.textLine]
-  | .primes => [.factors]
-  | .nextOperation => [.textLine]
-  | .expressions => [.nextOperation, .longMultiplication]
+  | .textLine => [.comparing]
+  | .keepingPlace => [.textLine, .longDivision]
+  | .factors => [.tryingDivisors, .keepingPlace]
+  | .primes => [.tryingDivisors]
+  | .nextOperation => [.textLine, .columnAddition, .lookingOver]
+  | .expressions => [.nextOperation, .longMultiplication, .keepingPlace]
   | .commonBottoms => [.longMultiplication]
   | .lowestTerms => [.gcd]
   | .comparingFractions => [.commonBottoms]
@@ -47,9 +48,8 @@ def direct : Skill → List Skill
   | .scaling => [.longMultiplication, .lowestTerms]
   | .mixedToImproper => [.longMultiplication]
   | .improperToMixed => [.longDivision]
-  | .fractionToDecimal => [.placeValue]
-  | .decimalToFraction => [.placeValue, .lowestTerms]
-  | .comparingDecimals => [.placeValue, .comparing]
+  | .decimalToFraction => [.lowestTerms]
+  | .comparingDecimals => [.comparing]
 
 /-- What each skill reaches by such a table, step by step. This is worked out in the order of the list, so the table may only lead to skills that are listed earlier. -/
 def reached (table : Skill → List Skill) : List (Skill × List Skill) := allSkills.foldl (fun known skill =>
@@ -64,25 +64,32 @@ def kindSkills : Kind → List Skill
   | .takes => [.digitDifferences, .withoutBorrowing, .borrowing, .columnSubtraction]
   | .times => [.timesTables, .oneDigit]
 
+/-- Adding 1, 10, 100 and so on takes only a part of column addition. -/
+def opSkills : Kind × Source × Source → List Skill
+  | (.adds, _, .fixed 1) | (.adds, _, .power _) => [.addingOne]
+  | (kind, _, _) => kindSkills kind
+
 /-- The skills that a phase uses. -/
 def requires (what : Phase) : List Skill :=
   (if what.next.any (·.1 == 1) then [.comparing] else []) ++ match what.op with
     | none => []
-    | some (kind, _, _) => .lookingOver :: kindSkills kind
+    | some op => .lookingOver :: opSkills op
 
-/-- The skills that each skill goes through, besides those that its own phases use for calculating and comparing. Writing in a line of text goes through a division because keeping the place
-meanwhile is a part of it. -/
+/-- The skills that each skill goes through, besides those that its own phases use for calculating and comparing. -/
 def uses : Skill → List Skill
-  | .digitSums | .digitDifferences | .timesTables | .comparing | .placeValue | .lookingOver | .rounding | .longMultiplication | .longDivision | .fractionToDecimal => []
-  | .columnAddition => [.digitSums]
+  | .addingOne | .digitSums | .digitDifferences | .timesTables | .comparing | .placeValue | .lookingOver | .rounding | .longMultiplication | .longDivision | .textLine | .fractionToDecimal => []
+  | .columnAddition => [.addingOne, .digitSums]
   | .withoutBorrowing => [.digitDifferences]
   | .borrowing => [.withoutBorrowing]
   | .columnSubtraction => [.borrowing]
   | .oneDigit => [.timesTables]
-  | .gcd | .textLine | .primes | .improperToMixed => [.longDivision]
+  | .gcd | .tryingDivisors | .improperToMixed => [.longDivision]
   | .lcm => [.gcd, .longMultiplication]
-  | .factors | .nextOperation => [.textLine]
-  | .expressions => [.nextOperation, .longMultiplication]
+  | .keepingPlace => [.textLine, .longDivision]
+  | .factors => [.tryingDivisors, .keepingPlace]
+  | .primes => [.tryingDivisors]
+  | .nextOperation => [.textLine]
+  | .expressions => [.nextOperation, .longMultiplication, .keepingPlace]
   | .commonBottoms | .mixedToImproper => [.longMultiplication]
   | .lowestTerms => [.gcd]
   | .comparingFractions => [.commonBottoms, .comparing]
@@ -99,6 +106,7 @@ def whole (skill : Skill) : List Skill := skill :: ((reached parts).lookup skill
 
 /-- The rules for single digits and columns, which don't belong to a phase. -/
 def plainRules : Skill → List (Step Mark)
+  | .addingOne => addingOne
   | .digitSums => sums
   | .columnAddition => columns
   | .digitDifferences => Subtracting.differences
@@ -107,14 +115,15 @@ def plainRules : Skill → List (Step Mark)
   | .columnSubtraction => Subtracting.borrowingFromZero
   | .timesTables => OneDigit.timesTables
   | .oneDigit => OneDigit.columns
-  | .comparing => Dividing.comparing
+  | .comparing => comparing
   | .lookingOver => goingOver
   | _ => []
 
 /-- Work can also have a line of text that goes on while something else is done. This is the skill that has the rules for keeping the place in the text during the phases of another. Most phases never come up in such work. -/
 def withText : Skill → Option Skill
-  | .longDivision | .textLine => some .textLine
-  | .factors => some .factors
+  | .textLine => some .textLine
+  | .longDivision | .keepingPlace => some .keepingPlace
+  | .tryingDivisors | .factors => some .factors
   | .nextOperation => some .nextOperation
   | .longMultiplication | .expressions => some .expressions
   | _ => none

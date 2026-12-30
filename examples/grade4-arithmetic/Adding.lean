@@ -44,14 +44,17 @@ def rank (place : Site) : Nat := 10 * (-1 - place.1).toNat + if place.2 < 0 then
 
 theorem size_pos (problem : Problem) : 0 < size problem := Nat.lt_of_lt_of_le (width_pos problem.1) problem.fits.1
 
-theorem mem_columns {step : Step Mark} : step ∈ sums ++ columns ↔
-    (∃ first < 10, ∃ second < 10, step = see [((0, 0), some (digit first)), ((0, 1), some (digit second)), ((0, -2), some adding)] (0, 2) (both (first + second))) ∨
+theorem mem_below {limit most : Nat} {step : Step Mark} : step ∈ sumsBelow limit ++ columnsBelow most ↔
+    (∃ first < 10, ∃ second < limit, step = see [((0, 0), some (digit first)), ((0, 1), some (digit second)), ((0, -2), some adding)] (0, 2) (both (first + second))) ∨
     step = see [((0, 0), some plus)] (-1, -2) adding ∨ step = see [((0, 0), some plus)] (-1, -1) (carry 0) ∨
     step = see [((0, 0), some (carry 1)), ((0, 1), none), ((1, -1), some adding)] (0, 4) (digit 1) ∨
     (∃ value < 10, step = see [((0, 0), some adding), ((-1, 2), some (digit value))] (-1, 0) adding) ∨
-    ∃ value < 19, ∃ carried < 2, step = see [((0, 0), some (both value)), ((0, -3), some (carry carried))] (0, 1) (digit ((value + carried) % 10)) ∨
+    ∃ value < most, ∃ carried < 2, step = see [((0, 0), some (both value)), ((0, -3), some (carry carried))] (0, 1) (digit ((value + carried) % 10)) ∨
       step = see [((0, 0), some (both value)), ((0, -3), some (carry carried))] (-1, -3) (carry ((value + carried) / 10)) := by
-  simp [sums, columns, List.mem_flatMap, List.mem_map, eq_comm]
+  simp [sumsBelow, columnsBelow, List.mem_flatMap, List.mem_map, eq_comm]
+
+/-- Adding one takes nothing that column addition doesn't have. -/
+theorem one_adds : ∀ step ∈ addingOne, step ∈ sums ++ columns := by decide +kernel
 
 section Finished
 
@@ -68,11 +71,13 @@ theorem of_carry {value : Nat} (here : finished problem (x, y) = some (carry val
 
 end Finished
 
-theorem settles (problem : Problem) : Settles (sums ++ columns) (page problem) (finished problem) fun _ _ => False := by
+/-- These rules are enough if the second number has only digits below the limit, and no two digits add up to more than the others allow. -/
+theorem settles_below {limit most : Nat} (problem : Problem) (low : ∀ column, digitOf problem.2 column < limit) (atMost : ∀ column, digitOf problem.1 column + digitOf problem.2 column < most) :
+    Settles (sumsBelow limit ++ columnsBelow most) (page problem) (finished problem) fun _ _ => False := by
   refine .of_rank rank (fun place mark here => ?start) ?finite (fun step member => ?seeing) (fun sees target mark member => .of_final fun place => ?belongs)
     fun place there blank => ?cue
   case seeing =>
-    rcases mem_columns.mp member with ⟨_, _, _, _, rfl⟩ | rfl | rfl | rfl | ⟨_, _, rfl⟩ | ⟨_, _, _, _, rfl | rfl⟩ <;> exact ⟨_, _, _, rfl, _, .head _⟩
+    rcases mem_below.mp member with ⟨_, _, _, _, rfl⟩ | rfl | rfl | rfl | ⟨_, _, rfl⟩ | ⟨_, _, _, _, rfl | rfl⟩ <;> exact ⟨_, _, _, rfl, _, .head _⟩
   case start => rw [given_at] at here; split at here; exact here; cases here
   case finite =>
     refine ⟨(0, 0) :: (List.range (size problem + 1)).flatMap fun column : Nat => [-2, -1, 0, 1, 2, 3].map fun row => (-1 - (column : Int), row), ?_⟩
@@ -84,7 +89,7 @@ theorem settles (problem : Problem) : Settles (sums ++ columns) (page problem) (
   case belongs =>
     obtain ⟨x, y⟩ := place
     have some_ := size_pos problem
-    rcases mem_columns.mp member with ⟨_, _, _, _, same⟩ | same | same | same | ⟨_, _, same⟩ | ⟨_, _, _, _, same | same⟩ <;>
+    rcases mem_below.mp member with ⟨_, _, _, _, same⟩ | same | same | same | ⟨_, _, same⟩ | ⟨_, _, _, _, same | same⟩ <;>
       obtain ⟨rfl, rfl, rfl⟩ := see_inj.mp same <;> clear same member <;>
       simp [shift, given_at, Given, or_imp, forall_and]
     · intro one two over _ _ _
@@ -117,14 +122,14 @@ theorem settles (problem : Problem) : Settles (sums ++ columns) (page problem) (
       simp only [finished, cell, next, carryInto]; grind
   case cue =>
     obtain ⟨x, y⟩ := place
-    have use : ∀ {sees target mark}, see sees target mark ∈ sums ++ columns → ∀ from_, shift from_ target = (x, y) →
+    have use : ∀ {sees target mark}, see sees target mark ∈ sumsBelow limit ++ columnsBelow most → ∀ from_, shift from_ target = (x, y) →
         (∀ look ∈ sees, finished problem (shift from_ look.1) = look.2 ∧
           (look.2 = none ∨ (page problem).at (shift from_ look.1) ≠ none ∨ rank (shift from_ look.1) < rank (x, y))) →
-        ∃ sees target mark place, see sees target mark ∈ sums ++ columns ∧ shift place target = (x, y) ∧ ∀ look ∈ sees, finished problem (shift place look.1) = look.2 ∧
+        ∃ sees target mark place, see sees target mark ∈ sumsBelow limit ++ columnsBelow most ∧ shift place target = (x, y) ∧ ∀ look ∈ sees, finished problem (shift place look.1) = look.2 ∧
           (look.2 = none ∨ (page problem).at (shift place look.1) ≠ none ∨ rank (shift place look.1) < rank (x, y)) :=
       fun member from_ here cue => ⟨_, _, _, from_, member, here, cue⟩
     have one := digit_lt problem.1
-    have two := digit_lt problem.2
+    have two := low
     have carried := carry_le problem.1 problem.2
     have : x < 0 ∧ ((y = -1 ∧ (-1 - x).toNat ≤ size problem) ∨ ((y = -2 ∨ y = 2 ∨ y = 3) ∧ (-1 - x).toNat < size problem) ∨
         (y = 3 ∧ (-1 - x).toNat = size problem ∧ carryInto problem.1 problem.2 (size problem) = 1)) := by
@@ -136,30 +141,37 @@ theorem settles (problem : Problem) : Settles (sums ++ columns) (page problem) (
     have next : ∀ column : Nat, (-1 - ((column : Int) + 1)) = -1 - column + -1 := by omega
     rcases due with ⟨rfl, few⟩ | ⟨rfl | rfl | rfl, few⟩ | ⟨rfl, rfl, last⟩
     · cases column with
-      | zero => exact use (mem_columns.mpr (.inr (.inr (.inl rfl)))) (0, 0) rfl (by simp [finished, shift, given_at, Given])
+      | zero => exact use (mem_below.mpr (.inr (.inr (.inl rfl)))) (0, 0) rfl (by simp [finished, shift, given_at, Given])
       | succ column =>
-        refine use (mem_columns.mpr (.inr (.inr (.inr (.inr (.inr
+        refine use (mem_below.mpr (.inr (.inr (.inr (.inr (.inr
           ⟨digitOf problem.1 column + digitOf problem.2 column, ?_, carryInto problem.1 problem.2 column, ?_, .inr rfl⟩)))))) (-1 - column, 2) ?_ ?_
-        · have := one column; have := two column; omega
+        · exact atMost column
         · have := carried column; omega
         · simp [shift]; omega
         · simp [shift, finished, cell, rank, back]; grind
     · cases column with
-      | zero => exact use (mem_columns.mpr (.inr (.inl rfl))) (0, 0) rfl (by simp [finished, shift, given_at, Given])
+      | zero => exact use (mem_below.mpr (.inr (.inl rfl))) (0, 0) rfl (by simp [finished, shift, given_at, Given])
       | succ column =>
-        refine use (mem_columns.mpr (.inr (.inr (.inr (.inr (.inl ⟨digitOf problem.1 (column + 1), one _, rfl⟩)))))) (-1 - column, -2) ?_ ?_
+        refine use (mem_below.mpr (.inr (.inr (.inr (.inr (.inl ⟨digitOf problem.1 (column + 1), one _, rfl⟩)))))) (-1 - column, -2) ?_ ?_
         · simp [shift]; omega
         · simp [shift, finished, cell, rank, given_at, Given]; grind
-    · refine use (mem_columns.mpr (.inl ⟨_, one column, _, two column, rfl⟩)) (-1 - column, 0) (by simp [shift]) ?_
+    · refine use (mem_below.mpr (.inl ⟨_, one column, _, two column, rfl⟩)) (-1 - column, 0) (by simp [shift]) ?_
       simp [shift, finished, cell, rank, given_at, Given]; grind
-    · refine use (mem_columns.mpr (.inr (.inr (.inr (.inr (.inr
+    · refine use (mem_below.mpr (.inr (.inr (.inr (.inr (.inr
         ⟨digitOf problem.1 column + digitOf problem.2 column, ?_, carryInto problem.1 problem.2 column, ?_, .inl rfl⟩)))))) (-1 - column, 2) (by simp [shift]) ?_
-      · have := one column; have := two column; omega
+      · exact atMost column
       · have := carried column; omega
       · simp [shift, finished, cell, rank]; grind
-    · refine use (mem_columns.mpr (.inr (.inr (.inr (.inl rfl))))) (-1 - size problem, -1) (by simp [shift]) ?_
+    · refine use (mem_below.mpr (.inr (.inr (.inr (.inl rfl))))) (-1 - size problem, -1) (by simp [shift]) ?_
       have := size_pos problem
       simp [shift, finished, cell, rank]; grind
+
+theorem settles (problem : Problem) : Settles (sums ++ columns) (page problem) (finished problem) fun _ _ => False :=
+  settles_below problem (digit_lt problem.2) fun column => by have := digit_lt problem.1 column; have := digit_lt problem.2 column; omega
+
+/-- Adding a number that has only the digits 0 and 1. -/
+theorem settles_one (problem : Problem) (low : ∀ column, digitOf problem.2 column < 2) : Settles addingOne (page problem) (finished problem) fun _ _ => False :=
+  settles_below problem low fun column => by have := digit_lt problem.1 column; have := low column; omega
 
 /-! With everything known. -/
 

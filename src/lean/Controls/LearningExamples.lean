@@ -36,4 +36,17 @@ def careful : Step Nat := after.checking [.beside .level .on] none
 
 #guard (Entry.step after).takes (steps [word, after]) = 10 ∧ (Entry.step careful).takes (steps [word, careful]) = 10
 
+/-! Saying which mark is meant can make a difference where a rule left it open, and so can going by a later mark. A third rule writes a 7 beside the 5, and the rule after it can go by either. -/
+
+def open_ : Step Nat := { sees := [([], some (.mark 1)), ([.next .right], some (.name 0))], does := .write [.beside .level .on] (.mark 6) }
+def named : Step Nat := { open_ with sees := [([], some (.mark 1)), ([.next .right], some (.mark 8))] }
+
+#guard takes open_ = 9 ∧ takes named = 4
+
+def beside : Step Nat := see [((0, 0), some 5)] (1, 0) 7
+def early : Step Nat := see [((0, 0), some 5)] (0, 1) 6
+def late : Step Nat := see [((0, 0), some 7)] (0, 1) 6
+
+#guard (Entry.step early).takes (steps [writer, beside, early]) = 8 ∧ (Entry.step late).takes (steps [writer, beside, late]) = 5
+
 end Ink.LearningExamples

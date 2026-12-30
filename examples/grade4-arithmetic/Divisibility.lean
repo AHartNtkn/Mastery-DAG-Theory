@@ -877,4 +877,6 @@ theorem valid (withTrick : Bool) : (course withTrick).Valid := by
   rintro ⟨⟩
   exact ⟨solves one two three, solves one' two' three'⟩
 
+def covers (withTrick : Bool) : Covers dividing content (course withTrick) := ⟨asks, valid withTrick⟩
+
 end Ink.Divisibility

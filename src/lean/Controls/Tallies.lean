@@ -1,4 +1,3 @@
-import Learner
 import Sheets
 import Filling
 
@@ -127,7 +126,7 @@ theorem one_valid {Mark : Type} [DecidableEq Mark] {subject : Subject Mark Nat} 
   · exact .inl rfl
   · simp [Course.all, one, alone]
 
-theorem digits_cover : (one digits 3 (facts 3)).Valid := one_valid (count := 4) (by decide +kernel)
-theorem strokes_cover : (one strokes 3 copying).Valid := one_valid (count := 4) (by decide +kernel)
+def digits_cover (some_) : Covers (oneMore 3 some_) (content 3) (one digits 3 (facts 3)) := ⟨withDigits 3 some_, one_valid (count := 4) (by decide +kernel)⟩
+def strokes_cover (some_) : Covers (oneMore 3 some_) (content 3) (one strokes 3 copying) := ⟨withStrokes 3 some_, one_valid (count := 4) (by decide +kernel)⟩
 
 end Ink.Tallies

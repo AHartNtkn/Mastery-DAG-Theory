@@ -659,7 +659,7 @@ theorem value_answer (problem : Problem) (count : Nat) :
     generalize (here * problem.2.val + over) / 10 = moved at *
     grind
 
-/-! The question sheet of the task. -/
+/-! How the task is asked. -/
 
 /-- The digits of the product have to be in the answer row, with nothing on either side of them. -/
 def subject : Subject Mark Problem where
@@ -710,118 +710,40 @@ theorem finished_right {sums : Bool} {problem : Problem} {page : Page Mark} (end
 /-- Multiplying a number by one digit from 2 to 9. -/
 def multiplication (_ : Unit) : Contracts.Task Problem Nat := ⟨⟨(0, ⟨2, by decide⟩)⟩, fun problem answer => answer = problem.1 * problem.2.val, fun _ => ⟨_, rfl⟩⟩
 
-inductive Kind where
-  | number
-  | multiplier
-
-def Value : Kind → Type
-  | .number => Nat
-  | .multiplier => {multiplier : Nat // multiplier ∈ multipliers}
-
-def content : Content (fun _ : Unit => Problem) (fun _ => Nat) where
-  Kind := Kind
-  Value := Value
-  question _ problem := [⟨.number, problem.1⟩, ⟨.multiplier, problem.2⟩]
-  answer _ result := [⟨.number, result⟩]
-
 def tasks : Unit → Problem → Prop := fun _ _ => True
 
+/-- The number and the multiplier stand on the page. -/
+theorem shows_given (problem : Problem) : (page problem).Shows (inRow digit (site · 0) (size problem) problem.1) ∧ (page problem).at (-1, 1) = some (digit problem.2.val) := by
+  refine ⟨shows_row.mpr fun column few => ?_, ?_⟩
+  · rw [site, given_at true]; unfold finished; grind
+  · rw [given_at true, ite_eq_left (.inr (.inl ⟨rfl, rfl⟩)), at_multiplier]
+
 /-- The multiplier goes under the units, next to a cross, and there is a line under each digit of the number. The answer goes in row 5. -/
-def sheet : Sheet Mark where
-  sign := some ({ first := (0, 1) }, cross)
-  value index := { first := (-1, index), step := (-1, 0) }
-  beside index := if index = 0 then some ((0, 2), line) else none
-  answer index := { first := (if index = 0 then -1 else 0, 5), step := (-1, 0) }
+def columnNotation : Notation Problem Nat Mark where
+  question := page
+  words result := [number digit result]
+  pad := some (digit 0)
+  line _ _ := (site · 5)
+  places problem _ := size problem
+  questions_differ {one other} same := by
+    have apart : ∀ {one other}, digit one = digit other → one = other := fun same => by injection same
+    have first := shows_given one
+    have second := shows_given other
+    simp only [Page.Shows, same] at first
+    exact Prod.ext (row_once (stop := none) apart (fun _ => nofun) (Nat.le_refl _) (Nat.le_refl _) first.1 second.1).1 (Subtype.ext (apart (Option.some.inj (first.2.symm.trans second.2))))
+  answers_differ first second := total_once (fun same => by injection same) (Layout.reads_one first rfl) (Layout.reads_one second rfl)
 
-theorem along (index place : Nat) : (sheet.value index).at 0 place = (-1 - (place : Int), (index : Int)) := by
-  simp only [sheet, Track.at, Place.site]; ext <;> simp; omega
-theorem answers (place : Nat) : (sheet.answer 0).at 0 place = (-1 - (place : Int), 5) := by
-  simp only [sheet, Track.at, Place.site]; ext <;> simp; omega
-
-theorem drawn (problem : Problem) (site : Site) : (page problem).at site = (sheet.page 0 [(digits problem.1).map digit, [digit problem.2.val]]).at site := by
-  obtain ⟨x, y⟩ := site
-  simp only [Sheet.page, List.zipIdx_cons, List.zipIdx_nil, List.flatMap_cons, List.flatMap_nil, List.append_nil, Page.at_append,
-    Sheet.at_underlined (sheet := sheet) (index := 0) (right := -1) (row := 0) (along 0) rfl, Sheet.at_draw (sheet := sheet) (index := 0 + 1) (right := -1) (row := 1) (along 1) rfl]
-  rw [given_at true]
-  have sign : Page.at (sheet.printed 0) (x, y) = if x = 0 ∧ y = 1 then some cross else none := by
-    rw [show sheet.printed 0 = [((0, 1), cross)] from rfl]; simp only [Page.at_cons, Page.at_nil, Prod.mk.injEq, eq_comm (a := (0 : Int)), eq_comm (a := (1 : Int))]
-  rw [sign]
-  by_cases here : x = 0 ∧ y = 1
-  · obtain ⟨rfl, rfl⟩ := here; simp [at_cross]
-  rw [ite_eq_right here, Option.none_or]
-  by_cases second : x = -1 ∧ y = 1
-  · obtain ⟨rfl, rfl⟩ := second; simp [at_multiplier]
-  have rest : (if y = 1 ∧ x ≤ -1 then [digit problem.2.val][(-1 - x).toNat]? else none) = none := by
-    split
-    · rw [List.getElem?_eq_none]; simp; omega
-    · rfl
-  refine Eq.trans ?_ ((show ∀ one other : Option Mark, other = none → one = one.or other from fun _ _ none_ => by rw [none_, Option.or_none]) _ _ rest)
-  by_cases left : x < 0
-  · by_cases few : (-1 - x).toNat < size problem
-    · have few' : (-1 - x).toNat < width problem.1 := few
-      by_cases top : y = 0
-      · subst top
-        rw [ite_eq_left (.inr (.inr ⟨left, few, .inl rfl⟩)), at_digit left few]
-        simp [show x ≤ -1 by omega, digits, few']
-      · by_cases low : y = 2
-        · subst low
-          rw [ite_eq_left (.inr (.inr ⟨left, few, .inr rfl⟩)), at_line left few]
-          simp [show x ≤ -1 by omega, digits, few']
-        · rw [ite_eq_right (by omega)]; simp [top, low]
-    · have past : width problem.1 ≤ (-1 - x).toNat := Nat.le_of_not_lt few
-      rw [ite_eq_right (by omega)]
-      simp [digits, List.getElem?_eq_none, past]
-  · rw [ite_eq_right (by omega), ite_eq_right (by omega)]
-
-/-- Numbers are written with no more digits than they need. -/
-def word : ∀ kind, Value kind → List Mark
-  | .number, number => (digits number).map digit
-  | .multiplier, multiplier => [digit multiplier.val]
-
-def asks : Asks multiplication content subject tasks := .plain word
-  (fun kind value other same => match kind, value, other, same with
-    | .number, one, two, same => word_apart digit (fun same => by injection same) one two same
-    | .multiplier, _, _, same => Subtype.ext (by injection List.singleton_inj.mp same))
-  (fun _ => sheet) (fun _ => ⟨fun _ same => (by cases same; rfl), fun _ => ⟨rfl, rfl⟩⟩) (fun _ problem => problem) (fun _ question => ⟨fun _ => ⟨question, rfl⟩, fun _ => trivial⟩) (fun _ problem site => drawn problem site) (by
-    intro _ problem one other first second ⟨x, y⟩ here there less
-    match one, other with
-    | 0, 1 =>
-      rw [Sheet.at_underlined (sheet := sheet) (index := 0) (right := -1) (row := 0) (along 0) rfl, Sheet.at_draw (sheet := sheet) (index := 1) (right := -1) (row := 1) (along 1) rfl]
-      by_cases row : y = 1
-      · left; subst row; simp
-      · right; rw [ite_eq_right (by omega)]
-    | _ + 1, 1 => omega
-    | _, 0 => omega
-    | _, _ + 2 => cases there) (by
-    intro _ problem last fine
+def asks : Asks multiplication subject tasks where
+  notations _ := columnNotation
+  ask _ problem := problem
+  every _ problem := ⟨fun _ => ⟨problem, rfl⟩, fun _ => trivial⟩
+  drawn _ _ := rfl
+  right _ problem last fine := by
     simp only [subject, decide_eq_true_eq, List.all_eq_true, List.mem_range] at fine
-    obtain ⟨after, fine⟩ := fine
-    refine ⟨_, rfl, fun index value here => ?_, Sheet.separate_one, after⟩
-    match index with
-    | _ + 1 => cases here
-    | 0 =>
-      cases here
-      have high := (multiplier_bounds problem).2
-      have low := (multiplier_bounds problem).1
-      have wide : width (problem.1 * problem.2.val) ≤ size problem + 1 := by
-        refine width_le (by omega) ?_
-        rw [Nat.pow_succ]
-        exact Nat.mul_lt_mul_of_lt_of_le (lt_width problem.1) (by omega) (by decide)
-      refine ⟨fun same => by have := congrArg List.length same; simp [word, digits] at this; have := width_pos (problem.1 * problem.2.val); omega, ?_, fun place _ => ?_, by decide,
-        fun _ mark here => absurd (here.symm.trans after) nofun⟩
-      rotate_left
-      · refine (drawn problem _).symm.trans ?_
-        rw [show (sheet.answer 0).at 0 place = (((sheet.answer 0).at 0 place).1, ((sheet.answer 0).at 0 place).2) from rfl, given_at true]
-        rw [ite_eq_right (by simp [sheet, Track.at, Place.site])]
-      refine reads_digits answers fun column few => (fine column (by have : column ≤ width (problem.1 * problem.2.val) := few; omega)).trans ?_
-      have same : (column < size problem ∨ problem.1 * problem.2.val / 10 ^ column ≠ 0) ↔ column < width (problem.1 * problem.2.val) := by
-        refine ⟨fun which => ?_, fun inside => (lt_width_iff.mp inside).imp (fun zero => by have := size_pos problem; omega) id⟩
-        refine lt_width_iff.mpr (which.elim (fun inside => (lt_width_iff.mp inside).imp id fun some_ none_ => some_ ?_) .inr)
-        have := (Nat.div_eq_zero_iff_lt (Nat.pow_pos (by decide))).mp none_
-        exact Nat.div_eq_of_lt (Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_right _ (by omega)) this)
-      by_cases inside : column < width (problem.1 * problem.2.val)
-      · rw [ite_eq_left (same.mpr inside), ite_eq_left inside]; rfl
-      · rw [ite_eq_right (mt same.mp inside), ite_eq_right inside])
+    have high := (multiplier_bounds problem).2
+    refine ⟨_, rfl, Layout.shows_one rfl <| shows_total (size_pos problem) (Nat.le_succ _) (width_le (Nat.succ_pos _) ?_) fine.2⟩
+    rw [Nat.pow_succ]
+    exact Nat.mul_lt_mul_of_lt_of_le (lt_width problem.1) (by omega) (by decide)
 
 /-! The DAGs. -/
 
@@ -922,10 +844,10 @@ theorem gradual_valid : gradual.Valid := by
   rintro ⟨⟩
   exact ⟨solves (by intro skill; cases skill <;> simp [Course.program, gradual]), solves (by intro skill; cases skill <;> simp [Course.all, gradual])⟩
 
-/-! All three cover the same task, on the same sheets. -/
+/-! All three cover the same task, in the same notation. -/
 
-def short_covers : Covers multiplication content short := ⟨asks, short_valid⟩
-def whole_covers : Covers multiplication content whole := ⟨asks, whole_valid⟩
-def gradual_covers : Covers multiplication content gradual := ⟨asks, gradual_valid⟩
+def short_covers : Covers multiplication short := ⟨asks, short_valid⟩
+def whole_covers : Covers multiplication whole := ⟨asks, whole_valid⟩
+def gradual_covers : Covers multiplication gradual := ⟨asks, gradual_valid⟩
 
 end Ink.Multiplying

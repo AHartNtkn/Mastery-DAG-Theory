@@ -14,9 +14,9 @@ The methods are Lean functions. They show that the tasks can be solved, and they
 
 [Subtracting.lean](Subtracting.lean) gives the rules of column subtraction with borrowing, and proves that they lead to the right answer for numbers of any length. [Together.lean](Together.lean) proves that column addition, column subtraction and multiplying by one digit don't get in each other's way. A learner who knows the rules for all three gets every subtraction and every multiplication right, and adds just as they did before learning the other two.
 
-## Question sheets
+## How the tasks are written
 
-[Suite.lean](Suite.lean) gives all 22 frozen tasks typed mathematical inputs and answers. [Grade4Sheets.lean](Grade4Sheets.lean) says which values each question and answer gives, and asks every task on a plain sheet, with ordinary digits and signs. It proves that every given value can be read in its place. A DAG can use other notations and sheets. The examples of column addition, subtraction, multiplying by one digit and divisibility each have their own.
+[Suite.lean](Suite.lean) gives all 22 frozen tasks typed mathematical inputs and answers. [Grade4Sheets.lean](Grade4Sheets.lean) gives one [notation](../../docs/research/results/writing-tasks.md) for all of them, with ordinary digits and signs, and proves that each question and each answer can be read in only one way. A DAG can use other notations. The examples of column addition, subtraction, multiplying by one digit and divisibility each have their own.
 
 ## Build
 

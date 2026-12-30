@@ -598,76 +598,44 @@ theorem finished_right {problem : Problem} {page : Page Mark} (ends : page.at = 
 /-- The task is to subtract a number of any length from one that is at least as large. -/
 def subtraction (_ : Unit) : Contracts.Task Numbers Nat := ⟨⟨⟨(0, 0), by decide⟩⟩, fun numbers answer => answer = numbers.val.1 - numbers.val.2, fun _ => ⟨_, rfl⟩⟩
 
-/-- The question gives two numbers and the answer is one. -/
-def content : Content (fun _ : Unit => Numbers) (fun _ => Nat) where
-  Kind := Unit
-  Value _ := Nat
-  question _ numbers := [⟨(), numbers.val.1⟩, ⟨(), numbers.val.2⟩]
-  answer _ rest := [⟨(), rest⟩]
+def tasks : Unit → Problem → Prop := fun _ problem => ∃ numbers, problem = shortest numbers
 
-/-- Every problem belongs to the task, whatever the number of zeros in front. -/
-def tasks : Unit → Problem → Prop := fun _ _ => True
+/-- Both numbers stand on the page. -/
+theorem shows_given (problem : Problem) : (page problem).Shows (inRow digit (site · 0) (size problem) problem.first) ∧ (page problem).Shows (inRow digit (site · 1) (size problem) problem.second) := by
+  constructor <;> refine shows_row.mpr fun column few => ?_ <;> rw [given_at] <;> unfold cell top bottom <;> grind
 
-/-- The numbers go under each other, left of the minus sign, and the answer goes in row 3. -/
-def sheet : Sheet Mark where
-  sign := some ({ first := (0, 0) }, minus)
-  value index := { first := (-1, index), step := (-1, 0) }
-  answer index := { first := if index = 0 then (-1, 3) else (0, 3), step := (-1, 0) }
+theorem second_fits (problem : Problem) : width problem.second ≤ size problem :=
+  width_le (size_pos problem) (Nat.lt_of_le_of_lt problem.less (lt_size problem))
 
-theorem drawn (problem : Problem) (site : Site) : (page problem).at site =
-    (sheet.page problem.places [(List.range problem.places).map fun place => digit (digitOf problem.first place), (List.range problem.places).map fun place => digit (digitOf problem.second place)]).at site := by
-  obtain ⟨x, y⟩ := site
-  rw [at_two_rows digit rfl (fun _ => rfl) fun _ => rfl]
-  by_cases left : x < 0
-  · rw [site_of left y, given_at, ite_eq_right (show ¬ (x = 0 ∧ y = 0) by omega)]
-    unfold cell top bottom size
-    grind
-  · rw [page_right problem x y (by omega)]
-    unfold finished
-    grind
+/-- The numbers go under each other, left of the minus sign, with as many digits as the first one needs. The answer goes in row 3, with as many digits. -/
+def columnNotation : Notation Numbers Nat Mark where
+  question numbers := page (shortest numbers)
+  words result := [number digit result]
+  pad := some (digit 0)
+  line _ _ := (site · 3)
+  places numbers _ := size (shortest numbers)
+  questions_differ {one other} same := by
+    have apart : ∀ {one other}, digit one = digit other → one = other := fun same => by injection same
+    have first := shows_given (shortest one)
+    have second := shows_given (shortest other)
+    simp only [Page.Shows, same] at first
+    exact Subtype.ext (Prod.ext (row_once (stop := none) apart (fun _ => nofun) (shortest one).fits (shortest other).fits first.1 second.1).1
+      (row_once (stop := none) apart (fun _ => nofun) (second_fits (shortest one)) (second_fits (shortest other)) first.2 second.2).1)
+  answers_differ first second := total_once (fun same => by injection same) (Layout.reads_one first rfl) (Layout.reads_one second rfl)
 
-abbrev written_ : ∀ kind : content.Kind, Notation Mark (content.Value kind) := fun _ => padded digit fun same => by injection same
-
-theorem fits_iff {numbers : Numbers} {room : Nat} : Fits written_ room (content.question () numbers) ↔ width numbers.val.1 ≤ room ∧ width numbers.val.2 ≤ room := by
-  have least : ∀ number : Nat, (written_ ()).least number = width number := padded_least digit (fun same => by injection same)
-  refine ⟨fun fits => ⟨least _ ▸ fits _ (.head _), least _ ▸ fits _ (.tail _ (.head _))⟩, fun ⟨one, two⟩ value member => ?_⟩
-  cases member with
-  | head => exact Nat.le_trans (Nat.le_of_eq (least _)) one
-  | tail _ member => cases member with
-    | head => exact Nat.le_trans (Nat.le_of_eq (least _)) two
-    | tail _ member => cases member
-
-theorem shorter {one other room : Nat} (less : other ≤ one) (fits : width one ≤ room) : width other ≤ room :=
-  width_le (Nat.lt_of_lt_of_le (width_pos _) fits) (Nat.lt_of_le_of_lt less (Nat.lt_of_lt_of_le (lt_width one) (Nat.pow_le_pow_right (by decide) fits)))
-
-theorem written_two {numbers : Numbers} {room : Nat} (enough : width numbers.val.1 ≤ room ∧ width numbers.val.2 ≤ room) : write written_ room (content.question () numbers) =
-    [(List.range room).map fun place => digit (digitOf numbers.val.1 place), (List.range room).map fun place => digit (digitOf numbers.val.2 place)] := by
-  have each : ∀ number : Nat, width number ≤ room → (written_ ()).writes room number = (List.range room).map fun place => digit (digitOf number place) := fun _ => padded_writes digit (fun same => by injection same)
-  exact congr (congrArg List.cons (each _ enough.1)) (congrArg (· :: []) (each _ enough.2))
-
-/-- The numbers are written with as many digits as there is room for, and so is the answer. -/
-def asks : Asks subtraction content subject tasks where
-  style := written_
-  sheet _ := sheet
-  ask _ numbers room fits := ⟨numbers.val.1, numbers.val.2, numbers.property, room, (fits_iff.mp fits).1⟩
-  every _ question := ⟨fun _ => ⟨⟨(question.first, question.second), question.less⟩, question.places, fits_iff.mpr ⟨question.fits, shorter question.less question.fits⟩, rfl⟩, fun _ => trivial⟩
-  drawn _ numbers room fits site := by
-    rw [written_two (fits_iff.mp fits)]; exact drawn ⟨numbers.val.1, numbers.val.2, numbers.property, room, (fits_iff.mp fits).1⟩ site
-  apart _ _ room _ := two_rows_apart (fun _ => rfl) (fun _ => rfl) room _
-  right _ numbers room fits last fine := by
+def asks : Asks subtraction subject tasks where
+  notations _ := columnNotation
+  ask _ := shortest
+  every _ _ := Iff.rfl
+  drawn _ _ := rfl
+  right _ numbers last fine := by
     simp only [subject, decide_eq_true_eq, List.all_eq_true, List.mem_range] at fine
-    obtain ⟨after, fine⟩ := fine
-    have enough := shorter (Nat.sub_le numbers.val.1 numbers.val.2) (fits_iff.mp fits).1
-    have positive := width_pos (numbers.val.1 - numbers.val.2)
-    refine ⟨_, rfl, Sheet.shows_one written_ (places := room) (Nat.le_trans (Nat.le_of_eq (padded_least digit (fun same => by injection same) _)) enough)
-      ⟨?_, reads_padded enough (fun place => by simp only [sheet, Track.at, Place.site]; ext <;> simp; omega) fun column few => fine column (Nat.lt_succ_of_le few),
-        fun place _ => ?_, by decide, fun _ mark here => ?_⟩ (by simpa [sheet, Track.at, Place.site] using after)⟩
-    · intro none_
-      rw [show (written_ ()).writes room (numbers.val.1 - numbers.val.2) = _ from padded_writes digit (fun same => by injection same) enough] at none_
-      have := congrArg List.length none_
-      simp at this; omega
-    · rw [written_two (fits_iff.mp fits)]
-      exact two_rows_blank digit rfl (fun _ => rfl) (fun _ => rfl) (fun index place => by simp only [sheet, Track.at, Place.site]; try split <;> simp) 0 place
-    · rw [show (sheet.answer 0).front room = (0, 3) by simp [sheet, Track.front, Place.site], after] at here; cases here
+    have small : width (numbers.val.1 - numbers.val.2) ≤ size (shortest numbers) :=
+      width_le (size_pos _) (Nat.lt_of_le_of_lt (Nat.sub_le _ _) (lt_size (shortest numbers)))
+    refine ⟨_, rfl, Layout.shows_one rfl ?_⟩
+    have all : last.Shows (inRow digit (site · 3) (size (shortest numbers)) (numbers.val.1 - numbers.val.2)) := shows_row.mpr fun column few =>
+      fine.2 column (Nat.lt_succ_of_le few)
+    rw [← Nat.max_eq_left small, ← write_total] at all
+    exact all
 
 end Ink.Subtracting

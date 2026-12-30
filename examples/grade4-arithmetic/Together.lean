@@ -5,7 +5,7 @@ import Carrying
 /-! Column addition, column subtraction and multiplying by one digit, all known at once, don't get in each other's way.
 
 A learner who knows the digit places, the digit sums and the rules for all three gets every column subtraction right, and every multiplication by one
-digit (`subtraction_right`, `multiplication_right`). That holds for numbers of any length, on the question sheets of `Subtracting.lean` and
+digit (`subtraction_right`, `multiplication_right`). That holds for numbers of any length, in the notations of `Subtracting.lean` and
 `Multiplying.lean`. `Adding.lean` proves the same for addition.
 
 Knowing addition doesn't change how a subtraction goes, either (`subtraction_same`). So with these rules, column addition doesn't help with subtraction.

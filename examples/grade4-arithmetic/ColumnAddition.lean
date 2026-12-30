@@ -480,27 +480,11 @@ def subject : Subject Mark Question where
 /-- Addition of natural numbers. -/
 def adding (_ : Unit) : Contracts.Task (Nat × Nat) Nat := ⟨⟨(0, 0)⟩, fun numbers answer => answer = numbers.1 + numbers.2, fun _ => ⟨_, rfl⟩⟩
 
-/-- The question gives two numbers and the answer is one. -/
-def content : Content (fun _ : Unit => Nat × Nat) (fun _ => Nat) where
-  Kind := Unit
-  Value _ := Nat
-  question _ numbers := [⟨(), numbers.1⟩, ⟨(), numbers.2⟩]
-  answer _ total := [⟨(), total⟩]
+/-- Two numbers with no more zeros in front than it takes to make them equally long. -/
+def ordinary (numbers : Nat × Nat) : Problem :=
+  ⟨numbers.1, numbers.2, max (width numbers.1) (width numbers.2), Nat.le_max_left _ _, Nat.le_max_right _ _⟩
 
-def tasks : Unit → Question → Prop := fun _ question => ∃ problem, question = .add problem
-
-/-- The numbers go under each other, left of the plus sign, and the answer goes in row 3. -/
-def sheet : Sheet Mark where
-  sign := some ({ first := (0, 0) }, plus)
-  value index := { first := (-1, index), step := (-1, 0) }
-  answer index := { first := if index = 0 then (-1, 3) else (0, 3), step := (-1, 0) }
-
-theorem drawn (problem : Problem) (site : Site) : (page problem).at site =
-    (sheet.page problem.places [(List.range problem.places).map fun place => digit (digitOf problem.1 place), (List.range problem.places).map fun place => digit (digitOf problem.2 place)]).at site := by
-  obtain ⟨x, y⟩ := site
-  rw [given_at, at_two_rows digit rfl (fun _ => rfl) fun _ => rfl]
-  unfold finished size
-  grind
+def tasks : Unit → Question → Prop := fun _ question => ∃ numbers, question = .add (ordinary numbers)
 
 /-- With the right marks in the answer row, the answer is right. -/
 theorem finished_right {problem : Problem} {page : Page Mark} (ends : ∀ x, page.at (x, 3) = finished problem (x, 3)) : subject.right (.add problem) page = true := by
@@ -520,71 +504,38 @@ theorem finished_right {problem : Problem} {page : Page Mark} (ends : ∀ x, pag
     · have : value digits < 10 ^ column := Nat.lt_of_lt_of_le (value_lt small) (Nat.pow_le_pow_right (by decide) (by omega))
       simp only [Nat.div_eq_of_lt this, ne_eq, not_true_eq_false, or_false]; omega
 
-abbrev written : ∀ kind : content.Kind, Notation Mark (content.Value kind) := fun _ => padded digit fun same => by injection same
+/-- Both numbers stand on the page. -/
+theorem shows_given (problem : Problem) : (page problem).Shows (inRow digit (site · 0) (size problem) problem.1) ∧ (page problem).Shows (inRow digit (site · 1) (size problem) problem.2) := by
+  constructor <;> refine shows_row.mpr fun column few => ?_ <;> rw [site, given_at] <;> unfold finished <;> grind
 
-theorem fits_iff {numbers : Nat × Nat} {room : Nat} : Fits written room (content.question () numbers) ↔ width numbers.1 ≤ room ∧ width numbers.2 ≤ room := by
-  have least : ∀ number : Nat, (written ()).least number = width number := padded_least digit (fun same => by injection same)
-  refine ⟨fun fits => ⟨least _ ▸ fits _ (.head _), least _ ▸ fits _ (.tail _ (.head _))⟩, fun ⟨one, two⟩ value member => ?_⟩
-  cases member with
-  | head => exact Nat.le_trans (Nat.le_of_eq (least _)) one
-  | tail _ member => cases member with
-    | head => exact Nat.le_trans (Nat.le_of_eq (least _)) two
-    | tail _ member => cases member
+/-- The numbers go under each other, left of the plus sign, and the answer goes in row 3. -/
+def columnNotation : Notation (Nat × Nat) Nat Mark where
+  question numbers := page (ordinary numbers)
+  words result := [number digit result]
+  pad := some (digit 0)
+  line _ _ := (site · 3)
+  places numbers _ := size (ordinary numbers)
+  questions_differ {one other} same := by
+    have apart : ∀ {one other}, digit one = digit other → one = other := fun same => by injection same
+    have first := shows_given (ordinary one)
+    have second := shows_given (ordinary other)
+    simp only [Page.Shows, same] at first
+    exact Prod.ext (row_once (stop := none) apart (fun _ => nofun) (ordinary one).fits.1 (ordinary other).fits.1 first.1 second.1).1
+      (row_once (stop := none) apart (fun _ => nofun) (ordinary one).fits.2 (ordinary other).fits.2 first.2 second.2).1
+  answers_differ first second := total_once (fun same => by injection same) (Layout.reads_one first rfl) (Layout.reads_one second rfl)
 
-theorem answers {room : Nat} (place : Nat) : (sheet.answer 0).at room place = (-1 - (place : Int), 3) := by
-  simp only [sheet, Track.at, Place.site]; ext <;> simp; omega
-
-theorem reads_sum {page : Page Mark} {places total : Nat} (some_ : 0 < places) (small : total < 2 * 10 ^ places) (here : ∀ column < places + 2, page.at (site column 3) =
-    if column < places ∨ total / 10 ^ column ≠ 0 then some (digit (total / 10 ^ column % 10)) else none) :
-    ∃ room, width total ≤ room ∧ (sheet.answer 0).Reads places page ((written ()).writes room total) := by
-  by_cases more : total / 10 ^ places = 0
-  · have less := (Nat.div_eq_zero_iff_lt (Nat.pow_pos (by decide))).mp more
-    refine ⟨places, width_le some_ less, reads_padded (width_le some_ less) answers fun column few => (here column (by omega)).trans ?_⟩
-    by_cases inside : column < places
-    · simp [inside, digitOf]
-    · obtain rfl : column = places := by omega
-      simp [more]
-  · refine ⟨places + 1, width_le (by omega) (by rw [Nat.pow_succ]; omega), reads_padded (width_le (by omega) (by rw [Nat.pow_succ]; omega)) answers fun column few => (here column (by omega)).trans ?_⟩
-    by_cases inside : column < places
-    · simp [inside, Nat.lt_succ_of_lt inside, digitOf]
-    · by_cases last : column = places
-      · subst last; simp [more, digitOf]
-      · obtain rfl : column = places + 1 := by omega
-        have : total / 10 ^ (places + 1) = 0 := Nat.div_eq_of_lt (by rw [Nat.pow_succ]; omega)
-        simp [this]
-
-theorem written_two {numbers : Nat × Nat} {room : Nat} (enough : width numbers.1 ≤ room ∧ width numbers.2 ≤ room) : write written room (content.question () numbers) =
-    [(List.range room).map fun place => digit (digitOf numbers.1 place), (List.range room).map fun place => digit (digitOf numbers.2 place)] := by
-  have each : ∀ number : Nat, width number ≤ room → (written ()).writes room number = (List.range room).map fun place => digit (digitOf number place) := fun _ => padded_writes digit (fun same => by injection same)
-  exact congr (congrArg List.cons (each _ enough.1)) (congrArg (· :: []) (each _ enough.2))
-
-/-- The numbers are written with as many digits as there is room for. The learner has to cope with any number of zeros in front. -/
-def asks : Asks adding content subject tasks where
-  style := written
-  sheet _ := sheet
-  ask _ numbers room fits := .add ⟨numbers.1, numbers.2, room, fits_iff.mp fits⟩
-  every _ question := ⟨fun ⟨problem, same⟩ => ⟨(problem.1, problem.2), problem.places, fits_iff.mpr problem.fits, same⟩,
-    fun ⟨_, _, _, same⟩ => ⟨_, same⟩⟩
-  drawn _ numbers room fits site := by rw [written_two (fits_iff.mp fits)]; exact drawn ⟨numbers.1, numbers.2, room, fits_iff.mp fits⟩ site
-  apart _ _ room _ := two_rows_apart (fun _ => rfl) (fun _ => rfl) room _
-  right _ numbers room fits last fine := by
+def asks : Asks adding subject tasks where
+  notations _ := columnNotation
+  ask _ numbers := .add (ordinary numbers)
+  every _ _ := Iff.rfl
+  drawn _ _ := rfl
+  right _ numbers last fine := by
     simp only [subject, decide_eq_true_eq, List.all_eq_true, List.mem_range] at fine
-    obtain ⟨after, fine⟩ := fine
-    have fits' := fits_iff.mp fits
-    have one := Nat.lt_of_lt_of_le (lt_width numbers.1) (Nat.pow_le_pow_right (by decide) fits'.1)
-    have two := Nat.lt_of_lt_of_le (lt_width numbers.2) (Nat.pow_le_pow_right (by decide) fits'.2)
-    have some_ : 0 < room := Nat.lt_of_lt_of_le (width_pos numbers.1) fits'.1
-    obtain ⟨places, enough, reads⟩ := reads_sum some_ (show numbers.1 + numbers.2 < _ by omega) fine
-    have positive := width_pos (numbers.1 + numbers.2)
-    refine ⟨_, rfl, Sheet.shows_one written (places := places) (Nat.le_trans (Nat.le_of_eq (padded_least digit (fun same => by injection same) _)) enough)
-      ⟨?_, reads, fun place _ => ?_, by decide, fun _ mark here => ?_⟩ (by simpa [sheet, Track.at, Place.site] using after)⟩
-    · intro none_
-      rw [show (written ()).writes places (numbers.1 + numbers.2) = _ from padded_writes digit (fun same => by injection same) enough] at none_
-      have := congrArg List.length none_
-      simp at this; omega
-    · rw [written_two fits']
-      exact two_rows_blank digit rfl (fun _ => rfl) (fun _ => rfl) (fun index place => by simp only [sheet, Track.at, Place.site]; split <;> simp) 0 place
-    · rw [show (sheet.answer 0).front room = (0, 3) by simp [sheet, Track.front, Place.site], after] at here; cases here
+    have fits := (ordinary numbers).fits
+    have one := Nat.lt_of_lt_of_le (lt_width numbers.1) (Nat.pow_le_pow_right (by decide) fits.1)
+    have two := Nat.lt_of_lt_of_le (lt_width numbers.2) (Nat.pow_le_pow_right (by decide) fits.2)
+    have total : numbers.1 + numbers.2 < 10 ^ (size (ordinary numbers) + 1) := by rw [Nat.pow_succ]; simp only [size]; simp only [ordinary] at one two ⊢; omega
+    exact ⟨_, rfl, Layout.shows_one rfl <| shows_total (Nat.lt_of_lt_of_le (width_pos _) fits.1) (Nat.le_succ _) (width_le (Nat.succ_pos _) total) fine.2⟩
 
 /-- With these steps, every addition is solved. -/
 theorem solved_all {all : List (Step Mark)} (same : ∀ step, step ∈ all ↔ step ∈ addition) (problem : Problem) :
@@ -633,7 +584,7 @@ def sumsLast : Course (learner subject tasks) Skill := two .columns .digitSums (
 theorem two_solves {skills : Skill → Prop} {first last : Skill} {different : first ≠ last} (one : skills .digitSums) (other : skills .columns) :
     (two first last different).Solves skills () := by
   rintro ⟨_, problem, rfl⟩
-  refine ⟨steps addition, _, fun entry => ?_, solved_all (fun _ => Iff.rfl) problem⟩
+  refine ⟨steps addition, _, fun entry => ?_, solved_all (fun _ => Iff.rfl) (ordinary problem)⟩
   rw [addition, steps, List.map_append, List.mem_append]
   constructor
   · rintro (member | member)
@@ -647,7 +598,7 @@ theorem oneSkill_valid : oneSkill.Valid := by
   rintro ⟨⟩
   have solves : ∀ {skills : Unit → Prop}, skills () → oneSkill.Solves skills () := by
     rintro skills some_ ⟨_, problem, rfl⟩
-    exact ⟨steps addition, _, fun _ => ⟨fun member => ⟨(), some_, member⟩, fun ⟨_, _, member⟩ => member⟩, solved_all (fun _ => Iff.rfl) problem⟩
+    exact ⟨steps addition, _, fun _ => ⟨fun member => ⟨(), some_, member⟩, fun ⟨_, _, member⟩ => member⟩, solved_all (fun _ => Iff.rfl) (ordinary problem)⟩
   exact ⟨solves (.inl rfl), solves (by simp [Course.all, oneSkill, alone])⟩
 
 theorem sumsFirst_valid : sumsFirst.Valid := by
@@ -817,18 +768,18 @@ def withoutSums : Course (learner subject tasks) Unit := { oneSkill with part :=
 theorem direct_solves {skills : Unit → Prop} (some_ : skills ()) : withoutSums.Solves skills () := by
   rintro ⟨_, problem, rfl⟩
   refine ⟨steps inOneGo, _, fun _ => ⟨fun member => ⟨(), some_, member⟩, fun ⟨_, _, member⟩ => member⟩,
-    ends_of_over (direct_fills problem).over_within fun _ reaches over => finished_right fun x => ?_⟩
-  rw [(direct_fills problem).ends reaches over]; exact direct_eq (by decide)
+    ends_of_over (direct_fills (ordinary problem)).over_within fun _ reaches over => finished_right fun x => ?_⟩
+  rw [(direct_fills (ordinary problem)).ends reaches over]; exact direct_eq (by decide)
 
 theorem withoutSums_valid : withoutSums.Valid := by
   rintro ⟨⟩
   exact ⟨direct_solves (.inl rfl), direct_solves (by simp [Course.all, withoutSums, oneSkill, alone])⟩
 
-/-! All four DAGs cover the same task, on the same sheets. -/
+/-! All four DAGs cover the same task, in the same notation. -/
 
-def oneSkill_covers : Covers adding content oneSkill := ⟨asks, oneSkill_valid⟩
-def sumsFirst_covers : Covers adding content sumsFirst := ⟨asks, sumsFirst_valid⟩
-def sumsLast_covers : Covers adding content sumsLast := ⟨asks, sumsLast_valid⟩
-def withoutSums_covers : Covers adding content withoutSums := ⟨asks, withoutSums_valid⟩
+def oneSkill_covers : Covers adding oneSkill := ⟨asks, oneSkill_valid⟩
+def sumsFirst_covers : Covers adding sumsFirst := ⟨asks, sumsFirst_valid⟩
+def sumsLast_covers : Covers adding sumsLast := ⟨asks, sumsLast_valid⟩
+def withoutSums_covers : Covers adding withoutSums := ⟨asks, withoutSums_valid⟩
 
 end Ink.ColumnAddition

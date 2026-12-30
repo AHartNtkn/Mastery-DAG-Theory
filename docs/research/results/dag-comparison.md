@@ -2,7 +2,7 @@
 
 An author works out skills and edges, and improves a DAG step by step. This page collects what is known about the definitions that guide this work: what a skill's effort and an edge's benefit may depend on, what a DAG says, when it covers its tasks, and how a learner's work is modeled.
 
-DAGs are compared by the total effort of learning them, by the maximum cognitive load, which is the most that the learner has to think about at any one moment, and by the work of doing the tasks once everything is mastered. Two DAGs can be compared when they cover the same tasks. Each may write the questions and answers [in its own way](writing-tasks.md). They are often one DAG before and after a change.
+DAGs are compared by the total effort of learning them, by the maximum cognitive load, which is the most that the learner has to think about at any one moment, and by the work of doing the tasks once everything is mastered. Two DAGs can be compared when they cover the same tasks. Each may use [its own notation](writing-tasks.md), which is judged separately and accepted before the comparison. They are often one DAG before and after a change.
 
 ## What a judgment may depend on
 
@@ -80,7 +80,7 @@ For example, long division comes before testing whether one number divides anoth
 
 ## When a DAG covers its tasks
 
-For each task, a DAG names one of its skills as the anchor, the skill that the task is about. A DAG covers its tasks when the program of each task's anchor solves the task, and the task is still solved with every skill in the DAG mastered. Solving it means that the work ends and every problem gets a right answer, whatever the learner chooses along the way. The skills before the anchor do not have to solve anything. They may be heuristics that sometimes fail or get only part of the way. Lean calls such a DAG `Valid` for the questions that it asks. That alone doesn't say that the questions are the tasks. A DAG `Covers` given tasks when it is valid and also asks them [on its own sheets](writing-tasks.md), where only an accepted answer counts as right.
+For each task, a DAG names one of its skills as the anchor, the skill that the task is about. A DAG covers its tasks when the program of each task's anchor solves the task, and the task is still solved with every skill in the DAG mastered. Solving it means that the work ends and every problem gets a right answer, whatever the learner chooses along the way. The skills before the anchor do not have to solve anything. They may be heuristics that sometimes fail or get only part of the way. Lean calls such a DAG `Valid` for the questions that it asks. That alone doesn't say that the questions are the tasks. A DAG `Covers` given tasks when it is valid and also asks them in [its notation](writing-tasks.md), where only an accepted answer counts as right.
 
 Covering the tasks does not make a DAG good. These DAGs for adding numbers of any length are all proved to cover addition: digit sums before the rest of column addition, the same two skills in the opposite order, all of it as one skill, and a method that adds both digits and the carry in one go. [Column addition](../../../examples/grade4-arithmetic/ColumnAddition.lean)
 

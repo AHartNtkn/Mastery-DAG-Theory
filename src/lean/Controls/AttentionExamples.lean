@@ -1,4 +1,5 @@
 import Filling
+import Learner
 
 /-! Small cases, worked out from the definitions. Marks are numbers here. -/
 
@@ -88,5 +89,24 @@ goes there square by square. -/
 def copyNext : Step Nat := { sees := [([], some (.mark 100)), ([.next .right], some (.name 0))], does := .write [.beside .level .on] (.name 0) }
 #guard copyNext.cue = 3 ∧ (write [((0, 0), some 100), ((7, 0), some 5)] (0, 1) 5).cue = 9
 #guard [1, 7, 40].all fun distance => copyNext.acts ⟨[((0, 0), 100), ((distance, 0), 5), ((distance + 2, 0), 6)], []⟩ = [⟨[], .written (0, 1) 5⟩]
+
+/-! A large sheet of work. With an a at the end of the row, the learner can write below every m in it. Writing a b behind the a ends all of that. It doesn't make that step
+harder, however long the row is, because the learner isn't dealing with any m. Choosing between two marks for the same square does count. -/
+
+def under : Step Nat := { sees := [([], some (.mark 1)), ([.last .right], some (.mark 2))], does := .write [.beside .level .on] (.mark 3) }
+def behind (mark : Nat) : Step Nat := { sees := [([], some (.mark 2)), ([.beside .on .level], none)], does := .write [.beside .on .level] (.mark mark) }
+def row (length : Nat) : Work Nat := ⟨((0, 0), 2) :: (List.range length).map fun (place : Nat) => ((-1 - (place : Int), 0), 1), []⟩
+def thinking (rules : List (Step Nat)) (length : Nat) : List Nat :=
+  ((choices (steps rules) (row length)).filter (·.step = behind 4)).map (busy (steps rules) (row length))
+#guard [1, 5, 20].all fun length => (choices (steps [under, behind 4]) (row length)).length = length + 1 ∧ thinking [under, behind 4] length = [1]
+#guard thinking [under, behind 4, behind 5] 5 = [2]
+
+/-! It makes no difference at which mark a rule starts, if the learner has to look at the same squares. The first of these writes behind the a and the second below it, and each looks
+whether the other's square is still blank. So the learner has to choose, also if the second starts at the mark beside the a. -/
+
+def one : Step Nat := { sees := [([], some (.mark 2)), ([.beside .on .level], none), ([.beside .level .on], none)], does := .write [.beside .on .level] (.mark 4) }
+def two (start : Path) : Step Nat := { sees := [([], some (.mark (if start = [] then 2 else 1))), (start, some (.mark 2)), (start ++ [.beside .on .level], none), (start ++ [.beside .level .on], none)], does := .write (start ++ [.beside .level .on]) (.mark 5) }
+def choosing (start : Path) : List Nat := (choices (steps [one, two start]) (row 1)).map (busy (steps [one, two start]) (row 1))
+#guard choosing [] = [2, 2] ∧ choosing [.beside .on .level] = [2, 2]
 
 end Ink.AttentionExamples

@@ -84,20 +84,36 @@ theorem endsRight_same {one other : List (Entry Mark)} (same : ∀ entry, entry 
       fun move member => endsRight_same same (ends.2 move ((choices_perm same work).mem_iff.mpr member))⟩
 
 theorem busy_same (work : Work Mark) (move : Move Mark) : busy one work move = busy other work move := by
-  have options_ := options_perm (one := rules one) (other := rules other) (fun rule => by rw [mem_rules, mem_rules, same]) work
-  unfold busy
-  refine congrArg (1 + work.mind.length + ·) (((options_.filter _).length_eq).trans (congrArg List.length (List.filter_congr fun act _ => ?_)))
-  exact decide_eq_decide.mpr (by simp only [(choices_perm same _).mem_iff])
+  refine congrArg (1 + work.mind.length + ·) ((List.perm_ext_iff_of_nodup (nodup_eraseDups _) (nodup_eraseDups _)).mpr fun pair => ?_).length_eq
+  simp only [List.mem_eraseDups, List.mem_map, List.mem_filter, decide_eq_true_eq, (choices_perm same _).mem_iff]
 
-omit same in
-theorem works_same {one other : List (Entry Mark)} (same : ∀ entry, entry ∈ one ↔ entry ∈ other) : ∀ (way : List (Move Mark)) (seen seen' : List (Entry Mark)) (work : Work Mark),
-    (timeline one seen work way).map (·.busy) = (timeline other seen' work way).map (·.busy)
-  | [], _, _, _ => rfl
-  | move :: later, _, _, work => by
-    simp only [timeline, List.map_cons, busy_same same]
-    exact congrArg _ (works_same same later _ _ _)
+theorem busys_same : ∀ (way : List (Move Mark)) (work : Work Mark), busys one work way = busys other work way
+  | [], _ => rfl
+  | move :: later, work => by simp only [busys, busy_same same, busys_same later]
+
+theorem way_same : ∀ {way : List (Move Mark)} {work : Work Mark}, Way one work way → Way other work way
+  | [], _, _ => trivial
+  | _ :: _, work, can => ⟨(choices_perm same work).mem_iff.mp can.1, way_same can.2⟩
 
 end SameRules
+
+/-- Options that the learner isn't dealing with don't count. What they think about at a step is the same on two pages, with as many marks in mind, if the same options start at this mark
+or go through the square that is written on, and the move takes away the same ones of these. All other options can differ in any way, also if the move takes them away. -/
+theorem busy_near {all : List (Entry Mark)} {one other : Work Mark} {move : Move Mark} (mind : one.mind.length = other.mind.length)
+    (before : ∀ rival, rival ∈ choices all one ∧ move.Against one.page rival ↔ rival ∈ choices all other ∧ move.Against other.page rival)
+    (after : ∀ rival ∈ choices all one, move.Against one.page rival →
+      ((∀ still ∈ choices all (one.after move.act), still.act ≠ rival.act) ↔ ∀ still ∈ choices all (other.after move.act), still.act ≠ rival.act)) :
+    busy all one move = busy all other move := by
+  have same : ∀ pair, pair ∈ against all one move ↔ pair ∈ against all other move := fun pair => by
+    simp only [against, List.mem_eraseDups, List.mem_map, List.mem_filter, decide_eq_true_eq]
+    refine exists_congr fun rival => and_congr_left fun _ => ⟨fun ⟨here, different, near, gone⟩ => ?_, fun ⟨here, different, near, gone⟩ => ?_⟩
+    · have there := (before rival).mp ⟨here, near⟩
+      exact ⟨there.1, different, there.2, (after rival here near).mp gone⟩
+    · have there := (before rival).mpr ⟨here, near⟩
+      exact ⟨there.1, different, there.2, (after rival there.1 there.2).mpr gone⟩
+  have length := ((List.perm_ext_iff_of_nodup (nodup_eraseDups _) (nodup_eraseDups _)).mpr same).length_eq
+  simp only [busy, mind]
+  exact congrArg _ length
 
 /-! What the learner can't see. -/
 

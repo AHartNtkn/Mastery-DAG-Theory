@@ -64,11 +64,14 @@ def choices (all : List (Entry Mark)) (work : Work Mark) : List (Move Mark) :=
 /-- What the learner has to look at for a rule: the squares that they go through on the page and the marks that it needs in mind. -/
 def Step.parts (rule : Step Mark) : Nat := rule.cue + rule.recalls.length
 
-/-- What the learner has to look at for something new. For a limit, that is that the rule comes to mind at a mark, and the squares that they
-go through from there. -/
-def Entry.parts : Entry Mark → Nat
-  | .step rule => rule.parts
-  | .limit this => looked (this.sees.map (·.1))
+/-- What the learner goes by, written as a rule. A limit is learned like a rule for the case that it is about: the learner sees all that brings the limited rule to mind, and
+what the limit adds. -/
+def Entry.case : Entry Mark → Step Mark
+  | .step rule => rule
+  | .limit this => { this.rule with sees := this.rule.sees ++ this.sees }
+
+/-- What the learner has to look at for something new. -/
+def Entry.parts (entry : Entry Mark) : Nat := entry.case.parts
 
 /-- The square that is written on, if one is. -/
 def Act.site (act : Act Mark) : Option Site := match act.done with | .written site _ => some site | .held _ => none

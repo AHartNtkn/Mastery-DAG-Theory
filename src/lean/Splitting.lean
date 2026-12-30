@@ -120,19 +120,20 @@ end InTurn
 the first is mastered. This holds whatever the tasks are. -/
 theorem split_better {Skill Skill' : Type} {turn : Course (learner subject asked) Skill} {whole : Course (learner subject asked) Skill'}
     [∀ first second, Decidable (turn.dag.before first second)] [∀ first second, Decidable (whole.dag.before first second)] (covers : Covers tasks turn) (covers' : Covers tasks whole)
-    (asks : covers.asks.ask = covers'.asks.ask) (turn_ : InTurn turn first second) (whole_ : Whole whole (first ++ second)) (limits_ : ∀ stop, .limit stop ∈ second → .limit stop ∈ first) {entry : Entry Mark} (there : entry ∈ fresh first second) {less more : Nat} (lower : less < more)
+    (asks : covers.asks.ask = covers'.asks.ask) (turn_ : InTurn turn first second) (whole_ : Whole whole (first ++ second)) (limits_ : ∀ stop, .limit stop ∈ second → .limit stop ∈ first)
+    (met : Met first) {entry : Entry Mark} (there : entry ∈ fresh first second) {less more : Nat} (lower : less < more)
     (together : entry.Takes (first ++ second) (fresh [] (first ++ second)) more) (least_ : entry.least ≤ less)
-    (apart : ∀ cost, entry.Takes (first ++ second) (fresh first second) cost → cost ≤ less) : Better (tasks := tasks) ⟨turn, covers⟩ ⟨whole, covers'⟩ := by
+    (apart : ∀ cost, entry.Takes (usable first ++ second) (fresh first second) cost → cost ≤ less) : Better (tasks := tasks) ⟨turn, covers⟩ ⟨whole, covers'⟩ := by
   have drops : ∀ limit, EffortWithin whole limit → ∃ less < limit, EffortWithin turn less := fun limit within => by
     obtain ⟨each, within, total⟩ := whole_.effort within
-    obtain ⟨each', one, other, lower⟩ := within.builds (known := []) limits_ there lower together least_ apart
+    obtain ⟨each', one, other, lower⟩ := within.builds (known := []) limits_ met_nothing met there lower together least_ apart
     exact ⟨_, Nat.lt_of_lt_of_le lower total, turn_.effort.mpr ⟨each', each', one, other, Nat.le_refl _⟩⟩
   have same : ∀ entry, entry ∈ everything turn ↔ entry ∈ everything whole := fun entry => by rw [turn_.everything, whole_.everything]
   refine ⟨⟨?_, fun limit within => ?_, fun limit within => ?_, fun tag input limit within => ?_, fun tag input limit within => ?_⟩, fun back => ?_⟩
-  · exact Nat.le_of_eq (turn_.least.trans ((least_split [] first second).symm.trans whole_.least.symm))
+  · exact Nat.le_of_eq (turn_.least.trans ((least_split [] first second met_nothing met).symm.trans whole_.least.symm))
   · obtain ⟨less, lower, each, fine, total⟩ := drops limit within
     exact ⟨each, fine, Nat.le_trans total (Nat.le_of_lt lower)⟩
-  · exact turn_.load.mpr ((whole_.load within).split (known := []) limits_)
+  · exact turn_.load.mpr ((whole_.load within).split (known := []) limits_ met_nothing met)
   · show LoadWithin turn (covers.asks.ask tag input) limit
     rw [asks]; exact doing_same same within
   · show WorkWithin turn (covers.asks.ask tag input) limit

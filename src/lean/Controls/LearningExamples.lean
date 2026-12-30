@@ -54,6 +54,6 @@ def again : Step Nat := { recalls := [(.mark 3, true)], does := .hold (.mark 2) 
 
 theorem without_letting_go : (Entry.step again).Takes (steps [three, again]) (fresh [] (steps [three, again])) 3 :=
   ⟨⟨[], [2]⟩, [⟨three, (0, 0), ⟨[], .held 3⟩⟩], ⟨[((0, 0), 1)], [3]⟩, _, .move (by decide +kernel) (.given ⟨[2], .written (0, 0) 1⟩ (show Page.at _ _ = none by decide +kernel) .done),
-    ⟨⟨again, (0, 0), ⟨[], .held 2⟩⟩, by decide +kernel, rfl, (fun _ => none, []), .head _, by decide +kernel, rfl⟩, by decide +kernel⟩
+    ⟨⟨again, (0, 0), ⟨[], .held 2⟩⟩, ⟨by decide +kernel, rfl⟩, (fun _ => none, []), .head _, by decide +kernel, rfl⟩, by decide +kernel⟩
 
 end Ink.LearningExamples

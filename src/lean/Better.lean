@@ -1,17 +1,17 @@
 import Sheets
 
-/-! What it takes to learn the skills of a mastery DAG, and when one DAG is better than another.
+/-! Draft: what it takes to learn the skills of a mastery DAG, and when one DAG is better than another.
 
 A rule or limit is new in a skill if nothing before the skill in the DAG teaches it. Everything new counts once in each skill where it is new, and takes two things:
 
-- Using it takes its time × its load. The time is 1 for each square that the learner looks at or mark that they recall, and 1 more. The load is 1 for each mark that they go by, on the page or
-  recalled, and 1 more.
+- Using it takes its time × its load. The time is 1 for each square that the learner looks at or mark that they recall, and 1 more. The load is 1 for each
+  mark that they go by, on the page or recalled, and 1 more.
 - Finding it takes 1 for each other new thing in the same skill. What is mastered comes to mind by itself. What is new doesn't, so the learner has to tell which of the new things applies.
 
 The effort of a DAG is the sum of all this, and its load is the highest load of anything new in it. No problems, practice or tasks come into it, and nothing that an author declares.
 
-That finding takes exactly 1 for each other new thing is a choice. It could be any amount that never falls when there is more to choose from. So a DAG takes less effort than another only if it does so for
-every such amount.
+That finding takes exactly 1 for each other new thing is a choice. It could be any amount that never falls when there is more to choose from. So a DAG is no worse than another in
+effort only if it takes no more for every such amount.
 
 Marks that are merely held in mind while something new is used don't count here, on purpose. How much a way of working holds in mind is what it takes to carry it out, and `busy` counts it there.
 

@@ -46,7 +46,7 @@ theorem early_ties : effort [] [.limit stop] + effort [.limit stop] (steps [noti
 
 /-! The flaw. Now the article also depends on a sign beside the noun: 10 says that it is definite, 11 that it is not. A fact goes by both, but "not *le* with *table*" goes by the noun alone. So
 teaching all four articles for everything, and then where not to write them, takes less than the facts. In truth the learner has all four in mind at each noun and holds three of them back. Nothing
-counts that. -/
+counts that. It pays if the skills are cut this small. With everything in one skill it doesn't, because there are more limits than facts. -/
 
 def signed (noun sign : Nat) : Step Nat := ⟨[([], some (.mark (100 + noun))), ([.beside .on .level], some (.mark (10 + sign)))], [], .write front (.mark (2 * sign + noun % 2))⟩
 
@@ -65,5 +65,6 @@ def writes (all : List (Entry Nat)) (noun sign : Nat) : List (Doing Nat) := (cho
 
 #guard apart (signedFacts 18) = 432 ∧ apart (signedLies 18) = 432
 #guard apart (signedFacts 100) = 2400 ∧ apart (signedLies 100) = 1416
+#guard effort [] (signedFacts 100) = 42200 ∧ effort [] (signedLies 100) = 55008
 
 end Ink.LimitExamples

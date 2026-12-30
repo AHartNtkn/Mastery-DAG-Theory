@@ -1,0 +1,166 @@
+# Grade 4 arithmetic as rules on a chalkboard.
+# A number is a line of digits. Place 0 is the ones, 1 the tens, -1 the tenths.
+
+facts filled(b, d) for b in [*range(10), '_'] where d = 0 if b == '_' else b
+facts same(a, b) for a in [*range(10), '_'] where b = a
+facts more(y, c, w) for y in 0..9, c in 0..1 where w = y + c
+facts sum(w, x, u) for w in 0..10, x in 0..9 where u = w + x
+facts tens(u, k, z) for u in 0..19 where k = u // 10; z = u % 10
+facts short(z, w, k) for z in 0..9, w in 0..10 where k = int(z < w)
+facts times(x, y, t, o) for x in 0..9, y in 0..9 where t = x * y // 10; o = x * y % 10
+facts digits(a, b, s) for a in 0..9, b in 0..9 where s = '<' if a < b else '>' if a > b else '='
+facts half(x, c) for x in 0..9 where c = int(x >= 5)
+
+# Adding and subtracting are the same columns, P + Q = R with carries K,
+# read in different directions.
+add(X, Y, Z) ==> K[0] = 0, used(K, 0), over(X, Y, K), column(P, Q, K, R),
+  fill(X, P, K), fill(Y, Q, K), strip(R, Z, K).
+subtract(X, Y, Z) ==> K[0] = 0, used(K, 0), over(X, Y, K), column(P, Q, K, R),
+  fill(X, R, K), fill(Y, Q, K), strip(P, Z, K).
+fill(X, P, K), used(K, i) ==> filled(X[i], P[i]).
+column(P, Q, K, R), used(K, i) ==>
+  more(Q[i], K[i], w), sum(w, P[i], u), tens(u, K[i+1], R[i]), short(R[i], w, K[i+1]).
+over(X, Y, K), used(K, i), X[i+1] != '_' ==> used(K, i+1).
+over(X, Y, K), used(K, i), Y[i+1] != '_' ==> used(K, i+1).
+used(K, i), K[i+1] = 1 ==> used(K, i+1).
+over(X, Y, K), used(K, i), X[i+1] = '_', Y[i+1] = '_', K[i+1] = 0 ==> top(K, i).
+
+# Leave out the zeros in front.
+strip(R, Z, K), top(K, i) ==> Z[i+1] = '_', lead(R, Z, i).
+lead(R, Z, i), R[i] = 0, i != 0 ==> Z[i] = '_', lead(R, Z, i-1).
+lead(R, Z, i), R[i] != 0 ==> tail(R, Z, i).
+lead(R, Z, 0), R[0] = 0 ==> Z[0] = 0.
+tail(R, Z, i) ==> same(R[i], Z[i]).
+tail(R, Z, i), i != 0 ==> tail(R, Z, i-1).
+
+copy(A, B, i) ==> same(A[i], B[i]).
+copy(A, B, i), A[i] != '_' ==> copy(A, B, i+1).
+zeros(W, i), i != 0 ==> W[i-1] = 0, zeros(W, i-1).
+
+# Long multiplication: one line for each digit of Y, added up as they come.
+multiply(X, Y, Z), Y[1] = '_' ==> times1(X, Y, 0, Z).
+multiply(X, Y, Z), Y[1] != '_' ==> times1(X, Y, 0, S), total(X, Y, S, Z, 0).
+total(X, Y, S, Z, j), Y[j+1] != '_' ==> times1(X, Y, j+1, R), add(S, R, V), total(X, Y, V, Z, j+1).
+total(X, Y, S, Z, j), Y[j+1] = '_' ==> copy(S, Z, 0).
+times1(X, Y, j, R) ==> C[0] = 0, zeros(W, j), along(X, Y, j, C, W, 0, j), strip(W, R, W).
+along(X, Y, j, C, W, i, m), X[i] != '_' ==>
+  times(X[i], Y[j], t, o), sum(o, C[i], u), tens(u, k, W[m]), more(t, k, C[i+1]),
+  along(X, Y, j, C, W, i+1, m+1).
+along(X, Y, j, C, W, i, m), X[i] = '_' ==> same(C[i], W[m]), top(W, m).
+
+# Comparing goes from the left. e is the last place that counts.
+compare(X, Y, r) ==> level(X, Y, r, 0, 0).
+comparedecimals(X, Y, r) ==> level(X, Y, r, 0, -2).
+level(X, Y, r, i, e), X[i+1] != '_' ==> level(X, Y, r, i+1, e).
+level(X, Y, r, i, e), Y[i+1] != '_' ==> level(X, Y, r, i+1, e).
+level(X, Y, r, i, e), X[i+1] = '_', Y[i+1] = '_' ==> from(X, Y, r, i, e).
+from(X, Y, r, i, e) ==> filled(X[i], a), filled(Y[i], b), digits(a, b, s), decide(X, Y, r, i, e, s).
+decide(X, Y, r, i, e, s), s = '<' ==> r = '<'.
+decide(X, Y, r, i, e, s), s = '>' ==> r = '>'.
+decide(X, Y, r, i, e, s), s = '=', i != e ==> from(X, Y, r, i-1, e).
+decide(X, Y, r, e, e, s), s = '=' ==> r = '='.
+
+# Long division: bring down a digit, then take the divisor away while it fits.
+divide(X, Y, Q, R) ==> start(X, Y, S, R, 0), strip(S, Q, S).
+start(X, Y, S, R, i), X[i+1] != '_' ==> start(X, Y, S, R, i+1).
+start(X, Y, S, R, i), X[i+1] = '_' ==>
+  top(S, i), same(X[i], N[0]), N[1] = '_', fit(N, Y, S, i, V), next(X, Y, S, R, V, i).
+next(X, Y, S, R, V, i), i != 0 ==>
+  same(X[i-1], N[0]), shift(V, N), fit(N, Y, S, i-1, U), next(X, Y, S, R, U, i-1).
+next(X, Y, S, R, V, 0) ==> copy(V, R, 0).
+shift(V, N), V[0] = 0, V[1] = '_' ==> N[1] = '_'.
+shift(V, N), V[0] != 0 ==> up(V, N, 0).
+shift(V, N), V[1] != '_' ==> up(V, N, 0).
+up(V, N, i) ==> same(V[i], N[i+1]).
+up(V, N, i), V[i] != '_' ==> up(V, N, i+1).
+fit(N, Y, S, i, V) ==> takeaway(N, Y, S[i], V).
+takeaway(N, Y, q, V) ==> compare(N, Y, r), judge(N, Y, q, V, r).
+judge(N, Y, q, V, r), r = '<' ==> q = 0, copy(N, V, 0).
+judge(N, Y, q, V, r), r != '<' ==> subtract(N, Y, M), takeaway(M, Y, p, V), more(p, 1, q).
+
+gcd(X, Y, G) ==> divide(X, Y, Q, R), euclid(R, Y, G).
+euclid(R, Y, G), R[0] = 0, R[1] = '_' ==> copy(Y, G, 0).
+euclid(R, Y, G), R[0] != 0 ==> gcd(Y, R, G).
+euclid(R, Y, G), R[1] != '_' ==> gcd(Y, R, G).
+lcm(X, Y, L) ==> gcd(X, Y, G), divide(X, G, Q, R), multiply(Q, Y, L).
+
+# Factors are written down in pairs.
+factors(N, F) ==> D[0] = 1, D[1] = '_', search(N, D, F).
+search(N, D, F) ==> divide(N, D, Q, R), compare(Q, D, c), found(N, D, Q, R, F, c).
+found(N, D, Q, R, F, c), c = '=', R[0] = 0, R[1] = '_' ==> entry(F, D).
+found(N, D, Q, R, F, c), c = '>', R[0] = 0, R[1] = '_' ==> entry(F, D), entry(F, Q).
+found(N, D, Q, R, F, c), c = '>' ==> I[0] = 1, I[1] = '_', add(D, I, E), search(N, E, F).
+
+prime(N, a), N[0] = 1, N[1] = '_' ==> a = 'no'.
+prime(N, a), N[0] != 1 ==> test(N, a).
+prime(N, a), N[1] != '_' ==> test(N, a).
+test(N, a) ==> D[0] = 2, D[1] = '_', try(N, D, a).
+try(N, D, a) ==> divide(N, D, Q, R), compare(Q, D, c), verdict(N, D, R, a, c).
+verdict(N, D, R, a, c), c = '<' ==> a = 'yes'.
+verdict(N, D, R, a, c), c != '<', R[0] = 0, R[1] = '_' ==> a = 'no'.
+verdict(N, D, R, a, c), c != '<', R[0] != 0 ==> onward(N, D, a).
+verdict(N, D, R, a, c), c != '<', R[1] != '_' ==> onward(N, D, a).
+onward(N, D, a) ==> I[0] = 1, I[1] = '_', add(D, I, E), try(N, E, a).
+
+# P is 1, 10, 100 or 1000.
+worth(N, P, Z), P[i] = 1 ==> same(N[i], W[i]), zeros(W, i), top(W, i), strip(W, Z, W).
+round(N, P, Z), P[i] = 1, i != 0 ==>
+  zeros(H, i), copy(N, H, i), filled(N[i-1], b), half(b, U[i]), zeros(U, i), U[i+1] = '_', add(H, U, Z).
+
+# Expressions. T[i] is a sign or 'n' for a number, which is then the line N of num(T, i, N).
+# single, product, whole (T, i, j, A): the part of T from i to j is worth A.
+num(T, i, N) ==> single(T, i, i, N).
+single(T, i, j, A), T[i-1] = s, s != '*', s != '/' ==> product(T, i, j, A).
+product(T, i, j, A), T[j+1] = '*', single(T, j+2, k, B) ==> multiply(A, B, C), product(T, i, k, C).
+product(T, i, j, A), T[j+1] = '/', single(T, j+2, k, B) ==> divide(A, B, C, R), product(T, i, k, C).
+term(T, i, j, A), T[i-1] = '_' ==> whole(T, i, j, A).
+term(T, i, j, A), T[i-1] = '(' ==> whole(T, i, j, A).
+product(T, i, j, A), T[j+1] = s, s != '*', s != '/' ==> term(T, i, j, A).
+whole(T, i, j, A), T[j+1] = '+', term(T, j+2, k, B) ==> add(A, B, C), whole(T, i, k, C).
+whole(T, i, j, A), T[j+1] = '-', term(T, j+2, k, B) ==> subtract(A, B, C), whole(T, i, k, C).
+whole(T, i, j, A), T[i-1] = '(', T[j+1] = ')' ==> single(T, i-1, j+1, A).
+value(T, V), whole(T, 0, j, A), T[j+1] = '_' ==> copy(A, V, 0).
+
+# Fractions
+reduce(A, B, P, Q) ==> gcd(A, B, G), divide(A, G, P, R), divide(B, G, Q, S).
+comparefractions(A, B, C, D, r) ==> multiply(A, D, E), multiply(C, B, F), compare(E, F, r).
+addfractions(A, B, C, D, P, Q) ==>
+  multiply(A, D, E), multiply(C, B, F), multiply(B, D, H), add(E, F, N), reduce(N, H, P, Q).
+subtractfractions(A, B, C, D, P, Q) ==>
+  multiply(A, D, E), multiply(C, B, F), multiply(B, D, H), subtract(E, F, N), reduce(N, H, P, Q).
+scale(A, B, K, P, Q) ==> multiply(A, K, N), reduce(N, B, P, Q).
+toimproper(W, A, B, N) ==> multiply(W, B, P), add(P, A, N).
+tomixed(N, B, W, A) ==> divide(N, B, W, A).
+
+todecimal(N, P, Z), P[k] = 1 ==> right(N, Z, k, 0), left(N, Z, k+1, 1).
+right(N, Z, i, m) ==> filled(N[i], Z[m]).
+right(N, Z, i, m), i != 0 ==> right(N, Z, i-1, m-1).
+right(N, Z, 0, m) ==> Z[m-1] = '_'.
+left(N, Z, i, m) ==> same(N[i], Z[m]).
+left(N, Z, i, m), N[i] != '_' ==> left(N, Z, i+1, m+1).
+fromdecimal(Z, P, Q) ==> end(Z, N, D, 0, 0), reduce(N, D, P, Q).
+end(Z, N, D, m, k), Z[m-1] != '_' ==> D[k] = 0, end(Z, N, D, m-1, k+1).
+end(Z, N, D, m, k), Z[m-1] = '_' ==> D[k] = 1, D[k+1] = '_', left(Z, N, m, 0).
+
+ask add(X, Y -> Z)
+ask subtract(X, Y -> Z)
+ask multiply(X, Y -> Z)
+ask divide(X, Y -> Q, R)
+ask compare(X, Y -> r)
+ask worth(N, P -> Z)
+ask round(N, P -> Z)
+ask value(T -> V)
+ask prime(N -> a)
+ask gcd(X, Y -> G)
+ask lcm(X, Y -> L)
+ask factors(N -> F)
+ask reduce(A, B -> P, Q)
+ask comparefractions(A, B, C, D -> r)
+ask addfractions(A, B, C, D -> P, Q)
+ask subtractfractions(A, B, C, D -> P, Q)
+ask scale(A, B, K -> P, Q)
+ask toimproper(W, A, B -> N)
+ask tomixed(N, B -> W, A)
+ask todecimal(N, P -> Z)
+ask fromdecimal(Z -> P, Q)
+ask comparedecimals(X, Y -> r)

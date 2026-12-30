@@ -1,0 +1,15 @@
+# Present tense. V is the infinitive, a line of letters from left to right, and s is the subject.
+
+facts ending(s, a, b, c) for (s, e) in [('je', 'e__'), ('tu', 'es_'), ('il', 'e__'), ('nous', 'ons'), ('vous', 'ez_'), ('ils', 'ent')] where a, b, c = e
+facts aller(s, w) for (s, w) in [('je', 'vais'), ('tu', 'vas'), ('il', 'va'), ('nous', 'allons'), ('vous', 'allez'), ('ils', 'vont')]
+facts etre(s, w) for (s, w) in [('je', 'suis'), ('tu', 'es'), ('il', 'est'), ('nous', 'sommes'), ('vous', 'êtes'), ('ils', 'sont')]
+facts letter(a, b) for a in 'abcdefghijklmnopqrstuvwxyzéê' where b = a
+
+present(s, V, F), V[4] = 'r', V[3] = 'e', V[2] = 'l', V[1] = 'l', V[0] = 'a', V[5] = '_' ==> aller(s, F[0]).
+present(s, V, F), V[3] = 'e', V[2] = 'r', V[1] = 't', V[0] = 'ê' ==> etre(s, F[0]).
+present(s, V, F), V[0] != 'a', V[0] != 'ê' ==> regular(s, V, F, 0).
+present(s, V, F), V[0] = 'a', V[1] != 'l' ==> regular(s, V, F, 0).
+regular(s, V, F, i), V[i+2] != '_' ==> letter(V[i], F[i]), regular(s, V, F, i+1).
+regular(s, V, F, i), V[i] = 'e', V[i+1] = 'r', V[i+2] = '_' ==> ending(s, F[i], F[i+1], F[i+2]).
+
+ask present(s, V -> F)

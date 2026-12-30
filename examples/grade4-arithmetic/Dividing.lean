@@ -1,4 +1,4 @@
-import Subtracting
+import Together
 import Along
 
 /-! Long division, for numbers of any length.
@@ -2131,5 +2131,76 @@ theorem settles {page : Page Mark} (question : page.at = shown problem) : Settle
   goes := by
     obtain ⟨sites, order, covers⟩ := (attempts_lead question (squares_every problem) (10 * problem.places)).trans CanGo.more (answer_leads question (squares_every problem))
     exact ⟨sites, covers, order⟩
+
+/-! With everything known. -/
+
+def questionSites (problem : Problem) : List Site :=
+  (List.range (problem.places + 1)).map (fun x : Nat => ((x : Int), -1)) ++ (List.range problem.places).flatMap fun x : Nat => [((x : Int), 0), (-(x : Int), 6)]
+
+/-- The dividend with a line over each digit, and the divisor below. -/
+def page (problem : Problem) : Page Mark := (questionSites problem).filterMap fun place => (finished problem place).map fun mark => (place, mark)
+
+theorem page_shown (problem : Problem) : (page problem).at = shown problem := by
+  funext ⟨x, y⟩
+  rw [page, Page.at_built]
+  unfold shown
+  have : (x, y) ∈ questionSites problem ↔ (y = -1 ∧ 0 ≤ x ∧ x ≤ problem.places) ∨ (y = 0 ∧ 0 ≤ x ∧ x < problem.places) ∨ (y = 6 ∧ -problem.places < x ∧ x ≤ 0) := by
+    simp only [questionSites, List.mem_append, List.mem_map, List.mem_flatMap, List.mem_range, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq]
+    constructor
+    · rintro (⟨_, _, rfl, rfl⟩ | ⟨_, _, ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩⟩) <;> omega
+    · rintro (⟨rfl, _, _⟩ | ⟨rfl, _, _⟩ | ⟨rfl, _, _⟩)
+      · exact .inl ⟨x.toNat, by omega, by omega, rfl⟩
+      · exact .inr ⟨x.toNat, by omega, .inl ⟨by omega, rfl⟩⟩
+      · exact .inr ⟨(-x).toNat, by omega, .inr ⟨by omega, rfl⟩⟩
+  simp only [this]
+
+/-- A mark that never comes up in a long division. -/
+def NotDividing : Mark → Prop
+  | digit _ | minus | lent _ | left _ | nine | now _ | noted _ | count _ | front | Mark.rest | starting | closing | going | finishing | line => False
+  | _ => True
+
+instance : DecidablePred NotDividing := fun mark => by cases mark <;> simp only [NotDividing] <;> infer_instance
+
+/-- Every rule for places, addition or multiplication looks for such a mark. -/
+theorem others_look : ∀ step ∈ Together.extra ++ Multiplying.inSteps, Looks NotDividing step := Together.looks_of (by decide +kernel)
+
+theorem dividing_only {site : Site} {mark : Mark} (here : finished problem site = some mark) : ¬ NotDividing mark := by
+  obtain ⟨x, y⟩ := site
+  by_cases high : y < 2
+  · rw [finished_head problem high] at here
+    unfold head at here
+    repeat' split at here
+    all_goals first | (cases here; exact id) | cases here
+  · obtain ⟨turn, x, y, same, low, high⟩ := spot_of problem (site := (x, y)) (by simpa using high)
+    rw [same] at here
+    have made := made_of problem low high (x := x) (fun none_ => by rw [none_] at here; cases here)
+    rw [finished_spot problem made low high] at here
+    simp only [frame] at here
+    repeat' split at here
+    all_goals first | (cases here; first | exact id | (split <;> exact id)) | cases here | skip
+    have := sub_only here
+    cases mark <;> first | exact this.elim | exact id
+
+/-- The quotient is over the dividend, and what is left is over the quotient. Both have as many digits as the dividend, so there can be zeros in front. -/
+def divided (problem : Problem) (page : Page Mark) : Bool := (List.range problem.places).all fun place =>
+  page.at ((problem.places : Int) - 1 - place, -2) = some (digit (digitOf (problem.number / problem.divisor) place)) ∧
+    page.at ((problem.places : Int) - 1 - place, -3) = some (digit (digitOf (problem.number % problem.divisor) place))
+
+theorem divided_right {page : Page Mark} (ends : page.at = finished problem) : divided problem page := by
+  simp only [divided, List.all_eq_true, List.mem_range, decide_eq_true_eq, ends]
+  intro place few
+  have back : problem.places - 1 - ((problem.places : Int) - 1 - place).toNat = place := by omega
+  have inside : 0 ≤ (problem.places : Int) - 1 - place ∧ (problem.places : Int) - 1 - place < problem.places := by omega
+  constructor
+  · rw [finished_head problem (by omega)]
+    simp only [head]
+    rw [ite_eq_left inside, ite_eq_right (by omega), ite_eq_left trivial, times_is problem (by omega), back]
+  · rw [finished_head problem (by omega)]
+    simp only [head]
+    rw [ite_eq_left inside, ite_eq_left trivial, back]
+
+/-- A learner who can add, subtract, multiply and divide gets every long division right. -/
+theorem division_right (problem : Problem) : ∃ count, EndsRight (steps (all ++ (Together.extra ++ Multiplying.inSteps))) (divided problem) count ⟨page problem, []⟩ :=
+  ((settles problem (page_shown problem)).more fun step member => (others_look step member).fits fun _ _ => dividing_only problem).ends fun _ => divided_right problem
 
 end Ink.Dividing

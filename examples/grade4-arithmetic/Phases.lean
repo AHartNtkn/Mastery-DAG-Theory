@@ -304,6 +304,12 @@ class Taught (skill : Skill) (phases : List (Nat × Phase)) : Prop where
 class Distinct (phases : List (Nat × Phase)) : Prop where
   named : Named phases
 
+/-- The phases of these skills. -/
+def work (skills : List Skill) : List (Nat × Phase) := skills.flatMap phasesOf
+
+instance {skill : Skill} {others : List Skill} : Taught skill (work (skill :: others)) := ⟨fun _ member => List.mem_append_left _ member⟩
+instance {skill other : Skill} {others : List Skill} [taught : Taught skill (work others)] : Taught skill (work (other :: others)) := ⟨fun _ member => List.mem_append_right _ (taught.all _ member)⟩
+
 variable {phases : List (Nat × Phase)}
 
 theorem named [distinct : Distinct phases] : Named phases := distinct.named

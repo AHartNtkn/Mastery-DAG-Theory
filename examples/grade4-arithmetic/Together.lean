@@ -7,7 +7,7 @@ import Carrying
 A learner who knows the digit places, the digit sums and the rules for all three gets every column subtraction right, and every multiplication by one
 digit (`subtraction_right` with `subtraction_apart`, and `multiplication_right` with `multiplication_apart`). The same holds with any other rules that look for marks
 of their own. The numbers can have any length, in the notations of `Subtracting.lean` and `Multiplying.lean`. `Adding.lean` proves the same for addition, and
-`Everything.lean` does this for the rules of all 22 tasks. It has other rules for multiplying by one digit (`OneDigit.lean`).
+`Covering.lean` does this for a whole DAG with 32 skills. It has other rules for multiplying by one digit (`OneDigit.lean`).
 
 Knowing addition doesn't change how a subtraction goes, either (`subtraction_same`). So with these rules, column addition doesn't help with subtraction.
 

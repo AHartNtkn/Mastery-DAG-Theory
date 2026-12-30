@@ -7,10 +7,10 @@ import Blocks
 
 Many tasks take several calculations. All of them are written in the same columns, with the units on the right. The numbers of the question stand at the top, under a
 line, and results are written there too. From anywhere in a column, the learner can look up to the line and find these numbers again. Below, the work goes on in frames of
-18 rows. A note at the start of a frame says what to do. A frame has the numbers that change on the way, and at most one addition or subtraction. The notes and
+18 rows. A note at the start of a frame says what to do. A frame has the numbers that change on the way, and at most one addition, subtraction or multiplication by one digit. The notes and
 numbers of the next frame come from this one.
 
-What a task is made of is written as a list of phases. For each phase it says which numbers to add or to take away, which numbers go on, what comes next, and what to write
+What a task is made of is written as a list of phases. For each phase it says which numbers to calculate with, which numbers go on, what comes next, and what to write
 under the line. `settles` proves once and for all that the work follows the phases. For a new task, only the numbers have to be thought about. -/
 
 set_option autoImplicit false
@@ -26,7 +26,7 @@ open Decimal Columns Columns.Mark Together
 inductive Source where
   /-- One of the numbers of this frame. The first two are compared. -/
   | reg (index : Nat)
-  /-- The result of the addition or the subtraction in this frame. -/
+  /-- The result of the calculation in this frame. -/
   | result
   /-- A number under the line at the top. -/
   | form (row : Nat)

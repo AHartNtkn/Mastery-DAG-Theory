@@ -32,12 +32,13 @@ abbrev lowest := 130
 abbrev lowestTop := 134
 abbrev lowestBottom := 135
 abbrev lowestDone := 136
+abbrev divmodAnswer := 148
 abbrev scaleTop := 141
 abbrev mixedAnswer := 144
 abbrev improperAnswer := 146
 
 def afterMultiplying : List (Nat × Nat) := [(0, answer), (2, commonSecond), (3, commonBottom), (4, commonDone), (5, scaleTop), (6, mixedAnswer)]
-def afterDividing : List (Nat × Nat) := [(0, gcdLoop), (1, lcmMultiply), (2, lowestBottom), (3, lowestDone), (4, improperAnswer), (5, primeBack)]
+def afterDividing : List (Nat × Nat) := [(0, gcdLoop), (1, lcmMultiply), (2, lowestBottom), (3, lowestDone), (4, improperAnswer), (5, primeBack), (6, divmodAnswer)]
 def afterGcd : List (Nat × Nat) := [(0, answer), (1, lcmDivide), (2, lowestTop)]
 
 /-- One answer goes in row 3. -/
@@ -46,6 +47,11 @@ def answering : List (Nat × Phase) := [(answer, { writes := [(3, .reg 0)] })]
 def multiplyTask : List (Nat × Phase) := [(40, { next := keep [.form 2, .fixed 0, .form 1, .fixed 0, .fixed 0, .fixed 0], goes := .on mulCheck })]
 
 def gcdTask : List (Nat × Phase) := [(42, { next := keep [.form 1, .fixed 0, .form 2, .fixed 0, .fixed 0], goes := .on gcdLoop })]
+
+/-- The quotient goes in row 3, and what is left goes in row 4. -/
+def divmodTask : List (Nat × Phase) := [
+  (147, { next := keep [.form 1, .form 2, .fixed 0, .form 2, .fixed 6, .fixed 0], goes := .on divUp }),
+  (divmodAnswer, { writes := [(3, .reg 4), (4, .reg 0)] })]
 
 /-- Divide the first number by the greatest common divisor, and multiply by the second. -/
 def lcmTask : List (Nat × Phase) := [
@@ -147,7 +153,7 @@ def compareDecimalTask : List (Nat × Phase) := [
   (162, { next := keep [.reg 0, .reg 1], goes := .seen 4 point [(1, 163), (2, cmpLook)] }),
   (163, { next := keep [.reg 0, .tenfold 1], goes := .on cmpLook })]
 
-def phases : List (Nat × Phase) := multiplying afterMultiplying ++ dividingSteps afterDividing ++ gcdSteps 0 afterGcd ++ answering ++ multiplyTask ++ gcdTask ++ lcmTask ++ comparingSteps ++ compareTask ++ primeTask ++
+def phases : List (Nat × Phase) := multiplying afterMultiplying ++ dividingSteps afterDividing ++ gcdSteps 0 afterGcd ++ answering ++ multiplyTask ++ divmodTask ++ gcdTask ++ lcmTask ++ comparingSteps ++ compareTask ++ primeTask ++
   roundTask ++ worthTask ++ commonSteps ++ lowestSteps ++ fractionTasks ++ reduceTask ++ scaleTask ++ mixedTask ++ improperTask ++ toFractionTask ++ toDecimalTask ++ compareDecimalTask
 
 theorem named : Named phases := by unfold Named; decide +kernel

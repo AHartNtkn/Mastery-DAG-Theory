@@ -19,6 +19,8 @@ theorem no_marks {marks : Nat → Option (Nat × Nat)} : ∀ row mark, formOf ([
 
 theorem ten_le {places : Nat} (some_ : 0 < places) : 10 ≤ 10 ^ places := Nat.pow_le_pow_right (n := 10) (i := 1) (by decide) some_
 
+theorem ten_room {number places : Nat} (fits : number < 10 ^ places) : 10 * number < 10 ^ (places + 1) := by rw [Nat.pow_succ]; omega
+
 /-- One question number is at the top. -/
 theorem one_asked {one : Nat} {rest : List (Nat × Nat)} : ∀ row number, atTop [one] row = some number → formOf ((1, one) :: rest) row = some number
   | 0, _, is_ | _ + 2, _, is_ => by cases is_
@@ -91,13 +93,52 @@ theorem multiply_right (input : Nat × Nat) : ComesTo phases multiplyNotation in
   refine .go (numbers' := [other, 0, one, 0, 0, 0]) ?_ named (phase_of rfl) nofun .nothing nofun rfl (by decide) (by found) rfl rfl rfl
   exact times_does (next := answer) (by decide) (by decide) some_ (by omega) fits.2 (product_room _ _) small (answer_two some_ (by simpa using ⟨fits.1, fits.2, small⟩) (by simp; omega))
 
+/-! Dividing. -/
+
+def divmodQuestion : Question DivmodInput where
+  name _ := 147
+  inputs input := [input.1, input.2.val]
+  places input := width (max input.1 input.2.val) + 1
+  count := 2
+  length_ _ := rfl
+  few := by decide
+  some_ _ := Nat.succ_pos _
+  fits input := by
+    have := ten_room (lt_width (max input.1 input.2.val))
+    simp; omega
+  same_ _ _ same _ := by
+    simp only [List.cons.injEq, and_true] at same
+    exact Prod.ext same.1 (Subtype.ext same.2)
+
+def divmodNotation : Notation DivmodInput (Nat × Nat) Mark := divmodQuestion.numbers 3 (answers := 2) (fun result => [result.1, result.2]) (fun _ => rfl) (fun _ _ same => by simpa [Prod.ext_iff] using same)
+
+theorem divmod_correct (input : DivmodInput) : divmodCorrect input (input.1 / input.2.val, input.1 % input.2.val) := ⟨(Nat.div_add_mod' _ _).symm, Nat.mod_lt _ input.2.property⟩
+
+theorem divmod_right (input : DivmodInput) : ComesTo phases divmodNotation input (input.1 / input.2.val, input.1 % input.2.val) := by
+  obtain ⟨number, divisor, pos⟩ := input
+  have some_ : 0 < width (max number divisor) + 1 := Nat.succ_pos _
+  have fits := ten_room (lt_width (max number divisor))
+  have ten := ten_le some_
+  have less := Nat.mod_lt number pos
+  have quotient := Nat.div_le_self number divisor
+  refine .numbers (form := formOf [(1, number), (2, divisor), (3, number / divisor), (4, number % divisor)]) (verdict := formOf []) ?_ two_asked no_marks fun index result is_ => ?_
+  · change Does phases (width (max number divisor) + 1) 147 [] [1, 2] _ _
+    refine .go (numbers' := [number, divisor, 0, divisor, 6, 0]) ?_ named (phase_of rfl) nofun .nothing nofun rfl (by decide) (by found) rfl rfl rfl
+    refine divided_does (next := divmodAnswer) (by decide) (by decide) some_ (by omega) pos (by omega) (by omega) ?_
+    refine .finish named (phase_of rfl) some_ (by room) (by simp; omega) rfl rfl rfl ?_ nofun (by rows) nofun
+    simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]
+    exact ⟨⟨by decide, by decide, by decide, _, rfl, rfl, (by decide : 4 < 7), by omega⟩, by decide, by decide, by decide, _, rfl, rfl, (by decide : 0 < 7), by omega⟩
+  · change _ ∧ _ < 10 ^ (width (max number divisor) + 1)
+    match index with
+    | 0 => cases is_; exact ⟨rfl, show number / divisor < _ by omega⟩
+    | 1 => cases is_; exact ⟨rfl, show number % divisor < _ by omega⟩
+    | _ + 2 => cases is_
+
 /-! The greatest common divisor and the least common multiple. -/
 
 theorem positive_same {one other : GcdLcmInput} (same : [one.1.val, one.2.val] = [other.1.val, other.2.val]) : one = other := by
   simp only [List.cons.injEq, and_true] at same
   exact Prod.ext (Subtype.ext same.1) (Subtype.ext same.2)
-
-theorem ten_room {number places : Nat} (fits : number < 10 ^ places) : 10 * number < 10 ^ (places + 1) := by rw [Nat.pow_succ]; omega
 
 /-- There is one place more than the larger number needs. -/
 def gcdQuestion : Question GcdLcmInput where
